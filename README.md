@@ -13,6 +13,9 @@ python -m worldgen --seed 7 --tile 66 71         # eine Kachel, ihre Schichten u
 python -m worldgen --seed 7 --area 1062 1142 4 4   # Startgebiet: RX RY BREITE HÖHE in Regionskacheln
 python -m worldgen --seed 7 --out out/seed7       # world.json, fields.npz, map.txt schreiben
 python -m worldgen.balance                        # Mineralbilanz: Soll und Ist je Mineral
+python -m worldgen --seed 7 --legends             # Völker, Kriege, Ruinen, Artefakte, verlorene Bücher
+python -m worldgen --seed 7 --civ 0               # Chronik eines Volkes
+python -m worldgen --seed 7 --site 12             # ein Ort oder eine Ruine mit Grundriss
 python -m pytest tests                            # Tests
 ```
 
@@ -38,6 +41,11 @@ chunk.column_runs(0, 0)              # eine Voxelsäule, lauflängenkodiert
 chunk.deposits                       # Erzadern und Nester in diesem Chunk
 world.voxel(53400, 84000, 150)       # einzelner Voxel in Weltkoordinaten
 world.rivers, world.regions, world.civilizations, world.sites, world.events
+world.figures, world.dynasties, world.religions, world.deities      # Geschichte, alles über ids verknüpft
+world.artifacts, world.books, world.trade_routes, world.wars
+plan = world.site_plan(12)           # Grundriss eines Ortes: Räume, Zustand, Fundstücke, Gräber
+plan.rooms, plan.features, plan.grid(0)
+world.language("dwarf").compound("iron", "hold")   # ("Kazgul", "Ironhold"): Name und Bedeutung
 ```
 
 ## Maßstab (wie Dwarf Fortress)
@@ -70,7 +78,13 @@ Position ab, deshalb passen Gebiete nahtlos aneinander, egal in welcher Reihenfo
 | `worldgen/stages/vegetation.py` | Pflanzendecke, Baumbestand, Arten je Kachel |
 | `worldgen/stages/geology.py` | geologische Provinzen, Schichtsäulen, Höhlenebenen und ihre Flora |
 | `worldgen/stages/groundwater.py` | Grundwasserspiegel und Grundwasserleiter |
-| `worldgen/stages/history.py` | vorläufig: Vorläuferkultur, Zivilisationen, Kriege, Ruinen |
+| `worldgen/stages/history.py` | Einstieg der Geschichtsstufe |
+| `worldgen/history/sim.py` | Simulation Jahr für Jahr: Herrscher, Dynastien, Glaube, Handel, Kriege, Werke, Katastrophen, Zerfall |
+| `worldgen/history/records.py` | Objekte der Geschichte: `Figure`, `Dynasty`, `Religion`, `Deity`, `Artifact`, `Book`, `TradeRoute`, `War` |
+| `worldgen/history/ruins.py` | Grundriss eines Ortes nach Baukultur, Räume nach Geschichte, Zustand nach Untergangsursache |
+| `worldgen/history/legends.py` | Lesetexte aus den Objekten |
+| `worldgen/language.py` | Sprache je Volk: Lautsystem und Wortschatz, Namen mit Bedeutung |
+| `worldgen/data/cultures.py` | Regierungsform, Lebensspanne, Bauweise, Glaube und Handwerk je Volk |
 | `worldgen/voxel.py` | Chunk-Erzeugung: Schichten, Magma, Höhlen, Lagerstätten, Flüsse, Seen, Grundwasser, Pflanzen |
 | `worldgen/balance.py` | misst die Häufigkeit der Minerale und kalibriert die Platzierung |
 | `worldgen/data/materials.py` | Gesteine, Erze, Edelsteine, arkane Minerale, Wirtsgesteine, Sollhäufigkeit, Oberflächenvorkommen |
