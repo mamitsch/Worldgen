@@ -1,9 +1,13 @@
 """The UI: game state without pygame, and the window drawn headless."""
 import os
 
+import numpy as np
 import pytest
 
-from worldgen import WorldConfig, generate_world
+from worldgen import WorldConfig, generate_world, rpg
+from worldgen.model import Creature
+from gameui import combat
+from gameui.creation import Creation
 from gameui.game import Game, default_actions
 
 
@@ -17,14 +21,28 @@ def game(world):
     return Game(world)
 
 
-def test_party_starts_on_dry_ground(game):
+def _foes(*species):
+    """Placed creatures at their species' own level, two of each."""
+    from worldgen.data import fauna
+    return [Creature(key, fauna.BY_KEY[key].kind, fauna.BY_KEY[key].level, 10 + n, 20 + k, 170, 0, f"pack{k}")
+            for k, key in enumerate(species) for n in range(2)]
+
+
+def _key(pygame, app, key, text=""):
+    app.handle(pygame.event.Event(pygame.KEYDOWN, key=key, mod=0, unicode=text))
+
+
+# ------------------------------------------------------------------ map ----
+def test_party_starts_on_dry_ground_in_the_middle_of_its_cell(game):
     assert game.walkable(game.x, game.y)
     tx, ty = game.tile_xy
     assert not game.world.fields["ocean"][ty, tx]
-    assert len(game.party) == 6
+    assert len(game.party) == 6 and [c.name for c in game.party] == [m.name for m in game.rpg.members]
+    assert game.danger_level() < float(game.world.fields["wild_level"][ty, tx]) + 0.5
 
 
 def test_moving_takes_time_and_stops_at_water(game):
+    game.grace = 99                                    # no encounters in this test
     start, minutes = (game.x, game.y), game.minutes
     moved = sum(game.move(dx, dy) for dx, dy in ((1, 0), (0, 1), (-1, 0), (0, -1)))
     assert game.minutes == minutes + moved
@@ -45,15 +63,17 @@ def test_map_wraps_east_west(game):
     assert game.column(0, -1) is None and game.column(0, game.max_y + 1) is None
 
 
-def test_every_action_runs_and_reports(game):
+def test_map_actions_run_and_report(game):
     for action in default_actions():
+        if action.id == "attack":
+            continue
         before = len(game.log)
         action.run(game)
         assert len(game.log) > before, action.id
     assert game.mode == "local"            # "map" opened the world map, "travel" to the own tile closed it again
 
 
-def test_gather_moves_a_plant_into_the_pack(game):
+def test_gather_puts_a_plant_into_the_pack(game):
     col = game.column(game.x, game.y)
     plants = [(xy, p) for xy, p in col[0].plants.items() if p.kind in ("herb", "shrub") and not col[0].water[xy]]
     if not plants:
@@ -61,9 +81,8 @@ def test_gather_moves_a_plant_into_the_pack(game):
     (lx, ly), plant = plants[0]
     s = game.cfg.chunk_size
     game.x, game.y = game.x // s * s + lx, game.y // s * s + ly
-    carried = sum(i.qty for i in game.character.inventory)
     game.gather()
-    assert sum(i.qty for i in game.character.inventory) == carried + 1
+    assert sum(i.qty for i in game.character.inventory if i.kind == "plant") == 1
     assert game.plant_at(game.x, game.y) is None
 
 
@@ -74,38 +93,13 @@ def test_creatures_come_from_the_generated_cell(game, world):
     area = world.area(cell[0] * e, cell[1] * e, e, e, level=game.cfg.start_level)
     assert set(shown) == {(c.x, c.y) for c in area.creatures if c.layer == 0}
     assert game.cell_levels == {cell: game.cfg.start_level}
-    assert 1 <= game.danger_level() <= 20
     if shown:
         (gx, gy), creature = next(iter(shown.items()))
         assert game.creature_at(gx, gy) is creature
         assert creature.species.replace("_", " ") in game.describe(gx, gy)
-        if game.walkable(gx, gy):
-            game.x, game.y = gx, gy
-            assert game.creatures_near(0)[0][3] is creature
-            before = len(game.log)
-            game.attack()
-            assert creature.species.replace("_", " ") in game.log[before]
-
-
-def test_use_and_cast_change_the_character(game):
-    fighter = game.party[0]
-    game.selected_item = next(i for i, it in enumerate(fighter.inventory) if it.heal)
-    fighter.hp = 10
-    game.use()
-    assert fighter.hp > 10
-    game.active = next(i for i, c in enumerate(game.party) if any(s.heal for s in c.spells))
-    healer = game.character
-    game.selected_spell = next(i for i, s in enumerate(healer.spells) if s.heal)
-    spell = healer.spells[game.selected_spell]
-    points = healer.spell_points[spell.realm][0]
-    game.cast()
-    assert healer.spell_points[spell.realm][0] == points - spell.cost
-    game.rest()
-    assert all(c.hp == c.hp_max for c in game.party)
 
 
 def test_travel_on_the_world_map(game, world):
-    import numpy as np
     ys, xs = np.nonzero(~world.fields["ocean"] & (world.fields["water"] == 0))
     target = next((int(x), int(y)) for x, y in zip(xs, ys) if (x, y) != game.tile_xy)
     game.toggle_map()
@@ -114,6 +108,146 @@ def test_travel_on_the_world_map(game, world):
     assert game.mode == "local" and game.tile_xy == target
 
 
+# ---------------------------------------------------------------- party ----
+def test_sheets_show_the_rules_characters(game):
+    for shown, member in zip(game.party, game.rpg.members):
+        assert (shown.hp, shown.hp_max, shown.level, shown.gold) == (member.hp, member.max_hp, member.level, member.gold)
+        assert len(shown.spells) == len(member.spells)
+        assert sum(i.equipped for i in shown.inventory) == sum(1 for it in member.equipment.values() if it)
+
+
+def test_use_equips_and_rest_and_cast_go_through_the_rules(game):
+    fighter = game.rpg.members[0]
+    game.selected_item = next(i for i, it in enumerate(game.character.inventory) if it.equipped and it.slot == "Weapon")
+    game.use()
+    assert fighter.equipment["weapon"] is None
+    game.selected_item = next(i for i, it in enumerate(game.character.inventory) if it.slot == "Weapon")
+    game.use()
+    assert fighter.equipment["weapon"] is not None
+    game.active = next(i for i, c in enumerate(game.party) if any(s.target == "ally" for s in c.spells))
+    game.refresh()
+    healer = game.member
+    game.selected_spell = next(i for i, s in enumerate(game.character.spells) if s.target == "ally")
+    spell = rpg.SPELL_BY_KEY[game.character.spells[game.selected_spell].key]
+    points = healer.spell_points(spell.realm)
+    game.cast()
+    assert healer.spell_points(spell.realm) == points - spell.cost
+    game.rest()
+    assert healer.spell_points(spell.realm) == points
+
+
+def test_creation_follows_the_rules(world):
+    game = Game(world, create=True)
+    c = game.creation
+    assert game.party == [] and game.busy and not game.move(1, 0) and not game.begin_adventure()
+    c.set_race("elf")
+    c.bonus = 6
+    c._fit_class()
+    assert "samurai" not in c.eligible() and not c.set_class("samurai") and c.set_class("mage")
+    assert all(c.value(a) >= rpg.CLASS_BY_KEY["mage"].requirements.get(a, 0) for a in rpg.ATTRIBUTES if a != "kar")
+    left = c.remaining
+    c.add("spd", 1)
+    assert c.remaining == left - 1 and c.value("spd") == c.minimum("spd") + 1
+    for _ in range(40):
+        c.add("int", 1)
+    assert c.remaining == 0
+    c.add("spd", -1)
+    c.add("spd", -1)
+    assert c.extra["spd"] == 0
+    c.name = "Ysolde"
+    made = c.create()
+    assert made is not None and made.cls_key == "mage" and made.attributes["int"] == c.base("int") + (made.attributes["int"] - c.base("int"))
+    c.name = "Ysolde"
+    assert c.create() is None                           # the name is taken
+    c.fill()
+    assert c.full and len({m.name for m in c.members}) == 6
+    assert game.begin_adventure() and game.creation is None and len(game.party) == 6 and not game.busy
+
+
+def test_level_up_is_taken_on_its_own_screen(game):
+    game.active = next(i for i, m in enumerate(game.rpg.members) if m.cls.spellbooks)
+    game.refresh()
+    m = game.member
+    game.open_levelup()
+    assert game.levelup is None                         # not enough experience yet
+    m.gain_xp(m.xp_next, auto=False)
+    game.refresh()
+    assert m.level == 1 and game.character.owes_choices
+    game.open_levelup()
+    assert m.level == 2 and game.levelup is not None and game.busy
+    skill = next(s for s in game.character.skills if s.trainable)
+    points = m.skill_points
+    game.train(skill.key)
+    assert m.skill_points == points - 1 and m.skill(skill.key) == skill.value + 1
+    if m.spell_picks and m.learnable_spells():
+        known = len(m.spells)
+        game.learn(m.learnable_spells()[0].key)
+        assert len(m.spells) == known + 1
+    game.close_levelup()
+    assert game.levelup is None
+    if m.skill_points:
+        game.open_levelup()                             # the rest can be spent later
+        assert game.levelup is not None and m.level == 2
+
+
+# --------------------------------------------------------------- combat ----
+def test_battle_takes_an_order_per_character_then_plays_the_round(game):
+    battle = combat.Battle(game.rpg, _foes("wolf", "giant_spider"), seed=1)
+    assert [g.species for g in battle.groups] == ["wolf", "giant_spider"] and all(len(g.members) == 2 for g in battle.groups)
+    assert battle.current == 0 and combat.SPELL not in battle.verbs() and combat.BERSERK in battle.verbs()
+    assert battle.choose(combat.SPELL) and battle.orders == {}            # a refusal with a reason, no order
+    assert battle.choose(combat.PARRY) == [] and battle.current == 1
+    battle.back()
+    assert battle.current == 0
+    events = []
+    while battle.round == 0:
+        events = battle.choose(combat.PARRY)
+    assert battle.orders == {} and sum("parries" in e for e in events) >= 1 and battle.current is not None
+
+
+def test_spell_orders_ask_for_power_and_target(game):
+    battle = combat.Battle(game.rpg, _foes("wolf", "giant_spider"), seed=1)
+    aimed = ("one", "group", "groupN")
+    i = next(i for i, c in enumerate(game.party) if any(s.target in aimed for s in c.spells))
+    for _ in range(i):
+        battle.choose(combat.PARRY)
+    spell = rpg.SPELL_BY_KEY[next(s.key for s in game.party[i].spells if s.target in aimed)]
+    assert battle.choose(combat.SPELL, spell="no_such_spell") and battle.pending is None
+    battle.choose(combat.SPELL, spell=spell.key)
+    assert battle.pending is not None and battle.pending.ask == "group"   # power 1 is all a beginner has
+    battle.target(battle.groups[1].index)
+    label, order = battle.orders[i]
+    assert spell.name in label and isinstance(order, rpg.Cast) and order.target in battle.groups[1].members
+
+
+def test_a_fight_ends_and_the_slain_leave_the_map(game):
+    shown = game.creatures_in_cell(game.cell_of(game.x, game.y))
+    foe = next((c for c in shown.values() if game.walkable(c.x, c.y) and c.level <= 2), None)
+    if foe is None:
+        pytest.skip("no weak creature in the start cell")
+    game.x, game.y = foe.x, foe.y
+    for m in game.rpg.members:
+        m.max_hp = m.hp = 500
+    game.attack()
+    battle = game.battle
+    assert battle is not None and game.busy and not game.move(1, 0)
+    assert game.active == battle.current
+    for _ in range(600):
+        if battle.state != combat.ONGOING:
+            break
+        verb = combat.FIGHT if combat.FIGHT in battle.verbs() else combat.PARRY
+        events = battle.choose(verb)
+        if battle.pending is not None:
+            events = battle.target(battle.pending.groups[0])
+        game.battle_events(events)
+    assert battle.state == combat.WON
+    assert game.creature_at(foe.x, foe.y) is None and (foe.x, foe.y, foe.z) in game.slain
+    assert all(m.xp > 0 and m.level == 1 for m in game.rpg.members)      # levels wait for the level-up screen
+    game.end_battle()
+    assert game.battle is None and not game.busy
+
+
+# --------------------------------------------------------------- window ----
 def test_window_layout_and_drawing(game):
     pygame = pytest.importorskip("pygame")
     os.environ["SDL_VIDEODRIVER"] = "dummy"
@@ -130,16 +264,87 @@ def test_window_layout_and_drawing(game):
                 app.draw()
         app.click(app.map_area().center)                     # look at the party's own square
         assert game.cursor == (game.x, game.y)
-        app.handle(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_m, mod=0))
+        _key(pygame, app, pygame.K_m)
         assert game.mode == "world"
         app.draw()
         app.click(app.map_area().center)
         assert game.world_cursor is not None
-        app.handle(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_TAB, mod=0))
+        _key(pygame, app, pygame.K_TAB)
         assert app.tab == 0
         for zoom_step in (1, 1, 1, -1, -1, -1, -1, -1, -1):
             app.local.change_zoom(zoom_step)
             game.mode = "local"
             app.draw()
+    finally:
+        pygame.quit()
+
+
+def test_combat_screen_draws_and_takes_keys(game):
+    pygame = pytest.importorskip("pygame")
+    os.environ["SDL_VIDEODRIVER"] = "dummy"
+    from gameui.app import App
+
+    game.battle = combat.Battle(game.rpg, _foes("wolf", "giant_spider", "zombie", "bubbly_slime"), seed=2)
+    game.battle_events([])
+    app = App(game, (1280, 800))
+    try:
+        app.draw()
+        _key(pygame, app, pygame.K_p)
+        assert len(game.battle.orders) == 1 and game.active == 1
+        _key(pygame, app, pygame.K_BACKSPACE)
+        assert game.battle.orders == {} and game.active == 0
+        app.draw()
+        while game.battle.round == 0:
+            _key(pygame, app, pygame.K_p)
+            app.draw()
+        for m in game.battle.enc.monsters.actors:
+            m.hp = 1
+        for _ in range(200):
+            if game.battle.state != combat.ONGOING:
+                break
+            _key(pygame, app, pygame.K_f if combat.FIGHT in game.battle.verbs() else pygame.K_p)
+            app.draw()
+            if game.battle.pending is not None:
+                box = next(b for b, i in app.battleview.group_rects if i in game.battle.pending.groups)
+                app.click(box.center)                    # pick a group by clicking it
+        assert game.battle.state == combat.WON
+        app.draw()
+        _key(pygame, app, pygame.K_RETURN)
+        assert game.battle is None
+        app.draw()
+    finally:
+        pygame.quit()
+
+
+def test_creation_and_level_up_screens(world):
+    pygame = pytest.importorskip("pygame")
+    os.environ["SDL_VIDEODRIVER"] = "dummy"
+    from gameui.app import App
+
+    game = Game(world, create=True)
+    app = App(game, (1280, 800))
+    try:
+        app.draw()
+        game.creation.name = ""
+        for ch in "Mira":
+            _key(pygame, app, ord(ch.lower()), ch)
+        assert game.creation.name == "Mira"
+        _key(pygame, app, pygame.K_F2)
+        _key(pygame, app, pygame.K_RETURN)
+        assert [m.name for m in game.creation.members] == ["Mira"]
+        app.draw()
+        _key(pygame, app, pygame.K_F3)
+        app.draw()
+        _key(pygame, app, pygame.K_F5)
+        assert game.creation is None and len(game.party) == 6
+        app.draw()
+        m = game.rpg.members[0]
+        m.gain_xp(m.xp_next, auto=False)
+        _key(pygame, app, pygame.K_v)
+        assert game.levelup is not None and m.level == 2
+        app.draw()
+        _key(pygame, app, pygame.K_RETURN)
+        assert game.levelup is None
+        app.draw()
     finally:
         pygame.quit()

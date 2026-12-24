@@ -14,9 +14,9 @@ class WorldConfig:
     width: int = 129
     height: int = 129
     # --- tectonics ---
-    n_plates: int = 14
-    continental_fraction: float = 0.45   # share of plates' area that is continental crust
-    ocean_fraction: float = 0.58         # share of tiles below sea level
+    n_plates: int = 18
+    continental_fraction: float = 0.40   # share of plates' area that is continental crust
+    ocean_fraction: float = 0.64         # share of tiles below sea level
     wrap_x: bool = True                  # planet: the east edge continues at the west edge (cylindrical map)
     ocean_edges: bool = True             # push the open map borders (the polar rows on a planet) below sea level
     max_height_m: float = 6000.0
@@ -26,8 +26,11 @@ class WorldConfig:
     # --- climate ---
     lat_north: float = 75.0              # latitude of the top map row (degrees); the poles lie beyond the map
     lat_south: float = -75.0             # latitude of the bottom map row
-    equator_temp_c: float = 28.0
-    pole_temp_c: float = -20.0
+    axial_tilt_deg: float = 23.5         # tilt of the planet's axis against its orbit: sets the insolation of every
+    #                                      latitude and the strength of the seasons (0 = no seasons, > 54 = hot poles)
+    equator_temp_c: float = 28.0         # annual mean at sea level that an Earth-like tilt gives the equator ...
+    pole_temp_c: float = -20.0           # ... and the pole; other tilts move both through the insolation
+    season_strength: float = 1.0         # scales the summer/winter swing
     lapse_rate_c_per_km: float = 6.5
     # --- hydrology ---
     river_threshold: float = 12.0        # accumulated rainfall (tile-metres/yr) to count as a river
@@ -102,7 +105,7 @@ class WorldConfig:
         k = side / 129.0
         scaled = dict(
             width=side, height=side,
-            n_plates=max(4, round(14 * k ** 0.75)),
+            n_plates=max(4, round(18 * k ** 0.75)),
             n_hotspots=max(1, round(4 * k)),
             n_ley_nodes=max(3, round(9 * k ** 0.75)),
             n_civilizations=max(2, round(8 * k ** 0.75)),

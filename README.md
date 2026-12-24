@@ -71,17 +71,33 @@ Pfeiltasten oder WASD, `1` bis `6` wählt die Figur, `Tab` den Reiter, Klick auf
 
 | Datei | Inhalt |
 | --- | --- |
-| `gameui/party.py` | Sichtmodell der Gruppe (`Character`, `Item`, `Spell`, `Skill`) und Platzhalter-Gruppe |
-| `gameui/game.py` | Spielzustand und Aktionen, ohne pygame: Bewegen, Umsehen, Suchen, Sammeln, Rasten, Reisen |
-| `gameui/mapview.py` | Zeichnen der Umgebung und der Weltkarte |
+| `gameui/party.py` | was die Charakterbögen zeigen, gefüllt aus `worldgen.rpg` |
+| `gameui/creation.py` | Auswahlschritte der Charaktererschaffung |
+| `gameui/game.py` | Spielzustand und Aktionen, ohne pygame: Bewegen, Umsehen, Suchen, Sammeln, Rasten, Reisen, Begegnungen, Stufenaufstieg |
+| `gameui/combat.py` | Kampfablauf ohne pygame: Befehle je Figur, Machtstufe, Ziele, Runden |
+| `gameui/mapview.py` | Zeichnen der Umgebung, der Weltkarte und des Kampfbilds |
 | `gameui/app.py` | Fenster, Aufteilung, Reiter, Eingaben |
 
 Tiere und Monster der Umgebung kommen aus dem Generator (`area.creatures`): Tiere als Kreise, alles andere
 als Rauten, die Farbe zeigt die Stufe. Die Zelle, in der die Gruppe startet, hat die Startstufe, alle
 anderen die Wildnisstufe. Die Kreaturen stehen noch still.
 
-Die Gruppe ist ein Platzhalter im Stil von Wizardry 7. Kampf (`Attack`) und Zauberwirkung (`Cast`) werden
-angeschlossen, sobald das Charakter- und Kampfsystem da ist; neue Aktionen kommen in `default_actions()`.
+**Erschaffung.** Das Spiel beginnt mit der Charaktererschaffung wie in Wizardry: Volk wählen, Bonuspunkte
+würfeln, Klasse nach Mindestwerten, restliche Punkte auf die Attribute verteilen. Bis zu sechs Figuren,
+`Companions` füllt freie Plätze mit fertigen Gefährten. `--quick` überspringt die Erschaffung.
+
+**Kampf.** Tritt die Gruppe neben ein feindliches Wesen (alles außer gewöhnlichen Tieren) oder greift
+sie mit `Attack` an, weicht die Karte dem Kampfbild: die Gegner in bis zu vier Gruppen, rechts bleibt die
+Gruppe. Jede Figur bekommt der Reihe nach einen Befehl (Fight, Parry, Spell, Use, Run, dazu je nach Klasse
+Hide, Berserk, Breathe, Dispel); die Aktionsleiste zeigt immer die Befehle der Figur, die dran ist.
+Zauber fragen nach Machtstufe und Ziel. Danach läuft die Runde ab und steht im Protokoll.
+`python -m gameui --battle` startet direkt in einem Kampf.
+
+**Stufenaufstieg.** Erfahrung gibt es nach dem Sieg, die Stufe selbst nimmt man mit `Level` (Taste `V`):
+Der Bildschirm zeigt, was die Stufe gebracht hat, und lässt Skillpunkte und neue Zauber verteilen.
+
+Alle Regeln kommen aus `worldgen.rpg`; die UI würfelt nichts selbst. Gesammelte Pflanzen liegen vorerst
+nur im Gepäck der Gruppe. Neue Aktionen kommen in `default_actions()`.
 
 ## Maßstab (wie Dwarf Fortress)
 
@@ -98,6 +114,19 @@ und unteren Rand. Ein Startgebiet darf über die Datumsgrenze reichen.
 
 Ein Startgebiet ist nur ein Fenster auf die Welt. Jede Regionskachel hängt allein von Konfiguration und
 Position ab, deshalb passen Gebiete nahtlos aneinander, egal in welcher Reihenfolge sie entstehen.
+
+## Plausibilität prüfen
+
+```bash
+python -m worldgen.review                       # 8 Welten: Klimazonen, Biome, Geologie, mit Vergleichswerten der Erde
+python -m worldgen.review --tilt 0 --seeds 1 2  # dieselbe Messung für einen Planeten ohne Achsneigung
+```
+
+Die Temperatur folgt der Sonneneinstrahlung: `axial_tilt_deg` (Standard 23,5°) bestimmt, wie viel Sonne jeder
+Breitengrad im Jahr bekommt und wie stark Sommer und Winter auseinanderliegen. Felder dazu: `temperature`
+(Jahresmittel), `temp_summer`, `temp_winter`, `seasonality`, `continentality`. `tests/test_plausibility.py`
+sichert die Zusammenhänge ab (kalte Pole, Regengürtel, Regenschatten, Biome in ihrer Klimazone, Gebirge an
+Plattengrenzen, Ozeane mit Schelf und Tiefsee).
 
 ## Aufbau
 
@@ -170,3 +199,88 @@ Plan und Architektur stehen im Dokument "Weltgenerator: Plan und Architektur".
   dasselbe Rudel. `fauna_density`, `start_level`, `level_edge_band`, `wild_level_min` und
   `wizardry_share` stellen das ein.
 
+
+## Charaktere und Kampf (nach Wizardry VI/VII)
+
+`worldgen/rpg/` ist das Regelwerk für Charaktere und rundenbasierten Kampf, als reine Logik ohne Grafik.
+Es hängt nur an `worldgen.core` (Zufall aus dem Seed), an der Völkerliste `data/races.py` und an der
+Kreaturenliste `data/fauna.py`.
+
+```bash
+python -m worldgen.rpg --seed 7 --level 3 --foes wolf:3 zombie:2   # Gruppe auswürfeln und kämpfen lassen
+python -m pytest tests/test_rpg.py                                  # 29 Tests, ca. 3 s
+```
+
+```python
+from worldgen.rpg import *
+
+# Erschaffung wie in Wizardry: Volk wählen, Bonuspunkte würfeln, Klasse nach Mindestwerten
+bonus = roll_bonus_points(rng)                       # meist 6 bis 11, selten viel mehr
+eligible_classes("felpurr", bonus, sex="female")     # welche Klassen damit erreichbar sind
+vi = create_character("Vi", "felpurr", "samurai", sex="female", bonus=bonus, allocate={"spd": 2})
+party = create_party([("Brenna", "dwarf", "fighter"), ("Sil", "elf", "mage"), ...], seed=7)
+
+# Stufenaufstieg: automatisch, oder Schritt für Schritt für einen Aufstiegsbildschirm
+vi.gain_xp(5000)                                     # steigt sofort auf, verteilt selbst
+up = vi.level_up(auto_train=False, auto_spells=False)   # LevelUp: Trefferpunkte, Attribute, Punkte
+vi.train("sword", 3); vi.learn_spell(vi.learnable_spells()[0].key)
+vi.sheet()                                           # alles als einfache Daten (für UI und JSON)
+
+# Kampf: alle wählen, dann wird die Runde nach Initiative ausgespielt
+fight = encounter_from_creatures(party, area.creatures[:5], seed=1)   # platzierte Kreaturen der Fauna
+fight.options(vi)                                    # erlaubte Aktionen und Ziele dieser Runde
+events = fight.round({vi: Attack(0), sil: Cast("sleep", 2, 0)})   # ohne Befehl handelt die Figur selbst
+[e.text for e in events]; fight.state()              # Protokoll und Zustand beider Seiten
+result = fight.run()                                 # oder bis zum Ende: Sieger, Erfahrung, Gold
+cast_outside_combat(odo, SPELL_BY_KEY["heal_wounds"], 2, target=vi)   # Zaubern im Lager
+use_item_outside_combat(vi, "heal_potion")           # Trank oder Schriftrolle im Lager, ohne Zauberpunkte
+```
+
+| Datei | Inhalt |
+| --- | --- |
+| `rpg/rules.py` | Attribute, Reiche, Zustände, Reichweiten, Würfel; `Rules` mit allen Stellschrauben |
+| `rpg/races.py` | Startwerte, Resistenzen und Fähigkeiten der 22 spielbaren Völker |
+| `rpg/classes.py` | die 14 Klassen: Mindestwerte, Trefferwürfel, Zauberbücher, Skills, Erfahrungstabelle |
+| `rpg/skills.py` | 34 Skills: Waffen, Körper, Wissen, persönliche Skills |
+| `rpg/spells.py` | 96 Zauber in 6 Reichen und 4 Zauberbüchern, Machtstufen 1 bis 7 |
+| `rpg/items.py` | Waffen, Rüstungen, Tränke, Schriftrollen, Instrumente; Startausrüstung je Klasse |
+| `rpg/character.py` | `Character`, `Party`: Erschaffung, Stufenaufstieg, Klassenwechsel, Ausrüstung, Rast |
+| `rpg/monsters.py` | `MonsterTemplate`: Kampfwerte aus Stufe, Art und Größe; Adapter für `data/fauna.py` |
+| `rpg/magic.py` | Zaubern: Kosten, Versprecher (Oratory), Resistenz, Wirkungen; `Event` |
+| `rpg/combat.py` | `Encounter`: Reihen und Reichweiten, Initiative, Angriffe, Wolken, Beschwörungen, Flucht, Gegner-KI |
+
+**Charaktere.** Acht Attribute (Stärke, Intelligenz, Frömmigkeit, Vitalität, Geschick, Tempo, Persönlichkeit,
+Karma, höchstens 18). Jedes Volk hat Startwerte, die Klasse verlangt Mindestwerte, die Lücke füllen die
+gewürfelten Bonuspunkte. Die elf Wizardry-Völker haben ihre Werte aus den Spielen, die übrigen elf
+(Goblins, Kobolde, T'Rang, Umpani, Rattkin ...) eigene Werte im selben Rahmen. Beim Aufstieg gibt es
+Trefferpunkte nach Klassenwürfel und Vitalität, Attributszuwächse, Skillpunkte, neue Zauber und
+Zauberpunkte je Reich. Waffen- und Körperskills wachsen außerdem durch Benutzen. Der Klassenwechsel setzt
+auf Stufe 1 und die Mindestwerte der neuen Klasse zurück, Trefferpunkte, Skills und Zauber bleiben.
+
+**Magie.** Ein Zauber kostet Grundkosten mal Machtstufe aus dem Punktevorrat seines Reichs (Feuer, Wasser,
+Luft, Erde, Geist, Göttlich). Die höchste Machtstufe hängt am Skill im Zauberbuch (18, 36, 54, 72, 90, 98).
+Gesprochene Zauber können misslingen oder zurückschlagen, dagegen hilft Oratory; Alchemie wird nicht
+gesprochen und trotzt dem Verstummen.
+
+**Kampf.** Die Gruppe steht in zwei Reihen (die ersten drei vorn), die Gegner in Gruppen hintereinander.
+Kurze Waffen reichen nur von vorn nach vorn, Stangenwaffen eine Reihe weiter, Fernwaffen und Zauber
+überallhin; fällt eine Reihe, rückt die nächste auf. Trefferchance aus Stufe, Klasse, Waffenskill,
+Geschick und Rüstungsklasse des Ziels (10 ist ungerüstet, kleiner ist besser). Mehrere Angriffe und
+Schwünge pro Runde nach Stufe, Tempo und Geschick. Zustände: schlafend, gelähmt, vergiftet, versteinert,
+wahnsinnig, geblendet, übel, juckend, verängstigt, krank, verstummt, verlangsamt. Klassenfähigkeiten:
+tödlicher Treffer (Samurai, Ninja, Mönch), Verstecken und Hinterhalt (Dieb, Ninja, Mönch), Untote bannen
+(Priester, Bischof, Lord), Berserker (Kämpfer), Säureatem (Dracon), Lieder ohne Zauberpunkte (Barde).
+
+**Monster.** Die Arten kommen aus `data/fauna.py`, ihre Stufe (1 bis 20) ist dieselbe Skala wie die
+Charakterstufe. `MonsterTemplate.from_creature` leitet Trefferpunkte, Rüstung, Angriffe, Resistenzen,
+Immunitäten und Erfahrung aus Stufe, Art und Größe ab; einzelne Werte lassen sich je Art überschreiben.
+Einzelgänger sind zäher als Rudeltiere gleicher Stufe. Eingestellt per Simulation: eine Gruppe aus sechs
+Charakteren mit Startausrüstung und Autopilot gewinnt gegen Gegner ihrer Stufe in gut neun von zehn Kämpfen
+und verliert dabei etwa ein Fünftel ihrer Trefferpunkte; drei Stufen darüber gewinnt sie noch etwa zwei
+von drei. Ein Stufenaufstieg braucht rund 15 bis 25 solcher Kämpfe.
+
+**Herkunft der Zahlen.** Volkswerte, Klassenanforderungen, Skill- und Zauberlisten, Reiche, Kosten und die
+Schwellen der Machtstufen folgen Wizardry VI/VII (Zauberliste und Schwellen im Netz geprüft, der Rest aus
+dem Gedächtnis und noch gegen das Handbuch zu prüfen). Die Kampfformeln der Originale sind nicht
+veröffentlicht; Trefferchance, Schaden, Initiative, Monsterwerte und Erfahrung sind eigene Formeln im Stil
+der Vorlage. Die Wizardry-Namen sind Platzhalter wie im übrigen Projekt.

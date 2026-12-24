@@ -1,0 +1,24 @@
+"""Characters and combat after Wizardry VI/VII (logic only, no rendering).
+
+    from worldgen.rpg import create_party, Encounter, SAMPLE_MONSTERS, Attack, Cast
+
+    party = create_party([("Brenna", "dwarf", "fighter"), ("Sil", "elf", "mage")], seed=7)
+    wolves = SAMPLE_MONSTERS["wolf"].spawn_group(party_rng, 3)
+    fight = Encounter(party, [wolves], seed=1)
+    fight.round({party.members[1]: Cast("sleep", 1, 0)})
+    result = fight.run()
+"""
+from .character import (Character, LevelUp, Party, create_character, create_party, eligible_classes,
+                        points_needed, roll_bonus_points)
+from .classes import CLASS_BY_KEY, CLASSES, CharacterClass
+from .combat import (Attack, Breathe, Cast, Defend, Dispel, Encounter, Flee, Hide, Result, UseItem,
+                     encounter_from_creatures)
+from .items import ITEM_BY_KEY, ITEMS, Item
+from .magic import Event, cast, cast_outside_combat, use_item_outside_combat
+from .monsters import SAMPLE_MONSTERS, Monster, MonsterTemplate
+from .races import PLAYABLE, PROFILE_BY_KEY, RaceProfile
+from .rules import ATTRIBUTES, DEFAULT_RULES, REALMS, Dice, Rules
+from .skills import SKILL_BY_KEY, SKILLS, Skill
+from .spells import SPELL_BY_KEY, SPELLS, Spell
+
+__all__ = [n for n in dir() if not n.startswith("_")]
