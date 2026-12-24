@@ -11,8 +11,10 @@ from __future__ import annotations
 import numpy as np
 
 from ..core import grid_fbm, mix, py_rng, wrap_delta
+from ..data import flora
 from ..data import materials as M
 from ..model import CavernLayer, GeoProvince, Layer, StrataColumn, World
+from . import groundwater
 from .biomes import Biome, CATEGORY
 
 
@@ -69,6 +71,14 @@ def run(world: World) -> None:
         CavernLayer(2, int(span * 0.50), 18, round(rng.uniform(0.3, 0.5), 2), 34.0, water=True),
         CavernLayer(3, int(span * 0.76), 20, round(rng.uniform(0.35, 0.55), 2), 44.0, water=False, magma=True),
     ]
+    # every world misses a few cavern species, so its underworld has a character of its own
+    for cav in world.caverns:
+        species = [s.key for s in flora.cavern_species(cav.id)]
+        plain = [k for k in species if flora.BY_KEY[k].alignment is None and not flora.BY_KEY[k].min_flux]
+        for gone in rng.sample(plain, min(2, max(0, len(plain) - 4))):
+            species.remove(gone)
+        cav.flora = species
+    groundwater.run(world)
 
 
 _SOIL_BY_CATEGORY = {"ocean": ("pelagic_ooze", 2), "lake": ("silt", 3), "glacier": ("gravel", 1), "tundra": ("frozen_soil", 2),

@@ -48,6 +48,7 @@ class River:
     discharge: float                # at the mouth
     tributary_of: int | None
     mouth: str                      # "ocean" | "lake" | "river" | "map_edge"
+    levels: list[float] = field(default_factory=list)   # water level (m) at each path tile, never rising downstream
 
 
 @dataclass
@@ -147,13 +148,38 @@ class CavernLayer:
     passage_scale: float            # horizontal feature size in voxels
     water: bool
     magma: bool = False
+    flora: list[str] = field(default_factory=list)      # species growing on this layer's floors
+
+
+@dataclass
+class Aquifer:
+    """A connected body of water-bearing ground on the world map."""
+    id: int
+    name: str
+    kind: str                       # "soil" | "bedrock" | "karst"
+    host: str                       # the permeable material that carries the water
+    tiles: int
+    heavy_fraction: float           # share of its tiles with a heavy (fast) flow
+    mean_depth_z: float             # water table, z-levels below the surface
+    centroid: tuple[float, float]
+
+
+@dataclass
+class Plant:
+    """One tree, shrub, herb or cave fungus of a detailed area."""
+    species: str
+    kind: str
+    x: int                          # global voxel coordinates of the voxel it stands in
+    y: int
+    z: int
+    layer: int = 0                  # 0 = surface, 1..3 = cavern layer
 
 
 @dataclass
 class Deposit:
     id: str
     mineral: str
-    form: str
+    form: str                                    # vein | cluster | cluster_small | spire | lens | placer
     host: str
     center: tuple[int, int, int]                 # global voxel coordinates
     points: list[tuple[float, float, float]]     # polyline (vein/spire) or [center]
@@ -213,6 +239,10 @@ class Tile:
     biome: str
     region: int
     water: str
+    vegetation: float
+    tree_cover: float
+    water_table_z: float
+    aquifer: str
     discharge: float
     province: int
 
@@ -239,13 +269,17 @@ class World:
         self.ley_lines: list[LeyLine] = []
         self.provinces: list[GeoProvince] = []
         self.caverns: list[CavernLayer] = []
+        self.aquifers: list[Aquifer] = []
         self.civilizations: list[Civilization] = []
         self.sites: list[Site] = []
         self.events: list[HistoricalEvent] = []
-        self.river_segments: dict[tuple[int, int], list[tuple[float, float, float, float, float]]] = {}
+        # per tile: (x0, y0, x1, y1, discharge, level0_m, level1_m) of the river segments touching it
+        self.river_segments: dict[tuple[int, int], list[tuple]] = {}
         self._columns: dict[tuple[int, int], StrataColumn] = {}
         self._chunks: dict[tuple[int, int], "object"] = {}
         self._deposit_cells: dict[tuple, list[Deposit]] = {}
+        self._surface_cells: dict[tuple, list[Deposit]] = {}
+        self._flora: dict[tuple[int, int], dict] = {}
 
     # ------------------------------------------------------------ views ----
     @property
@@ -270,6 +304,10 @@ class World:
             biome=Biome(int(f["biome"][y, x])).name.lower(),
             region=int(f["region"][y, x]),
             water=("none", "ocean", "lake", "river")[int(f["water"][y, x])],
+            vegetation=round(float(f["vegetation"][y, x]), 1),
+            tree_cover=round(float(f["tree_cover"][y, x]), 1),
+            water_table_z=round(float(f["water_table"][y, x]), 1),
+            aquifer=("none", "light", "heavy")[int(f["aquifer"][y, x])],
             discharge=round(float(f["discharge"][y, x]), 1),
             province=int(f["province"][y, x]),
         )
@@ -280,6 +318,14 @@ class World:
             from .stages.geology import build_column
             self._columns[key] = build_column(self, x, y)
         return self._columns[key]
+
+    def flora(self, x: int, y: int) -> dict:
+        """Plant species of a world tile: {"tree": [(species, share), ...], "undergrowth": [...]}."""
+        key = (x, y)
+        if key not in self._flora:
+            from .stages.vegetation import tile_flora
+            self._flora[key] = tile_flora(self, x, y)
+        return self._flora[key]
 
     def chunk(self, cx: int, cy: int):
         if self.config.wrap_x:
@@ -335,7 +381,7 @@ class World:
             "deepest_m": round(float(f["elevation"].min())),
             "plates": len(self.plates), "volcanoes": len(self.volcanoes),
             "rivers": len(self.rivers), "lakes": len(self.lakes), "regions": len(self.regions),
-            "ley_nodes": len(self.ley_nodes), "provinces": len(self.provinces),
+            "ley_nodes": len(self.ley_nodes), "provinces": len(self.provinces), "aquifers": len(self.aquifers),
             "civilizations": len(self.civilizations),
             "fallen_civilizations": sum(1 for c in self.civilizations if c.fallen is not None),
             "sites": len(self.sites), "ruins": sum(1 for s in self.sites if s.ruined is not None),

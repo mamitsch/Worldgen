@@ -163,14 +163,18 @@ def run(world: World) -> None:
         mouth = "river" if parent is not None else ("map_edge" if j < 0 else "ocean" if oflat[j] else "lake")
         tiles = [(i % W, i // W) for i in reversed(path)]
         world.rivers.append(River(rid, "River " + make_name(rng), tiles, round(float(aflat[start]), 1), parent, mouth))
+    level = water_levels(world, filled, recv, lake_id)
+    vflat = level.ravel()
+    for r in world.rivers:
+        r.levels = [round(float(level[y, x]), 1) for x, y in r.path]
     for i in np.nonzero(rivflat)[0].tolist():
         j = int(rflat[i])
-        if j < 0:
+        if j < 0 or (lflat[i] >= 0 and lflat[i] == lflat[j]):      # inside a lake the lake itself is the water body
             continue
         x0, y0, y1 = i % W + 0.5, i // W + 0.5, j // W + 0.5
         dxw = j % W - i % W
         x1 = x0 + (dxw - W if dxw > 1 else dxw + W if dxw < -1 else dxw)     # keep the segment short across the date line
-        seg = (x0, y0, x1, y1, float(aflat[i]))
+        seg = (x0, y0, x1, y1, float(aflat[i]), float(vflat[i]), float(vflat[j]))
         segments.setdefault((i % W, i // W), []).append(seg)
         segments.setdefault((j % W, j // W), []).append(seg)
     world.river_segments = segments
@@ -179,4 +183,27 @@ def run(world: World) -> None:
     water[is_river] = WATER_RIVER
     water[lake_id >= 0] = WATER_LAKE
     water[ocean] = WATER_OCEAN
-    f.update(filled=filled, receiver=recv, discharge=acc, water=water, lake=lake_id)
+    f.update(filled=filled, receiver=recv, discharge=acc, water=water, lake=lake_id, water_level=level)
+
+
+def water_levels(world: World, filled: np.ndarray, recv: np.ndarray, lake_id: np.ndarray) -> np.ndarray:
+    """Water level (metres) of the stream draining every land tile.
+
+    A stream runs one z-level below its banks and takes the lake level inside
+    a lake. Levels are fixed from the outlets upstream, so that a tile is never
+    lower than the tile it drains into: followed downstream, the water level
+    falls or stays flat all the way to the sea. The voxel stage interpolates
+    these levels along each river segment.
+    """
+    cfg = world.config
+    elev, ocean = world.fields["elevation"], world.fields["ocean"]
+    lake_level = np.array([l.level_m for l in world.lakes] + [0.0])[lake_id]
+    base = np.where(lake_id >= 0, lake_level, elev - cfg.meters_per_z)
+    base = np.where(ocean, 0.0, np.maximum(base, 0.0)).ravel().tolist()
+    r = recv.ravel().tolist()
+    order = np.argsort(np.where(ocean, -np.inf, filled).ravel(), kind="stable").tolist()
+    for i in order:                      # outlets first: a receiver is always settled before its sources
+        j = r[i]
+        if j >= 0 and base[j] > base[i]:
+            base[i] = base[j]
+    return np.array(base).reshape(filled.shape)
