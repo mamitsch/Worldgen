@@ -49,6 +49,17 @@ def world_to_dict(world: World, include_fields: bool = False) -> dict:
         "civilizations": [asdict(c) for c in world.civilizations],
         "sites": [asdict(s) for s in world.sites],
         "events": [asdict(e) for e in world.events],
+        # history stage
+        "languages": {k: v.name for k, v in world.languages.items()},
+        "figures": [asdict(o) for o in world.figures],
+        "dynasties": [asdict(o) for o in world.dynasties],
+        "deities": [asdict(o) for o in world.deities],
+        "religions": [asdict(o) for o in world.religions],
+        "artifacts": [asdict(o) for o in world.artifacts],
+        "books": [asdict(o) for o in world.books],
+        "trade_routes": [asdict(o) for o in world.trade_routes],
+        "wars": [asdict(o) for o in world.wars],
+        "ruin_plans": [world.site_plan(s.id).to_dict() for s in world.sites if s.ruined is not None],
     }
     if include_fields:
         d["fields"] = {k: np.round(v.astype(float), 2).tolist() for k, v in world.fields.items()}
@@ -61,4 +72,6 @@ def save_world(world: World, out_dir: str | Path) -> Path:
     (out / "world.json").write_text(json.dumps(world_to_dict(world), indent=1))
     np.savez_compressed(out / "fields.npz", **world.fields)
     (out / "map.txt").write_text(ascii_map(world) + "\n\n" + LEGEND + "\n")
+    from .history.legends import overview
+    (out / "legends.txt").write_text(overview(world) + "\n")
     return out

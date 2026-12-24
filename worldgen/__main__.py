@@ -16,6 +16,9 @@ def main() -> None:
     ap.add_argument("--out", help="directory for world.json, fields.npz and map.txt")
     ap.add_argument("--map", action="store_true", help="print the text map")
     ap.add_argument("--tile", nargs=2, type=int, metavar=("X", "Y"), help="describe one tile, its strata and a voxel chunk")
+    ap.add_argument("--legends", action="store_true", help="print peoples, wars, ruins, artifacts and lost books")
+    ap.add_argument("--civ", type=int, metavar="ID", help="chronicle of one civilisation")
+    ap.add_argument("--site", type=int, metavar="ID", help="describe one site or ruin with its floor plan")
     args = ap.parse_args()
 
     size = int(args.size) if args.size.isdigit() else args.size
@@ -40,6 +43,15 @@ def main() -> None:
         info["world_tiles"] = [(t["x"], t["y"], t["biome"]) for t in info["world_tiles"]]
         print(json.dumps(info, indent=1))
         print("area materials:", json.dumps(area.material_counts()))
+    if args.legends or args.civ is not None or args.site is not None:
+        from .history import legends
+        if args.legends:
+            print(legends.overview(world))
+        if args.civ is not None:
+            print(legends.describe_civ(world, args.civ))
+            print("\n".join(legends.chronicle(world, args.civ)))
+        if args.site is not None:
+            print(legends.describe_site(world, args.site))
     if args.out:
         print("saved to", save_world(world, args.out))
 
