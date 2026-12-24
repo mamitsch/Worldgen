@@ -6,7 +6,10 @@ import pygame
 from .game import Action, Game, default_actions, direction, nice
 from . import combat
 from .mapview import BattleView, LocalMap, WorldMap, creature_colour
-from .party import ATTRIBUTES, EQUIP_SLOTS, REALMS, SKILL_CATEGORIES
+from worldgen import rpg
+
+from .creation import ALLOCATABLE, PARTY_SIZE
+from .party import ATTRIBUTE_NAMES, ATTRIBUTES, EQUIP_SLOTS, REALMS, SKILL_CATEGORIES
 
 TABS = ("Character", "Inventory", "Spellbook", "Skills", "Journal")
 MIN_SIZE = (960, 600)
@@ -111,6 +114,7 @@ class App:
     def draw(self) -> None:
         self.rects = layout(*self.screen.get_size())
         self.hits = []
+        self.game.refresh()
         self.screen.fill(BG)
         self.draw_map(self.rects["map"])
         self.draw_sheet(self.rects["sheet"])
@@ -126,6 +130,12 @@ class App:
         g = self.game
         self.panel(rect)
         area = self.map_area()
+        if g.creation is not None:
+            self.draw_creation(rect, area)
+            return
+        if g.levelup is not None:
+            self.draw_levelup(rect, area)
+            return
         if g.battle is not None:
             self.draw_battle(rect, area)
             return
@@ -145,28 +155,32 @@ class App:
 
     def draw_battle(self, rect: pygame.Rect, area: pygame.Rect) -> None:
         g, b = self.game, self.game.battle
-        live = [(i, grp) for i, grp in enumerate(b.groups) if grp.alive]
-        self.battleview.draw(self.screen, area, highlight=b.pending is not None, floor=area.bottom - 14 - 22 * len(live))
+        live = b.groups
+        asking = b.pending is not None and b.pending.ask == "group"
+        self.battleview.draw(self.screen, area, highlight=asking, floor=area.bottom - 14 - 22 * len(live))
         clock_w = self.text(g.clock(), (rect.right - 10, rect.y + 6), "body", DIM, "right")
-        title = {combat.ONGOING: f"Combat, round {b.encounter.round + 1}", combat.WON: "Victory",
+        title = {combat.ONGOING: f"Combat, round {b.round + 1}", combat.WON: "Victory",
                  combat.LOST: "Defeat", combat.FLED: "Escaped"}[b.state]
         used = self.text(title, (rect.x + 10, rect.y + 5), "bold", ACCENT)
         self.text(g.place_name(), (rect.x + 22 + used, rect.y + 6), "body", DIM, max_width=rect.w - clock_w - used - 50)
         y = area.bottom - 8 - 22 * len(live)                 # the groups by number, as on the Wizardry screen
-        strip = pygame.Surface((area.w, 22 * len(live) + 12), pygame.SRCALPHA)
-        strip.fill((14, 12, 10, 190))
-        self.screen.blit(strip, (area.x, y - 6))
-        for i, grp in live:
+        if live:
+            strip = pygame.Surface((area.w, 22 * len(live) + 12), pygame.SRCALPHA)
+            strip.fill((14, 12, 10, 190))
+            self.screen.blit(strip, (area.x, y - 6))
+        for n, grp in enumerate(live):
             row = pygame.Rect(area.x + 6, y, area.w - 12, 21)
-            if b.pending is not None:
-                self.list_row(row, False, lambda _pos, i=i: self.battle_target(i))
-            self.text(f"{i + 1}", (row.x + 6, y + 2), "bold", ACCENT)
-            self.text(grp.name, (row.x + 28, y + 2), "bold", TEXT, max_width=row.w - 260)
+            can = asking and grp.index in b.pending.groups
+            if can:
+                self.list_row(row, False, lambda _pos, i=grp.index: self.battle_do(b.target(i)))
+            self.text(f"{n + 1}", (row.x + 6, y + 2), "bold", ACCENT)
+            self.text(grp.name, (row.x + 28, y + 2), "bold", TEXT if can or not asking else DIM, max_width=row.w - 260)
             self.text(f"{nice(grp.kind)}, level {grp.level}", (row.right - 6, y + 2), "body", DIM, "right")
             y += 22
-        if b.pending is not None:
+        if asking:
             for box, i in self.battleview.group_rects:
-                self.hits.append((box, lambda _pos, i=i: self.battle_target(i)))
+                if i in b.pending.groups:
+                    self.hits.append((box, lambda _pos, i=i: self.battle_do(b.target(i))))
         if b.state != combat.ONGOING:
             banner = pygame.Rect(0, 0, 300, 54)
             banner.center = (area.centerx, area.y + area.h // 3)
@@ -174,20 +188,26 @@ class App:
             pygame.draw.rect(self.screen, ACCENT, banner, 2, border_radius=6)
             self.text(title, (banner.centerx, banner.y + 16), "title", ACCENT, "center")
 
+    def battle_do(self, events: list[str]) -> None:
+        self.game.battle_events(events)
+        self.log_scroll = 0
+
     def battle_order(self, verb: str) -> None:
         g = self.game
-        g.battle_events(g.battle.choose(verb, spell=g.selected_spell, item=g.selected_item))
-        self.log_scroll = 0
+        c = g.character
+        spell = c.spells[min(g.selected_spell, len(c.spells) - 1)].key if c.spells else ""
+        item = c.inventory[min(g.selected_item, len(c.inventory) - 1)].key if c.inventory else ""
+        if verb == combat.SPELL:
+            self.tab = TABS.index("Spellbook")
+        elif verb == combat.USE:
+            self.tab = TABS.index("Inventory")
+        self.battle_do(g.battle.choose(verb, spell=spell, item=item))
 
-    def battle_target(self, group: int) -> None:
-        self.game.battle_events(self.game.battle.target(group))
-        self.log_scroll = 0
+
 
     def battle_back(self) -> None:
-        b = self.game.battle
-        b.back()
-        if b.current is not None:
-            self.game.active = b.current
+        self.game.battle.back()
+        self.game.battle_events([])
 
     def draw_orders(self, rect: pygame.Rect) -> None:
         """The action panel during a fight: the orders of the character whose turn it is."""
@@ -200,47 +220,65 @@ class App:
             self.button(pygame.Rect(inner.x, inner.y + 36, 180, 48), "Continue", lambda _pos: g.end_battle(), hint="ENTER")
             return
         i = b.current
+        if i is None:
+            return
         c = g.party[i]
         self.text(f"{c.name}'s orders", (inner.x, inner.y), "title", ACCENT)
         self.text(f"{c.race} {c.profession}, {c.hp} / {c.hp_max} hit points", (inner.right, inner.y + 3), "body", DIM, "right")
         y = inner.y + 32
-        if b.pending is not None:
-            what = c.spells[min(b.pending.spell, len(c.spells) - 1)].name if b.pending.verb == combat.SPELL else "Fight"
-            self.text(f"{what}: pick the target group, by click or number.", (inner.x, y + 4), "body", TEXT)
-            x = inner.x
-            live = b.live_groups()
-            tw = min(170, (inner.w - 110) // max(1, len(live)) - 6)
-            for gi in live:
-                self.button(pygame.Rect(x, y + 34, tw, 48), b.groups[gi].name, lambda _pos, gi=gi: self.battle_target(gi),
-                            hint=str(gi + 1))
-                x += tw + 6
-            self.button(pygame.Rect(inner.right - 100, y + 34, 100, 48), "Back", lambda _pos: self.battle_back(), hint="BKSP")
+        back = pygame.Rect(inner.right - 92, y + 30, 92, 48)
+        p = b.pending
+        if p is not None:
+            self.button(back, "Back", lambda _pos: self.battle_back(), hint="BKSP")
+            room = inner.w - 104
+            if p.ask == "power":
+                self.text(f"{p.label}: how much power? Each level costs {p.spell.cost} {p.spell.realm} points.",
+                          (inner.x, y + 2), "body", TEXT, max_width=inner.w)
+                for n in range(1, p.max_power + 1):
+                    self.button(pygame.Rect(inner.x + (n - 1) * 62, y + 30, 56, 48), str(n),
+                                lambda _pos, n=n: self.battle_do(b.power(n)), hint=f"{n * p.spell.cost} pts")
+            elif p.ask == "group":
+                self.text(f"{p.label}: pick the target group, by click or number.", (inner.x, y + 2), "body", TEXT)
+                live = [grp for grp in b.groups if grp.index in p.groups]
+                tw = min(170, room // max(1, len(live)) - 6)
+                for k, grp in enumerate(live):
+                    number = b.groups.index(grp) + 1
+                    self.button(pygame.Rect(inner.x + k * (tw + 6), y + 30, tw, 48), grp.name,
+                                lambda _pos, i=grp.index: self.battle_do(b.target(i)), hint=str(number))
+            else:
+                self.text(f"{p.label}: pick who receives it, by click or number.", (inner.x, y + 2), "body", TEXT)
+                tw = room // max(1, len(g.party)) - 6
+                for k, ally in enumerate(g.party):
+                    self.button(pygame.Rect(inner.x + k * (tw + 6), y + 30, tw, 48), ally.name,
+                                lambda _pos, k=k: self.battle_do(b.ally(k)), hint=str(k + 1), dim=not ally.alive)
             return
         verbs = b.verbs()
-        labels = {combat.FIGHT: ("Fight", "F"), combat.PARRY: ("Parry", "P"), combat.SPELL: ("Spell", "S"),
-                  combat.USE: ("Use", "U"), combat.RUN: ("Run", "R")}
-        n = len(combat.VERBS) + 1
+        keys = {combat.FIGHT: "F", combat.PARRY: "P", combat.SPELL: "S", combat.USE: "U", combat.RUN: "R",
+                combat.HIDE: "H", combat.BERSERK: "B", combat.BREATHE: "A", combat.DISPEL: "D"}
+        shown = list(combat.VERBS[:5]) + [v for v in combat.VERBS[5:] if v in verbs]
+        n = len(shown) + 1
         bw = (inner.w - 6 * (n - 1)) // n
-        for k, verb in enumerate(combat.VERBS):
-            label, key = labels[verb]
+        for k, verb in enumerate(shown):
             box = pygame.Rect(inner.x + k * (bw + 6), y, bw, 52)
             if verb in verbs:
-                self.button(box, label, lambda _pos, verb=verb: self.battle_order(verb), hint=key)
+                self.button(box, combat.LABELS[verb], lambda _pos, verb=verb: self.battle_order(verb), hint=keys[verb])
             else:
                 pygame.draw.rect(self.screen, BORDER, box, 1, border_radius=4)
-                self.text(label, (box.centerx, box.centery - 9), "bold", (90, 84, 74), "center")
+                self.text(combat.LABELS[verb], (box.centerx, box.centery - 9), "bold", (90, 84, 74), "center")
         if b.orders:
-            self.button(pygame.Rect(inner.x + 5 * (bw + 6), y, bw, 52), "Back", lambda _pos: self.battle_back(), hint="BKSP")
+            self.button(pygame.Rect(inner.x + len(shown) * (bw + 6), y, bw, 52), "Back", lambda _pos: self.battle_back(),
+                        hint="BKSP")
         y += 62
         notes = []
         if c.spells:
-            spell = c.spells[min(g.selected_spell, len(c.spells) - 1)]
-            pool = c.spell_points.get(spell.realm, [0, 0])
-            notes.append(f"Spell: {spell.name} ({spell.cost} of {pool[0]} {spell.realm} points)")
-        if c.inventory:
+            notes.append(f"Spell: {c.spells[min(g.selected_spell, len(c.spells) - 1)].name}")
+        usable = [it for it in c.inventory if it.key and rpg.ITEM_BY_KEY[it.key].spell]
+        if usable:
             notes.append(f"Use: {c.inventory[min(g.selected_item, len(c.inventory) - 1)].name}")
         if notes:
-            self.text("   ".join(notes) + ". Change it in the tabs above.", (inner.x, y), "small", DIM, max_width=inner.w)
+            self.text("   ".join(notes) + ". Pick another in the tabs above.", (inner.x, y), "small", DIM, max_width=inner.w)
+        if c.attacks:
+            self.text("Attack: " + "; ".join(c.attacks), (inner.x, y + 18), "small", DIM, max_width=inner.w)
 
     def click_map(self, pos) -> None:
         if self.game.mode == "local":
@@ -256,7 +294,7 @@ class App:
         g = self.game
         self.panel(rect)
         pad = 8
-        n = len(g.party)
+        n = max(len(g.party), PARTY_SIZE)
         cell_w = (rect.w - pad * (n + 1)) // max(1, n)
         for i, c in enumerate(g.party):                      # party strip: one cell per character
             cell = pygame.Rect(rect.x + pad + i * (cell_w + pad), rect.y + pad, cell_w, 58)
@@ -265,8 +303,9 @@ class App:
             pygame.draw.rect(self.screen, ACCENT if active else BORDER, cell, 1, border_radius=4)
             self.text(f"{i + 1} {c.name}", (cell.x + 6, cell.y + 4), "bold", TEXT if c.alive else DIM, max_width=cell.w - 10)
             order = g.battle.orders.get(i) if g.battle is not None else None
-            self.text(order.label(c) if order else f"{c.race} {c.profession}", (cell.x + 6, cell.y + 22), "small",
-                      ACCENT if order else DIM, max_width=cell.w - 10)
+            note = order[0] if order else "Level up!" if c.owes_choices and g.creation is None else f"{c.race} {c.profession}"
+            self.text(note, (cell.x + 6, cell.y + 22), "small", DIM if note.startswith(c.race) else ACCENT,
+                      max_width=cell.w - 10)
             self.bar(pygame.Rect(cell.x + 6, cell.y + 40, cell.w - 12, 6), c.hp, c.hp_max, C_HP)
             self.bar(pygame.Rect(cell.x + 6, cell.y + 48, cell.w - 12, 5), c.stamina, c.stamina_max, C_STAMINA)
             self.hits.append((cell, lambda _pos, i=i: self.select_character(i)))
@@ -278,12 +317,19 @@ class App:
         body = pygame.Rect(rect.x + pad, y + 36, rect.w - pad * 2, rect.bottom - y - 36 - pad)
         clip = self.screen.get_clip()
         self.screen.set_clip(body)
-        (self.tab_character, self.tab_inventory, self.tab_spellbook, self.tab_skills, self.tab_journal)[self.tab](body)
+        if g.character is None:
+            self.paragraph("Nobody has joined yet. Create a character on the left, or take the ready-made companions.",
+                           body.x, body.y, body.w, "body", DIM)
+        else:
+            (self.tab_character, self.tab_inventory, self.tab_spellbook, self.tab_skills, self.tab_journal)[self.tab](body)
         self.screen.set_clip(clip)
 
     def select_character(self, i: int) -> None:
-        if self.game.battle is not None and self.game.battle.state == combat.ONGOING:
-            return                                   # in a fight the sheet follows the character being ordered
+        b = self.game.battle
+        if b is not None and b.pending is not None and b.pending.ask == "ally":
+            return self.battle_do(b.ally(i))
+        if (b is not None and b.state == combat.ONGOING) or self.game.levelup is not None:
+            return                                   # the sheet follows the character whose turn it is
         if 0 <= i < len(self.game.party):
             self.game.active = i
             self.game.selected_item = self.game.selected_spell = 0
@@ -322,19 +368,18 @@ class App:
             yb += 20
         yb += 8
         for label, value in (("Armor class", str(c.armor_class)), ("Gold", str(c.gold)),
-                             ("Carried", f"{c.carried_weight():.1f} lb"), ("Condition", ", ".join(c.conditions) or "healthy")):
+                             ("Carried", f"{c.load:.0f} of {c.capacity:.0f} lb"), ("Condition", ", ".join(c.conditions) or "healthy")):
             self.text(label, (x2, yb), "body", DIM)
             self.text(value, (x2 + col, yb), "body", TEXT, "right")
             yb += 20
         y = max(ya, yb) + 10
         self.text("Equipment", (r.x, y), "bold", ACCENT)
         y += 22
-        worn = c.equipment()
         for i, slot in enumerate(EQUIP_SLOTS):
             x = r.x if i % 2 == 0 else x2
-            item = worn[slot]
+            item = c.equipment.get(slot)
             self.text(slot, (x, y), "body", DIM)
-            self.text(item.name if item else "empty", (x + 70, y), "body", TEXT if item else (90, 84, 74), max_width=col - 70)
+            self.text(item or "empty", (x + 84, y), "body", TEXT if item else (90, 84, 74), max_width=col - 84)
             if i % 2:
                 y += 20
 
@@ -349,7 +394,7 @@ class App:
     def tab_inventory(self, r: pygame.Rect) -> None:
         g, c = self.game, self.game.character
         self.text(f"{c.name}'s pack", (r.x, r.y), "title", ACCENT)
-        self.text(f"{c.carried_weight():.1f} lb    {c.gold} gold", (r.right, r.y + 3), "body", TEXT, "right")
+        self.text(f"{c.load:.0f} of {c.capacity:.0f} lb    {c.gold} gold", (r.right, r.y + 3), "body", TEXT, "right")
         y = r.y + 32
         for label, x, align in (("Item", r.x + 30, "left"), ("Kind", r.right - 190, "left"), ("Qty", r.right - 80, "right"),
                                 ("Weight", r.right - 6, "right")):
@@ -373,8 +418,9 @@ class App:
         y += 10
         pygame.draw.line(self.screen, BORDER, (r.x, y), (r.right, y))
         y = self.paragraph(item.description or "Nothing special.", r.x, y + 8, r.w)
-        verb = ("put away" if item.equipped else "equip") if item.slot else "use"
-        self.text(f"Use (U) to {verb} it. E marks worn items.", (r.x, y + 4), "small", DIM)
+        hint = ("Use (U) puts it away." if item.equipped else "Use (U) equips it.") if item.slot else \
+            "In battle, Use (U) uses it." if item.key else ""
+        self.text(f"{hint} E marks worn items.".strip(), (r.x, y + 4), "small", DIM)
 
     def tab_spellbook(self, r: pygame.Rect) -> None:
         g, c = self.game, self.game.character
@@ -399,31 +445,32 @@ class App:
                 self.list_row(row, i == g.selected_spell, lambda _pos, i=i: setattr(g, "selected_spell", i))
                 self.text(s.name, (r.x + 30, y + 2), "body", TEXT if cur >= s.cost else DIM, max_width=r.w - 220)
                 self.text(f"level {s.level}", (r.right - 170, y + 2), "body", DIM)
-                self.text(f"{s.cost} pts", (r.right - 6, y + 2), "body", TEXT, "right")
+                self.text(f"{s.cost} pts" + (f", power to {s.max_power}" if s.max_power > 1 else ""), (r.right - 6, y + 2),
+                          "body", TEXT, "right")
                 y += 23
             y += 6
         spell = c.spells[g.selected_spell]
         pygame.draw.line(self.screen, BORDER, (r.x, y + 2), (r.right, y + 2))
         y = self.paragraph(spell.description or "No description.", r.x, y + 10, r.w)
-        self.text("Cast (C) casts the selected spell.", (r.x, y + 4), "small", DIM)
+        self.text("Cast (C) casts it in camp, Spell (S) in battle.", (r.x, y + 4), "small", DIM)
 
     def tab_skills(self, r: pygame.Rect) -> None:
         c = self.game.character
         self.text(f"{c.name}'s skills", (r.x, r.y), "title", ACCENT)
-        gap = 20
+        gap = 16
         col = (r.w - gap * (len(SKILL_CATEGORIES) - 1)) // len(SKILL_CATEGORIES)
         for k, cat in enumerate(SKILL_CATEGORIES):
             x, y = r.x + k * (col + gap), r.y + 34
             self.text(cat, (x, y), "bold", ACCENT)
             y += 24
-            skills = sorted((s for s in c.skills if s.category == cat), key=lambda s: -s.value)
+            skills = sorted((s for s in c.skills if s.category == cat and (s.value or s.trainable)), key=lambda s: -s.value)
             if not skills:
                 self.text("none", (x, y), "body", DIM)
             for s in skills:
                 self.text(s.name, (x, y), "body", TEXT, max_width=col - 34)
                 self.text(str(s.value), (x + col, y), "body", TEXT, "right")
-                self.bar(pygame.Rect(x, y + 20, col, 6), s.value, 100, C_XP)
-                y += 34
+                self.bar(pygame.Rect(x, y + 20, col, 5), s.value, 100, C_XP)
+                y += 31
 
     def tab_journal(self, r: pygame.Rect) -> None:
         g = self.game
@@ -502,6 +549,19 @@ class App:
     # ---------------------------------------------------------- actions ----
     def draw_actions(self, rect: pygame.Rect) -> None:
         g = self.game
+        if g.creation is not None:
+            self.draw_creation_actions(rect)
+            return
+        if g.levelup is not None:
+            self.panel(rect)
+            inner = rect.inflate(-20, -20)
+            c = g.character
+            self.text(f"{c.name}: {c.skill_points} skill points and {c.spell_picks} spell picks left.",
+                      (inner.x, inner.y), "title", ACCENT, max_width=inner.w)
+            self.button(pygame.Rect(inner.x, inner.y + 36, 180, 48), "Done", lambda _pos: g.close_levelup(), hint="ENTER")
+            self.text("Unspent points stay with the character; Level up opens this again.", (inner.x, inner.y + 96),
+                      "small", DIM, max_width=inner.w)
+            return
         if g.battle is not None:
             self.draw_orders(rect)
             return
@@ -519,13 +579,14 @@ class App:
         x0 = inner.x + pad_w + 14
         zoom_w = 44
         grid_w = inner.right - x0 - zoom_w - 8
-        cols = 5
+        cols = 6
         rows = (len(self.actions) + cols - 1) // cols
         bw, bh = (grid_w - 6 * (cols - 1)) // cols, min(56, (inner.h - 6 * (rows - 1)) // rows)
         for i, a in enumerate(self.actions):
             b = pygame.Rect(x0 + (i % cols) * (bw + 6), inner.y + (i // cols) * (bh + 6), bw, bh)
             label = "Local" if a.id == "map" and g.mode == "world" else a.label
             dim = (a.id == "travel") != (g.mode == "world") and a.id in ("travel", "look", "search", "gather")
+            dim = dim or (a.id == "level" and not (g.character and g.character.owes_choices))
             self.button(b, label, lambda _pos, a=a: self.run_action(a), hint=a.hotkey.upper(), dim=dim)
         zx = inner.right - zoom_w
         self.button(pygame.Rect(zx, inner.y, zoom_w, bh), "+", lambda _pos: self.local.change_zoom(1), hint="zoom")
@@ -565,6 +626,13 @@ class App:
         elif event.type == pygame.KEYDOWN:
             if event.key == pygame.K_ESCAPE:
                 self.running = False
+            elif g.creation is not None:
+                self.creation_key(event)
+            elif g.levelup is not None:
+                if event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
+                    g.close_levelup()
+                elif event.key == pygame.K_TAB:
+                    self.tab = (self.tab + 1) % len(TABS)
             elif g.battle is not None:
                 self.battle_key(event)
             elif event.key in _MOVES:
@@ -586,10 +654,145 @@ class App:
                         self.run_action(a)
                         break
 
+    # ------------------------------------------------- creation, level up ----
+    def draw_creation(self, rect: pygame.Rect, area: pygame.Rect) -> None:
+        c = self.game.creation
+        self.text("Create a character", (rect.x + 10, rect.y + 5), "bold", ACCENT)
+        self.text(f"{len(c.members)} of {PARTY_SIZE} in the party", (rect.right - 10, rect.y + 6), "body", DIM, "right")
+        x, y, w = area.x + 12, area.y + 10, area.w - 24
+        self.text("Name", (x, y + 4), "body", DIM)
+        field = pygame.Rect(x + 56, y, 200, 26)
+        pygame.draw.rect(self.screen, BG, field)
+        pygame.draw.rect(self.screen, ACCENT, field, 1)
+        self.text(c.name + "|", (field.x + 6, field.y + 4), "body", TEXT, max_width=field.w - 10)
+        self.button(pygame.Rect(field.right + 8, y, 80, 26), "Random", lambda _pos: c.rename())
+        for k, sex in enumerate(("female", "male")):
+            self.button(pygame.Rect(x + w - 180 + k * 92, y, 88, 26), sex.capitalize(),
+                        lambda _pos, sex=sex: c.set_sex(sex), active=c.sex == sex)
+        y += 40
+        col_r, col_c = int(w * 0.36), int(w * 0.27)
+        xc, xa = x + col_r + 12, x + col_r + col_c + 24
+        self.text("Race", (x, y), "bold", ACCENT)
+        self.text("Profession", (xc, y), "bold", ACCENT)
+        self.text("Attributes", (xa, y), "bold", ACCENT)
+        y += 24
+        races = rpg.PLAYABLE
+        half = (len(races) + 1) // 2
+        rh = min(24, (area.bottom - y - 8) // max(half, len(rpg.CLASSES)))
+        for k, race in enumerate(races):
+            row = pygame.Rect(x + (k // half) * (col_r // 2), y + (k % half) * rh, col_r // 2 - 4, rh - 2)
+            self.list_row(row, race == c.race, lambda _pos, race=race: c.set_race(race))
+            self.text(nice(race).title(), (row.x + 6, row.y + 2), "body", TEXT, max_width=row.w - 8)
+        ok = c.eligible()
+        for k, cls in enumerate(rpg.CLASSES):
+            row = pygame.Rect(xc, y + k * rh, col_c, rh - 2)
+            self.list_row(row, cls.key == c.cls, lambda _pos, key=cls.key: c.set_class(key))
+            self.text(cls.name, (row.x + 6, row.y + 2), "body", TEXT if cls.key in ok else (100, 92, 80), max_width=row.w - 40)
+            self.text(str(c.needed(cls.key)), (row.right - 6, row.y + 2), "body", DIM if cls.key in ok else (100, 92, 80), "right")
+        wa = area.right - 12 - xa
+        self.text(f"Bonus points: {c.bonus}", (xa, y), "body", TEXT)
+        self.text(f"left: {c.remaining}", (xa + wa, y), "body", ACCENT if c.remaining else DIM, "right")
+        ya = y + 28
+        for attr in ALLOCATABLE:
+            self.text(ATTRIBUTE_NAMES[attr], (xa, ya + 3), "body", DIM, max_width=wa - 100)
+            self.button(pygame.Rect(xa + wa - 96, ya, 26, 24), "−", lambda _pos, attr=attr: c.add(attr, -1),
+                        dim=c.extra.get(attr, 0) <= 0)
+            self.text(str(c.value(attr)), (xa + wa - 48, ya + 3), "bold",
+                      ACCENT if c.value(attr) > c.base(attr) else TEXT, "center")
+            self.button(pygame.Rect(xa + wa - 26, ya, 26, 24), "+", lambda _pos, attr=attr: c.add(attr, 1),
+                        dim=c.remaining <= 0)
+            ya += 28
+        self.text("Karma is rolled.", (xa, ya + 2), "small", DIM)
+        cls = rpg.CLASS_BY_KEY[c.cls]
+        needs = ", ".join(f"{ATTRIBUTE_NAMES[a]} {v}" for a, v in cls.requirements.items()) or "nothing"
+        ya = self.paragraph(f"{cls.name} needs {needs}.", xa, ya + 24, wa, "small", DIM)
+        books = ", ".join(nice(b) for b in cls.spellbooks) or "no spells"
+        self.paragraph(f"Hit die {cls.hit_die}, {books}. The number beside a profession is the bonus it costs this race. "
+                       "Points left over go to its main attributes.", xa, ya + 4, wa, "small", DIM)
+
+    def draw_creation_actions(self, rect: pygame.Rect) -> None:
+        g, c = self.game, self.game.creation
+        self.panel(rect)
+        inner = rect.inflate(-20, -20)
+        self.text(c.message, (inner.x, inner.y), "body", TEXT, max_width=inner.w)
+        buttons = (("Roll bonus", "F2", c.reroll, False), ("Create", "ENTER", self.creation_create, c.full),
+                   ("Companions", "F3", c.fill, c.full), ("Begin", "F5", g.begin_adventure, not c.members))
+        bw = (inner.w - 18) // 4
+        for k, (label, key, run, dim) in enumerate(buttons):
+            self.button(pygame.Rect(inner.x + k * (bw + 6), inner.y + 30, bw, 52), label, lambda _pos, run=run: run(),
+                        hint=key, dim=dim)
+        self.text("Type to change the name. Companions fills the empty places with ready-made characters.",
+                  (inner.x, inner.y + 94), "small", DIM, max_width=inner.w)
+
+    def creation_create(self) -> None:
+        c = self.game.creation
+        if c.create() is not None:
+            self.game.active = len(c.members) - 1
+
+    def creation_key(self, event: pygame.event.Event) -> None:
+        c = self.game.creation
+        if event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
+            self.creation_create()
+        elif event.key == pygame.K_F2:
+            c.reroll()
+        elif event.key == pygame.K_F3:
+            c.fill()
+        elif event.key == pygame.K_F5:
+            self.game.begin_adventure()
+        elif event.key == pygame.K_TAB:
+            self.tab = (self.tab + 1) % len(TABS)
+        elif event.key == pygame.K_BACKSPACE:
+            c.name = c.name[:-1]
+        elif getattr(event, "unicode", "") and event.unicode.isprintable() and len(c.name) < 16:
+            c.name += event.unicode
+
+    def draw_levelup(self, rect: pygame.Rect, area: pygame.Rect) -> None:
+        g = self.game
+        c, m = g.character, g.member
+        gained = g.levelup[1]
+        self.text(f"{c.name} reaches level {c.level}" if gained else f"{c.name}: points to spend", (rect.x + 10, rect.y + 5),
+                  "bold", ACCENT)
+        x, y, w = area.x + 12, area.y + 10, area.w - 24
+        if gained:
+            parts = [f"{gained.hp:+d} hit points"] + [f"{ATTRIBUTE_NAMES[a]} {v:+d}" for a, v in gained.attributes.items()]
+            y = self.paragraph("This level: " + ", ".join(parts) + ".", x, y, w) + 6
+        half = (w - 20) // 2
+        self.text("Skills", (x, y), "bold", ACCENT)
+        self.text(f"{c.skill_points} points", (x + half, y), "body", ACCENT if c.skill_points else DIM, "right")
+        x2 = x + half + 20
+        self.text("New spells", (x2, y), "bold", ACCENT)
+        self.text(f"{c.spell_picks} picks", (x2 + half, y), "body", ACCENT if c.spell_picks else DIM, "right")
+        y += 24
+        skills = [s for s in c.skills if s.trainable]
+        rh = max(16, min(24, (area.bottom - y - 8) // max(1, len(skills))))
+        font = "body" if rh >= 20 else "small"
+        for k, s in enumerate(skills):
+            row = pygame.Rect(x, y + k * rh, half, rh - 2)
+            if c.skill_points:
+                self.list_row(row, False, lambda _pos, key=s.key: g.train(key))
+            self.text(s.name, (row.x + 6, row.y + 1), font, TEXT, max_width=half - 120)
+            self.text(s.category, (row.right - 60, row.y + 1), font, DIM, "right")
+            self.text(str(s.value), (row.right - 22, row.y + 1), font, TEXT, "right")
+            if c.skill_points:
+                self.text("+", (row.right - 8, row.y + 1), font, ACCENT, "right")
+        spells = m.learnable_spells()
+        if not spells:
+            self.paragraph("Nothing new to learn at this level." if not c.spell_picks else "No spell is within reach yet.",
+                           x2, y, half, "body", DIM)
+        for k, sp in enumerate(spells[: max(1, (area.bottom - y - 8) // 40)]):
+            row = pygame.Rect(x2, y + k * 40, half, 38)
+            if c.spell_picks:
+                self.list_row(row, False, lambda _pos, key=sp.key: g.learn(key))
+            pygame.draw.rect(self.screen, C_REALM[sp.realm.capitalize()], (row.x + 4, row.y + 5, 8, 10))
+            self.text(sp.name, (row.x + 18, row.y + 1), "body", TEXT if c.spell_picks else DIM, max_width=half - 110)
+            self.text(f"level {sp.level}, {sp.cost} pts", (row.right - 6, row.y + 1), "small", DIM, "right")
+            self.text(sp.describe(), (row.x + 18, row.y + 19), "small", DIM, max_width=half - 24)
+
     def battle_key(self, event: pygame.event.Event) -> None:
         g, b = self.game, self.game.battle
         keys = {pygame.K_f: combat.FIGHT, pygame.K_p: combat.PARRY, pygame.K_s: combat.SPELL, pygame.K_u: combat.USE,
-                pygame.K_r: combat.RUN}
+                pygame.K_r: combat.RUN, pygame.K_h: combat.HIDE, pygame.K_b: combat.BERSERK, pygame.K_a: combat.BREATHE,
+                pygame.K_d: combat.DISPEL}
         if event.key == pygame.K_TAB:
             self.tab = (self.tab + (-1 if event.mod & pygame.KMOD_SHIFT else 1)) % len(TABS)
         elif b.state != combat.ONGOING:
@@ -599,7 +802,13 @@ class App:
             self.battle_back()
         elif b.pending is not None:
             if pygame.K_1 <= event.key <= pygame.K_9:
-                self.battle_target(event.key - pygame.K_1)
+                n = event.key - pygame.K_1
+                if b.pending.ask == "power":
+                    self.battle_do(b.power(n + 1))
+                elif b.pending.ask == "ally":
+                    self.battle_do(b.ally(n))
+                elif n < len(b.groups):
+                    self.battle_do(b.target(b.groups[n].index))
         elif event.key in keys:
             self.battle_order(keys[event.key])
 
