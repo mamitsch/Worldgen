@@ -74,19 +74,19 @@ def test_map_actions_run_and_report(game):
 
 
 def test_gather_puts_a_plant_into_the_pack(game):
-    col = game.column(game.x, game.y)
-    plants = [(xy, p) for xy, p in col[0].plants.items() if p.kind in ("herb", "shrub") and not col[0].water[xy]]
-    if not plants:
-        pytest.skip("no herb in the start chunk")
-    (lx, ly), plant = plants[0]
-    s = game.cfg.chunk_size
-    game.x, game.y = game.x // s * s + lx, game.y // s * s + ly
+    from worldgen.model import Plant
+    g, lx, ly = game.column(game.x, game.y)
+    g.plants[(lx, ly)] = Plant("fern", "herb", game.x, game.y, int(g.surface[lx, ly]) + 1)   # whatever the seed grew here
     game.gather()
     assert sum(i.qty for i in game.character.inventory if i.kind == "plant") == 1
     assert game.plant_at(game.x, game.y) is None
+    g.plants[(lx + 1, ly)] = Plant("oak", "tree", game.x + 1, game.y, int(g.surface[lx, ly]) + 1)
+    game.x += 1
+    game.gather()
+    assert game.plant_at(game.x, game.y) is not None        # a tree stays where it is
 
 
-def test_creatures_come_from_the_generated_cell(game, world):
+def test_creatures_come_from_the_generated_cell_and_then_roam(game, world):
     e = game.cfg.embark_size
     cell = game.cell_of(game.x, game.y)
     shown = game.creatures_in_cell(cell)
@@ -95,8 +95,25 @@ def test_creatures_come_from_the_generated_cell(game, world):
     assert game.cell_levels == {cell: game.cfg.start_level}
     if shown:
         (gx, gy), creature = next(iter(shown.items()))
-        assert game.creature_at(gx, gy) is creature
+        assert game.creature_at(gx, gy).uid == creature.uid
         assert creature.species.replace("_", " ") in game.describe(gx, gy)
+    before = {c.uid: (c.x, c.y) for c in game.sim.creatures(layer=0)}
+    game.grace = 10 ** 6
+    for _ in range(30):
+        game.wait()
+    after = {c.uid: (c.x, c.y) for c in game.sim.creatures(layer=0)}
+    assert game.minutes == 8 * 60 + 300
+    assert sum(after.get(uid) != xy for uid, xy in before.items()) > 0       # the simulation moved them
+    assert (game.x, game.y) not in game.creatures_in_cell(cell)              # nothing steps onto the party
+
+
+def test_far_cells_go_to_sleep(game):
+    from gameui.game import ACTIVE_CELLS
+    home = game.cell_of(game.x, game.y)
+    game.creatures_in_cell(home)
+    for k in range(1, ACTIVE_CELLS + 1):
+        game.creatures_in_cell((home[0] + k, home[1]))
+    assert len(game._cells) == ACTIVE_CELLS == len(game.sim.cells) and home in game._cells
 
 
 def test_travel_on_the_world_map(game, world):
@@ -134,6 +151,20 @@ def test_use_equips_and_rest_and_cast_go_through_the_rules(game):
     assert healer.spell_points(spell.realm) == points - spell.cost
     game.rest()
     assert healer.spell_points(spell.realm) == points
+
+
+def test_potions_work_outside_combat_and_bombs_do_not(game):
+    m = game.rpg.members[0]
+    m.give("heal_potion")
+    m.give("fire_bomb")
+    game.refresh()
+    m.hp = 1
+    game.selected_item = next(i for i, it in enumerate(game.character.inventory) if it.key == "heal_potion")
+    game.use()
+    assert m.hp > 1 and not any(it.key == "heal_potion" for it in m.inventory)
+    game.selected_item = next(i for i, it in enumerate(game.character.inventory) if it.key == "fire_bomb")
+    game.use()
+    assert any(it.key == "fire_bomb" for it in m.inventory)       # refused, with the reason in the log
 
 
 def test_creation_follows_the_rules(world):
@@ -221,16 +252,14 @@ def test_spell_orders_ask_for_power_and_target(game):
 
 
 def test_a_fight_ends_and_the_slain_leave_the_map(game):
-    shown = game.creatures_in_cell(game.cell_of(game.x, game.y))
-    foe = next((c for c in shown.values() if game.walkable(c.x, c.y) and c.level <= 2), None)
-    if foe is None:
-        pytest.skip("no weak creature in the start cell")
-    game.x, game.y = foe.x, foe.y
+    near = game.creatures_near(150)
+    foe = next(c for _d, _dx, _dy, c in near if c.level <= 3)
     for m in game.rpg.members:
         m.max_hp = m.hp = 500
-    game.attack()
+    game.start_battle(foe)
     battle = game.battle
     assert battle is not None and game.busy and not game.move(1, 0)
+    assert foe.uid in {c.uid for c in battle.sources.values()}
     assert game.active == battle.current
     for _ in range(600):
         if battle.state != combat.ONGOING:
@@ -241,7 +270,7 @@ def test_a_fight_ends_and_the_slain_leave_the_map(game):
             events = battle.target(battle.pending.groups[0])
         game.battle_events(events)
     assert battle.state == combat.WON
-    assert game.creature_at(foe.x, foe.y) is None and (foe.x, foe.y, foe.z) in game.slain
+    assert foe.uid not in {c.uid for c in game.sim.creatures()}
     assert all(m.xp > 0 and m.level == 1 for m in game.rpg.members)      # levels wait for the level-up screen
     game.end_battle()
     assert game.battle is None and not game.busy

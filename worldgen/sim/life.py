@@ -1,0 +1,763 @@
+"""Life simulation of the active cells: grazing herds, hunting predators, roaming monsters.
+
+The generator answers "who lives here?" and is a pure function of the seed.
+This module answers "where are they now?". It owns everything that changes
+and never writes to the world or to an area, so a cell can be regenerated at
+any time and still looks as it did on day one.
+
+Two layers work together:
+
+* a **cellular automaton** on a coarse grid (one sim cell = ``GRID`` voxels a
+  side) that covers all active cells. It carries three fields. *Forage* grows
+  back towards what the vegetation of the land allows and spreads from grown
+  neighbours into bare ground. *Prey scent* and *threat scent* are laid by
+  the animals, spread to the neighbouring sim cells and fade.
+* the **creatures** themselves. Each tick every creature looks at the nine
+  voxel columns around it and takes the best one: grazers walk up the forage
+  and down the threat scent, hunters walk up the prey scent, everything stays
+  within its roam range around its home, packs hold together, and whoever
+  notices the party flees from it or comes for it, as its temper says.
+
+"Cell" here means what it means everywhere in this project: a start area.
+Only activated cells are simulated. Creatures walk freely between active
+cells that touch; the border to an inactive cell is a wall for them. A cell
+that is deactivated falls asleep with everything that is in it at that
+moment and wakes up unchanged.
+
+Nothing is random in the usual sense: every decision is a hash of (seed,
+creature, tick), so the same calls give the same world on any machine.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+import numpy as np
+
+from ..core import _lattice, mix
+from ..data import behavior as B
+from ..data import fauna as A
+from ..model import Creature, World
+
+GRID = 4                                   # voxels per side of one automaton cell
+LAND, WATER, AIR = 0, 1, 2                 # domains; 3, 4, 5 = floor of cavern layer 1, 2, 3
+N_DOMAINS = 6
+_DX = np.array([0, 1, 1, 0, -1, -1, -1, 0, 1])     # stay, then the eight neighbours clockwise from east
+_DY = np.array([0, 0, 1, 1, 1, 0, -1, -1, -1])
+_STEP = np.hypot(_DX, _DY)
+_DIET = {B.NONE: 0, B.GRAZER: 1, B.HUNTER: 2}
+_TEMPER = {B.NEUTRAL: 0, B.SHY: 1, B.HOSTILE: 2}
+MOODS = ("rest", "wander", "graze", "flee", "hunt", "chase", "return")
+_REST, _WANDER, _GRAZE, _FLEE, _HUNT, _CHASE, _RETURN = range(7)
+
+
+@dataclass(frozen=True)
+class SimConfig:
+    """Knobs of the life simulation. The per-creature numbers live in ``data/behavior.py``."""
+    seed: int | None = None             # None = the seed of the world
+    # --- how much creatures roam ---
+    roam_scale: float = 1.0             # multiplies the roam range of every creature
+    monster_roam_scale: float = 1.0     # multiplies the roam range of everything that is not ordinary wildlife
+    pace_scale: float = 1.0             # multiplies how often creatures move
+    overrides: dict = field(default_factory=dict)   # species or kind -> Behavior, or -> roam range in voxels
+    minutes_per_tick: float = 1.0       # game time one tick stands for, see ``LifeSim.advance``
+    off_hours_pace: float = 0.25        # pace of a day creature at night and of a night creature by day, times this
+    off_hours_senses: float = 0.5       # how far it notices the party outside its hours, times this
+    climb: int = 2                      # z-levels a walking creature can step up or down
+    # --- the automaton ---
+    forage_growth: float = 0.02         # share of the missing forage that grows back per tick
+    forage_bite: float = 0.12           # forage a grazer eats per tick
+    forage_relief: float = 0.03         # hunger a full bite takes away
+    scent_spread: float = 0.6           # share of a scent that moves to the neighbouring sim cells per tick
+    scent_fade: float = 0.94            # share of a scent that is left after a tick
+    # --- needs ---
+    hunger_rate: float = 0.004          # hunger gained per tick (0 = full, 1 = starving)
+    predation: bool = True              # hunters kill grazers
+    hunt_hunger: float = 0.5            # hunger at which a hunter starts to hunt
+    hunt_success: float = 0.5           # chance per tick that a hunter next to its prey kills it
+    breeding: bool = True               # well-fed grazers refill their pack up to the size it was generated with
+    birth_rate: float = 0.006           # chance per tick for a well-fed grazer in a pack below full size
+
+
+@dataclass
+class LiveCreature(Creature):
+    """A creature as the simulation sees it now. Same fields as the generator's, plus its state."""
+    uid: int = 0                        # stable identity for the lifetime of the creature
+    home: tuple[int, int] = (0, 0)      # global voxel column it roams around
+    roam: int = 0                       # voxels it strays from home
+    hunger: float = 0.0
+    mood: str = "rest"                  # rest | wander | graze | flee | hunt | chase | return
+    temper: str = B.NEUTRAL             # shy | neutral | hostile
+    active: str = B.ANY                 # day | night | any
+    awake: bool = True                  # False outside its hours
+
+
+@dataclass
+class _Cell:
+    key: tuple[int, int, int, int]      # region tiles: rx, ry, width, height
+    level: float
+    x0: int                             # global voxel origin (x not wrapped into the map, as the area gave it)
+    y0: int
+    stand: np.ndarray                   # (6, nx, ny) z a creature of that domain is at in a column, -1 = cannot be there
+    depth: np.ndarray                   # (nx, ny) water voxels above the bed
+    capacity: np.ndarray                # automaton grid: forage the land can carry
+    fields: dict                        # automaton fields of this cell while it is not on the canvas
+    lx: int = 0                         # origin on the canvas
+    ly: int = 0
+
+
+_AGENT_FIELDS = (("uid", np.int64), ("sp", np.int32), ("gx", np.int64), ("gy", np.int64), ("uz", np.float64),
+                 ("dom", np.int8), ("lift", np.int8), ("hx", np.int64), ("hy", np.int64), ("hunger", np.float64),
+                 ("heading", np.int8), ("pack", np.int32), ("mood", np.int8))
+
+
+def _empty_agents() -> dict:
+    return {k: np.zeros(0, dtype=t) for k, t in _AGENT_FIELDS}
+
+
+class LifeSim:
+    """The moving state of the active cells of one world.
+
+    >>> sim = LifeSim(world)
+    >>> cell = sim.activate(rx, ry, 4, 4, level=1)     # same arguments as world.area
+    >>> sim.set_actors([(party_x, party_y, 0)])
+    >>> events = sim.step()
+    >>> sim.creatures()                                # where everything is now
+    """
+
+    def __init__(self, world: World, config: SimConfig | None = None):
+        self.world = world
+        self.config = config or SimConfig()
+        self.seed = mix(world.config.seed if self.config.seed is None else self.config.seed, "life")
+        self.tick = 0
+        self.night = False                 # set by ``set_night`` or ``advance``; night creatures wake, day creatures rest
+        self._minutes = 0.0
+        self.cells: dict[tuple, _Cell] = {}
+        self.dormant: dict[tuple, tuple[_Cell, dict]] = {}
+        self.actors: list[tuple[int, int, int]] = []
+        self._a = _empty_agents()
+        self._packs: list[str] = []
+        self._pack_size: list[int] = []            # members the generator gave each pack: births refill up to this
+        self._pack_ix: dict[str, int] = {}
+        self._species = [c.key for c in A.FAUNA]
+        self._sp_ix = {k: i for i, k in enumerate(self._species)}
+        self._tables()
+        self._canvas(())
+
+    # ------------------------------------------------------------ config ----
+    def behavior(self, species: str) -> B.Behavior:
+        """Behaviour of a species after the overrides and scales of the config."""
+        cfg, c = self.config, A.BY_KEY[species]
+        b = B.behavior_of(species)
+        o = cfg.overrides.get(species, cfg.overrides.get(c.kind))
+        if isinstance(o, B.Behavior):
+            b = o
+        elif o is not None:
+            b = B.replace(b, roam=int(o))
+        scale = cfg.roam_scale * (1.0 if c.benign else cfg.monster_roam_scale)
+        return B.replace(b, roam=int(round(b.roam * scale)), pace=min(1.0, b.pace * cfg.pace_scale))
+
+    def _tables(self) -> None:
+        bs = [self.behavior(k) for k in self._species]
+        self._t_level = np.array([A.BY_KEY[k].level for k in self._species], dtype=np.float64)
+        self._t_roam = np.array([b.roam for b in bs], dtype=np.float64)
+        self._t_pace = np.array([b.pace for b in bs])
+        self._t_diet = np.array([_DIET[b.diet] for b in bs])
+        self._t_temper = np.array([_TEMPER[b.temper] for b in bs])
+        self._t_senses = np.array([b.senses for b in bs], dtype=np.float64)
+        self._t_chase = np.array([b.chase for b in bs], dtype=np.float64)
+        self._t_herd = np.array([b.herd for b in bs])
+        self._t_active = np.array([{B.ANY: 0, B.DAY: 1, B.NIGHT: 2}[b.active] for b in bs])
+
+    def configure(self, config: SimConfig) -> None:
+        """Change the knobs of a running simulation, for example how far monsters roam."""
+        self.config = config
+        self._tables()
+
+    # ------------------------------------------------------------- cells ----
+    def activate(self, rx: int, ry: int, width: int | None = None, height: int | None = None,
+                 level: float | None = None, area=None) -> tuple:
+        """Start simulating a cell. Arguments as for ``world.area``; pass ``area`` if it is already computed.
+
+        Returns the key of the cell. A cell that was active before wakes up as it fell asleep.
+        """
+        wc = self.world.config
+        if area is not None:
+            rx, ry, width, height = area.rx, area.ry, area.width, area.height
+        width = width or wc.embark_size
+        height = height or width
+        key = (rx % wc.region_width if wc.wrap_x else rx, ry, width, height)
+        if key in self.cells:
+            return key
+        for other in list(self.cells) + list(self.dormant):
+            if other != key and _overlap(other, key, wc):
+                raise ValueError(f"cell {key} overlaps the cell {other}")
+        self._stash()
+        if key in self.dormant:
+            cell, agents = self.dormant.pop(key)
+        else:
+            area = area if area is not None else self.world.area(rx, ry, width, height, level)
+            cell = self._derive(key, area)
+            agents = self._adopt(cell, area)
+        self.cells[key] = cell
+        self._canvas(self.cells.values())
+        self._add(agents)
+        return key
+
+    def deactivate(self, key: tuple) -> None:
+        """Stop simulating a cell. Everything in it sleeps until the cell is activated again."""
+        cell = self.cells[key]
+        self._stash()
+        a = self._a
+        lx, ly = self._local(a["gx"], a["gy"])
+        nx, ny = cell.depth.shape
+        inside = (lx >= cell.lx) & (lx < cell.lx + nx) & (ly >= cell.ly) & (ly < cell.ly + ny)
+        self.dormant[key] = (cell, {k: v[inside] for k, v in a.items()})
+        self._a = {k: v[~inside] for k, v in a.items()}
+        del self.cells[key]
+        self._canvas(self.cells.values())
+
+    def _derive(self, key: tuple, area) -> _Cell:
+        """Everything the simulation needs to know about the ground of a cell."""
+        from ..stages import fauna
+        from ..voxel import _AIR, _FLUIDS, _WATER, _bilinear
+        wc = self.world.config
+        mat, surf = area.materials, area.surface
+        nx, ny, Z = mat.shape
+        ii = np.arange(nx)[:, None], np.arange(ny)[None, :]
+        above = mat[ii[0], ii[1], np.minimum(surf + 1, Z - 1)]
+        ground = mat[ii[0], ii[1], surf]
+        stands = (above == _AIR) & ~np.isin(ground, _FLUIDS) & (area.river_level < 0)
+        swims = above == _WATER
+        depth = np.zeros((nx, ny), dtype=np.int16)
+        wet = swims.copy()
+        k = 1
+        while wet.any() and k < Z:
+            depth += wet
+            k += 1
+            wet &= mat[ii[0], ii[1], np.minimum(surf + k, Z - 1)] == _WATER
+        stand = np.full((N_DOMAINS, nx, ny), -1, dtype=np.int16)
+        stand[LAND] = np.where(stands, surf + 1, -1)
+        stand[WATER] = np.where(swims, surf + 1, -1)
+        stand[AIR] = surf
+        for layer, floor in fauna._cavern_floors(self.world, mat, surf).items():
+            if 1 <= layer <= 3:
+                stand[2 + layer] = floor
+        x0, y0 = area.origin
+        bx = x0 + (np.arange(nx // GRID)[:, None] + 0.5) * GRID + np.zeros((1, ny // GRID))
+        by = y0 + (np.arange(ny // GRID)[None, :] + 0.5) * GRID + np.zeros((nx // GRID, 1))
+        veg = _bilinear(self.world.fields["vegetation"], bx, by, wc.voxels_per_tile, wc.wrap_x) / 100.0
+        open_ground = stands.reshape(nx // GRID, GRID, ny // GRID, GRID).mean(axis=(1, 3))
+        capacity = (0.15 + 0.85 * veg) * open_ground
+        zero = np.zeros_like(capacity)
+        return _Cell(key, float(area.level), x0, y0, stand, depth, capacity,
+                     {"forage": capacity.copy(), "prey": zero.copy(), "threat": zero.copy()})
+
+    def _adopt(self, cell: _Cell, area) -> dict:
+        """The generated creatures of an area as simulation state."""
+        cs = area.creatures
+        n = len(cs)
+        a = {k: np.zeros(n, dtype=t) for k, t in _AGENT_FIELDS}
+        wv = self.world.config.world_voxels_x
+        for i, c in enumerate(cs):
+            sp = A.BY_KEY[c.species]
+            lx, ly = (c.x - cell.x0) % wv, c.y - cell.y0
+            if c.layer:
+                dom = 2 + c.layer
+                a["lift"][i] = max(0, min(1, c.z - int(cell.stand[dom, lx, ly])))
+            elif sp.medium == A.WATER:
+                dom = WATER
+                a["uz"][i] = (c.z - int(cell.stand[WATER, lx, ly]) + 0.5) / max(1, int(cell.depth[lx, ly]))
+            elif sp.medium == A.AIR:
+                dom = AIR
+                a["uz"][i] = (c.z - int(cell.stand[AIR, lx, ly]) - 3 + 0.5) / 8.0
+            else:
+                dom = LAND
+            a["dom"][i] = dom
+            a["sp"][i] = self._sp_ix[c.species]
+            a["gx"][i], a["gy"][i] = c.x, c.y
+            a["uid"][i] = mix(self.seed, c.species, c.x, c.y, c.z) >> 1
+            a["pack"][i] = self._pack(c.group)
+        a["uz"] = np.clip(a["uz"], 0.0, 0.999)
+        a["hx"], a["hy"] = a["gx"].copy(), a["gy"].copy()
+        u = _lattice(a["uid"], np.zeros(n, dtype=np.int64), np.full(n, 99), self.seed)
+        a["hunger"] = 0.6 * u                                  # they do not all get hungry in the same tick
+        return a
+
+    def _pack(self, name: str) -> int:
+        if name not in self._pack_ix:
+            self._pack_ix[name] = len(self._packs)
+            self._packs.append(name)
+            self._pack_size.append(0)
+        self._pack_size[self._pack_ix[name]] += 1
+        return self._pack_ix[name]
+
+    def _add(self, agents: dict) -> None:
+        a = {k: np.concatenate([self._a[k], agents[k]]) for k, _ in _AGENT_FIELDS}
+        order = np.argsort(a["uid"], kind="stable")
+        self._a = {k: v[order] for k, v in a.items()}
+
+    # ------------------------------------------------------------ canvas ----
+    def _canvas(self, cells) -> None:
+        """One grid over all active cells. Ground that belongs to no active cell is closed."""
+        cells = list(cells)
+        wc = self.world.config
+        wv = wc.world_voxels_x
+        if not cells:
+            self._ox = self._oy = 0
+            self._size = (GRID, GRID)
+        else:
+            ref = cells[0].x0
+            off = [((c.x0 - ref + wv // 2) % wv - wv // 2) if wc.wrap_x else c.x0 - ref for c in cells]
+            self._ox, self._oy = ref + min(off), min(c.y0 for c in cells)
+            for c, o in zip(cells, off):
+                c.lx, c.ly = o - min(off), c.y0 - self._oy
+            self._size = (max(c.lx + c.depth.shape[0] for c in cells), max(c.ly + c.depth.shape[1] for c in cells))
+            if wc.wrap_x and self._size[0] > wv:
+                raise ValueError("the active cells span more than the planet is wide")
+        W, H = self._size
+        self._stand = np.full((N_DOMAINS, W, H), -1, dtype=np.int16)
+        self._depth = np.zeros((W, H), dtype=np.int16)
+        self._capacity = np.zeros((W // GRID, H // GRID))
+        self._f = {k: np.zeros((W // GRID, H // GRID)) for k in ("forage", "prey", "threat")}
+        for c in cells:
+            nx, ny = c.depth.shape
+            self._stand[:, c.lx:c.lx + nx, c.ly:c.ly + ny] = c.stand
+            self._depth[c.lx:c.lx + nx, c.ly:c.ly + ny] = c.depth
+            sl = _grid_slice(c)
+            self._capacity[sl] = c.capacity
+            for k, v in c.fields.items():
+                self._f[k][sl] = v
+
+    def _stash(self) -> None:
+        """Copy the automaton fields from the canvas back into their cells before the canvas changes."""
+        for c in self.cells.values():
+            c.fields = {k: v[_grid_slice(c)].copy() for k, v in self._f.items()}
+
+    def _local(self, gx, gy):
+        d = np.asarray(gx) - self._ox
+        if self.world.config.wrap_x:
+            d = d % self.world.config.world_voxels_x
+        return d, np.asarray(gy) - self._oy
+
+    def _global_x(self, lx):
+        gx = lx + self._ox
+        return gx % self.world.config.world_voxels_x if self.world.config.wrap_x else gx
+
+    def _dx(self, d):
+        """Shortest signed x-distance, around the planet if it wraps."""
+        if self.world.config.wrap_x:
+            wv = self.world.config.world_voxels_x
+            return (d + wv // 2) % wv - wv // 2
+        return d
+
+    # -------------------------------------------------------------- party ----
+    def set_actors(self, actors) -> None:
+        """Where the party (or any other intruder) stands: (gx, gy) or (gx, gy, layer) each.
+
+        Shy creatures flee from actors, hostile ones come for them, and nothing steps onto their column.
+        """
+        self.actors = [(int(t[0]), int(t[1]), int(t[2]) if len(t) > 2 else 0) for t in actors]
+
+    def set_night(self, night: bool) -> None:
+        """Tell the simulation whether it is night. Without a clock it is always day."""
+        self.night = bool(night)
+
+    def advance(self, minutes: float, night: bool | None = None) -> list[dict]:
+        """Let game time pass: ``minutes / config.minutes_per_tick`` ticks, fractions carried over.
+
+        Made to hang on a game clock: ``clock.subscribe(lambda c, m: sim.advance(m, c.is_night))``.
+        """
+        if night is not None:
+            self.night = bool(night)
+        self._minutes += minutes
+        ticks = int(self._minutes // self.config.minutes_per_tick)
+        self._minutes -= ticks * self.config.minutes_per_tick
+        return self.step(ticks)
+
+    def _awake(self, sp):
+        return self._t_active[sp] != (1 if self.night else 2)
+
+    def hostiles_near(self, gx: int, gy: int, radius: float, layer: int = 0) -> list[LiveCreature]:
+        """Hostile creatures within ``radius`` voxels of a column right now, nearest first.
+
+        For ambushes on a resting party. Each has ``awake``: a sleeping monster is less of a threat.
+        """
+        out = []
+        for c in self.creatures(layer=layer):
+            if c.temper == B.HOSTILE:
+                d = float(np.hypot(self._dx(c.x - gx), c.y - gy))
+                if d <= radius:
+                    out.append((d, c))
+        return [c for _, c in sorted(out, key=lambda t: (t[0], t[1].uid))]
+
+    # --------------------------------------------------------------- step ----
+    def step(self, ticks: int = 1) -> list[dict]:
+        """Advance the simulation. Returns what happened: kills, births."""
+        events: list[dict] = []
+        for _ in range(ticks):
+            if len(self._a["uid"]):
+                self._tick(events)
+            else:
+                self._grow()
+            self.tick += 1
+        return events
+
+    def _u(self, salt: int, uid=None):
+        """One hash-random number in [0, 1) per creature for this tick."""
+        uid = self._a["uid"] if uid is None else uid
+        n = len(uid)
+        return _lattice(uid, np.full(n, self.tick, dtype=np.int64), np.full(n, salt, dtype=np.int64), self.seed)
+
+    def _grow(self, graze=None, emit=None) -> None:
+        """One generation of the automaton."""
+        cfg, f, cap = self.config, self._f, self._capacity
+        if graze is not None:
+            f["forage"] -= graze
+        grown = _neighbour_mean(f["forage"]) / np.maximum(cap, 1e-6)
+        f["forage"] += cfg.forage_growth * (cap - f["forage"]) * (0.25 + 0.75 * np.clip(grown, 0, 1))
+        np.clip(f["forage"], 0.0, cap, out=f["forage"])
+        for k in ("prey", "threat"):
+            s = f[k]
+            s += cfg.scent_spread * (_neighbour_mean(s) - s)
+            s *= cfg.scent_fade
+            if emit is not None:
+                s += emit[k]
+
+    def _sample(self, name: str, lx, ly):
+        """Automaton field at voxel columns, blended between the four nearest sim cells."""
+        f = self._f[name]
+        W, H = f.shape
+        u = np.clip((lx + 0.5) / GRID - 0.5, 0, W - 1)
+        v = np.clip((ly + 0.5) / GRID - 0.5, 0, H - 1)
+        x0, y0 = np.minimum(u.astype(int), max(W - 2, 0)), np.minimum(v.astype(int), max(H - 2, 0))
+        x1, y1 = np.minimum(x0 + 1, W - 1), np.minimum(y0 + 1, H - 1)
+        fx, fy = u - x0, v - y0
+        return (f[x0, y0] * (1 - fx) * (1 - fy) + f[x1, y0] * fx * (1 - fy)
+                + f[x0, y1] * (1 - fx) * fy + f[x1, y1] * fx * fy)
+
+    def _tick(self, events: list) -> None:
+        cfg, a = self.config, self._a
+        W, H = self._size
+        n = len(a["uid"])
+        sp, dom = a["sp"], a["dom"].astype(np.intp)
+        lx, ly = self._local(a["gx"], a["gy"])
+        level, diet, temper = self._t_level[sp], self._t_diet[sp], self._t_temper[sp]
+        surface = dom == LAND
+        grazer, hunter = surface & (diet == 1), surface & (diet == 2)
+        bx, by = lx // GRID, ly // GRID
+
+        # --- needs: grazers eat where they stand, everything gets hungrier ---
+        a["hunger"] = np.where(grazer | hunter, np.minimum(1.0, a["hunger"] + cfg.hunger_rate), 0.0)
+        graze = np.zeros_like(self._capacity)
+        eats = grazer & (a["hunger"] > 0.05)
+        if eats.any():
+            want = np.zeros_like(graze)
+            np.add.at(want, (bx[eats], by[eats]), cfg.forage_bite)
+            share = np.minimum(1.0, self._f["forage"] / np.maximum(want, 1e-9))      # a crowded patch is shared
+            got = cfg.forage_bite * share[bx[eats], by[eats]]
+            np.add.at(graze, (bx[eats], by[eats]), got)
+            a["hunger"][eats] = np.maximum(0.0, a["hunger"][eats] - cfg.forage_relief * got / cfg.forage_bite)
+        emit = {"prey": np.zeros_like(graze), "threat": np.zeros_like(graze)}
+        np.add.at(emit["prey"], (bx[grazer], by[grazer]), 0.2)
+        np.add.at(emit["threat"], (bx[hunter], by[hunter]), 0.1 * level[hunter])
+        self._grow(graze, emit)
+
+        # --- hunters next to prey kill it ---
+        dead = np.zeros(n, dtype=bool)
+        if cfg.predation and hunter.any() and grazer.any():
+            who = np.full((W, H), -1, dtype=np.int64)
+            gi = np.nonzero(grazer)[0]
+            who[lx[gi], ly[gi]] = gi
+            hi = np.nonzero(hunter & (a["hunger"] >= cfg.hunt_hunger) & (self._u(1) < cfg.hunt_success))[0]
+            if len(hi):
+                cx = np.clip(lx[hi, None] + _DX[None, 1:], 0, W - 1)
+                cy = np.clip(ly[hi, None] + _DY[None, 1:], 0, H - 1)
+                prey = who[cx, cy]
+                fair = (prey >= 0) & (level[np.maximum(prey, 0)] <= level[hi, None])
+                has = fair.any(axis=1)
+                victim = prey[np.arange(len(hi)), fair.argmax(axis=1)][has]
+                killer = hi[has]
+                victim, first = np.unique(victim, return_index=True)
+                killer = killer[first]
+                dead[victim] = True
+                a["hunger"][killer] = 0.0
+                for k, v in zip(killer.tolist(), victim.tolist()):
+                    events.append({"tick": self.tick, "type": "kill", "hunter": self._species[sp[k]],
+                                   "prey": self._species[sp[v]], "x": int(a["gx"][v]), "y": int(a["gy"][v]),
+                                   "hunter_uid": int(a["uid"][k]), "prey_uid": int(a["uid"][v])})
+
+        # --- movement: every creature rates the nine columns around it ---
+        occ = np.zeros((N_DOMAINS, W, H), dtype=bool)
+        alive = ~dead
+        occ[dom[alive], lx[alive], ly[alive]] = True
+        for ax, ay, layer in self.actors:
+            px, py = self._local(ax, ay)
+            if 0 <= px < W and 0 <= py < H:
+                occ[LAND if layer == 0 else 2 + layer, px, py] = True
+        tx, ty = lx[:, None] + _DX[None, :], ly[:, None] + _DY[None, :]
+        inb = (tx >= 0) & (tx < W) & (ty >= 0) & (ty < H)
+        cx, cy = np.clip(tx, 0, W - 1), np.clip(ty, 0, H - 1)
+        here = self._stand[dom, lx, ly].astype(np.int32)
+        there = self._stand[dom[:, None], cx, cy].astype(np.int32)
+        climb = np.where((dom == WATER) | (dom == AIR), 10 ** 6, cfg.climb)
+        ok = inb & (there >= 0) & ((np.abs(there - here[:, None]) <= climb[:, None]) | (here[:, None] < 0))
+        ok &= ~occ[dom[:, None], cx, cy]
+        ok[:, 0] = True
+
+        uid9 = np.repeat(a["uid"], 9)
+        salt = np.tile(np.arange(9, dtype=np.int64) + 10, n)
+        score = _lattice(uid9, np.full(n * 9, self.tick, dtype=np.int64), salt, self.seed).reshape(n, 9)
+        mood = np.full(n, _WANDER, dtype=np.int8)
+        # keep walking the way you were going: a walk, not a jitter
+        turn = np.abs((np.arange(9)[None, :] - a["heading"][:, None] + 4) % 8 - 4)
+        going = a["heading"][:, None] > 0
+        score[:, 1:] += np.where(going, 0.5 - 0.25 * turn, 0.0)[:, 1:]
+        score[:, 0] += 0.3
+
+        # the land: forage and scents
+        hungry = a["hunger"][:, None]
+        if grazer.any():
+            g = np.nonzero(grazer)[0]
+            forage = self._sample("forage", tx[g], ty[g])
+            threat = self._sample("threat", tx[g], ty[g]) / level[g, None]
+            score[g] += 14.0 * hungry[g] * (forage - forage[:, :1]) - 30.0 * (threat - threat[:, :1])
+            score[g, 0] += 1.5 * hungry[g, 0] * forage[:, 0]              # good grass: stay and eat
+            mood[g] = np.where(threat[:, 0] > 0.05, _FLEE, np.where(a["hunger"][g] > 0.1, _GRAZE, _WANDER))
+        if hunter.any():
+            h = np.nonzero(hunter)[0]
+            prey = self._sample("prey", tx[h], ty[h])
+            keen = np.clip((a["hunger"][h] - cfg.hunt_hunger) / max(1e-6, 1 - cfg.hunt_hunger), 0, 1)[:, None]
+            score[h] += 40.0 * keen * (prey - prey[:, :1])
+            score[h, 0] += 0.6 * (1 - np.ceil(keen[:, 0]))                # a full hunter lies around
+            mood[h] = np.where(keen[:, 0] > 0, _HUNT, _REST)
+
+        # the party: flee from it or come for it
+        roam = self._t_roam[sp].copy()
+        awake = self._awake(sp)
+        pace = self._t_pace[sp] * np.where(awake, 1.0, cfg.off_hours_pace)
+        if self.actors:
+            layer_of = np.where(dom <= AIR, 0, dom - 2)
+            near = np.full(n, np.inf)
+            near9 = np.zeros((n, 9))
+            for ax, ay, layer in self.actors:
+                px, py = self._local(ax, ay)
+                d9 = np.hypot(self._dx(tx - px), ty - py)
+                closer = (layer_of == layer) & (d9[:, 0] < near)
+                near = np.where(closer, d9[:, 0], near)
+                near9 = np.where(closer[:, None], d9, near9)
+            noticed = near <= self._t_senses[sp] * np.where(awake, 1.0, cfg.off_hours_senses)
+            shy, hostile = noticed & (temper == 1), noticed & (temper == 2)
+            score[shy] += 3.0 * (near9[shy] - near9[shy][:, :1])
+            score[hostile] += 3.0 * (near9[hostile][:, :1] - near9[hostile])
+            score[shy | hostile, 0] -= 1.0
+            roam[hostile] += self._t_chase[sp][hostile]
+            pace[shy | hostile] = np.maximum(pace[shy | hostile], 0.9)
+            mood[shy], mood[hostile] = _FLEE, _CHASE
+
+        # home and pack
+        hdx = self._dx(a["gx"][:, None] + _DX[None, :] - a["hx"][:, None])
+        home = np.hypot(hdx, a["gy"][:, None] + _DY[None, :] - a["hy"][:, None])
+        score -= 2.5 * np.maximum(0.0, home - roam[:, None])
+        ok[:, 1:] &= ~((home > roam[:, None]) & (home > home[:, :1]))[:, 1:]     # the range is a leash, not a wish
+        mood[home[:, 0] > roam + 1] = _RETURN
+        herd = self._t_herd[sp]
+        if (herd > 0).any():
+            npk = len(self._packs)
+            size = np.maximum(1, np.bincount(a["pack"], minlength=npk))
+            mx = np.bincount(a["pack"], weights=lx, minlength=npk) / size
+            my = np.bincount(a["pack"], weights=ly, minlength=npk) / size
+            apart = np.hypot(tx - mx[a["pack"]][:, None], ty - my[a["pack"]][:, None])
+            score -= herd[:, None] * np.maximum(0.0, apart - 4.0)
+
+        score[~ok] = -np.inf
+        idle = (self._u(2) >= pace) | dead
+        choice = np.where(idle, 0, score.argmax(axis=1))
+        mood[(choice == 0) & (mood == _WANDER)] = _REST
+        movers = np.nonzero(choice > 0)[0]
+        if len(movers):
+            mx_, my_ = tx[movers, choice[movers]], ty[movers, choice[movers]]
+            target = (dom[movers].astype(np.int64) * W + mx_) * H + my_
+            _, first = np.unique(target, return_index=True)               # two want one column: the first gets it
+            win = movers[first]
+            a["gx"][win] = self._global_x(mx_[first])
+            a["gy"][win] = my_[first] + self._oy
+            lose = np.setdiff1d(movers, win)
+            choice[lose] = 0
+        a["heading"] = np.where(choice > 0, choice, np.where(idle, a["heading"], 0)).astype(np.int8)
+        a["mood"] = mood
+
+        # --- births: well-fed grazers refill their pack ---
+        born = []
+        if cfg.breeding:
+            sizes = np.bincount(a["pack"][alive], minlength=len(self._packs))
+            full = np.array(self._pack_size)
+            fertile = np.nonzero(alive & grazer & (a["hunger"] < 0.35) & (sizes[a["pack"]] < full[a["pack"]])
+                                 & (self._u(3) < cfg.birth_rate))[0]
+            if len(fertile):
+                lx2, ly2 = self._local(a["gx"], a["gy"])
+                taken = {(int(x), int(y)) for x, y in zip(lx2[surface & alive].tolist(), ly2[surface & alive].tolist())}
+                grown = dict(zip(*np.unique(a["pack"][alive], return_counts=True)))
+                for i in fertile.tolist():
+                    if grown[a["pack"][i]] >= full[a["pack"][i]]:
+                        continue
+                    for k in range(1, 9):
+                        x, y = int(lx2[i]) + int(_DX[k]), int(ly2[i]) + int(_DY[k])
+                        if (0 <= x < W and 0 <= y < H and self._stand[LAND, x, y] >= 0 and (x, y) not in taken
+                                and abs(int(self._stand[LAND, x, y]) - int(self._stand[LAND, lx2[i], ly2[i]])) <= cfg.climb):
+                            taken.add((x, y))
+                            grown[a["pack"][i]] += 1
+                            born.append((i, x, y))
+                            break
+        keep = {k: v[alive] for k, v in a.items()}
+        if born:
+            young = {k: np.zeros(len(born), dtype=t) for k, t in _AGENT_FIELDS}
+            for j, (i, x, y) in enumerate(born):
+                for k in ("sp", "dom", "hx", "hy", "pack"):
+                    young[k][j] = a[k][i]
+                young["uid"][j] = mix(int(a["uid"][i]), self.tick, "young") >> 1
+                young["gx"][j], young["gy"][j] = self._global_x(x), y + self._oy
+                young["hunger"][j] = 0.3
+                a["hunger"][i] = keep["hunger"][np.searchsorted(keep["uid"], a["uid"][i])] = 0.5
+                events.append({"tick": self.tick, "type": "birth", "species": self._species[sp[i]],
+                               "x": int(young["gx"][j]), "y": int(young["gy"][j]), "uid": int(young["uid"][j])})
+            keep = {k: np.concatenate([keep[k], young[k]]) for k in keep}
+            order = np.argsort(keep["uid"], kind="stable")
+            keep = {k: v[order] for k, v in keep.items()}
+        self._a = keep
+
+    # ---------------------------------------------------------- read out ----
+    def __len__(self) -> int:
+        return len(self._a["uid"])
+
+    def _z(self, i=None):
+        a = self._a
+        i = np.arange(len(a["uid"])) if i is None else i
+        dom = a["dom"][i].astype(np.intp)
+        lx, ly = self._local(a["gx"][i], a["gy"][i])
+        base = self._stand[dom, lx, ly].astype(np.int64)
+        swim = (a["uz"][i] * np.maximum(1, self._depth[lx, ly])).astype(np.int64)
+        fly = np.minimum(self.world.config.world_z - 1, base + 3 + (a["uz"][i] * 8).astype(np.int64))
+        return np.where(dom == WATER, base + swim, np.where(dom == AIR, fly, base + a["lift"][i]))
+
+    def creatures(self, cell: tuple | None = None, layer: int | None = None) -> list[LiveCreature]:
+        """Every creature where it is now, optionally only those inside one active cell or on one layer."""
+        a = self._a
+        pick = np.ones(len(a["uid"]), dtype=bool)
+        if cell is not None:
+            c = self.cells[cell]
+            lx, ly = self._local(a["gx"], a["gy"])
+            nx, ny = c.depth.shape
+            pick &= (lx >= c.lx) & (lx < c.lx + nx) & (ly >= c.ly) & (ly < c.ly + ny)
+        layers = np.where(a["dom"] <= AIR, 0, a["dom"] - 2)
+        if layer is not None:
+            pick &= layers == layer
+        idx = np.nonzero(pick)[0]
+        zs = self._z(idx)
+        out = []
+        for i, z in zip(idx.tolist(), zs.tolist()):
+            key = self._species[a["sp"][i]]
+            s = A.BY_KEY[key]
+            b = self.behavior(key)
+            out.append(LiveCreature(key, s.kind, s.level, int(a["gx"][i]), int(a["gy"][i]), int(z), int(layers[i]),
+                                    self._packs[a["pack"][i]], s.source, int(a["uid"][i]),
+                                    (int(a["hx"][i]), int(a["hy"][i])), b.roam, round(float(a["hunger"][i]), 3),
+                                    MOODS[a["mood"][i]], b.temper, b.active,
+                                    b.active != (B.DAY if self.night else B.NIGHT)))
+        out.sort(key=lambda c: (c.x, c.y, c.z))
+        return out
+
+    def positions(self, layer: int = 0) -> dict[tuple[int, int], LiveCreature]:
+        """Creatures of one layer by voxel column, for a map. Where a bird flies over a deer, the walker is listed."""
+        out: dict[tuple[int, int], LiveCreature] = {}
+        land = {k for k, c in A.BY_KEY.items() if c.medium == A.LAND}
+        for c in self.creatures(layer=layer):
+            if (c.x, c.y) not in out or c.species in land:
+                out[(c.x, c.y)] = c
+        return out
+
+    def remove(self, uid: int) -> bool:
+        """Take a creature out of the world, for example because the party killed it."""
+        hit = self._a["uid"] == uid
+        self._a = {k: v[~hit] for k, v in self._a.items()}
+        return bool(hit.any())
+
+    def field(self, name: str) -> np.ndarray:
+        """An automaton field ("forage", "prey", "threat", "capacity") over the canvas, GRID voxels per entry."""
+        return self._capacity if name == "capacity" else self._f[name]
+
+    @property
+    def origin(self) -> tuple[int, int]:
+        """Global voxel coordinates of the canvas corner the fields start at."""
+        return self._ox, self._oy
+
+    def stats(self) -> dict:
+        a = self._a
+        moods = np.bincount(a["mood"], minlength=len(MOODS))
+        cap = float(self._capacity.sum())
+        land, diet = a["dom"] == LAND, self._t_diet[a["sp"]]
+        eaters = land & (diet > 0)
+        return {"tick": self.tick, "night": self.night, "cells": len(self.cells), "dormant_cells": len(self.dormant), "creatures": len(self),
+                "grazers": int((land & (diet == 1)).sum()), "hunters": int((land & (diet == 2)).sum()),
+                "forage": round(float(self._f["forage"].sum()) / cap, 3) if cap else 0.0,
+                "mean_hunger": round(float(a["hunger"][eaters].mean()), 3) if eaters.any() else 0.0,
+                "moods": {MOODS[i]: int(v) for i, v in enumerate(moods) if v}}
+
+    # ---------------------------------------------------------- save/load ----
+    def state(self) -> dict:
+        """Everything that changed since generation, as plain lists. The ground is not stored: it is the seed's."""
+        self._stash()
+
+        def agents(a):
+            return {k: v.tolist() for k, v in a.items()}
+
+        def cell(c):
+            return {"key": list(c.key), "level": c.level, "fields": {k: v.round(4).tolist() for k, v in c.fields.items()}}
+        return {"tick": self.tick, "night": self.night, "minutes": self._minutes, "packs": list(self._packs), "pack_size": list(self._pack_size), "actors": [list(t) for t in self.actors],
+                "agents": agents(self._a), "cells": [cell(c) for c in self.cells.values()],
+                "dormant": [dict(cell(c), agents=agents(a)) for c, a in self.dormant.values()]}
+
+    @classmethod
+    def restore(cls, world: World, state: dict, config: SimConfig | None = None) -> "LifeSim":
+        sim = cls(world, config)
+
+        def agents(d):
+            return {k: np.array(d[k], dtype=t) for k, t in _AGENT_FIELDS}
+
+        def cell(d):
+            key = tuple(d["key"])
+            c = sim._derive(key, world.area(*key, level=d["level"]))
+            c.fields = {k: np.array(v) for k, v in d["fields"].items()}
+            return c
+        sim.tick, sim.night, sim._minutes = state["tick"], state.get("night", False), state.get("minutes", 0.0)
+        sim._packs, sim._pack_size = list(state["packs"]), list(state["pack_size"])
+        sim._pack_ix = {k: i for i, k in enumerate(sim._packs)}
+        sim.actors = [tuple(t) for t in state["actors"]]
+        for d in state["cells"]:
+            c = cell(d)
+            sim.cells[c.key] = c
+        for d in state["dormant"]:
+            c = cell(d)
+            sim.dormant[c.key] = (c, agents(d["agents"]))
+        sim._canvas(sim.cells.values())
+        sim._a = agents(state["agents"])
+        return sim
+
+
+def _grid_slice(c: _Cell):
+    nx, ny = c.depth.shape
+    return slice(c.lx // GRID, (c.lx + nx) // GRID), slice(c.ly // GRID, (c.ly + ny) // GRID)
+
+
+def _neighbour_mean(f: np.ndarray) -> np.ndarray:
+    """Mean of the four neighbours of every automaton cell; the canvas edge mirrors."""
+    p = np.pad(f, 1, mode="edge")
+    return (p[:-2, 1:-1] + p[2:, 1:-1] + p[1:-1, :-2] + p[1:-1, 2:]) / 4.0
+
+
+def _overlap(a: tuple, b: tuple, wc) -> bool:
+    if a[1] >= b[1] + b[3] or b[1] >= a[1] + a[3]:
+        return False
+    d = (b[0] - a[0]) % wc.region_width if wc.wrap_x else b[0] - a[0]
+    if wc.wrap_x:
+        return d < a[2] or d > wc.region_width - b[2]
+    return -b[2] < d < a[2]

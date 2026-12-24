@@ -1,0 +1,301 @@
+"""Sleeping: in a bed, or out in the wild with one ear open.
+
+As in Wizardry VI/VII, rest brings back stamina quickly, spell points over a
+full night and hit points only slowly, unless a good bed helps. Time passes
+hour by hour on the shared clock, so the creature simulation keeps running
+while the party sleeps. Outside a safe place every hour can bring an ambush;
+then the rest ends early and some of the party are still asleep when the
+fight begins.
+
+Nothing here draws or asks: ``sleep`` returns a ``RestResult`` and the caller
+starts the fight with ``result.encounter(party)`` if there was an ambush.
+"""
+from __future__ import annotations
+
+import random
+from dataclasses import dataclass, field
+from typing import Callable
+
+from ..core import py_rng
+from ..rpg import rules as R
+from ..rpg.rules import REALMS, clamp
+from .clock import MINUTES_PER_HOUR, GameClock
+
+# what a night's sleep takes away again (the same list as ``Character.rest``)
+_SLEPT_OFF = (R.ASLEEP, R.AFRAID, R.NAUSEATED, R.IRRITATED, R.BLINDED, R.SILENCED, R.SLOWED, R.WEAKENED,
+              R.HASTED, R.BLESSED, R.HIDDEN, R.DEFENDING, R.CHARMED)
+_SPELL_EFFECTS = ("armored", "armormelt", "antimagic", "missile_shield", "berserk")
+_NIGHT_KINDS = ("undead", "demon", "slime")       # these come out after dark
+
+
+@dataclass(frozen=True)
+class RestRules:
+    """Every tunable number of resting."""
+    hours: int = 8                      # a full rest
+    stamina_hours: float = 4.0          # stamina is back after this many hours
+    spell_hours: float = 8.0            # spell points are back after this many hours
+    hp_share: float = 0.25              # of max hit points per full rest at quality 1 (camp) ...
+    hp_vit_divisor: int = 3             # ... plus vitality / this
+    slept_off_after: int = 6            # hours of unbroken sleep that clear the lesser conditions
+    morning: int = 7                    # inns wake their guests at this hour
+    max_hours: int = 12                 # nobody sleeps longer in one go
+    # ambush, percent per hour of sleep outside
+    ambush_base: float = 2.0
+    ambush_per_level: float = 1.0       # per monster level of the place
+    ambush_max: float = 12.0
+    ambush_night: float = 1.5           # multiplier in the dark
+    ambush_near: float = 10.0           # added when hostile creatures are already close
+    ambush_settled: float = 0.25        # multiplier inside a settlement (sleeping in the street)
+    near_radius: int = 24               # voxels: how far "close" reaches
+    max_pack: int = 8                   # creatures in one ambush
+    wake_base: int = 55                 # percent chance to be awake when the fight starts ...
+    wake_per_speed: int = 2             # ... plus this per point of speed
+
+
+REST_RULES = RestRules()
+
+
+@dataclass
+class Prowler:
+    """A creature of an ambush that was not on the map before: species key and level."""
+    species: str
+    level: int
+
+
+def _plural(name: str) -> str:
+    if name.endswith(("s", "x", "ch", "sh")):
+        return name + "es" if not name.endswith("s") else name
+    if name.endswith("y") and name[-2:-1] not in "aeiou":
+        return name[:-1] + "ies"
+    return name[:-1] + "ves" if name.endswith("lf") else name + "s"
+
+
+@dataclass
+class Ambush:
+    creatures: list                     # placed creatures or ``Prowler``; all have ``species`` and ``level``
+    hour: int                           # hours slept before it happened
+    asleep: list = field(default_factory=list)     # characters that did not wake in time
+    source: str = "wandering"           # "nearby": they were on the map already; "wandering": drawn from the land
+
+    @property
+    def species(self) -> dict[str, int]:
+        out: dict[str, int] = {}
+        for c in self.creatures:
+            out[c.species] = out.get(c.species, 0) + 1
+        return out
+
+    def text(self) -> str:
+        parts = [f"{n} {_plural(k.replace('_', ' ')) if n > 1 else k.replace('_', ' ')}"
+                 for k, n in self.species.items()]
+        return "Ambush! " + ", ".join(parts) + (" fall" if len(self.creatures) > 1 else " falls") + " upon the camp."
+
+
+@dataclass
+class RestResult:
+    place: str                          # "camp" or the room key of an inn
+    safe: bool
+    hours: int                          # hours actually slept
+    planned_hours: int
+    restored: dict                      # name -> {"hp": n, "stamina": n, "spell_points": n}
+    ambush: Ambush | None = None
+    cost: int = 0
+    cured: list = field(default_factory=list)      # (name, condition) healed by the house
+    log: list = field(default_factory=list)
+
+    @property
+    def interrupted(self) -> bool:
+        return self.ambush is not None
+
+    def encounter(self, party, seed=None, rules=None, **kw):
+        """The fight that follows an ambush, ready for its first round."""
+        if self.ambush is None:
+            raise ValueError("the rest was not interrupted")
+        from ..rpg.combat import encounter_from_creatures
+        seed = self.hours * 31 + len(self.ambush.creatures) if seed is None else seed
+        return encounter_from_creatures(party, self.ambush.creatures, seed=seed, rules=rules, **kw)
+
+    def to_dict(self) -> dict:
+        return {"place": self.place, "safe": self.safe, "hours": self.hours, "planned_hours": self.planned_hours,
+                "restored": self.restored, "cost": self.cost, "cured": [list(c) for c in self.cured],
+                "interrupted": self.interrupted, "log": list(self.log),
+                "ambush": None if self.ambush is None else {
+                    "hour": self.ambush.hour, "source": self.ambush.source, "species": self.ambush.species,
+                    "asleep": [c.name for c in self.ambush.asleep]}}
+
+
+# ------------------------------------------------------------------ ambush
+def ambush_chance(danger: float, night: bool = False, near: bool = False, settled: bool = False,
+                  rules: RestRules = REST_RULES) -> float:
+    """Percent chance per hour that something finds a party sleeping outside.
+
+    ``danger`` is the monster level of the place (``area.level_map`` under the party).
+    """
+    p = clamp(rules.ambush_base + rules.ambush_per_level * max(0.0, float(danger)), 0.0, rules.ambush_max)
+    if night:
+        p *= rules.ambush_night
+    if near:
+        p += rules.ambush_near
+    if settled:
+        p *= rules.ambush_settled
+    return round(p, 2)
+
+
+def _is_hostile(creature) -> bool:
+    from ..data import fauna
+    species = fauna.BY_KEY.get(getattr(creature, "species", ""))
+    return species is None or not species.benign
+
+
+def wandering_pack(world, tile: tuple[int, int], danger: float, night: bool, rng: random.Random,
+                   rules: RestRules = REST_RULES) -> list[Prowler]:
+    """Draw an ambush from the creatures that live in a world tile at this level."""
+    from ..data import fauna
+    pool = []
+    for key, share in world.fauna(tile[0], tile[1], level=max(1.0, float(danger))).get("land", []):
+        species = fauna.BY_KEY[key]
+        if species.benign:
+            continue
+        pool.append((species, share * (3.0 if night and species.kind in _NIGHT_KINDS else 1.0)))
+    if not pool:
+        return []
+    u = rng.random() * sum(w for _, w in pool)
+    species = pool[-1][0]
+    for s, w in pool:
+        u -= w
+        if u <= 0:
+            species = s
+            break
+    lo, hi = species.group
+    count = clamp(rng.randint(lo, hi), 1, rules.max_pack)
+    return [Prowler(species.key, species.level) for _ in range(count)]
+
+
+def _nearby_pack(creatures: list, rules: RestRules) -> list:
+    """The pack of the nearest hostile creature (the caller lists nearest first)."""
+    hostile = [c for c in creatures if _is_hostile(c)]
+    if not hostile:
+        return []
+    lead = hostile[0]
+    group = getattr(lead, "group", "")
+    pack = [c for c in hostile if c is lead or (group and getattr(c, "group", "") == group)]
+    return pack[: rules.max_pack]
+
+
+# ------------------------------------------------------------- restoration
+class _Sleeper:
+    """Restores one character a little every hour without losing fractions."""
+
+    def __init__(self, ch, quality: float, rules: RestRules):
+        self.ch = ch
+        self.hp0, self.st0 = ch.hp, ch.stamina
+        self.sp0 = {r: ch.sp[r][0] for r in REALMS} if hasattr(ch, "sp") else {}
+        vit = ch.attr("vit") if hasattr(ch, "attributes") else 10
+        full = max(1.0, ch.max_hp * rules.hp_share + vit / rules.hp_vit_divisor) * quality
+        self.hp_rate = full / rules.hours
+        self.st_rate = ch.max_stamina / rules.stamina_hours
+        self.sp_rate = {r: ch.sp[r][1] / rules.spell_hours for r in self.sp0}
+
+    def hour(self, n: int) -> None:
+        ch = self.ch
+        if not ch.alive:
+            return
+        ch.stamina = min(ch.max_stamina, max(ch.stamina, self.st0 + int(self.st_rate * n + 0.999)))
+        for realm, rate in self.sp_rate.items():
+            ch.sp[realm][0] = min(ch.sp[realm][1], max(ch.sp[realm][0], self.sp0[realm] + int(rate * n + 0.999)))
+        if not (ch.has(R.POISONED) or ch.has(R.DISEASED)):
+            ch.hp = min(ch.max_hp, max(ch.hp, self.hp0 + int(self.hp_rate * n + 0.999)))
+
+    def gained(self) -> dict:
+        ch = self.ch
+        return {"hp": ch.hp - self.hp0, "stamina": ch.stamina - self.st0,
+                "spell_points": sum(ch.sp[r][0] - v for r, v in self.sp0.items())}
+
+
+def _sleep_off(ch) -> None:
+    for cond in _SLEPT_OFF + _SPELL_EFFECTS:
+        ch.conditions.pop(cond, None)
+    for cond in [c for c in ch.conditions if c.startswith("ward:")]:
+        del ch.conditions[cond]
+
+
+def _members(party) -> list:
+    return list(party.members if hasattr(party, "members") else party)
+
+
+def sleep(party, clock: GameClock, hours: int | None = None, *, safe: bool = False, quality: float = 1.0,
+          danger: float = 1.0, world=None, tile: tuple[int, int] | None = None, settled: bool = False,
+          hostiles_near: Callable[[int], list] | None = None, rng: random.Random | None = None,
+          sim=None, position: tuple[int, int] | None = None,
+          place: str = "camp", rules: RestRules = REST_RULES) -> RestResult:
+    """Let the party sleep for ``hours`` (default: a full rest) and advance the clock.
+
+    ``safe``           no ambush can happen (an inn).
+    ``quality``        multiplier on healing: 1 is a camp, 4 heals fully in a night.
+    ``danger``         monster level of the place, drives the ambush chance.
+    ``world, tile``    where the party sleeps (world tile); used to draw wandering monsters.
+    ``settled``        sleeping in a settlement without paying for a bed: much safer than the wild.
+    ``hostiles_near``  ``f(radius) -> creatures``, nearest first: hostile creatures already on
+                       the map (objects with ``species``, ``level`` and optionally ``group``).
+    ``sim, position``  shortcut for the above with the life simulation (``worldgen.sim.LifeSim``):
+                       ``position`` is the party's voxel column (gx, gy). The simulation is told
+                       where the party lies and asked for the hostile creatures around it. It
+                       still has to be subscribed to the clock by whoever created it.
+    """
+    if sim is not None and position is not None and not safe:
+        gx, gy = position[0], position[1]
+        if hasattr(sim, "set_actors"):
+            sim.set_actors([(gx, gy, 0)])
+        if hostiles_near is None:
+            def hostiles_near(radius, _sim=sim):
+                return _sim.hostiles_near(gx, gy, radius)
+    planned = clamp(int(hours if hours is not None else rules.hours), 1, rules.max_hours)
+    members = _members(party)
+    rng = rng or py_rng("rest", clock.minutes, len(members), sum(m.hp for m in members))
+    sleepers = [_Sleeper(m, quality, rules) for m in members if m.alive]
+    result = RestResult(place, safe, 0, planned, {})
+    for n in range(1, planned + 1):
+        if not safe:
+            near = [c for c in (hostiles_near(rules.near_radius) if hostiles_near else [])
+                    if _is_hostile(c) and getattr(c, "awake", True)]
+            chance = ambush_chance(danger, clock.is_dark, bool(near), settled, rules)
+            if rng.random() * 100 < chance:
+                pack, source = _nearby_pack(near, rules), "nearby"
+                if not pack and world is not None and tile is not None:
+                    pack, source = wandering_pack(world, tile, danger, clock.is_dark, rng, rules), "wandering"
+                if pack:
+                    result.ambush = Ambush(list(pack), n - 1, source=source)
+                    break
+        clock.advance(MINUTES_PER_HOUR)
+        result.hours = n
+        for s in sleepers:
+            s.hour(n)
+    if result.ambush is None and result.hours >= rules.slept_off_after:
+        for s in sleepers:
+            _sleep_off(s.ch)
+    result.restored = {s.ch.name: s.gained() for s in sleepers}
+    if result.ambush is not None:
+        for s in sleepers:
+            ch = s.ch
+            spd = ch.attr("spd") if hasattr(ch, "attributes") else 10
+            ch.conditions.pop(R.ASLEEP, None)
+            if rng.randint(1, 100) > clamp(rules.wake_base + rules.wake_per_speed * spd, 20, 95):
+                if ch.add_condition(R.ASLEEP, rng.randint(1, 3)):
+                    result.ambush.asleep.append(ch)
+        result.log.append(f"After {result.hours} hour{'s' if result.hours != 1 else ''} of sleep the watch cries out.")
+        result.log.append(result.ambush.text())
+        if result.ambush.asleep:
+            result.log.append(", ".join(c.name for c in result.ambush.asleep) + " still asleep.")
+    else:
+        hp = sum(g["hp"] for g in result.restored.values())
+        sp = sum(g["spell_points"] for g in result.restored.values())
+        result.log.append(f"The party sleeps for {result.hours} hours and wakes at "
+                          f"{clock.hour:02d}:{clock.minute:02d} on day {clock.day} "
+                          f"({hp} hit points and {sp} spell points restored).")
+    return result
+
+
+def camp(party, clock: GameClock, hours: int | None = None, **kw) -> RestResult:
+    """Sleep outside. See ``sleep``; pass ``danger``, ``world`` and ``tile`` (and ``hostiles_near``)."""
+    kw.setdefault("safe", False)
+    kw.setdefault("place", "camp")
+    return sleep(party, clock, hours, **kw)
