@@ -1,0 +1,480 @@
+"""Characters and combat (worldgen.rpg)."""
+import random
+
+import pytest
+
+from worldgen.core import py_rng
+from worldgen.data import fauna
+from worldgen.data.races import RACES
+from worldgen.rpg import (CLASSES, ITEM_BY_KEY, ITEMS, PLAYABLE, PROFILE_BY_KEY, SAMPLE_MONSTERS, SKILL_BY_KEY,
+                          SPELL_BY_KEY, SPELLS, Attack, Breathe, Cast, Defend, Dice, Dispel, Encounter, Flee, Hide,
+                          Monster, MonsterTemplate, Party, UseItem, cast_outside_combat, create_character,
+                          create_party, eligible_classes, encounter_from_creatures, points_needed)
+from worldgen.rpg import rules as R
+from worldgen.rpg.character import _FIRST_SPELLS
+from worldgen.rpg.items import STARTING_KIT
+from worldgen.rpg.monsters import _KIND
+
+PARTY = [("Brenna", "dwarf", "fighter"), ("Kara", "human", "valkyrie", "female"), ("Tok", "lizardman", "samurai"),
+         ("Sil", "elf", "mage"), ("Odo", "gnome", "priest"), ("Miu", "felpurr", "thief")]
+
+
+def party_at(level, seed=1, specs=PARTY):
+    party = create_party(specs, seed=seed)
+    rng = py_rng("test", seed, level)
+    for m in party:
+        m.gain_xp(m.cls.xp_for_level(level), rng)
+    return party
+
+
+def dummy(level=1, hp=1000, **kw):
+    """A monster that just stands there."""
+    t = MonsterTemplate.derive("dummy", level, ("monster",), hp=f"{hp}", attacks=[dict(name="tap", damage="1")], **kw)
+    return t.spawn(random.Random(1))
+
+
+# ------------------------------------------------------------------- data
+def test_dice():
+    d = Dice.parse("2d6+1")
+    assert (d.n, d.sides, d.bonus, d.minimum, d.maximum) == (2, 6, 1, 3, 13) and str(d) == "2d6+1"
+    assert Dice.parse("7").roll(random.Random(1)) == 7 and Dice.parse("1d4-1").bonus == -1
+    rng = random.Random(3)
+    assert all(3 <= d.roll(rng) <= 13 for _ in range(200))
+    with pytest.raises(ValueError):
+        Dice.parse("two dice")
+
+
+def test_every_civilised_race_is_playable():
+    civilised = {r.key for r in RACES if r.civilized}
+    assert civilised == set(PLAYABLE) == set(PROFILE_BY_KEY)
+    assert len(PLAYABLE) == 22
+    for p in PROFILE_BY_KEY.values():
+        assert 52 <= sum(p.attributes.values()) <= 66, p.key
+        assert set(p.resist) == set(R.REALMS)
+
+
+def test_tables_refer_to_things_that_exist():
+    assert len(CLASSES) == 14 and len(SPELLS) == 96 and len({s.key for s in SPELLS}) == 96
+    for realm in R.REALMS:
+        assert sum(s.realm == realm for s in SPELLS) >= 11
+    for it in ITEMS:
+        assert it.spell is None or it.spell in SPELL_BY_KEY
+        assert it.skill is None or it.skill in SKILL_BY_KEY
+    for cls, kit in STARTING_KIT.items():
+        assert all(k in ITEM_BY_KEY for k in kit)
+    for book, keys in _FIRST_SPELLS.items():
+        assert all(k in SPELL_BY_KEY and book in SPELL_BY_KEY[k].books and SPELL_BY_KEY[k].level == 1 for k in keys)
+    for k in _KIND.values():
+        assert all(s in SPELL_BY_KEY for s in k.get("spells", ()))
+    for book in ("thaumaturgy", "theology", "alchemy", "theosophy"):
+        levels = {s.level for s in SPELLS if book in s.books}
+        assert levels == set(range(1, 8)), book
+
+
+# -------------------------------------------------------------- characters
+def test_every_race_can_take_every_class():
+    for race in PLAYABLE:
+        for c in CLASSES:
+            ch = create_character("X", race, c.key, "female", seed=5)
+            assert all(ch.attributes[a] >= v for a, v in c.requirements.items())
+            assert all(v <= 18 for v in ch.attributes.values())
+            assert ch.bonus_points >= points_needed(race, c.key)
+            assert ch.hp == ch.max_hp >= 1 and ch.level == 1
+            if c.spell_start == 1 and c.spellbooks:
+                assert ch.spells and any(v[1] > 0 for v in ch.sp.values())
+            else:
+                assert not ch.spells
+            ch.sheet()
+
+
+def test_creation_rules():
+    a = create_character("Vi", "felpurr", "samurai", seed=7)
+    b = create_character("Vi", "felpurr", "samurai", seed=7)
+    assert a.sheet() == b.sheet()
+    assert create_character("Vi", "felpurr", "samurai", seed=8).sheet() != a.sheet()
+    with pytest.raises(ValueError):
+        create_character("Bo", "human", "valkyrie", sex="male")
+    with pytest.raises(ValueError):
+        create_character("Bo", "lizardman", "bishop", bonus=5)
+    assert points_needed("human", "fighter") == 3
+    assert "fighter" in eligible_classes("human", 6) and "ninja" not in eligible_classes("human", 6)
+    assert "valkyrie" not in eligible_classes("human", 30, sex="male")
+    ch = create_character("Al", "human", "mage", bonus=10, allocate={"vit": 4})
+    assert ch.attributes["vit"] == 13 and ch.attributes["int"] >= 12
+    assert sum(ch.attributes[a] for a in R.ATTRIBUTES[:-1]) == 60 + 10
+
+
+def test_experience_and_level_up():
+    for c in CLASSES:
+        xs = [c.xp_for_level(n) for n in range(1, 30)]
+        assert xs[0] == 0 and all(b > a for a, b in zip(xs, xs[1:]))
+        assert c.level_for_xp(c.xp_for_level(9)) == 9 and c.level_for_xp(c.xp_for_level(9) - 1) == 8
+    ch = create_character("Brenna", "dwarf", "fighter", seed=1)
+    hp = ch.max_hp
+    assert ch.gain_xp(999) == [] and ch.level == 1
+    ups = ch.gain_xp(1)
+    assert len(ups) == 1 and ch.level == 2 and ch.max_hp == hp + ups[0].hp and ups[0].attributes
+    ups = ch.gain_xp(ch.cls.xp_for_level(10))
+    assert ch.level == 10 and len(ups) == 8 and ch.skill_points == 0
+    assert ch.skill("sword") > 20
+    assert len(ch.attack_profiles()[0:1]) == 1 and ch.attack_profiles()[0].attacks == 3
+
+
+def test_level_up_by_hand():
+    ch = create_character("Sil", "elf", "mage", seed=2)
+    known = len(ch.spells)
+    ch.xp = ch.xp_next
+    assert ch.can_level_up
+    up = ch.level_up(auto_train=False, auto_spells=False)
+    assert up.skill_points == ch.skill_points > 0 and ch.spell_picks >= 1 and len(ch.spells) == known
+    before = ch.skill("thaumaturgy")
+    assert ch.train("thaumaturgy", 3) == 3 and ch.skill("thaumaturgy") == before + 3
+    with pytest.raises(ValueError):
+        ch.train("sword", 1)                    # mages do not learn the sword
+    with pytest.raises(ValueError):
+        ch.train("snake_speed", 1)              # personal skills open at level 8
+    choice = ch.learnable_spells()[0]
+    assert choice.level == 1
+    with pytest.raises(ValueError):
+        ch.learn_spell("nuclear_blast")
+    picks = ch.spell_picks
+    ch.learn_spell(choice.key)
+    assert choice.key in ch.spells and ch.spell_picks == picks - 1
+
+
+def test_spell_levels_and_power():
+    mage = create_character("Sil", "elf", "mage", seed=2)
+    samurai = create_character("Tok", "human", "samurai", seed=2)
+    bishop = create_character("Bix", "elf", "bishop", seed=2)
+    assert [mage.cls.spell_level(n) for n in (1, 3, 5, 13, 30)] == [1, 2, 3, 7, 7]
+    assert [samurai.cls.spell_level(n) for n in (1, 2, 3, 5)] == [0, 0, 1, 2]
+    assert bishop.cls.spell_level(4) == 2 and {SPELL_BY_KEY[k].books[0] for k in bishop.spells} >= {"theology"}
+    eb = SPELL_BY_KEY["energy_blast"]
+    for skill, power in ((0, 1), (17, 1), (18, 2), (54, 4), (97, 6), (98, 7)):
+        mage.skills["thaumaturgy"] = skill
+        assert mage.power_limit(eb) == power
+    mage.sp["fire"] = [5, 5]
+    assert mage.max_power(eb) == 2              # 2 points per power level
+    mage.pay(eb, 2)
+    assert mage.sp["fire"][0] == 1
+
+
+def test_equipment():
+    mage = create_character("Sil", "elf", "mage", seed=2)
+    fighter = create_character("Brenna", "dwarf", "fighter", seed=2)
+    faerie = create_character("Pip", "faerie", "fighter", seed=2)
+    for bad in ("long_sword", "plate_mail", "heater_shield", "leather_cuirass"):
+        with pytest.raises(ValueError):
+            mage.equip(bad)
+    with pytest.raises(ValueError):
+        faerie.equip("chain_hauberk")           # too heavy to fly in
+    with pytest.raises(ValueError):
+        faerie.equip("halberd")                 # small frame
+    with pytest.raises(ValueError):
+        fighter.equip("katana")
+    ac = fighter.armor_class()
+    fighter.equip("plate_mail")
+    assert fighter.armor_class() == ac - 4      # plate 6 replaces leather 2
+    assert fighter.equipment["offhand"].key == "buckler"
+    fighter.equip("halberd")
+    assert fighter.equipment["offhand"] is None and fighter.attack_profiles()[0].reach == R.EXTENDED
+    assert any(i.key == "buckler" for i in fighter.inventory)
+    samurai = create_character("Tok", "human", "samurai", seed=2)
+    assert [p.name for p in samurai.attack_profiles()] == ["Katana", "Wakizashi"]
+    monk = create_character("Mo", "human", "monk", seed=2)
+    assert monk.attack_profiles()[0].skill == "hands_feet"
+    weak = create_character("W", "faerie", "mage", seed=2)
+    for _ in range(12):
+        weak.give("tower_shield")
+    assert weak.encumbrance == 2
+
+
+def test_class_change():
+    ch = create_character("Odo", "gnome", "priest", seed=3)
+    ch.gain_xp(ch.cls.xp_for_level(8))
+    spells, hp, theology = set(ch.spells), ch.max_hp, ch.skill("theology")
+    for a in ("str", "int", "vit", "dex", "spd", "pie", "per"):
+        ch.attributes[a] = 18
+    ch.change_class("lord")
+    assert ch.cls_key == "lord" and ch.level == 1 and ch.xp == 0
+    assert ch.spells == spells and ch.max_hp == hp and ch.skill("theology") == theology
+    assert ch.attributes["per"] == 14 and ch.attributes["str"] == 12      # back to the new minimums
+    assert ch.past_classes == [("priest", 8)]
+    with pytest.raises(ValueError):
+        ch.change_class("ninja")
+
+
+def test_healing_outside_combat_and_rest():
+    party = party_at(3)
+    odo, brenna = party.members[4], party.members[0]
+    brenna.hp = 1
+    heal = SPELL_BY_KEY["heal_wounds"]
+    before = odo.sp["divine"][0]
+    ev = cast_outside_combat(odo, heal, 1, brenna)
+    assert brenna.hp > 1 and odo.sp["divine"][0] == before - heal.cost and ev[-1].kind == "heal"
+    with pytest.raises(ValueError):
+        cast_outside_combat(party.members[3], SPELL_BY_KEY["energy_blast"])
+    party.rest()
+    assert odo.sp["divine"][0] == odo.sp["divine"][1]
+
+
+# ----------------------------------------------------------------- monsters
+def test_derived_monsters_grow_with_level():
+    def power(level):
+        t = MonsterTemplate.derive("thing", level, ("monster",), group=(2, 4))
+        return t.hp.mean, t.attacks[0].damage.mean * t.attacks[0].attacks, -t.ac, t.xp
+    for level in range(1, 18):
+        low, high = power(level), power(level + 3)
+        assert all(b >= a for a, b in zip(low, high)) and high[0] > low[0] and high[1] > low[1], level
+    alone = MonsterTemplate.derive("thing", 8, group=(1, 1))
+    pack = MonsterTemplate.derive("thing", 8, group=(3, 6))
+    assert alone.hp.mean > 2 * pack.hp.mean and alone.xp > 2 * pack.xp
+    undead = MonsterTemplate.derive("ghoul", 6, ("undead",))
+    assert R.POISONED in undead.immune and undead.crit_immune and undead.resist["mental"] >= 80
+
+
+def test_every_fauna_creature_can_fight():
+    assert len(fauna.FAUNA) > 200
+    rng = random.Random(1)
+    for c in fauna.FAUNA:
+        t = MonsterTemplate.from_creature(c)
+        assert t.level == c.level and t.attacks and t.hp.mean >= 2
+        assert ("flying" in t.kinds) == (c.medium == fauna.AIR)
+        m = t.spawn(rng)
+        assert m.hp >= 1 and m.attack_profiles()
+    big = MonsterTemplate.from_creature({"key": "cave_bear", "level": 6, "kind": "animal"})
+    assert big.size == "large"
+    custom = MonsterTemplate.from_creature({"key": "wasp", "level": 2, "kinds": ["insect"], "hp": "2d4", "ac": 5})
+    assert str(custom.hp) == "2d4" and custom.ac == 5
+
+
+# ------------------------------------------------------------------- combat
+def test_combat_is_deterministic():
+    logs = []
+    for _ in range(2):
+        party = party_at(2, seed=4)
+        rng = py_rng("foes")
+        fight = Encounter(party, [SAMPLE_MONSTERS["giant_rat"].spawn_group(rng, 4),
+                                  SAMPLE_MONSTERS["kobold_raider"].spawn_group(rng, 3)], seed=11)
+        logs.append(fight.run().log)
+    assert logs[0] == logs[1] and "victorious" in logs[0] or "fallen" in logs[0]
+
+
+def test_rows_and_reach():
+    party = party_at(1)
+    brenna, kara, tok, sil, odo, miu = party.members
+    front, back = [dummy(), dummy()], [dummy()]
+    fight = Encounter(party, [front, back], seed=1)
+    assert fight.distance(brenna, front[0]) == R.SHORT and fight.distance(brenna, back[0]) == R.EXTENDED
+    assert fight.distance(miu, front[0]) == R.EXTENDED and fight.distance(miu, back[0]) == R.LONG
+    assert fight.options(brenna)["attack_groups"] == [0]          # long sword
+    assert fight.options(kara)["attack_groups"] == [0, 1]         # spear
+    assert fight.options(miu)["attack_groups"] == []              # dagger from the back row
+    miu.equip("short_bow")
+    assert fight.options(miu)["attack_groups"] == [0, 1]
+    ev = fight.round({m: Defend() for m in party} | {odo: Attack(0)})
+    assert any(e.kind == "wait" and e.actor is odo for e in ev)   # mace cannot reach from the back
+    # when the front group falls the next one moves up
+    for m in front:
+        m.die()
+    assert fight.distance(brenna, back[0]) == R.SHORT
+    # when the front row falls the back row is in front
+    for m in (brenna, kara, tok):
+        m.die()
+    assert fight.distance(miu, back[0]) == R.SHORT
+
+
+def test_attack_spell_and_conditions():
+    party = party_at(5)
+    brenna, kara, tok, sil, odo, miu = party.members
+    foes = [dummy(3), dummy(3), dummy(3)]
+    fight = Encounter(party, [foes], seed=3)
+    sil.learn_spell("sleep", force=True)
+    sil.skills["oratory"] = 100
+    sp_before = sil.sp["mental"][0]
+    for _ in range(6):
+        ev = fight.round({m: Defend() for m in party} | {sil: Cast("sleep", 1, 0)})
+        if any(e.kind == "condition" and e.detail == R.ASLEEP for e in ev):
+            break
+    assert sil.sp["mental"][0] < sp_before
+    sleeper = next(f for f in foes if f.has(R.ASLEEP))
+    hp = sleeper.hp
+    ev = fight.round({m: Defend() for m in party} | {brenna: Attack(sleeper)})
+    hits = [e for e in ev if e.kind == "hit" and e.actor is brenna]
+    assert hits and not any(e.kind == "miss" and e.actor is brenna for e in ev)   # the helpless are always hit
+    assert sleeper.hp < hp and not sleeper.has(R.ASLEEP)                           # and wake up
+    # poison ticks at the end of each round and wears off
+    foes[0].add_condition(R.POISONED, 2, 1)
+    hp = foes[0].hp
+    ev = fight.round({m: Defend() for m in party})
+    assert any(e.kind == "poison" for e in ev) and foes[0].hp < hp
+    fight.round({m: Defend() for m in party})
+    assert not foes[0].has(R.POISONED)
+    # silence stops the spoken word
+    sil.add_condition(R.SILENCED, 3)
+    ev = fight.round({m: Defend() for m in party} | {sil: Cast("sleep", 1, 0)})
+    assert any(e.detail == R.SILENCED for e in ev) and not any(e.kind == "cast" for e in ev)
+
+
+def test_damage_spell_scales_with_power_and_resistance():
+    party = party_at(12)
+    sil = party.members[3]
+    sil.skills.update(thaumaturgy=100, oratory=100)
+    sil.sp["fire"] = [500, 500]
+    weak, tough = dummy(1, resist={"fire": 0}), dummy(1, resist={"fire": 100})
+    fight = Encounter(party, [[weak], [tough]], seed=5)
+    stay = {m: Defend() for m in party}
+    fight.round(stay | {sil: Cast("energy_blast", 1, weak)})
+    one = 1000 - weak.hp
+    weak.hp = 1000
+    fight.round(stay | {sil: Cast("energy_blast", 7, weak)})
+    assert 1 <= one <= 7 and 7 <= 1000 - weak.hp <= 49 and sil.sp["fire"][0] == 500 - 2 - 14
+    fight.round(stay | {sil: Cast("energy_blast", 7, tough)})
+    assert tough.hp == 1000
+
+
+def test_kill_spells_clouds_and_summons():
+    party = party_at(14)
+    brenna, kara, tok, sil, odo, miu = party.members
+    for m in (sil, odo):
+        for book in m.cls.spellbooks:
+            m.skills[book] = 100
+        m.skills["oratory"] = 100
+        for r in R.REALMS:
+            m.sp[r] = [900, 900]
+    for key in ("firestorm", "create_life" if False else "conjuration"):
+        sil.learn_spell(key, force=True)
+    odo.learn_spell("dispel_undead", force=True)
+    zombies = [MonsterTemplate.derive("zombie", 3, ("undead",), hp="500").spawn(random.Random(i)) for i in range(4)]
+    wolves = [dummy(2), dummy(2)]
+    fight = Encounter(party, [zombies, wolves], seed=2)
+    stay = {m: Defend() for m in party}
+    ev = fight.round(stay | {odo: Cast("dispel_undead", 7, 1)})
+    assert all(w.alive for w in wolves) and any(e.kind == "no_effect" for e in ev)   # wolves are not undead
+    for _ in range(4):
+        fight.round(stay | {odo: Cast("dispel_undead", 7, 0)})
+    assert sum(not z.alive for z in zombies) >= 3
+    ev = fight.round(stay | {sil: Cast("firestorm", 2, wolves[0])})
+    assert len(fight.monsters.clouds) == 1 and all(w.hp < 1000 for w in wolves)
+    hp = wolves[0].hp
+    ev = fight.round(stay)
+    assert wolves[0].hp < hp and any("Firestorm" in e.text for e in ev)
+    for _ in range(4):
+        fight.round(stay)
+    assert not fight.monsters.clouds
+    n = len(fight.party.actors)
+    ev = fight.round(stay | {sil: Cast("conjuration", 3)})
+    summoned = [a for a in fight.party.actors if a.summoned]
+    assert len(fight.party.actors) == n + 1 and summoned[0].level == 9 and fight.side_of(summoned[0]) is fight.party
+    ev = fight.round(stay)
+    assert any(e.actor is summoned[0] and e.kind in ("hit", "miss") for e in ev)      # it fights for the party
+
+
+def test_class_abilities_in_combat():
+    specs = [("Lo", "human", "lord"), ("Nin", "human", "ninja"), ("Dra", "dracon", "fighter"), ("Bar", "hobbit", "bard")]
+    party = party_at(9, specs=specs)
+    lord, ninja, dracon, bard = party.members
+    ninja.skills["ninjutsu"] = 100
+    ghouls = [MonsterTemplate.derive("ghoul", 2, ("undead",), hp="300").spawn(random.Random(i)) for i in range(3)]
+    fight = Encounter(party, [ghouls], seed=6)
+    stay = {m: Defend() for m in party}
+    opts = fight.options(ninja)
+    assert opts["hide"] and fight.options(lord)["dispel"] and fight.options(dracon)["breathe"]
+    for _ in range(5):
+        fight.round(stay | {ninja: Hide()})
+        if ninja.has(R.HIDDEN):
+            break
+    assert ninja.has(R.HIDDEN)
+    ev = fight.round(stay | {ninja: Attack(0)})
+    assert not ninja.has(R.HIDDEN)
+    stamina = dracon.stamina
+    ev = fight.round(stay | {dracon: Breathe(0)})
+    assert len([e for e in ev if e.kind == "hit" and e.actor is dracon]) == sum(g.in_fight for g in ghouls)
+    assert dracon.stamina < stamina
+    for _ in range(6):
+        fight.round(stay | {lord: Dispel(0)})
+    assert sum(not g.alive for g in ghouls) >= 2
+    if not fight.winner:
+        lute = next(i for i in bard.inventory if i.key == "lute")
+        ev = fight.round(stay | {bard: UseItem(lute, 0)})
+        assert lute in bard.inventory and any(e.kind in ("use", "fizzle") and e.actor is bard for e in ev)
+
+
+def test_items_in_combat():
+    party = party_at(2)
+    brenna = party.members[0]
+    potion = brenna.give("heal_potion")
+    brenna.hp = 1
+    fight = Encounter(party, [[dummy()]], seed=1)
+    fight.round({m: Defend() for m in party} | {brenna: UseItem(potion, brenna)})
+    assert brenna.hp > 1 and potion not in brenna.inventory
+
+
+def test_victory_gives_experience_and_gold():
+    party = party_at(4)
+    rng = py_rng("foes", 2)
+    fight = Encounter(party, [SAMPLE_MONSTERS["kobold_raider"].spawn_group(rng, 4)], seed=2)
+    xp = [m.xp for m in party]
+    gold = party.gold
+    res = fight.run()
+    assert res.winner == "party" and res.xp > 0 and res.gold > 0 and fight.round() == []
+    alive = party.alive
+    assert all(m.xp == x + res.xp_each for m, x in zip(party, xp) if m.alive)
+    assert res.xp_each == res.xp // len(alive) and party.gold == gold + res.gold
+    assert res.events[-1].kind in ("loot", "level_up", "victory") and fight.state()["winner"] == "party"
+    assert all(isinstance(e.to_dict()["text"], str) for e in res.events)
+
+
+def test_flee_and_defeat():
+    party = party_at(1)
+    slow = [dummy(1, speed=1)]
+    fight = Encounter(party, [slow], seed=1)
+    for _ in range(10):
+        fight.round({party.members[5]: Flee()})
+        if fight.winner:
+            break
+    assert fight.winner == "fled" and fight.result.xp == 0
+    party = party_at(1, seed=2)
+    dragon = SAMPLE_MONSTERS["dragon"].spawn_group(py_rng("d"), 1)
+    res = Encounter(party, [dragon], seed=1).run()
+    assert res.winner == "monsters" and not party.alive and res.xp_each == 0
+
+
+def test_fight_against_placed_creatures():
+    class Placed:                       # the shape of worldgen.model.Creature
+        def __init__(self, species, level):
+            self.species, self.level = species, level
+    wolf = fauna.BY_KEY["wolf"]
+    party = party_at(wolf.level + 1)
+    fight = encounter_from_creatures(party, [Placed("wolf", wolf.level)] * 3 + [(fauna.FAUNA[0], 2)], seed=3)
+    assert [len(g) for g in fight.monsters.groups] == [3, 2]
+    assert fight.monsters.groups[0][0].name == "Wolf 1"
+    assert fight.run().winner in ("party", "monsters")
+
+
+@pytest.mark.parametrize("level", [1, 4, 8, 12, 16])
+def test_equal_level_is_a_fair_fight(level):
+    """A party on autopilot beats creatures of its own level most of the time, but not unscathed,
+    and creatures three levels above it are clearly more dangerous."""
+    hostile = [c for c in fauna.FAUNA if not c.benign]
+
+    def series(delta, trials=24):
+        wins, lost = 0, 0.0
+        for trial in range(trials):
+            party = party_at(level, seed=trial)
+            rng = py_rng("balance", level, delta, trial)
+            pool = [c for c in hostile if abs(c.level - (level + delta)) <= 1]
+            groups = []
+            for _ in range(rng.randint(1, 2)):
+                c = rng.choice(pool)
+                groups.append((c, rng.randint(c.group[0], min(c.group[1], 6))))
+            hp = sum(m.hp for m in party)
+            res = encounter_from_creatures(party, groups, seed=trial).run()
+            wins += res.winner == "party"
+            lost += 1 - sum(m.hp for m in party) / hp
+        return wins / trials, lost / trials
+
+    win, lost = series(0)
+    hard_win, hard_lost = series(3)
+    assert win >= 0.75 and 0.03 <= lost <= 0.5, (win, lost)
+    assert hard_lost > lost and hard_win <= win, (hard_win, hard_lost)
