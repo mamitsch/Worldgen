@@ -98,7 +98,12 @@ Zauber fragen nach Machtstufe und Ziel. Danach läuft die Runde ab und steht im 
 **Stufenaufstieg.** Erfahrung gibt es nach dem Sieg, die Stufe selbst nimmt man mit `Level` (Taste `V`):
 Der Bildschirm zeigt, was die Stufe gebracht hat, und lässt Skillpunkte und neue Zauber verteilen.
 
-Alle Regeln kommen aus `worldgen.rpg`; die UI würfelt nichts selbst. `Use` legt Ausrüstung an oder ab und verbraucht Tränke und Schriftrollen, auch außerhalb des Kampfs. Gesammelte Pflanzen liegen vorerst nur im Gepäck der Gruppe. Neue Aktionen kommen in `default_actions()`.
+**Zeit, Lager, Stadt.** Die Spieluhr (`worldgen.play.GameClock`) läuft mit jeder Aktion, Abend und Nacht
+dunkeln die Karte ab. `Camp` (Taste `R`) schlägt ein Lager auf (`play.camp`); wird es überfallen, beginnt der
+Kampf. In einer Kachel mit Siedlung öffnet `Town` (Taste `N`) die Stadt statt der Karte: Gasthaus mit
+Zimmern und die Läden mit Kaufen und Verkaufen für die gewählte Figur.
+
+Alle Regeln kommen aus `worldgen.rpg` und `worldgen.play`; die UI würfelt nichts selbst. `Use` legt Ausrüstung an oder ab und verbraucht Tränke und Schriftrollen, auch außerhalb des Kampfs. Gesammelte Pflanzen liegen vorerst nur im Gepäck der Gruppe. Neue Aktionen kommen in `default_actions()`.
 
 ## Zeit, Rasten, Gasthäuser und Läden
 

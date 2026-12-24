@@ -147,6 +147,11 @@ class LocalMap:
                         gx = game.x + (gx - game.x + w // 2) % w - w // 2
                     if x_lo <= gx <= x_hi and y_lo <= gy <= y_hi:
                         self._draw_creature(screen, c, ox + gx * z + z // 2, oy + gy * z + z // 2)
+        dark = int((1.0 - game.clock.light) * 190)             # dusk and night dim the land, not the party marker
+        if dark > 0:
+            shade = pygame.Surface(rect.size, pygame.SRCALPHA)
+            shade.fill((8, 10, 30, dark))
+            screen.blit(shade, rect.topleft)
         centre = (rect.centerx - z // 2 + z // 2, rect.centery - z // 2 + z // 2)
         r = max(3, int(z * 0.42))
         pygame.draw.circle(screen, (20, 16, 12), centre, r + 2)
@@ -334,7 +339,7 @@ class BattleView:
         clip = screen.get_clip()
         screen.set_clip(rect)
         horizon = rect.y + int(rect.h * 0.42)
-        night = not 6 * 60 <= game.minutes % 1440 < 20 * 60
+        night = game.clock.is_night
         for k in range(8):                                  # sky in bands, ground darker towards the horizon
             y0 = rect.y + (horizon - rect.y) * k // 8
             sky = (20 + 3 * k, 24 + 4 * k, 48 + 6 * k) if night else (96 + 12 * k, 140 + 9 * k, 196 + 5 * k)

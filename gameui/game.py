@@ -13,6 +13,7 @@ from worldgen.stages.biomes import Biome
 
 from . import combat
 from worldgen import rpg
+from worldgen.play import GameClock, ServiceBook, ShopError, camp, total_gold
 from worldgen.sim import LifeSim
 
 from .creation import Creation
@@ -23,7 +24,7 @@ _RESOURCE_CLASSES = (M.ORE, M.GEM, M.MINERAL, M.ARCANE)
 _COMPASS = ("east", "south-east", "south", "south-west", "west", "north-west", "north", "north-east")
 MINUTES_PER_STEP = 1
 ACTIVE_CELLS = 9                        # cells the simulation keeps running around the party
-MAX_SIM_MINUTES = 60                    # a long rest is not simulated minute by minute
+MAX_SIM_MINUTES = 15                    # of each stretch of time the creatures live through at most this much
 LOG_LIMIT = 200
 
 
@@ -68,7 +69,11 @@ class Game:
         self.selected_item = 0
         self.selected_spell = 0
         self.mode = "local"                               # "local" or "world" map
-        self.minutes = 8 * 60                             # time since midnight of day 1
+        self.clock = GameClock()                          # day 1, 08:00; everything that depends on time hangs on it
+        self.book = ServiceBook(world, self.clock)        # inns and shops of the settlements
+        self.town = None                                  # the settlement's services while the town screen is open
+        self.town_service = "inn"                         # "inn" or the id of a shop
+        self.town_selling = False
         self.log: list[str] = []
         self.cursor: tuple[int, int] | None = None        # voxel column last looked at
         self.world_cursor: tuple[int, int] | None = None  # world tile picked on the world map
@@ -76,6 +81,7 @@ class Game:
         self.revision = 0                                 # bumped when the ground changes, so views redraw
         self._ground: dict[tuple[int, int], Ground] = {}
         self.sim = LifeSim(world)                         # where the creatures are now; the generator only says who lives here
+        self.clock.subscribe(lambda c, m: self.sim.advance(min(m, MAX_SIM_MINUTES), night=c.is_night))
         self._cells: dict[tuple[int, int], tuple] = {}    # our cell -> the simulation's key, in order of use
         self._by_cell: dict[tuple[int, int], dict] | None = None   # surface creatures by cell and column; None = stale
         self.cell_levels: dict[tuple[int, int], float] = {}   # cells with their own monster level, the rest is wild
@@ -114,7 +120,7 @@ class Game:
     @property
     def busy(self) -> bool:
         """A screen has taken the place of the map: no walking, no map actions."""
-        return self.battle is not None or self.creation is not None or self.levelup is not None
+        return self.battle is not None or self.creation is not None or self.levelup is not None or self.town is not None
 
     def begin_adventure(self) -> bool:
         """Leave the creation screen with the party made there."""
@@ -227,14 +233,17 @@ class Game:
 
     def pass_time(self, minutes: int) -> None:
         """Game time passes, and the creatures of the active cells live through it."""
-        self.minutes += minutes
         self.sim.set_actors([(self.x, self.y, 0)])
-        self.sim.advance(min(minutes, MAX_SIM_MINUTES), night=self.night)
+        self.clock.advance(minutes)
         self._by_cell = None
 
     @property
+    def minutes(self) -> int:
+        return int(self.clock.minutes)
+
+    @property
     def night(self) -> bool:
-        return not 6 * 60 <= self.minutes % 1440 < 20 * 60
+        return self.clock.is_night
 
     def creature_at(self, gx: int, gy: int):
         gx = self.wrap(gx)
@@ -271,10 +280,12 @@ class Game:
         near = self.creatures_near(8)
         uid = getattr(creature, "uid", None)
         foes = [c for d, _dx, _dy, c in near if c.group == creature.group or (d <= 3 and self.hostile(c))]
-        foes = [creature] + [c for c in foes if c is not creature and (uid is None or getattr(c, "uid", None) != uid)]
+        self.fight([creature] + [c for c in foes if c is not creature and (uid is None or getattr(c, "uid", None) != uid)])
+
+    def fight(self, foes: list, intro: str = "An encounter!") -> None:
         self.encounters += 1
         self.battle = combat.Battle(self.rpg, foes, seed=hash((self.cfg.seed, self.x, self.y, self.encounters)) & 0x7FFFFFFF)
-        self.say("An encounter! " + ", ".join(g.name for g in self.battle.groups) + ".")
+        self.say(f"{intro} " + ", ".join(g.name for g in self.battle.groups) + ".")
         self.battle_events([])
 
     def battle_events(self, events: list[str]) -> None:
@@ -422,8 +433,10 @@ class Game:
         tx, ty = tile or self.tile_xy
         return nice(Biome(int(self.world.fields["biome"][ty, tx])).name.lower())
 
-    def clock(self) -> str:
-        return f"Day {self.minutes // 1440 + 1}, {self.minutes // 60 % 24:02d}:{self.minutes % 60:02d}"
+
+
+    def clock_label(self) -> str:
+        return f"{self.clock.label()}, {self.clock.phase}"
 
     def say(self, text: str) -> None:
         self.log.append(text)
@@ -546,12 +559,70 @@ class Game:
             self.say(f"{self.character.name} gathers {nice(plant.species)}.")
 
     def rest(self) -> None:
+        """Sleep in the open. Monsters may find the camp."""
         if self.busy:
             return
-        self.rpg.rest()
-        self.pass_time(8 * 60)
+        self.sim.set_actors([(self.x, self.y, 0)])
+        night = camp(self.rpg, self.clock, world=self.world, tile=self.tile_xy, danger=self.danger_level(),
+                     sim=self.sim, position=(self.x, self.y))
+        self._by_cell = None
+        for line in night.log:
+            self.say(line)
         self.refresh()
-        self.say("The party makes camp and rests for eight hours.")
+        if night.ambush:
+            self.fight(list(night.ambush.creatures), "Ambush in the night!")
+
+    # --------------------------------------------------------------- town ----
+    def town_here(self):
+        return self.book.in_tile(*self.tile_xy)
+
+    def open_town(self) -> None:
+        if self.busy:
+            return
+        town = self.town_here()
+        if town is None:
+            self.say("There is no settlement here. The Journal lists the nearest.")
+            return
+        self.town, self.town_service, self.town_selling = town, "inn", False
+        self.say(f"The party enters {town.name}.")
+
+    def leave_town(self) -> None:
+        if self.town is not None:
+            self.say(f"The party leaves {self.town.name}.")
+            self.town = None
+            self._by_cell = None
+            self.refresh()
+
+    def town_shop(self):
+        return next((sh for sh in self.town.shops if sh.id == self.town_service), None) if self.town else None
+
+    def stay(self, room: str) -> None:
+        """Take a room at the inn for the night."""
+        if self.town is None:
+            return
+        try:
+            night = self.town.inn.stay(self.rpg, self.clock, room)
+        except (ShopError, ValueError) as err:
+            self.say(str(err))
+            return
+        for line in night.log:
+            self.say(line)
+        self.refresh()
+
+    def trade(self, key: str) -> None:
+        """Buy from the open shop, or sell to it, for the active character."""
+        shop = self.town_shop()
+        if shop is None:
+            return
+        try:
+            deal = shop.sell if self.town_selling else shop.buy
+            self.say(deal(self.rpg, self.member, key).text)
+        except ShopError as err:
+            self.say(str(err))
+        self.refresh()
+
+    def party_gold(self) -> int:
+        return total_gold(self.rpg)
 
     def wait(self) -> None:
         if self.busy:
@@ -669,8 +740,8 @@ def default_actions() -> list[Action]:
     """The buttons of the action panel, in display order."""
     A = Action
     return [A("look", "Look", "l", Game.look), A("search", "Search", "f", Game.search),
-            A("gather", "Gather", "g", Game.gather), A("rest", "Rest", "r", Game.rest),
+            A("gather", "Gather", "g", Game.gather), A("rest", "Camp", "r", Game.rest),
             A("attack", "Attack", "k", Game.attack), A("cast", "Cast", "c", Game.cast),
             A("use", "Use", "u", Game.use), A("wait", "Wait", ".", Game.wait),
             A("map", "World", "m", Game.toggle_map), A("travel", "Travel", "t", Game.travel),
-            A("level", "Level", "v", Game.open_levelup)]
+            A("level", "Level", "v", Game.open_levelup), A("town", "Town", "n", Game.open_town)]

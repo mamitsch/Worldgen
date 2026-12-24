@@ -65,7 +65,7 @@ def test_map_wraps_east_west(game):
 
 def test_map_actions_run_and_report(game):
     for action in default_actions():
-        if action.id == "attack":
+        if action.id in ("attack", "rest", "town"):      # these can open another screen; they have their own tests
             continue
         before = len(game.log)
         action.run(game)
@@ -102,7 +102,7 @@ def test_creatures_come_from_the_generated_cell_and_then_roam(game, world):
     for _ in range(30):
         game.wait()
     after = {c.uid: (c.x, c.y) for c in game.sim.creatures(layer=0)}
-    assert game.minutes == 8 * 60 + 300
+    assert game.minutes == 8 * 60 + 300 and game.clock.phase == "day"
     assert sum(after.get(uid) != xy for uid, xy in before.items()) > 0       # the simulation moved them
     assert (game.x, game.y) not in game.creatures_in_cell(cell)              # nothing steps onto the party
 
@@ -123,6 +123,44 @@ def test_travel_on_the_world_map(game, world):
     game.look_world(*target)
     game.travel()
     assert game.mode == "local" and game.tile_xy == target
+
+
+def test_camping_passes_the_night_and_may_be_ambushed(game):
+    for m in game.rpg.members:
+        m.stamina = 1
+    start = game.minutes
+    game.rest()
+    if game.battle is None:
+        assert game.minutes == start + 8 * 60 and all(m.stamina > 1 for m in game.rpg.members)
+    else:                                                # the watch was overrun, at whatever hour
+        assert "Ambush" in " ".join(game.log) and game.battle.groups and game.minutes < start + 8 * 60
+
+
+def test_town_inn_and_shops(game):
+    assert game.town_here() is not None                      # the party starts in a settlement
+    game.open_town()
+    town = game.town
+    assert town is not None and game.busy and not game.move(1, 0)
+    for m in game.rpg.members:
+        m.hp, m.gold = 1, 500
+    evening = game.minutes
+    game.stay("room")
+    assert all(m.hp == m.max_hp for m in game.rpg.members) and game.minutes > evening
+    assert game.party_gold() < 6 * 500
+    shop = town.shops[0]
+    game.town_service = shop.id
+    buyer = game.member
+    row = next(r for r in shop.listing(buyer) if r["affordable"] and r["usable"])
+    gold, carried = game.party_gold(), len(buyer.inventory)
+    game.trade(row["key"])
+    assert game.party_gold() == gold - row["price"] and len(buyer.inventory) > carried
+    game.town_selling = True
+    offer = next(r for r in shop.buying(buyer) if r["key"] == row["key"])
+    gold = game.party_gold()
+    game.trade(row["key"])
+    assert game.party_gold() == gold + offer["offer"]
+    game.leave_town()
+    assert game.town is None and not game.busy
 
 
 # ---------------------------------------------------------------- party ----
@@ -149,7 +187,8 @@ def test_use_equips_and_rest_and_cast_go_through_the_rules(game):
     points = healer.spell_points(spell.realm)
     game.cast()
     assert healer.spell_points(spell.realm) == points - spell.cost
-    game.rest()
+    game.open_town()
+    game.stay("room")
     assert healer.spell_points(spell.realm) == points
 
 
@@ -340,6 +379,35 @@ def test_combat_screen_draws_and_takes_keys(game):
         app.draw()
         _key(pygame, app, pygame.K_RETURN)
         assert game.battle is None
+        app.draw()
+    finally:
+        pygame.quit()
+
+
+def test_town_screen_draws_and_trades_by_click(game):
+    pygame = pytest.importorskip("pygame")
+    os.environ["SDL_VIDEODRIVER"] = "dummy"
+    from gameui.app import App
+
+    app = App(game, (1280, 800))
+    try:
+        _key(pygame, app, pygame.K_n)
+        assert game.town is not None
+        app.draw()
+        for m in game.rpg.members:
+            m.gold = 500
+        shop = game.town.shops[0]
+        game.town_service = shop.id
+        app.draw()
+        row = next(r for r in shop.listing(game.member) if r["affordable"] and r["usable"])
+        carried = len(game.member.inventory)
+        game.trade(row["key"])
+        game.town_selling = True
+        app.draw()
+        assert len(game.member.inventory) > carried
+        game.clock.advance(14 * 60)                      # night: the map is drawn dimmed afterwards
+        _key(pygame, app, pygame.K_ESCAPE)
+        assert game.town is None and app.running
         app.draw()
     finally:
         pygame.quit()
