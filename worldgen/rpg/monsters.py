@@ -184,11 +184,12 @@ class MonsterTemplate:
             kinds.append("aquatic")
         size = get("size")
         if size not in SIZES:
-            size = guess_size(get("key"), kinds, get("level") or 1)
+            size = guess_size(get("key"), kinds, override.get("level") or get("level") or 1)
         fields = {f: get(f) for f in ("hp", "ac", "speed", "attacks", "resist", "spells", "power", "xp")
                   if get(f) is not None}
         fields.update(override)
-        return MonsterTemplate.derive(get("key"), get("level") or 1, kinds, size, get("name"),
+        level = fields.pop("level", None) or get("level") or 1      # a placed individual may differ from its species
+        return MonsterTemplate.derive(get("key"), level, kinds, size, get("name"),
                                       get("group") or (1, 1), **fields)
 
     def spawn(self, rng: random.Random, name: str | None = None) -> "Monster":

@@ -195,7 +195,7 @@ Kreaturenliste `data/fauna.py`.
 
 ```bash
 python -m worldgen.rpg --seed 7 --level 3 --foes wolf:3 zombie:2   # Gruppe auswürfeln und kämpfen lassen
-python -m pytest tests/test_rpg.py                                  # 28 Tests, ca. 3 s
+python -m pytest tests/test_rpg.py                                  # 29 Tests, ca. 3 s
 ```
 
 ```python
@@ -220,6 +220,7 @@ events = fight.round({vi: Attack(0), sil: Cast("sleep", 2, 0)})   # ohne Befehl 
 [e.text for e in events]; fight.state()              # Protokoll und Zustand beider Seiten
 result = fight.run()                                 # oder bis zum Ende: Sieger, Erfahrung, Gold
 cast_outside_combat(odo, SPELL_BY_KEY["heal_wounds"], 2, target=vi)   # Zaubern im Lager
+use_item_outside_combat(vi, "heal_potion")           # Trank oder Schriftrolle im Lager, ohne Zauberpunkte
 ```
 
 | Datei | Inhalt |
