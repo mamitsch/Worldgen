@@ -378,7 +378,7 @@ ITEM_BY_KEY = {i.key: i for i in ITEMS}
 assert len(ITEM_BY_KEY) == len(ITEMS), "duplicate item key"
 
 # stacks handed out with the starting kit (and a sensible first purchase)
-STARTING_STACKS = {"arrow": 40, "quarrel": 30, "stone": 40, "powder_shot": 20, "throwing_knife": 8,
+STARTING_STACKS = {"arrow": 60, "quarrel": 30, "stone": 40, "powder_shot": 20, "throwing_knife": 8,
                    "shuriken": 15, "poison_dart": 8, "javelin": 4}
 
 # what a new character of each class carries

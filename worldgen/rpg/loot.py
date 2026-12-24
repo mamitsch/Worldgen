@@ -21,7 +21,7 @@ CARRIERS = frozenset({"humanoid", "outlaw", "animal_person", "giant", "undead", 
 # how often each kind of item turns up
 KIND_WEIGHTS = {"potion": 28, "ammo": 14, "weapon": 14, "armor": 12, "scroll": 10, "bomb": 8, "accessory": 4,
                 "shield": 3, "wand": 3, "instrument": 1}
-ITEM_CHANCE_BASE, ITEM_CHANCE_PER_LEVEL, ITEM_CHANCE_MAX = 10, 2, 45   # percent per fallen carrier
+ITEM_CHANCE_BASE, ITEM_CHANCE_PER_LEVEL, ITEM_CHANCE_MAX = 15, 2, 50   # percent per fallen carrier
 MAX_ITEMS_PER_FIGHT = 4                                                # a dragon's hoard comes on top
 JACKPOT_CHANCE = 0.05                                                  # a find 3 to 6 levels above its place
 CURSED_WEIGHT = 0.4                                                    # cursed pieces are rarer than honest ones
