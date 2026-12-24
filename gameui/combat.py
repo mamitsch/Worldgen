@@ -1,23 +1,24 @@
-"""Turn-based combat as the UI runs it, in the manner of Wizardry: every character gets an
-order, then the round plays out. No pygame in here.
-
-``Battle`` is the flow the screen drives (whose turn it is to receive an order, targets,
-resolving, the end). The dice are behind ``Encounter``. ``PlaceholderEncounter`` is a
-deliberately small stand-in so the screen can be used; the real rules come from the
-character and combat system and replace it by implementing the same four members.
+"""Turn-based combat as the screen runs it, in the manner of Wizardry: every character gets an
+order, then the round plays out. No pygame and no dice in here: ``worldgen.rpg`` decides what
+is allowed (``Encounter.options``) and what happens (``Encounter.round``).
 """
 from __future__ import annotations
 
-import random
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
-from worldgen.data import fauna as F
-
-from .party import Character
+from worldgen import rpg
 
 FIGHT, PARRY, SPELL, USE, RUN = "fight", "parry", "spell", "use", "run"
-VERBS = (FIGHT, PARRY, SPELL, USE, RUN)
+HIDE, BERSERK, BREATHE, DISPEL = "hide", "berserk", "breathe", "dispel"
+VERBS = (FIGHT, PARRY, SPELL, USE, RUN, HIDE, BERSERK, BREATHE, DISPEL)
+LABELS = {FIGHT: "Fight", PARRY: "Parry", SPELL: "Spell", USE: "Use", RUN: "Run", HIDE: "Hide", BERSERK: "Berserk",
+          BREATHE: "Breathe", DISPEL: "Dispel"}
 ONGOING, WON, LOST, FLED = "ongoing", "won", "lost", "fled"
+_STATE = {None: ONGOING, "party": WON, "monsters": LOST, "fled": FLED}
+MAX_GROUPS, MAX_PER_GROUP = 4, 9
+_DRAWN_KINDS = ("dragon", "demon", "undead", "construct", "elemental", "slime", "humanoid", "outlaw", "animal_person",
+                "giant", "animal", "monster")
+_AT_GROUP = ("one", "group", "groupN")
 
 
 def nice(key: str) -> str:
@@ -25,242 +26,230 @@ def nice(key: str) -> str:
 
 
 @dataclass
-class Monster:
-    hp: int
-    hp_max: int
-    source: object = None            # the worldgen Creature it stands for, so the map can forget it once slain
-
-    @property
-    def alive(self) -> bool:
-        return self.hp > 0
-
-
-@dataclass
-class MonsterGroup:
+class Group:
+    """One enemy group as the screen shows it."""
+    index: int                      # position in the encounter's list of groups; stays the same all fight
     species: str
     kind: str
     level: int
-    members: list[Monster] = field(default_factory=list)
-    flying: bool = False
-
-    @property
-    def alive(self) -> list[Monster]:
-        return [m for m in self.members if m.alive]
+    flying: bool
+    members: list                   # the monsters still in the fight
 
     @property
     def name(self) -> str:
-        n = len(self.alive)
-        label = nice(self.species).title()
-        return f"{n} {label}{'s' if n != 1 and not label.endswith('s') else ''}"
+        n, label = len(self.members), nice(self.species).title()
+        if n != 1 and not label.endswith("s"):
+            label = label[:-1] + "ves" if label.endswith("f") else label + "s"
+        return f"{n} {label}"
 
 
 @dataclass
-class Order:
+class Pending:
+    """An order that still needs a choice: the power of a spell, an enemy group, or an ally."""
     verb: str
-    target: int = 0                  # index of the monster group
-    spell: int = 0                   # index into the character's spells
-    item: int = 0                    # index into the character's inventory
-
-    def label(self, character: Character) -> str:
-        if self.verb == FIGHT:
-            return f"Fight group {self.target + 1}"
-        if self.verb == SPELL and character.spells:
-            return character.spells[min(self.spell, len(character.spells) - 1)].name
-        if self.verb == USE and character.inventory:
-            return "Use " + character.inventory[min(self.item, len(character.inventory) - 1)].name
-        return self.verb.capitalize()
-
-
-def group_creatures(creatures: list) -> list[MonsterGroup]:
-    """One group per species, strongest in front, at most four groups as on the Wizardry screen."""
-    groups: dict[str, MonsterGroup] = {}
-    for c in creatures:
-        species = F.BY_KEY.get(c.species)
-        g = groups.setdefault(c.species, MonsterGroup(c.species, c.kind, c.level,
-                                                      flying=bool(species and species.medium == F.AIR)))
-        if len(g.members) < 9:
-            g.members.append(Monster(0, 0, c))
-    return sorted(groups.values(), key=lambda g: -g.level)[:4]
-
-
-class PlaceholderEncounter:
-    """Stand-in dice, NOT the game's rules: enough for the screen to play a fight from start to end."""
-
-    def __init__(self, party: list[Character], groups: list[MonsterGroup], seed: int = 0):
-        self.party, self.groups = party, groups
-        self.rng = random.Random(seed)
-        self.state = ONGOING
-        self.round = 0
-        self.xp = 0
-        for g in groups:
-            for m in g.members:
-                m.hp = m.hp_max = 3 + g.level * 4 + self.rng.randint(0, g.level * 2)
-
-    def verbs(self, character: Character) -> tuple[str, ...]:
-        return VERBS if character.spells else tuple(v for v in VERBS if v != SPELL)
-
-    def _foes(self) -> list[tuple[MonsterGroup, Monster]]:
-        return [(g, m) for g in self.groups for m in g.alive]
-
-    def _hurt(self, group: MonsterGroup, monster: Monster, damage: int, events: list[str]) -> None:
-        monster.hp = max(0, monster.hp - damage)
-        if not monster.alive:
-            self.xp += group.level * 40
-            events.append(f"The {nice(group.species)} dies.")
-
-    def _character_acts(self, c: Character, order: Order, events: list[str]) -> None:
-        live = [g for g in self.groups if g.alive]
-        if order.verb == PARRY:
-            events.append(f"{c.name} parries.")
-        elif order.verb == RUN:
-            if self.rng.random() < 0.5:
-                self.state = FLED
-                events.append(f"{c.name} finds a gap and the party runs.")
-            else:
-                events.append(f"{c.name} tries to run, but the way is blocked.")
-        elif order.verb == USE and c.inventory:
-            item = c.inventory[min(order.item, len(c.inventory) - 1)]
-            if item.heal:
-                healed = min(item.heal, c.hp_max - c.hp)
-                c.hp += healed
-                item.qty -= 1
-                if item.qty <= 0:
-                    c.inventory.remove(item)
-                events.append(f"{c.name} uses a {item.name} and regains {healed} hit points.")
-            else:
-                events.append(f"{c.name} fumbles with the {item.name}.")
-        elif order.verb == SPELL and c.spells:
-            spell = c.spells[min(order.spell, len(c.spells) - 1)]
-            pool = c.spell_points.get(spell.realm, [0, 0])
-            if pool[0] < spell.cost:
-                events.append(f"{c.name} tries {spell.name} but lacks the {spell.realm} points.")
-                return
-            pool[0] -= spell.cost
-            if spell.heal:
-                target = min((p for p in self.party if p.alive), key=lambda p: p.hp / p.hp_max)
-                healed = min(spell.heal, target.hp_max - target.hp)
-                target.hp += healed
-                events.append(f"{c.name} casts {spell.name}: {target.name} regains {healed} hit points.")
-            elif live:
-                g = self.groups[order.target] if self.groups[order.target].alive else live[0]
-                events.append(f"{c.name} casts {spell.name} at the {nice(g.species)}s.")
-                for m in g.alive:
-                    self._hurt(g, m, self.rng.randint(1, 3 + spell.level * 3), events)
-        elif live:
-            g = self.groups[order.target] if self.groups[order.target].alive else live[0]
-            m = g.alive[0]
-            if self.rng.random() < min(0.95, max(0.2, 0.65 + 0.04 * (c.level - g.level))):
-                damage = self.rng.randint(2, 5 + c.level * 2) + max(0, (c.attributes.get("Strength", 10) - 10) // 2)
-                events.append(f"{c.name} hits the {nice(g.species)} for {damage}.")
-                self._hurt(g, m, damage, events)
-            else:
-                events.append(f"{c.name} misses the {nice(g.species)}.")
-
-    def _monster_acts(self, g: MonsterGroup, parrying: set[int], events: list[str]) -> None:
-        targets = [i for i, c in enumerate(self.party) if c.alive]
-        if not targets:
-            return
-        i = self.rng.choice(targets[:3] if not g.flying and len(targets) > 3 and self.rng.random() < 0.7 else targets)
-        c = self.party[i]
-        chance = 0.5 + 0.04 * (g.level - c.level) - (0.3 if i in parrying else 0.0)
-        if self.rng.random() < min(0.9, max(0.1, chance)):
-            damage = self.rng.randint(1, 2 + g.level * 2)
-            c.hp = max(0, c.hp - damage)
-            events.append(f"The {nice(g.species)} hits {c.name} for {damage}." + (f" {c.name} falls!" if not c.alive else ""))
-        else:
-            events.append(f"The {nice(g.species)} misses {c.name}.")
-
-    def resolve(self, orders: dict[int, Order]) -> list[str]:
-        """Play one round. Returns what happened, in order."""
-        self.round += 1
-        events: list[str] = []
-        parrying = {i for i, o in orders.items() if o.verb == PARRY}
-        turns = [(self.party[i].attributes.get("Speed", 10) + self.rng.random() * 6, 0, i) for i in orders]
-        turns += [(8 + g.level + self.rng.random() * 6, 1, (g, m)) for g, m in self._foes()]
-        for _speed, side, who in sorted(turns, key=lambda t: -t[0]):
-            if self.state != ONGOING:
-                break
-            if side == 0:
-                if self.party[who].alive:
-                    self._character_acts(self.party[who], orders[who], events)
-            elif who[1].alive:
-                self._monster_acts(who[0], parrying, events)
-            if not self._foes():
-                self.state = WON
-            elif not any(c.alive for c in self.party):
-                self.state = LOST
-        return events
+    label: str
+    ask: str                        # "power" | "group" | "ally"
+    spell: object = None
+    item: object = None
+    power: int = 1
+    max_power: int = 1
+    groups: tuple = ()              # the groups that can be picked
 
 
 class Battle:
-    """What the combat screen drives: orders for one character after the other, then the round."""
-
-    def __init__(self, party: list[Character], encounter):
+    def __init__(self, party: "rpg.Party", creatures: list, seed: int = 0):
+        kept, count = [], {}
+        for c in creatures:                               # at most four groups of nine, as on the Wizardry screen
+            if c.species not in count and len(count) >= MAX_GROUPS:
+                continue
+            if count.get(c.species, 0) < MAX_PER_GROUP:
+                count[c.species] = count.get(c.species, 0) + 1
+                kept.append(c)
         self.party = party
-        self.encounter = encounter
-        self.orders: dict[int, Order] = {}
-        self.pending: Order | None = None        # an order that still needs its target
-        self.events: list[str] = []              # what the last round produced
+        self.enc = rpg.encounter_from_creatures(party, kept, seed, award_xp=False)
+        by_species = {g[0].template.key: g for g in self.enc.monsters.groups}
+        seen: dict[str, int] = {}
+        self.sources = {}                                 # monster uid -> the placed creature it stands for
+        for c in kept:
+            k = seen.get(c.species, 0)
+            seen[c.species] = k + 1
+            self.sources[by_species[c.species][k].uid] = c
+        self.orders: dict[int, tuple[str, object]] = {}   # member index -> (label, rules order)
+        self.pending: Pending | None = None
 
-    @property
-    def groups(self) -> list[MonsterGroup]:
-        return self.encounter.groups
-
+    # -------------------------------------------------------------- state ----
     @property
     def state(self) -> str:
-        return self.encounter.state
+        return _STATE[self.enc.winner]
+
+    @property
+    def round(self) -> int:
+        return self.enc.round_no
+
+    @property
+    def groups(self) -> list[Group]:
+        out = []
+        for i, g in enumerate(self.enc.monsters.groups):
+            live = [m for m in g if m.in_fight]
+            if live:
+                t = g[0].template
+                kind = next((k for k in _DRAWN_KINDS if k in t.kinds), "monster")
+                out.append(Group(i, t.key, kind, t.level, "flying" in t.kinds, live))
+        return out
+
+    def group(self, index: int) -> Group | None:
+        return next((g for g in self.groups if g.index == index), None)
 
     @property
     def current(self) -> int | None:
-        """The character who is to receive an order now."""
+        """The member who is to receive an order now. Those who cannot act are passed over."""
         if self.state != ONGOING:
             return None
-        return next((i for i, c in enumerate(self.party) if c.alive and i not in self.orders), None)
+        return next((i for i, m in enumerate(self.party.members) if i not in self.orders and m.can_act), None)
 
-    def verbs(self) -> tuple[str, ...]:
+    def options(self) -> dict:
         i = self.current
-        return self.encounter.verbs(self.party[i]) if i is not None else ()
+        return self.enc.options(self.party.members[i]) if i is not None else {"can_act": False}
 
-    def live_groups(self) -> list[int]:
-        return [i for i, g in enumerate(self.groups) if g.alive]
+    def verbs(self) -> list[str]:
+        o = self.options()
+        if not o.get("can_act"):
+            return []
+        have = {FIGHT: bool(o["attack_groups"]), PARRY: True, SPELL: bool(o["spells"]), USE: bool(o["items"]),
+                RUN: o["flee"], HIDE: o["hide"], BERSERK: o["berserk"] and bool(o["attack_groups"]),
+                BREATHE: o["breathe"], DISPEL: o["dispel"]}
+        return [v for v in VERBS if have[v]]
 
-    def choose(self, verb: str, spell: int = 0, item: int = 0) -> list[str]:
-        """Give the current character an order. Fight and attack spells ask for a target if there is a choice."""
+    def _reachable(self, o: dict) -> tuple:
+        live = self.groups                               # the rules number the living groups, nearest first
+        return tuple(live[k].index for k in o["attack_groups"] if k < len(live))
+
+    # ------------------------------------------------------------- orders ----
+    def choose(self, verb: str, spell: str = "", item: str = "") -> list[str]:
+        """Give the current member an order. Returns what there is to tell: a refusal, or the round."""
         i = self.current
-        if i is None or verb not in self.verbs():
+        if i is None:
             return []
-        c = self.party[i]
-        order = Order(verb, spell=spell, item=item)
-        needs_target = verb == FIGHT or (verb == SPELL and c.spells and not c.spells[min(spell, len(c.spells) - 1)].heal)
-        live = self.live_groups()
-        if needs_target and len(live) > 1:
-            self.pending = order
+        if verb not in self.verbs():
+            return [f"{self.party.members[i].name} cannot {LABELS.get(verb, verb).lower()} now."]
+        o = self.options()
+        everyone = tuple(g.index for g in self.groups)
+        if verb == PARRY:
+            return self._accept("Parry", rpg.Defend())
+        if verb == RUN:
+            return self._accept("Run", rpg.Flee())
+        if verb == HIDE:
+            return self._accept("Hide", rpg.Hide())
+        if verb in (FIGHT, BERSERK):
+            return self._ask(Pending(verb, LABELS[verb], "group", groups=self._reachable(o)))
+        if verb in (BREATHE, DISPEL):
+            return self._ask(Pending(verb, LABELS[verb], "group", groups=everyone))
+        if verb == SPELL:
+            known = next((s for s in o["spells"] if s["key"] == spell), None)
+            if known is None:
+                return ["Pick a spell for battle in the Spellbook tab first."]
+            sp = rpg.SPELL_BY_KEY[spell]
+            afford = self.party.members[i].spell_points(sp.realm) // max(1, sp.cost)
+            top = min(known["max_power"], afford)
+            if top < 1:
+                return [f"Not enough {sp.realm} points for {sp.name}."]
+            return self._ask(Pending(SPELL, sp.name, "power", spell=sp, max_power=top, groups=everyone))
+        if verb == USE:
+            if item not in o["items"]:
+                return ["Pick a potion, scroll or instrument in the Inventory tab first."]
+            it = rpg.ITEM_BY_KEY[item]
+            return self._ask(Pending(USE, f"Use {it.name}", "", spell=rpg.SPELL_BY_KEY[it.spell], item=it, groups=everyone))
+        return []
+
+    def _ask(self, p: Pending) -> list[str]:
+        """Work out what is still open for this order and ask for it, or accept it."""
+        if p.ask == "power":
+            if p.max_power > 1:
+                self.pending = p
+                return []
+            p.ask = ""
+        if p.ask == "":
+            target = p.spell.target if p.spell is not None else "group"
+            p.ask = "group" if target in _AT_GROUP else "ally" if target == "ally" else "none"
+        if p.ask == "group":
+            if len(p.groups) > 1:
+                self.pending = p
+                return []
+            return self._finish(p, p.groups[0] if p.groups else None)
+        if p.ask == "ally":
+            self.pending = p
             return []
-        order.target = live[0] if live else 0
-        return self._accept(i, order)
+        return self._finish(p, None)
+
+    def power(self, n: int) -> list[str]:
+        p = self.pending
+        if p is None or p.ask != "power" or not 1 <= n <= p.max_power:
+            return []
+        self.pending = None
+        p.power, p.ask = n, ""
+        return self._ask(p)
 
     def target(self, group: int) -> list[str]:
-        if self.pending is None or group not in self.live_groups():
+        p = self.pending
+        if p is None or p.ask != "group" or group not in p.groups or self.group(group) is None:
             return []
-        order, self.pending = self.pending, None
-        order.target = group
-        return self._accept(self.current, order)
+        self.pending = None
+        return self._finish(p, group)
+
+    def ally(self, member: int) -> list[str]:
+        p = self.pending
+        if p is None or p.ask != "ally" or not 0 <= member < len(self.party.members):
+            return []
+        self.pending = None
+        return self._finish(p, self.party.members[member])
+
+    def _finish(self, p: Pending, target) -> list[str]:
+        label = p.label
+        if isinstance(target, int):
+            g = self.group(target)
+            label += f" at {nice(g.species)}"
+            target = g.members[0]                         # an actor names its group even after others have fallen
+        elif target is not None:
+            label += f" on {target.name}"
+        if p.verb == SPELL:
+            order = rpg.Cast(p.spell, p.power, target)
+            if p.max_power > 1:
+                label += f" ({p.power})"
+        elif p.verb == USE:
+            order = rpg.UseItem(p.item, target)
+        elif p.verb == BREATHE:
+            order = rpg.Breathe(target)
+        elif p.verb == DISPEL:
+            order = rpg.Dispel(target)
+        else:
+            order = rpg.Attack(target, berserk=p.verb == BERSERK)
+        return self._accept(label, order)
 
     def back(self) -> None:
-        """Drop the pending target choice, or take back the last order given."""
+        """Drop the open choice, or take back the last order given."""
         if self.pending is not None:
             self.pending = None
         elif self.orders:
             self.orders.pop(max(self.orders))
 
-    def _accept(self, i: int, order: Order) -> list[str]:
-        self.orders[i] = order
+    def _accept(self, label: str, order) -> list[str]:
+        self.orders[self.current] = (label, order)
         if self.current is not None:
             return []
-        orders, self.orders = self.orders, {}
-        self.events = self.encounter.resolve(orders)
-        return self.events
+        return self.play()
+
+    def play(self) -> list[str]:
+        """Play the round with the orders given so far; members without one act on their own."""
+        texts: list[str] = []
+        for _ in range(50):
+            orders, self.orders, self.pending = self.orders, {}, None
+            events = self.enc.round({self.party.members[i]: order for i, (_label, order) in orders.items()})
+            texts += [e.text for e in events if e.text and e.kind != "skill"]
+            if self.state != ONGOING or self.current is not None:
+                break
+            texts.append("Nobody in the party can act.")
+        return texts
 
     def slain(self) -> list:
-        """The worldgen creatures that did not survive."""
-        return [m.source for g in self.groups for m in g.members if not m.alive and m.source is not None]
+        """The placed creatures that did not survive."""
+        return [self.sources[m.uid] for g in self.enc.monsters.groups for m in g if not m.alive and m.uid in self.sources]

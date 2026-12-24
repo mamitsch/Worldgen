@@ -71,9 +71,10 @@ Pfeiltasten oder WASD, `1` bis `6` wählt die Figur, `Tab` den Reiter, Klick auf
 
 | Datei | Inhalt |
 | --- | --- |
-| `gameui/party.py` | Sichtmodell der Gruppe (`Character`, `Item`, `Spell`, `Skill`) und Platzhalter-Gruppe |
-| `gameui/game.py` | Spielzustand und Aktionen, ohne pygame: Bewegen, Umsehen, Suchen, Sammeln, Rasten, Reisen |
-| `gameui/combat.py` | Kampfablauf ohne pygame: Befehle je Figur, Ziele, Runden; Platzhalter-Würfel |
+| `gameui/party.py` | was die Charakterbögen zeigen, gefüllt aus `worldgen.rpg` |
+| `gameui/creation.py` | Auswahlschritte der Charaktererschaffung |
+| `gameui/game.py` | Spielzustand und Aktionen, ohne pygame: Bewegen, Umsehen, Suchen, Sammeln, Rasten, Reisen, Begegnungen, Stufenaufstieg |
+| `gameui/combat.py` | Kampfablauf ohne pygame: Befehle je Figur, Machtstufe, Ziele, Runden |
 | `gameui/mapview.py` | Zeichnen der Umgebung, der Weltkarte und des Kampfbilds |
 | `gameui/app.py` | Fenster, Aufteilung, Reiter, Eingaben |
 
@@ -81,16 +82,22 @@ Tiere und Monster der Umgebung kommen aus dem Generator (`area.creatures`): Tier
 als Rauten, die Farbe zeigt die Stufe. Die Zelle, in der die Gruppe startet, hat die Startstufe, alle
 anderen die Wildnisstufe. Die Kreaturen stehen noch still.
 
+**Erschaffung.** Das Spiel beginnt mit der Charaktererschaffung wie in Wizardry: Volk wählen, Bonuspunkte
+würfeln, Klasse nach Mindestwerten, restliche Punkte auf die Attribute verteilen. Bis zu sechs Figuren,
+`Companions` füllt freie Plätze mit fertigen Gefährten. `--quick` überspringt die Erschaffung.
+
 **Kampf.** Tritt die Gruppe neben ein feindliches Wesen (alles außer gewöhnlichen Tieren) oder greift
 sie mit `Attack` an, weicht die Karte dem Kampfbild: die Gegner in bis zu vier Gruppen, rechts bleibt die
-Gruppe. Wie in Wizardry bekommt jede Figur der Reihe nach einen Befehl (Fight, Parry, Spell, Use, Run),
-die Aktionsleiste zeigt immer die Befehle der Figur, die dran ist. Danach läuft die Runde ab und steht im
-Protokoll. `gameui/combat.py` trennt den Ablauf (`Battle`) von den Würfeln (`PlaceholderEncounter`, nur
-ein Platzhalter, bis das Charakter- und Kampfsystem angeschlossen ist). `python -m gameui --battle`
-startet direkt in einem Kampf.
+Gruppe. Jede Figur bekommt der Reihe nach einen Befehl (Fight, Parry, Spell, Use, Run, dazu je nach Klasse
+Hide, Berserk, Breathe, Dispel); die Aktionsleiste zeigt immer die Befehle der Figur, die dran ist.
+Zauber fragen nach Machtstufe und Ziel. Danach läuft die Runde ab und steht im Protokoll.
+`python -m gameui --battle` startet direkt in einem Kampf.
 
-Die Gruppe ist ein Platzhalter im Stil von Wizardry 7. Die echten Regeln werden angeschlossen, sobald das
-Charakter- und Kampfsystem da ist; neue Aktionen kommen in `default_actions()`.
+**Stufenaufstieg.** Erfahrung gibt es nach dem Sieg, die Stufe selbst nimmt man mit `Level` (Taste `V`):
+Der Bildschirm zeigt, was die Stufe gebracht hat, und lässt Skillpunkte und neue Zauber verteilen.
+
+Alle Regeln kommen aus `worldgen.rpg`; die UI würfelt nichts selbst. Gesammelte Pflanzen liegen vorerst
+nur im Gepäck der Gruppe. Neue Aktionen kommen in `default_actions()`.
 
 ## Maßstab (wie Dwarf Fortress)
 
