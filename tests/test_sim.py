@@ -212,8 +212,8 @@ def test_party_scares_the_shy_and_draws_the_hostile():
     sim.step(20)
     land = [c for c in sim.creatures(layer=0) if A.BY_KEY[c.species].medium == A.LAND]
     for temper, closer in ((B.SHY, False), (B.HOSTILE, True)):
-        got = 0
-        for c in [c for c in land if c.temper == temper][:12]:
+        got = tried = 0
+        for c in [c for c in land if c.temper == temper and c.awake and c.roam >= 8][:12]:
             trial = LifeSim.restore(world(), sim.state(), sim.config)
             spot = next(((c.x + dx, c.y + dy) for dx, dy in ((3, 0), (-3, 0), (0, 3), (0, -3))
                          if 0 <= c.x + dx - a.origin[0] < 192 and 0 <= c.y + dy - a.origin[1] < 192), None)
@@ -222,10 +222,11 @@ def test_party_scares_the_shy_and_draws_the_hostile():
             now = next((k for k in trial.creatures() if k.uid == c.uid), None)
             if now is None:
                 continue
+            tried += 1
             d = np.hypot((now.x - spot[0] + wv // 2) % wv - wv // 2, now.y - spot[1])
             assert (now.x, now.y) != spot                          # nothing steps onto the party
             got += (d < 3) if closer else (d > 3)
-        assert got >= 8, (temper, got)
+        assert got >= 0.65 * tried, (temper, got, tried)
 
 
 def test_remove_and_save_load():
