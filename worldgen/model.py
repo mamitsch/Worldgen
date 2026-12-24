@@ -198,6 +198,17 @@ class Site:
     ruined: int | None = None
     population: int = 0
     notes: str = ""
+    # --- history stage ---
+    meaning: str = ""               # what the name means in the builders' language
+    race: str = ""                  # people that built it
+    style: str = ""                 # architecture family, see history/ruins.py
+    original_kind: str = ""         # what a ruin used to be
+    ruin_cause: str = ""            # razed | plague | arcane_surge | eruption | earthquake | flood | famine | beast | abandoned | cataclysm
+    peak_population: int = 0
+    defenses: int = 0               # 0 open .. 3 fortress
+    resources: list[str] = field(default_factory=list)
+    religion: int | None = None
+    owners: list[tuple[int, int]] = field(default_factory=list)   # (year, civ id) each time it changed hands
 
 
 @dataclass
@@ -210,6 +221,23 @@ class Civilization:
     sites: list[int] = field(default_factory=list)
     population: int = 0
     fallen: int | None = None       # year of collapse
+    # --- history stage ---
+    meaning: str = ""
+    origin: str = "native"          # native | starfaring
+    language: str = ""
+    government: str = ""
+    ruler_title: str = ""
+    ruler: int | None = None        # figure id
+    dynasty: int | None = None      # ruling dynasty, for hereditary governments
+    rulers: list[int] = field(default_factory=list)
+    religion: int | None = None     # state faith
+    domains: list[str] = field(default_factory=list)      # themes that colour its myths, art and names
+    techs: list[str] = field(default_factory=list)
+    chances: dict[str, float] = field(default_factory=dict)   # yearly odds of events, moved by techs and events
+    relations: dict[int, int] = field(default_factory=dict)   # civ id -> standing, negative is hostile
+    wealth: int = 0
+    peak_population: int = 0
+    fall_cause: str = ""
 
 
 @dataclass
@@ -219,6 +247,12 @@ class HistoricalEvent:
     text: str
     civ_id: int | None = None
     site_id: int | None = None
+    id: int = -1                    # index in world.events
+    figures: list[int] = field(default_factory=list)
+    other_civ: int | None = None
+    war_id: int | None = None
+    artifact_id: int | None = None
+    cause: str = ""                 # the reason the chronicles give
 
 
 @dataclass
@@ -273,6 +307,16 @@ class World:
         self.civilizations: list[Civilization] = []
         self.sites: list[Site] = []
         self.events: list[HistoricalEvent] = []
+        # history stage, see history/records.py
+        self.figures: list = []
+        self.dynasties: list = []
+        self.deities: list = []
+        self.religions: list = []
+        self.artifacts: list = []
+        self.books: list = []
+        self.trade_routes: list = []
+        self.wars: list = []
+        self.languages: dict = {}
         # per tile: (x0, y0, x1, y1, discharge, level0_m, level1_m) of the river segments touching it
         self.river_segments: dict[tuple[int, int], list[tuple]] = {}
         self._columns: dict[tuple[int, int], StrataColumn] = {}
@@ -367,6 +411,18 @@ class World:
             gx %= self.config.world_voxels_x
         return self.chunk(gx // s, gy // s).voxel(gx % s, gy % s, z)
 
+    def language(self, key: str):
+        """Language of a people (race key); created on first use, stable per seed."""
+        if key not in self.languages:
+            from .language import Language
+            self.languages[key] = Language(self.config.seed, key)
+        return self.languages[key]
+
+    def site_plan(self, site_id: int):
+        """Floor plan of a site or ruin, computed on demand from its history."""
+        from .history.ruins import build_plan
+        return build_plan(self, self.sites[site_id])
+
     # ---------------------------------------------------------- summary ----
     def summary(self) -> dict:
         from .stages.biomes import Biome
@@ -386,5 +442,8 @@ class World:
             "fallen_civilizations": sum(1 for c in self.civilizations if c.fallen is not None),
             "sites": len(self.sites), "ruins": sum(1 for s in self.sites if s.ruined is not None),
             "events": len(self.events),
+            "figures": len(self.figures), "dynasties": len(self.dynasties), "religions": len(self.religions),
+            "artifacts": len(self.artifacts), "books": len(self.books),
+            "trade_routes": len(self.trade_routes), "wars": len(self.wars),
             "biomes": {Biome(int(b)).name.lower(): int(n) for b, n in zip(biomes, counts)},
         }
