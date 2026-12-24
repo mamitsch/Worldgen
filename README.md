@@ -11,6 +11,7 @@ python -m worldgen --seed 7 --map                 # Welt erzeugen, Textkarte aus
 python -m worldgen --seed 7 --size pocket --map   # Weltgrößen wie in Dwarf Fortress, oder eine Zahl
 python -m worldgen --seed 7 --tile 66 71         # eine Kachel, ihre Schichten und ein Voxel-Chunk
 python -m worldgen --seed 7 --area 1062 1142 4 4   # Startgebiet: RX RY BREITE HÖHE in Regionskacheln
+python -m worldgen --seed 7 --area 1062 1142 4 4 --level 1   # dasselbe mit Monsterstufe der Zelle (1 bis 20, 0 = Wildnis)
 python -m worldgen --seed 7 --out out/seed7       # world.json, fields.npz, map.txt schreiben
 python -m worldgen.balance                        # Mineralbilanz: Soll und Ist je Mineral
 python -m worldgen --seed 7 --legends             # Völker, Kriege, Ruinen, Artefakte, verlorene Bücher
@@ -30,6 +31,11 @@ area.water_table, area.aquifer       # Grundwasserspiegel (z) und Grundwasserlei
 area.aquifer_mask()                  # wasserführende Voxel
 area.river_level                     # Wasserspiegel des Flusses je Säule, -1 ohne Fluss
 area.plants                          # Plant: Bäume, Sträucher, Kräuter, Höhlenpilze mit Art und Position
+area.creatures                       # Creature: Tiere und Monster in Rudeln, mit Art, Stufe, Position, Herkunft
+area.level, area.level_map           # Monsterstufe der Zelle und Stufe jeder Säule (steigt zum Rand zur Wildnisstufe)
+area.fauna_summary(), area.packs()   # Kennzahlen der Fauna; Kreaturen nach Rudel
+world.area(rx, ry, 4, 4, level=5)    # Nachbarzelle mit eigener Stufe, schließt trotzdem nahtlos an
+world.fauna(66, 71, level=3)         # Kreaturen einer Weltkachel je Lebensraum mit Anteilen
 area.surface_resources()             # Linsen, Seifen und Ausbisse an der Oberfläche
 world.flora(66, 71)                  # Arten einer Weltkachel mit Anteilen
 world.aquifers, world.caverns        # Grundwasserleiter; Höhlenebenen mit ihrer Flora
@@ -89,6 +95,8 @@ Position ab, deshalb passen Gebiete nahtlos aneinander, egal in welcher Reihenfo
 | `worldgen/balance.py` | misst die Häufigkeit der Minerale und kalibriert die Platzierung |
 | `worldgen/data/materials.py` | Gesteine, Erze, Edelsteine, arkane Minerale, Wirtsgesteine, Sollhäufigkeit, Oberflächenvorkommen |
 | `worldgen/data/balance_table.py` | erzeugte Kalibriertabelle, mit `python -m worldgen.balance --write` neu schreiben |
+| `worldgen/stages/fauna.py` | Wildnisstufe der Welt, Stufe einer Zelle, Kreaturen je Kachel, Rudel im Startgebiet |
+| `worldgen/data/fauna.py` | 257 Kreaturen: Tierwelt aus Dwarf Fortress, Monster aus Wizardry 1 und 6 bis 8, je mit Stufe |
 | `worldgen/data/flora.py` | Pflanzenarten der Biome und der drei Höhlenebenen |
 | `worldgen/data/races.py` | Völker aus Dwarf Fortress und Wizardry |
 
@@ -112,3 +120,24 @@ Plan und Architektur stehen im Dokument "Weltgenerator: Plan und Architektur".
   und stark arkane Gegenden eigene Arten.
 - **Oberfläche.** Linsen im Boden (Ton, Torf, Raseneisenerz, Salz, Schwefel, Bauxit, Kaolin), Seifen in
   Flussbetten (Gold, Zinnstein, Platin, Edelsteine) und Ausbisse von Lagerstätten.
+
+## Fauna und Monsterstufe
+
+- **Kreaturen.** Jede Art hat eine Stufe von 1 (Hase, Bubbly Slime) bis 20 (Bronzekoloss), Lebensräume
+  (Biome, Fluss, See, Meer, Höhlenebene 1 bis 3), ein Medium (Land, Wasser, Luft) und eine Rudelgröße.
+  Die Tierwelt und die niedrigen Stufen kommen aus Dwarf Fortress, die meisten Monster ab Stufe 3 aus
+  Wizardry. Riesentiere und Tiermenschen gibt es wie in Dwarf Fortress nur in wilden Gegenden, Untote
+  nur in verderbten, Konstrukte und Dämonen nur bei starker arkaner Strömung.
+- **Stufe einer Zelle.** `level` ist ein Eingabewert des Startgebiets. Er gilt in der Mitte. Zum Rand
+  hin geht er in die Wildnisstufe über (`wild_level`, ein Feld der Weltkarte aus Wildheit, Gesinnung und
+  arkaner Strömung, meist 3 bis 10), der äußerste Streifen hat genau die Wildnisstufe. Ein Startgebiet
+  der Stufe 1 hat deshalb innen harmlose Tiere und am Rand stärkere Monster. Weil die Wildnisstufe nur
+  vom Ort abhängt, passen Nachbarzellen an der Grenze immer zusammen, egal welche Stufe sie haben und
+  in welcher Reihenfolge sie entstehen. Jede Höhlenebene liegt zwei Stufen höher (`cavern_level_step`).
+- **Auswahl.** An einem Ort der Stufe N lebt nichts über Stufe N + 1. Gewöhnliche Tiere stellen bei
+  Stufe 1 etwa 90 Prozent, ihr Anteil sinkt mit der Stufe auf 15 Prozent.
+- **Platzierung.** Wie die Pflanzen ohne Zufallsfolge: Die Welt ist in Felder von 16 Voxeln geteilt, ein
+  Hash entscheidet je Feld über Rudel, Art und Standorte. Rudel an einer Grenze sind von beiden Seiten
+  dasselbe Rudel. `fauna_density`, `start_level`, `level_edge_band`, `wild_level_min` und
+  `wizardry_share` stellen das ein.
+
