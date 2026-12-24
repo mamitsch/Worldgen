@@ -1,20 +1,65 @@
 """Stage 3 - climate and the arcane layer.
 
-Temperature follows latitude and altitude. Rainfall is carried by the
-prevailing winds of each latitude band: air picks up moisture over the sea,
-rains out when forced up a slope and arrives dry behind the range (rain
-shadow). Drainage and savagery are DF-style independent fields. Arcane flux
-follows ley lines between nexus points and decides, with a slow noise field,
-which lands are hallowed (good) or blighted (evil).
+Temperature starts from the sun: the planet's axial tilt fixes how much
+sunlight every latitude receives over the year and how far summer and winter
+differ. Annual insolation gives the mean temperature (cold poles, hot equator
+at an Earth-like tilt), the summer/winter insolation swing gives the seasons,
+damped near the sea and full-strength deep inland. Altitude cools.
+
+Rainfall is carried by the prevailing winds of each latitude band: air picks
+up moisture over the sea, rains out when forced up a slope and arrives dry
+behind the range (rain shadow). On top of that the rising air of the
+equatorial belt rains everywhere under it, and the sinking air of the
+subtropics suppresses rain (the desert belts). Drainage and savagery are
+DF-style independent fields. Arcane flux follows ley lines between nexus
+points and decides, with a slow noise field, which lands are hallowed (good)
+or blighted (evil).
 """
 from __future__ import annotations
 
 import numpy as np
 
-from ..core import mix, normalize, pad_grid, py_rng, wrap_delta
+from ..core import distance_to, mix, normalize, pad_grid, py_rng, wrap_delta
 from ..core import blur as _blur, grid_fbm as _grid_fbm
 from ..model import LeyLine, LeyNode, World
 from ..names import make_name
+
+
+EARTH_TILT_DEG = 23.44
+SOLAR_CONSTANT = 1361.0
+
+
+def insolation(lat_deg, tilt_deg: float, steps: int = 72):
+    """Sunlight at the top of the atmosphere for each latitude (W/m2, circular orbit).
+
+    Returns (annual mean, mean of the warm season, mean of the cold season); a
+    season is the quarter of the year around a solstice.
+    """
+    phi = np.radians(np.clip(np.asarray(lat_deg, float), -89.99, 89.99))[..., None]
+    orbit = np.linspace(0.0, 2 * np.pi, steps, endpoint=False)
+    decl = np.arcsin(np.sin(np.radians(tilt_deg)) * np.sin(orbit))          # where the sun stands overhead
+    h0 = np.arccos(np.clip(-np.tan(phi) * np.tan(decl), -1.0, 1.0))         # half day length as an hour angle
+    q = SOLAR_CONSTANT / np.pi * (h0 * np.sin(phi) * np.sin(decl) + np.cos(phi) * np.cos(decl) * np.sin(h0))
+    june = (orbit >= np.pi / 4) & (orbit < 3 * np.pi / 4)
+    december = (orbit >= 5 * np.pi / 4) & (orbit < 7 * np.pi / 4)
+    a, b = q[..., june].mean(-1), q[..., december].mean(-1)
+    return q.mean(-1), np.maximum(a, b), np.minimum(a, b)
+
+
+def sea_level_temperature(lat_deg, cfg):
+    """Annual mean and seasonal half-swing (deep inland) at sea level for each latitude.
+
+    The scale is pinned to an Earth-like tilt: there the equator gets
+    ``equator_temp_c`` and the pole ``pole_temp_c``. Any other tilt changes the
+    insolation and moves the temperatures with it. The exponent stands in for
+    the heat that air and oceans carry towards the poles.
+    """
+    q_mean, q_warm, q_cold = insolation(lat_deg, cfg.axial_tilt_deg)
+    ref, _, _ = insolation(np.array([0.0, 90.0]), EARTH_TILT_DEG)
+    rel = (q_mean - ref[1]) / (ref[0] - ref[1])
+    mean = cfg.pole_temp_c + (cfg.equator_temp_c - cfg.pole_temp_c) * np.sign(rel) * np.abs(rel) ** 0.7
+    swing = 0.1 * cfg.season_strength * (q_warm - q_cold) / 2.0
+    return mean, swing
 
 
 def _sigmoid(x):
@@ -56,23 +101,36 @@ def run(world: World) -> None:
     def grid_fbm(h, w, seed, cells=6.0, octaves=5):
         return _grid_fbm(h, w, seed, cells, octaves, wrap)
 
-    # --- temperature ---------------------------------------------------------
-    lat = np.linspace(cfg.lat_north, cfg.lat_south, H)[:, None] * np.ones((1, W))
+    # --- temperature: sun, sea and altitude ----------------------------------------
+    lat_rows = np.linspace(cfg.lat_north, cfg.lat_south, H)
+    lat = lat_rows[:, None] * np.ones((1, W))
     alat = np.abs(lat)
-    sea_level_t = cfg.equator_temp_c - (cfg.equator_temp_c - cfg.pole_temp_c) * np.sin(np.radians(alat)) ** 2.5
-    temp = sea_level_t - cfg.lapse_rate_c_per_km * np.clip(elev, 0, None) / 1000.0
-    temp += (grid_fbm(H, W, mix(cfg.seed, "temp"), 8, 3) - 0.5) * 5.0
+    mean_rows, swing_rows = sea_level_temperature(lat_rows, cfg)
+    sea_level_t = mean_rows[:, None] * np.ones((1, W))
+    cooling = cfg.lapse_rate_c_per_km * np.clip(elev, 0, None) / 1000.0
+    temp = sea_level_t - cooling + (grid_fbm(H, W, mix(cfg.seed, "temp"), 8, 3) - 0.5) * 5.0
+    # the sea stores heat: seasons are weak on the coast and grow with the distance from it
+    coast_dist = distance_to(ocean, wrap, limit=max(8, W // 2))
+    continentality = np.where(ocean, 0.25, 0.4 + 0.6 * (1 - np.exp(-coast_dist / max(3.0, W / 20.0))))
+    seasonality = swing_rows[:, None] * continentality
+    temp_summer, temp_winter = temp + seasonality, temp - seasonality
 
     # --- rainfall ------------------------------------------------------------
     capacity = np.clip((sea_level_t + 15) / 45.0, 0.08, 1.0)        # warm air holds more water
     westerly = _sigmoid((alat - 30) / 4) * (1 - _sigmoid((alat - 60) / 4))   # wind blowing towards +x
-    rain = westerly * _sweep(elev, ocean, capacity, +1, wrap) + (1 - westerly) * _sweep(elev, ocean, capacity, -1, wrap)
-    band = (0.55 + 0.75 * np.exp(-(lat / 12) ** 2) - 0.3 * np.exp(-((alat - 28) / 9) ** 2)
-            + 0.25 * np.exp(-((alat - 50) / 12) ** 2))
-    rain = blur(rain * band, 2) * (0.7 + 0.6 * grid_fbm(H, W, mix(cfg.seed, "rain"), 9, 4))
+    carried = westerly * _sweep(elev, ocean, capacity, +1, wrap) + (1 - westerly) * _sweep(elev, ocean, capacity, -1, wrap)
+    # the tilt moves the rain belt of rising air north and south over the year, which widens it
+    itcz_width = 7.0 + 0.2 * abs(cfg.axial_tilt_deg)
+    itcz = np.exp(-(lat / itcz_width) ** 2)
+    band = (0.6 + 0.9 * itcz - 0.42 * np.exp(-((alat - 26) / 8) ** 2) + 0.25 * np.exp(-((alat - 50) / 10) ** 2)
+            - 0.3 * _sigmoid((alat - 65) / 5))
+    sea_belt = ocean & (alat < itcz_width)
+    convective = (float(carried[sea_belt].mean()) if sea_belt.any() else float(carried.mean())) * 0.45 * itcz * capacity
+    rain = blur(carried * band + convective, 2) * (0.7 + 0.6 * grid_fbm(H, W, mix(cfg.seed, "rain"), 9, 4))
     land = ~ocean
     ref = float(np.quantile(rain[land], 0.9)) if land.any() else 1.0
-    rainfall = np.clip((rain / (ref or 1.0)) ** 0.6 * 2000.0, 0, 5000)         # mm per year
+    rainfall = (rain / (ref or 1.0)) ** 0.8 * 2000.0                           # mm per year
+    rainfall = np.where(rainfall > 2500, 2500 + 2000 * (1 - np.exp(-(rainfall - 2500) / 2000.0)), rainfall)   # wettest slopes level off near 4500
 
     # --- DF-style free fields ----------------------------------------------
     pe = pad_grid(elev, 1, wrap)
@@ -115,5 +173,6 @@ def run(world: World) -> None:
     alignment[(moral > hi) & (flux > 22)] = 1
 
     world.ley_nodes, world.ley_lines = nodes, lines
+    f.update(temp_summer=temp_summer, temp_winter=temp_winter, seasonality=seasonality, continentality=continentality)
     f.update(latitude=lat, temperature=temp, rainfall=rainfall, drainage=drainage, savagery=savagery,
              slope=slope, arcane_flux=flux, alignment=alignment)

@@ -211,7 +211,10 @@ def test_creatures_stand_swim_and_fly_in_the_right_voxels():
             assert max(xs) - min(xs) <= 2 * fauna.PACK_RADIUS and max(ys) - min(ys) <= 2 * fauna.PACK_RADIUS
         summary = area.fauna_summary()
         assert summary["creatures"] == len(area.creatures) == sum(area.fauna_counts().values())
-    assert any(A.BY_KEY[c.species].medium == A.WATER for c in area.creatures)          # the river area has fish
+    # rivers have fish: a small stream can miss its few spawn cells by chance, the largest river of the world cannot
+    big = max(w.rivers, key=lambda r: r.discharge)
+    rivers = [area] + [w.area_of_tile(*big.path[int(len(big.path) * k)], 3) for k in (0.5, 0.7, 0.9)]
+    assert any(A.BY_KEY[c.species].medium == A.WATER for a in rivers for c in a.creatures)
 
 
 def test_fauna_density_is_configurable():

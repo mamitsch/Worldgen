@@ -108,6 +108,19 @@ def pad_grid(a: np.ndarray, n: int, wrap_x: bool, fill=None) -> np.ndarray:
     return np.pad(a, ((0, 0), (n, n)), mode="wrap") if wrap_x else np.pad(a, ((0, 0), (n, n)), **kw)
 
 
+def distance_to(mask: np.ndarray, wrap_x: bool, limit: int = 64) -> np.ndarray:
+    """Tile distance (4-neighbour steps, capped at ``limit``) from every tile to the nearest tile in ``mask``."""
+    d = np.where(mask, 0.0, float(limit))
+    for _ in range(limit):
+        p = pad_grid(d, 1, wrap_x)
+        n = np.minimum(np.minimum(p[:-2, 1:-1], p[2:, 1:-1]), np.minimum(p[1:-1, :-2], p[1:-1, 2:])) + 1.0
+        new = np.minimum(d, n)
+        if np.array_equal(new, d):
+            break
+        d = new
+    return d
+
+
 def wrap_delta(d, width: int, wrap_x: bool):
     """Shortest signed x-distance on the cylinder."""
     return (d + width / 2) % width - width / 2 if wrap_x else d

@@ -115,6 +115,19 @@ und unteren Rand. Ein Startgebiet darf über die Datumsgrenze reichen.
 Ein Startgebiet ist nur ein Fenster auf die Welt. Jede Regionskachel hängt allein von Konfiguration und
 Position ab, deshalb passen Gebiete nahtlos aneinander, egal in welcher Reihenfolge sie entstehen.
 
+## Plausibilität prüfen
+
+```bash
+python -m worldgen.review                       # 8 Welten: Klimazonen, Biome, Geologie, mit Vergleichswerten der Erde
+python -m worldgen.review --tilt 0 --seeds 1 2  # dieselbe Messung für einen Planeten ohne Achsneigung
+```
+
+Die Temperatur folgt der Sonneneinstrahlung: `axial_tilt_deg` (Standard 23,5°) bestimmt, wie viel Sonne jeder
+Breitengrad im Jahr bekommt und wie stark Sommer und Winter auseinanderliegen. Felder dazu: `temperature`
+(Jahresmittel), `temp_summer`, `temp_winter`, `seasonality`, `continentality`. `tests/test_plausibility.py`
+sichert die Zusammenhänge ab (kalte Pole, Regengürtel, Regenschatten, Biome in ihrer Klimazone, Gebirge an
+Plattengrenzen, Ozeane mit Schelf und Tiefsee).
+
 ## Aufbau
 
 | Datei | Inhalt |
