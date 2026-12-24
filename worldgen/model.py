@@ -204,7 +204,7 @@ class Deposit:
 class Site:
     id: int
     name: str
-    kind: str                       # "capital" | "town" | "fortress" | "ruin" | "precursor_vault" ...
+    kind: str                       # capital | city | town | village | fortress | temple | farm | mine | ruin | precursor_vault
     x: int
     y: int
     civ_id: int | None
@@ -223,6 +223,15 @@ class Site:
     resources: list[str] = field(default_factory=list)
     religion: int | None = None
     owners: list[tuple[int, int]] = field(default_factory=list)   # (year, civ id) each time it changed hands
+    # --- settlements stage ---
+    rank: str = ""                  # size of a living place: city | town | village | hamlet
+    subtype: str = ""               # what a village, farm or mine lives on: "grain farm", "iron mine", "fishing village" ...
+    parent: int | None = None       # the town a village, farm or mine belongs to
+    residents: dict[str, int] = field(default_factory=dict)       # race -> people; more than one race = a mixed place
+    mixed: bool = False             # a sizeable part of the people belongs to other, compatible races
+    rx: int = -1                    # region tile of the north-west corner of its ground (see layout.py)
+    ry: int = -1
+    extent: int = 1                 # side of its ground in region tiles
 
 
 @dataclass
@@ -340,6 +349,8 @@ class World:
         self._surface_cells: dict[tuple, list[Deposit]] = {}
         self._flora: dict[tuple[int, int], dict] = {}
         self._fauna: dict[tuple, list] = {}
+        self._structures: dict[int, list] = {}
+        self._site_cells: dict[tuple[int, int], list[int]] | None = None
 
     # ------------------------------------------------------------ views ----
     @property
@@ -457,6 +468,20 @@ class World:
         from .history.ruins import build_plan
         return build_plan(self, self.sites[site_id])
 
+    def structures(self, site_id: int) -> list:
+        """Buildings, walls, fields and ponds of a site in world voxel coordinates, see layout.py."""
+        from .layout import site_structures
+        return site_structures(self, self.sites[site_id])
+
+    def structures_in(self, gx0: int, gy0: int, gx1: int, gy1: int, level: int | None = None) -> list:
+        """Structures touching the voxel rectangle [gx0, gx1) x [gy0, gy1); ``level`` 0 = on the ground."""
+        from .layout import structures_in
+        return structures_in(self, gx0, gy0, gx1, gy1, level)
+
+    def settlements_of(self, site_id: int) -> list[Site]:
+        """Villages, farms and mines that belong to a town."""
+        return [s for s in self.sites if s.parent == site_id]
+
     # ---------------------------------------------------------- summary ----
     def summary(self) -> dict:
         from .stages.biomes import Biome
@@ -475,6 +500,9 @@ class World:
             "civilizations": len(self.civilizations),
             "fallen_civilizations": sum(1 for c in self.civilizations if c.fallen is not None),
             "sites": len(self.sites), "ruins": sum(1 for s in self.sites if s.ruined is not None),
+            "living_sites": {k: sum(1 for s in self.sites if s.ruined is None and s.kind == k)
+                             for k in ("capital", "city", "town", "village", "fortress", "temple", "farm", "mine")},
+            "mixed_sites": sum(1 for s in self.sites if s.mixed),
             "events": len(self.events),
             "figures": len(self.figures), "dynasties": len(self.dynasties), "religions": len(self.religions),
             "artifacts": len(self.artifacts), "books": len(self.books),

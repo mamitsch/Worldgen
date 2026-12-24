@@ -16,7 +16,9 @@ _GLYPH = {Biome.OCEAN_ARCTIC: "~", Biome.OCEAN_TEMPERATE: "~", Biome.OCEAN_TROPI
           Biome.MARSH: "m", Biome.SWAMP: "s", Biome.MANGROVE: "M", Biome.FOREST_CONIFER: "t", Biome.FOREST_BROADLEAF: "T",
           Biome.TAIGA: "i", Biome.JUNGLE: "J"}
 LEGEND = ("~ ocean  o lake  = river  ^ mountain  * glacier  : tundra  . , ; deserts  \" ' ` grass/savanna/shrub  "
-          "n hills  m s M wetlands  t T i J forests  V volcano  @ capital  # town/fortress  % ruin  & precursor vault")
+          "n hills  m s M wetlands  t T i J forests  V volcano  @ capital  # city/town/fortress/temple  + village  "
+          "f farm  x mine  % ruin  & precursor vault")
+_SITE_GLYPH = {"capital": "@", "ruin": "%", "precursor_vault": "&", "village": "+", "farm": "f", "mine": "x"}
 
 
 def ascii_map(world: World, step: int = 1) -> str:
@@ -29,7 +31,7 @@ def ascii_map(world: World, step: int = 1) -> str:
     for v in world.volcanoes:
         grid[v.y][v.x] = "V"
     for s in world.sites:
-        grid[s.y][s.x] = {"capital": "@", "ruin": "%", "precursor_vault": "&"}.get(s.kind, "#")
+        grid[s.y][s.x] = _SITE_GLYPH.get(s.kind, "#")
     return "\n".join("".join(row[::step]) for row in grid[::step])
 
 
@@ -72,6 +74,9 @@ def save_world(world: World, out_dir: str | Path) -> Path:
     out.mkdir(parents=True, exist_ok=True)
     (out / "world.json").write_text(json.dumps(world_to_dict(world), indent=1))
     np.savez_compressed(out / "fields.npz", **world.fields)
+    from .layout import site_structures
+    (out / "structures.json").write_text(json.dumps(
+        {s.id: [asdict(st) for st in site_structures(world, s)] for s in world.sites if s.ruined is None}))
     (out / "map.txt").write_text(ascii_map(world) + "\n\n" + LEGEND + "\n")
     from .history.legends import overview
     (out / "legends.txt").write_text(overview(world) + "\n")

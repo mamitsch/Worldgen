@@ -64,6 +64,11 @@ class WorldConfig:
     history_years: int = 250
     n_civilizations: int = 8
     n_precursor_sites: int = 10
+    # --- settlements ---
+    settlement_density: float = 1.0      # scales the number of villages, farms and mines around a town
+    mixing: float = 1.0                  # scales how many people of compatible races live in each other's towns
+    city_population: int = 2500          # a place with at least this many people is a city
+    town_population: int = 500           # ... a town; smaller places are villages
 
     @property
     def chunk_size(self) -> int:
