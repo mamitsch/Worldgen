@@ -1,0 +1,403 @@
+"""Clock, resting, inns and shops (worldgen.play)."""
+import random
+from types import SimpleNamespace
+
+import pytest
+
+from worldgen import WorldConfig, generate_world
+from worldgen.play import (CITY_ROOMS, GameClock, ServiceBook, Shop, ShopError, ambush_chance, camp, pay, pool_gold,
+                           services_for, settlement_tier, share_gold, shop_kind_of, sleep, total_gold)
+from worldgen.play.shops import MAX_ITEM_LEVEL, bundle_of, held, item_level
+from worldgen.rpg import ITEMS, create_party
+from worldgen.rpg import rules as R
+from worldgen.rpg.items import item
+
+
+@pytest.fixture(scope="module")
+def world():
+    return generate_world(WorldConfig.preset("pocket", seed=7))
+
+
+@pytest.fixture
+def party():
+    p = create_party([("Brenna", "dwarf", "fighter"), ("Sil", "elf", "mage"), ("Ol", "human", "priest"),
+                      ("Pip", "hobbit", "thief")], seed=7)
+    for m in p.members:
+        m.gold = 300
+    return p
+
+
+def place(rank, sid=1, **kw):
+    return SimpleNamespace(id=sid, name=f"Test{rank.title()}", kind=rank, rank=rank, population=500, race="human",
+                           ruined=None, x=0, y=0, **kw)
+
+
+def hurt(party):
+    for m in party.members:
+        m.hp = 1
+        m.stamina = 1
+        for realm in m.sp:
+            m.sp[realm][0] = 0
+
+
+# ---------------------------------------------------------------- clock ----
+def test_clock_counts_days_hours_and_phases():
+    c = GameClock()
+    assert (c.day, c.hour, c.minute, c.phase) == (1, 8, 0, "day") and c.label() == "Day 1, 08:00"
+    assert c.light == 1.0 and not c.is_night
+    assert c.advance(11 * 60) == ["dusk"] and c.phase == "dusk" and 0.15 < c.light <= 1.0
+    assert c.advance(3 * 60) == ["night"] and c.is_night and c.is_dark and c.light == 0.15
+    assert c.advance(24 * 60) == ["dawn", "day", "dusk", "night"]
+    assert (c.day, c.hour) == (2, 22)
+    assert c.minutes_until(7) == 9 * 60 and c.minutes_until(22) == 24 * 60
+    assert c.advance_to(7) == 9 * 60 and (c.day, c.hour, c.phase) == (3, 7, "day")
+    with pytest.raises(ValueError):
+        c.advance(-1)
+    assert GameClock.from_dict(c.to_dict()).minutes == c.minutes
+
+
+def test_clock_tells_its_listeners():
+    c, seen = GameClock(), []
+    fn = c.subscribe(lambda clock, minutes: seen.append((clock.hour, minutes)))
+    c.advance(60)
+    c.advance(0)
+    c.unsubscribe(fn)
+    c.advance(60)
+    assert seen == [(9, 60)]
+
+
+# ----------------------------------------------------------------- rest ----
+def test_safe_sleep_restores_mana_and_stamina_fully_and_hp_by_quality(party):
+    for m in party.members:
+        m.max_hp = 40
+    hurt(party)
+    c = GameClock()
+    r = sleep(party, c, safe=True, quality=1.0)
+    assert r.hours == 8 and not r.interrupted and c.hour == 16
+    for m in party.members:
+        assert m.stamina == m.max_stamina
+        assert all(cur == top for cur, top in m.sp.values())
+        assert 1 < m.hp < m.max_hp
+        assert r.restored[m.name]["hp"] == m.hp - 1
+    hurt(party)
+    sleep(party, GameClock(), safe=True, quality=4.0)
+    assert all(m.hp == m.max_hp for m in party.members)
+
+
+def test_short_rest_restores_part(party):
+    hurt(party)
+    mage = party.members[1]
+    top = max(v[1] for v in mage.sp.values())
+    sleep(party, GameClock(), hours=2, safe=True)
+    assert 0 < max(v[0] for v in mage.sp.values()) < top
+    assert 1 < mage.stamina < mage.max_stamina
+
+
+def test_poison_stops_healing_and_sleep_clears_lesser_conditions(party):
+    hurt(party)
+    a, b = party.members[0], party.members[1]
+    a.add_condition(R.POISONED, R.PERMANENT)
+    b.add_condition(R.AFRAID, 5)
+    sleep(party, GameClock(), safe=True)
+    assert a.hp == 1 and a.has(R.POISONED)
+    assert not b.has(R.AFRAID) and b.hp > 1
+
+
+def test_the_dead_do_not_rest(party):
+    dead = party.members[3]
+    dead.hp = 0
+    dead.add_condition(R.DEAD, R.PERMANENT) if dead.alive else None
+    dead.die()
+    sleep(party, GameClock(), safe=True, quality=4)
+    assert not dead.alive and dead.hp == 0
+
+
+def test_ambush_chance_grows_with_danger_night_and_neighbours():
+    assert ambush_chance(1) < ambush_chance(5) < ambush_chance(5, night=True) < ambush_chance(5, night=True, near=True)
+    assert ambush_chance(20) == ambush_chance(50)               # capped
+    assert ambush_chance(5, settled=True) < ambush_chance(5)
+
+
+def test_camping_outside_can_be_ambushed_and_inns_never(world, party):
+    tile = next((s.x, s.y) for s in world.sites)
+    ambushed, hours = 0, []
+    for i in range(120):
+        hurt(party)
+        for m in party.members:
+            m.conditions.clear()
+        c = GameClock(21 * 60)
+        r = camp(party, c, world=world, tile=tile, danger=4, rng=random.Random(i))
+        assert c.minutes == 21 * 60 + r.hours * 60
+        if r.interrupted:
+            ambushed += 1
+            hours.append(r.hours)
+            assert r.hours < 8 and r.ambush.creatures and r.ambush.source == "wandering"
+            assert all(ch.has(R.ASLEEP) for ch in r.ambush.asleep)
+            assert any("Ambush" in line for line in r.log)
+            fight = r.encounter(party, seed=i)
+            assert fight.monsters.standing
+        else:
+            assert r.hours == 8
+    assert 20 < ambushed < 110                 # a real risk, not a certainty
+    assert min(hours) == 0 or min(hours) < 4   # it can happen early in the night
+    for i in range(40):
+        assert not sleep(party, GameClock(21 * 60), safe=True, danger=20, world=world, tile=tile,
+                         rng=random.Random(i)).interrupted
+
+
+def test_nearby_hostiles_are_the_ones_that_attack(party):
+    wolves = [SimpleNamespace(species="wolf", level=2, group="pack1") for _ in range(3)]
+    deer = [SimpleNamespace(species="deer", level=1, group="herd")]
+    from worldgen.data import fauna
+    hostile = next(c for c in fauna.FAUNA if not c.benign and c.medium == "land")
+    pack = [SimpleNamespace(species=hostile.key, level=hostile.level, group="g7") for _ in range(3)]
+    other = [SimpleNamespace(species=hostile.key, level=hostile.level, group="g8")]
+    calls = []
+
+    def near(radius):
+        calls.append(radius)
+        return deer + pack + other
+
+    got = None
+    for i in range(60):
+        for m in party.members:
+            m.conditions.clear()
+        r = camp(party, GameClock(22 * 60), danger=1, hostiles_near=near, rng=random.Random(i))
+        if r.interrupted:
+            got = r
+            break
+    assert got is not None and calls
+    assert got.ambush.source == "nearby" and got.ambush.creatures == pack
+    del wolves
+    # only harmless animals around and no world to draw from: nobody attacks
+    for i in range(30):
+        assert not camp(party, GameClock(22 * 60), danger=20, hostiles_near=lambda r: deer,
+                        rng=random.Random(i)).interrupted
+
+
+def test_clock_listeners_run_every_hour_of_sleep(party):
+    c, ticks = GameClock(), []
+    c.subscribe(lambda clock, minutes: ticks.append(minutes))
+    sleep(party, c, safe=True)
+    assert ticks == [60] * 8
+
+
+# ---------------------------------------------------------------- shops ----
+def test_gold_helpers(party):
+    assert total_gold(party) == 1200
+    pay(party, 450, party.members[1])
+    assert [m.gold for m in party.members] == [150, 0, 300, 300]
+    with pytest.raises(ShopError):
+        pay(party, 5000)
+    assert pool_gold(party, party.members[2]) == 750 and total_gold(party) == 750
+    assert share_gold(party) == 187 and [m.gold for m in party.members] == [189, 187, 187, 187]
+
+
+def test_every_sellable_item_has_a_shop_in_a_city():
+    kinds = {s.kind: s for s in services_for(None, place("city")).shops}
+    assert set(kinds) == {"general", "weapons", "armor", "alchemist", "fletcher", "magic"}
+    for it in ITEMS:
+        if getattr(it, "cursed", False) or it.value <= 0:
+            assert not any(s.carries(it) for s in kinds.values())
+        else:
+            assert kinds[shop_kind_of(it)].carries(it), it.key
+
+
+def test_shops_sell_healing_mana_and_ammunition_where_the_catalogue_has_them():
+    city = services_for(None, place("city"))
+    alchemist = {r["key"] for r in city.shop("alchemist").listing()}
+    assert "heal_potion" in alchemist
+    for key in ("mana_potion", "moderate_heal_potion"):
+        if any(i.key == key for i in ITEMS):
+            assert key in alchemist
+    ammo = [i for i in ITEMS if i.kind == "ammo" and item_level(i) <= 4]
+    fletcher = {r["key"]: r for r in city.shop("fletcher").listing()}
+    village = {r["key"] for r in services_for(None, place("village")).shop("general").listing()}
+    assert "heal_potion" in village                       # the basics are sold everywhere
+    for it in ammo:
+        assert it.key in fletcher and it.key in village
+        assert fletcher[it.key]["pieces"] == bundle_of(it)
+
+
+def test_village_shops_do_not_sell_top_gear():
+    for rank, tier in (("village", 1), ("town", 2)):
+        for shop in services_for(None, place(rank)).shops:
+            assert all(r["level"] <= MAX_ITEM_LEVEL[tier] for r in shop.listing())
+    v = services_for(None, place("village")).shop("general")
+    c = services_for(None, place("city")).shop("general")
+    assert v.price("dagger") > c.price("dagger")
+
+
+def test_buy_and_sell(party):
+    shop = services_for(None, place("town")).shop("weapons")
+    brenna, sil = party.members[0], party.members[1]
+    row = next(r for r in shop.listing(brenna) if r["key"] == "short_sword")
+    stock, gold, purse = row["stock"], brenna.gold, shop.gold
+    receipt = shop.buy(party, brenna, "short_sword")
+    assert receipt.gold == row["price"] and brenna.gold == gold - row["price"]
+    assert held(brenna, item("short_sword")) == 1 and shop.gold == purse + row["price"]
+    assert next(r for r in shop.listing() if r["key"] == "short_sword")["stock"] == stock - 1
+    offer = shop.offer("short_sword", brenna)
+    assert 0 < offer < row["price"]
+    back = shop.sell(party, brenna, "short_sword")
+    assert back.gold == offer and held(brenna, item("short_sword")) == 0
+    assert any(r["second_hand"] and r["key"] == "short_sword" for r in shop.listing())
+    assert [r for r in shop.listing(sil) if r["key"] == "short_sword"][0]["usable"] is False
+    with pytest.raises(ShopError):
+        shop.sell(party, brenna, "short_sword")           # nothing left to sell
+    with pytest.raises(ShopError):
+        shop.sell(party, brenna, brenna.equipment["torso"])   # worn things are not for sale
+
+
+def test_shop_limits_gold_stock_and_kind(party):
+    town = services_for(None, place("town"))
+    smith, alchemist = town.shop("weapons"), town.shop("alchemist")
+    sil = party.members[1]
+    for m in party.members:
+        m.gold = 10
+    with pytest.raises(ShopError, match="costs"):
+        smith.buy(party, sil, "long_sword")
+    party.members[0].gold = 5000
+    with pytest.raises(ShopError):
+        smith.buy(party, sil, "long_sword", pool=False)
+    smith.buy(party, sil, "long_sword")                   # the party chips in
+    assert sil.gold == 0 and party.members[0].gold < 5000
+    n = next(r for r in alchemist.listing() if r["key"] == "heal_potion")["stock"]
+    with pytest.raises(ShopError):
+        alchemist.buy(party, sil, "heal_potion", count=n + 1)
+    alchemist.buy(party, sil, "heal_potion", count=n)
+    assert held(sil, item("heal_potion")) >= n
+    assert alchemist.offer("long_sword") == 0
+    with pytest.raises(ShopError, match="does not deal"):
+        alchemist.sell(party, sil, "long_sword")
+    alchemist.gold = 1
+    with pytest.raises(ShopError, match="gold left"):
+        alchemist.sell(party, sil, "heal_potion")
+    with pytest.raises(ShopError):
+        town.shop("magic")
+
+
+def test_personality_moves_prices(party):
+    shop = services_for(None, place("city")).shop("armor")
+    a, b = party.members[0], party.members[1]
+    a.attributes["per"], b.attributes["per"] = 18, 5
+    assert shop.price("plate_mail", a) < shop.price("plate_mail") < shop.price("plate_mail", b)
+    assert shop.offer("plate_mail", a) > shop.offer("plate_mail", b)
+
+
+def test_shops_restock_with_the_clock(party):
+    clock = GameClock()
+    shop = services_for(None, place("city"), clock).shop("alchemist")
+    party.members[0].gold = 100000
+    n = next(r for r in shop.listing() if r["key"] == "heal_potion")["stock"]
+    shop.buy(party, party.members[0], "heal_potion", count=n)
+    assert not any(r["key"] == "heal_potion" and not r["second_hand"] for r in shop.listing())
+    clock.advance(24 * 60)
+    assert any(r["key"] == "heal_potion" and r["stock"] >= 4 for r in shop.listing())
+    same = services_for(None, place("city"), GameClock()).shop("alchemist")
+    again = services_for(None, place("city"), GameClock()).shop("alchemist")
+    assert same.stock == again.stock and same.name == again.name      # same seed, same shop
+
+
+# ---------------------------------------------------------- settlements ----
+def test_settlement_tiers():
+    assert [settlement_tier(place(r)) for r in ("city", "town", "village", "hamlet")] == [3, 2, 1, 0]
+    ruin = place("city")
+    ruin.ruined = 300
+    assert settlement_tier(ruin) == 0
+    old = SimpleNamespace(id=3, name="Old", kind="capital", ruined=None)       # no settlement stage: by kind
+    assert settlement_tier(old) == 3
+    assert settlement_tier(SimpleNamespace(id=4, name="Mine", kind="mine", rank="", ruined=None)) == 0
+    none = services_for(None, place("hamlet"))
+    assert none.inn is None and not none.shops and not none.portal
+
+
+def test_services_by_size():
+    village, town, city = (services_for(None, place(r)) for r in ("village", "town", "city"))
+    assert [s.kind for s in village.shops] == ["general"] and village.inn.rooms == ("stable", "common")
+    assert len(town.shops) == 4 and "room" in town.inn.rooms and not town.portal
+    assert len(city.shops) == 6 and city.inn.rooms == CITY_ROOMS and city.portal
+    assert {r["service"] for r in city.listing()} >= {"inn", "shop_magic", "portal"}
+
+
+def test_inn_stay_costs_gold_and_is_safe(party):
+    inn = services_for(None, place("city")).inn
+    hurt(party)
+    party.members[0].add_condition(R.POISONED, R.PERMANENT)
+    clock = GameClock(20 * 60)
+    gold = total_gold(party)
+    rows = {r["key"]: r for r in inn.listing(party)}
+    assert rows["stable"]["price"] == 0 and rows["suite"]["price"] > rows["room"]["price"] > rows["common"]["price"]
+    r = inn.stay(party, clock, "suite")
+    assert r.safe and not r.interrupted and r.cost == rows["suite"]["price"] == gold - total_gold(party)
+    assert (clock.day, clock.hour) == (2, 7)              # evening guests sleep until morning
+    assert all(m.hp == m.max_hp for m in party.members) and not party.members[0].has(R.POISONED)
+    assert ("Brenna", R.POISONED) in r.cured
+    for m in party.members:
+        m.gold = 0
+    with pytest.raises(ShopError):
+        inn.stay(party, clock, "room")
+    assert inn.stay(party, clock, "stable").cost == 0     # the stables are free
+    with pytest.raises(ShopError):
+        services_for(None, place("village")).inn.stay(party, clock, "suite")
+
+
+def test_service_book_keeps_shops_between_visits(world, party):
+    clock = GameClock()
+    book = ServiceBook(world, clock)
+    site = next((s for s in world.sites if settlement_tier(s) >= 1), None)
+    if site is None:
+        pytest.skip("this world has no living settlement")
+    town = book.at(site)
+    assert book.at(site.id) is town and book.in_tile(site.x, site.y) is not None
+    assert town.inn is not None and town.shops
+    shop = town.shops[0]
+    key = shop.listing()[0]["key"]
+    party.members[0].gold = 10000
+    shop.buy(party, party.members[0], key)
+    saved = book.to_dict()
+    fresh = ServiceBook(world, GameClock())
+    fresh.load(saved)
+    assert fresh.at(site).shop(shop.kind).stock == shop.stock
+    assert fresh.clock.minutes == clock.minutes
+    for ruin in (s for s in world.sites if s.ruined is not None):
+        assert book.at(ruin).inn is None
+
+
+def test_buildings_place_the_services(world, monkeypatch):
+    """With the settlement stage the services stand in its buildings."""
+    try:
+        from worldgen import layout
+    except ImportError:
+        pytest.skip("settlement stage not merged yet")
+    site = next((s for s in world.sites if settlement_tier(s) >= 1), None)
+    if site is None:
+        pytest.skip("this world has no living settlement")
+    built = layout.service_buildings(world, site.id)
+    town = ServiceBook(world).at(site)
+    assert {"shop_" + s.kind for s in town.shops} == {r for r in built if r.startswith("shop_")}
+    if "inn" in built:
+        b = built["inn"]
+        assert town.inn.position is not None and town.at(b.x, b.y) is town.inn
+
+
+def test_camp_with_the_life_simulation(world, party):
+    """The shared clock drives the simulation while the party sleeps, and its monsters do the ambushing."""
+    try:
+        from worldgen.sim import LifeSim
+    except ImportError:
+        pytest.skip("life simulation not merged yet")
+    s = next(iter(world.sites))
+    area = world.area_of_tile(s.x, s.y, 2, 2, level=6)
+    sim = LifeSim(world)
+    sim.activate(area.rx, area.ry, 2, 2, 6)
+    clock = GameClock(22 * 60)
+    ticks = []
+    clock.subscribe(lambda c, m: ticks.append(len(sim.advance(m, night=c.is_night)) >= 0))
+    n = world.config.region_tile_voxels
+    position = (area.rx * n + n, area.ry * n + n)
+    r = camp(party, clock, hours=3, danger=6, world=world, tile=(s.x, s.y), sim=sim, position=position,
+             rng=random.Random(3))
+    assert len(ticks) == r.hours
+    if r.interrupted:
+        assert r.encounter(party).monsters.standing

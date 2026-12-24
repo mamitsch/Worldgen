@@ -78,9 +78,11 @@ Pfeiltasten oder WASD, `1` bis `6` wählt die Figur, `Tab` den Reiter, Klick auf
 | `gameui/mapview.py` | Zeichnen der Umgebung, der Weltkarte und des Kampfbilds |
 | `gameui/app.py` | Fenster, Aufteilung, Reiter, Eingaben |
 
-Tiere und Monster der Umgebung kommen aus dem Generator (`area.creatures`): Tiere als Kreise, alles andere
-als Rauten, die Farbe zeigt die Stufe. Die Zelle, in der die Gruppe startet, hat die Startstufe, alle
-anderen die Wildnisstufe. Die Kreaturen stehen noch still.
+Tiere und Monster der Umgebung kommen aus dem Generator und leben in der Lebenssimulation
+(`worldgen.sim.LifeSim`): Jeder Schritt und jede Aktion der Gruppe lässt Spielzeit vergehen, in der sie
+weiterziehen. Tiere als Kreise, alles andere als Rauten, die Farbe zeigt die Stufe. Die Zelle, in der die
+Gruppe startet, hat die Startstufe, alle anderen die Wildnisstufe. Bis zu neun Zellen um die Gruppe sind
+aktiv, weiter entfernte schlafen. Feindliche Wesen kommen von selbst auf die Gruppe zu.
 
 **Erschaffung.** Das Spiel beginnt mit der Charaktererschaffung wie in Wizardry: Volk wählen, Bonuspunkte
 würfeln, Klasse nach Mindestwerten, restliche Punkte auf die Attribute verteilen. Bis zu sechs Figuren,
@@ -96,8 +98,34 @@ Zauber fragen nach Machtstufe und Ziel. Danach läuft die Runde ab und steht im 
 **Stufenaufstieg.** Erfahrung gibt es nach dem Sieg, die Stufe selbst nimmt man mit `Level` (Taste `V`):
 Der Bildschirm zeigt, was die Stufe gebracht hat, und lässt Skillpunkte und neue Zauber verteilen.
 
-Alle Regeln kommen aus `worldgen.rpg`; die UI würfelt nichts selbst. Gesammelte Pflanzen liegen vorerst
-nur im Gepäck der Gruppe. Neue Aktionen kommen in `default_actions()`.
+Alle Regeln kommen aus `worldgen.rpg`; die UI würfelt nichts selbst. `Use` legt Ausrüstung an oder ab und verbraucht Tränke und Schriftrollen, auch außerhalb des Kampfs. Gesammelte Pflanzen liegen vorerst nur im Gepäck der Gruppe. Neue Aktionen kommen in `default_actions()`.
+
+## Zeit, Rasten, Gasthäuser und Läden
+
+Das Paket `worldgen/play/` enthält die Spiellogik zwischen den Kämpfen, ohne Grafik. Demo: `python -m worldgen.play --seed 7 --danger 4`.
+
+```python
+from worldgen.play import GameClock, ServiceBook, camp
+
+clock = GameClock()                         # Tag 1, 08:00; clock.phase: dawn, day, dusk, night; clock.light 0.15 bis 1.0
+clock.subscribe(lambda c, m: sim.advance(m, night=c.is_night))   # eine Uhr für alle, hier die Kreaturensimulation
+book = ServiceBook(world, clock)            # Gasthäuser und Läden aller Siedlungen, mit Warenbestand
+town = book.at(site)                        # Services: .inn, .shops, .portal, .listing(); book.at_position(gx, gy)
+shop = town.shop("alchemist")               # general, weapons, armor, alchemist, fletcher, magic
+shop.listing(buyer)                         # Regal: Preis, Stückzahl je Kauf, Bestand, für die Figur benutzbar
+shop.buy(party, buyer, "heal_potion")       # Receipt; ShopError mit lesbarem Text, wenn es nicht geht
+shop.buying(seller); shop.sell(party, seller, "dagger")
+night = town.inn.stay(party, clock, "room") # sicher; stable, common, room, suite
+night = camp(party, clock, world=world, tile=(tx, ty), danger=area_level, sim=sim, position=(gx, gy))
+if night.ambush:                            # Überfall: night.ambush.creatures, night.ambush.asleep
+    fight = night.encounter(party)
+```
+
+- **Uhr.** Minuten seit Mitternacht von Tag 1. Dämmerung 5 bis 7 Uhr, Tag bis 19, Abend bis 21, dann Nacht. Wer auf Zeit reagiert, meldet sich mit `subscribe` an.
+- **Schlaf.** Wie in Wizardry kommen Ausdauer (4 Stunden) und Zauberpunkte (8 Stunden) schnell zurück, Trefferpunkte langsam: im Lager etwa ein Viertel pro Nacht, im Gemeinschaftsraum die Hälfte, im Zimmer alles. Gift und Krankheit verhindern die Heilung; die Suite der Städte kuriert beides. Wer abends einkehrt, schläft bis 7 Uhr.
+- **Überfall.** Draußen wird jede Stunde gewürfelt: 2 % plus 1 % je Monsterstufe des Orts (höchstens 12 %), nachts das Anderthalbfache, plus 10 %, wenn feindliche Kreaturen in der Nähe wach sind. Dann greift deren Rudel an, sonst ein Rudel aus der Fauna der Kachel (nachts eher Untote). Wer nicht rechtzeitig aufwacht, beginnt den Kampf schlafend. Alle Zahlen stehen in `RestRules`.
+- **Läden.** Das Sortiment kommt zur Laufzeit aus `worldgen.rpg.items`: Dorf (Gemischtwaren mit Grundausstattung, Heiltränken und Munition), Stadt (dazu Waffen, Rüstungen, Alchemist), Großstadt (dazu Bogner und Magieladen, alle Stufen). Preis = `Item.value` mal Aufschlag (Dorf 1,25, Stadt 1,1, Großstadt 1,0), Ankauf zur Hälfte, beides um bis zu 8 % je nach Persönlichkeit der Figur. Läden haben eine eigene Kasse, füllen Verbrauchsware täglich auf und bekommen wöchentlich neue Ware. Verfluchtes wird weder verkauft noch angekauft.
+- **Siedlungen.** `services_for` richtet sich nach `Site.rank` und setzt Gasthaus und Läden in die Gebäude aus `worldgen.layout.service_buildings`. Großstädte haben einen Platz für ein Portal.
 
 ## Maßstab (wie Dwarf Fortress)
 
@@ -157,6 +185,8 @@ Plattengrenzen, Ozeane mit Schelf und Tiefsee).
 | `worldgen/data/fauna.py` | 257 Kreaturen: Tierwelt aus Dwarf Fortress, Monster aus Wizardry 1 und 6 bis 8, je mit Stufe |
 | `worldgen/data/flora.py` | Pflanzenarten der Biome und der drei Höhlenebenen |
 | `worldgen/data/races.py` | Völker aus Dwarf Fortress und Wizardry |
+| `worldgen/sim/life.py` | Lebenssimulation der aktiven Zellen: zellulärer Automat (Futter, Witterung), wandernde Tiere und Monster |
+| `worldgen/data/behavior.py` | Verhalten je Kreaturenart: Streifradius, Unruhe, Nahrung, Verhalten gegenüber der Gruppe |
 
 Felder liegen als numpy-Arrays in `world.fields`, indiziert mit `[y, x]`. Chunks sind `[x, y, z]`.
 Plan und Architektur stehen im Dokument "Weltgenerator: Plan und Architektur".
@@ -199,6 +229,57 @@ Plan und Architektur stehen im Dokument "Weltgenerator: Plan und Architektur".
   dasselbe Rudel. `fauna_density`, `start_level`, `level_edge_band`, `wild_level_min` und
   `wizardry_share` stellen das ein.
 
+
+## Lebenssimulation: wandernde Tiere und Monster
+
+Der Generator sagt, wer in einer Zelle lebt. `worldgen/sim` sagt, wo sie jetzt sind. Die Simulation
+schreibt nie in die Welt oder in ein Startgebiet, der veränderliche Zustand liegt nur in `LifeSim`.
+
+```python
+from worldgen.sim import LifeSim, SimConfig
+
+sim = LifeSim(world, SimConfig(monster_roam_scale=1.5))
+cell = sim.activate(rx, ry, 4, 4, level=1)      # wie world.area(...); oder activate(0, 0, area=fertiges_gebiet)
+sim.set_actors([(gruppe_x, gruppe_y, 0)])       # wo die Gruppe steht (x, y, Ebene)
+events = sim.step()                             # ein Tick; liefert Risse und Geburten
+sim.creatures(cell)                             # LiveCreature: Art, Ort, uid, Heimat, Hunger, Stimmung
+sim.positions(layer=0)                          # {(x, y): Kreatur} für eine Karte
+sim.remove(uid)                                 # im Kampf gefallen
+sim.advance(minutes, night=True)                # an eine Spieluhr hängen: Minuten statt Ticks, Tag oder Nacht
+sim.hostiles_near(x, y, radius)                 # feindliche Kreaturen in der Nähe, für Überfälle beim Rasten
+```
+
+Ansehen im Terminal: `python -m worldgen.sim --seed 7 --ticks 400 --every 100 --party`
+(`--monster-roam 3` lässt Monster dreimal so weit streifen, `--neighbours` schaltet die acht Nachbarzellen dazu).
+
+- **Zellulärer Automat.** Über allen aktiven Zellen liegt ein Gitter mit Feldern von 4 Voxeln Kantenlänge
+  und drei Größen. *Futter* wächst bis zu dem nach, was die Pflanzendecke hergibt, und breitet sich von
+  bewachsenen Nachbarfeldern auf kahle aus. *Beutewitterung* und *Gefahrenwitterung* werden von den Tieren
+  gelegt, verteilen sich auf die Nachbarfelder und verfliegen.
+- **Kreaturen.** Jede bewertet pro Tick die neun Voxelsäulen um sich und nimmt die beste. Pflanzenfresser
+  gehen dem Futter nach und der Gefahr aus dem Weg, Jäger folgen der Beutewitterung und reißen Beute bis
+  zu ihrer eigenen Stufe, Rudel halten zusammen. Satte Pflanzenfresser füllen ihr Rudel wieder auf, aber
+  nie über die erzeugte Größe; ein ganz ausgelöschtes Rudel kommt nicht zurück. Futter und Jagd gibt es
+  bisher nur an der Oberfläche, in Wasser, Luft und Höhlen streifen die Kreaturen nur.
+- **Wie weit sie streifen** steht je Art in `data/behavior.py` (`roam`, in Voxeln um den erzeugten
+  Standort): Konstrukte bewachen ihren Platz (3), Rehe ziehen durch ihren Wald (20), ein Drache
+  patrouilliert ein Tal (48). Dazu `pace` (wie oft sie sich bewegen), Nahrung und das Verhalten gegenüber
+  der Gruppe: scheue fliehen, feindliche kommen bis `chase` Voxel über ihren Streifradius hinaus nach,
+  niemand tritt auf das Feld der Gruppe. Zur Laufzeit stellen `SimConfig.roam_scale`,
+  `monster_roam_scale`, `pace_scale` und `overrides` (Art oder Kreaturentyp) das um.
+- **Tag und Nacht.** Jede Art hat `active` (`day`, `night`, `any`): Pflanzenfresser sind tagsüber
+  unterwegs, Untote, Wölfe, Eulen, Werwesen und Spinnen nachts. Außerhalb ihrer Zeit bewegen sie sich
+  nur ein Viertel so oft und bemerken die Gruppe erst auf halbe Entfernung. Die Simulation hat keine
+  eigene Uhr: `set_night` oder `advance(minutes, night)` sagt ihr die Tageszeit, ein Tick steht für
+  `SimConfig.minutes_per_tick` Spielminuten (Vorgabe 1).
+- **Zellgrenzen.** Zwischen aktiven Nachbarzellen wandern Kreaturen frei. Die Grenze zu einer nicht
+  aktiven Zelle ist für sie eine Wand. `deactivate` legt eine Zelle mit allem schlafen, was gerade in ihr
+  ist, auch mit Besuchern von nebenan; `activate` weckt sie unverändert, die Zeit dazwischen wird nicht
+  nachgeholt. Aktive Zellen liegen in einem gemeinsamen Raster, deshalb eine `LifeSim` je zusammenhängender
+  Gegend.
+- **Kein Zufall.** Jede Entscheidung ist ein Hash aus Seed, Kreatur und Tick. Gleiche Aufrufe ergeben
+  dieselbe Welt. `state()` und `LifeSim.restore()` speichern und laden den Zustand als einfache Listen.
+- **Tempo.** Etwa 2 ms je Tick für eine Zelle von 4 x 4 Regionskacheln mit rund 370 Kreaturen.
 
 ## Charaktere und Kampf (nach Wizardry VI/VII)
 
