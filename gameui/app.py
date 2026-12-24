@@ -419,7 +419,7 @@ class App:
         pygame.draw.line(self.screen, BORDER, (r.x, y), (r.right, y))
         y = self.paragraph(item.description or "Nothing special.", r.x, y + 8, r.w)
         hint = ("Use (U) puts it away." if item.equipped else "Use (U) equips it.") if item.slot else \
-            "In battle, Use (U) uses it." if item.key else ""
+            "Use (U) uses it." if item.key else ""
         self.text(f"{hint} E marks worn items.".strip(), (r.x, y + 4), "small", DIM)
 
     def tab_spellbook(self, r: pygame.Rect) -> None:

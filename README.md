@@ -96,8 +96,7 @@ Zauber fragen nach Machtstufe und Ziel. Danach läuft die Runde ab und steht im 
 **Stufenaufstieg.** Erfahrung gibt es nach dem Sieg, die Stufe selbst nimmt man mit `Level` (Taste `V`):
 Der Bildschirm zeigt, was die Stufe gebracht hat, und lässt Skillpunkte und neue Zauber verteilen.
 
-Alle Regeln kommen aus `worldgen.rpg`; die UI würfelt nichts selbst. Gesammelte Pflanzen liegen vorerst
-nur im Gepäck der Gruppe. Neue Aktionen kommen in `default_actions()`.
+Alle Regeln kommen aus `worldgen.rpg`; die UI würfelt nichts selbst. `Use` legt Ausrüstung an oder ab und verbraucht Tränke und Schriftrollen, auch außerhalb des Kampfs. Gesammelte Pflanzen liegen vorerst nur im Gepäck der Gruppe. Neue Aktionen kommen in `default_actions()`.
 
 ## Maßstab (wie Dwarf Fortress)
 
