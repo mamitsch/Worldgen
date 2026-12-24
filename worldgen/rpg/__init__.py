@@ -11,10 +11,11 @@
 from .character import (Character, LevelUp, Party, create_character, create_party, eligible_classes,
                         points_needed, roll_bonus_points)
 from .classes import CLASS_BY_KEY, CLASSES, CharacterClass
-from .combat import (Attack, Breathe, Cast, Defend, Dispel, Encounter, Flee, Hide, Result, UseItem,
+from .combat import (Attack, Breathe, Cast, Defend, Dispel, Encounter, Equip, Flee, Hide, Result, UseItem,
                      encounter_from_creatures)
-from .items import ITEM_BY_KEY, ITEMS, Item
-from .magic import Event, cast, cast_outside_combat, use_item_outside_combat
+from .items import ITEM_BY_KEY, ITEMS, KINDS, Item, items_of
+from .loot import Loot, hand_out, random_item, roll_loot, treasure_chest
+from .magic import Event, cast, cast_outside_combat, use_item, use_item_outside_combat
 from .monsters import SAMPLE_MONSTERS, Monster, MonsterTemplate
 from .races import PLAYABLE, PROFILE_BY_KEY, RaceProfile
 from .rules import ATTRIBUTES, DEFAULT_RULES, REALMS, Dice, Rules

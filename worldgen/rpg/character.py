@@ -13,11 +13,15 @@ from ..core import py_rng
 from . import rules as R
 from .actor import Actor, AttackProfile
 from .classes import CLASS_BY_KEY, CharacterClass, character_class
-from .items import ITEM_BY_KEY, SLOTS, STARTING_KIT, Item, item as get_item
+from .items import ITEM_BY_KEY, SLOTS, STARTING_KIT, STARTING_STACKS, Item, item as get_item
 from .races import RaceProfile, profile as race_profile
 from .rules import ATTRIBUTES, DEFAULT_RULES, REALMS, Dice, Rules, clamp
 from .skills import PERSONAL_SKILL_LEVEL, SKILL_BY_KEY, SKILLS
 from .spells import SPELL_BY_KEY, Spell, spell as get_spell, spells_of
+
+# realm that resists what a weapon or its ammunition inflicts
+_CONDITION_REALM = {R.POISONED: "air", R.STONED: "earth", R.PARALYZED: "water", R.BLINDED: "fire",
+                    R.AFRAID: "mental", R.INSANE: "mental", R.ASLEEP: "mental"}
 
 # spells a new caster picks first, by spellbook
 _FIRST_SPELLS = {
@@ -81,6 +85,8 @@ class Character(Actor):
         self.sp: dict[str, list[int]] = {r: [0, 0] for r in REALMS}
         self.equipment: dict[str, Item | None] = {s: None for s in SLOTS}
         self.inventory: list[Item] = []
+        self.ammo: dict[str, int] = {}          # stackables by item key: ammunition and thrown weapons
+        self.loaded: str | None = None          # key of the ammunition to shoot; None: whatever fits
         self.gold = 0
         self.skill_points = 0
         self.spell_picks = 0
@@ -106,7 +112,7 @@ class Character(Actor):
         self.stamina = min(self.stamina, self.max_stamina)
 
     def attr(self, key: str) -> int:
-        v = self.attributes[key]
+        v = self.attributes[key] + self.worn_mod(key)
         if key in ("str", "dex", "spd"):
             v += 2 * self.strength(R.EMPOWERED) - 2 * self.strength(R.WEAKENED)
         return v
@@ -114,11 +120,19 @@ class Character(Actor):
     def skill(self, key: str) -> int:
         return self.skills.get(key, 0)
 
+    def regen(self) -> int:
+        return super().regen() + self.worn_mod("regen")
+
+    def worn_mod(self, key: str) -> int:
+        """Sum of a modifier (``str``, ``resist_fire``, ``regen``, ``ac`` ...) over everything worn."""
+        return sum(v for it in self.equipment.values() if it and it.mods for k, v in it.mods if k == key)
+
     # ------------------------------------------------------------------ armour
     @property
     def load(self) -> float:
-        worn = sum(i.weight for i in self.equipment.values() if i)
-        return worn + sum(i.weight for i in self.inventory)
+        worn = sum(i.weight for i in self.equipment.values() if i and not i.stackable)
+        stacks = sum(ITEM_BY_KEY[k].weight * n for k, n in self.ammo.items())
+        return worn + sum(i.weight for i in self.inventory) + stacks
 
     @property
     def carrying_capacity(self) -> float:
@@ -136,7 +150,7 @@ class Character(Actor):
         for slot, it in self.equipment.items():
             if not it or it.kind == "weapon":
                 continue
-            bonus = it.ac
+            bonus = it.ac + it.bonus
             if it.kind == "shield":
                 bonus += self.skill("shield") // 34
             ac -= bonus
@@ -145,10 +159,11 @@ class Character(Actor):
         ac -= self.skill("reflexion") // 20
         if "ninja_ac" in self.abilities and not heavy:
             ac -= self.level // 3 + self.skill("ninjutsu") // 20
-        return ac + 2 * self.encumbrance
+        return ac + 2 * self.encumbrance + self.worn_mod("ac")
 
     def base_resist(self, realm: str) -> int:
-        r = self.profile.resist.get(realm, 0) + self.level + max(0, self.attributes["kar"] - 12)
+        r = self.profile.resist.get(realm, 0) + self.level + max(0, self.attr("kar") - 12)
+        r += self.worn_mod("resist_" + realm) + self.worn_mod("resist_all")
         if realm == "mental":
             r += self.skill("mind_control") // 4
         return r
@@ -173,14 +188,67 @@ class Character(Actor):
     def _weapon_profile(self, w: Item, rules: Rules, offhand=False) -> AttackProfile:
         skill = self.skill(w.skill)
         attacks, swings = (1 + ("four_arms" in self.abilities), 1) if offhand else self._counts(skill, rules)
-        to_hit = w.to_hit + skill // 3 - (10 if offhand else 0)
+        to_hit = w.to_hit + 5 * w.bonus + skill // 3 - (10 if offhand else 0)
         if w.reach == R.LONG:
             to_hit += self.skill("eagle_eye") // 5
         crit = w.crit + (self.skill("kirijutsu") // 8 if "critical" in self.abilities else 0)
-        dice = Dice(w.damage.n, w.damage.sides, w.damage.bonus + self.damage_bonus())
+        plus = w.damage.bonus + w.bonus + self.damage_bonus()
+        cond, chance, uses = w.condition, w.chance, None
+        if w.ammo:
+            shot = self.ammo_for(w)
+            to_hit += shot.to_hit + 5 * shot.bonus
+            plus += shot.damage.bonus + shot.bonus
+            if shot.condition:
+                cond, chance = shot.condition, shot.chance
+            uses = shot.key
+        elif w.stackable:
+            uses = w.key
+        dice = Dice(w.damage.n, w.damage.sides, plus)
         return AttackProfile(w.name, dice, w.modes[0], w.skill, to_hit, w.reach, attacks, swings, crit,
-                             w.condition, w.chance, "air" if w.condition == R.POISONED else None,
-                             stamina=1 + (w.weight >= 8), offhand=offhand)
+                             cond, chance, _CONDITION_REALM.get(cond), stamina=1 + (w.weight >= 8), offhand=offhand,
+                             uses=uses)
+
+    # ---------------------------------------------------------------- ammunition
+    def ammo_for(self, weapon: Item | None = None) -> Item | None:
+        """The ammunition the next shot of ``weapon`` (default: the one in hand) will use:
+        the loaded kind while it lasts, else the first that fits. None when there is none."""
+        weapon = weapon or self.equipment["weapon"]
+        if weapon is None or not weapon.ammo:
+            return None
+        if self.loaded and self.ammo.get(self.loaded, 0) > 0 and ITEM_BY_KEY[self.loaded].ammo == weapon.ammo:
+            return ITEM_BY_KEY[self.loaded]
+        return next((ITEM_BY_KEY[k] for k, n in self.ammo.items()
+                     if n > 0 and ITEM_BY_KEY[k].kind == "ammo" and ITEM_BY_KEY[k].ammo == weapon.ammo), None)
+
+    def load_ammo(self, key: "str | Item | None") -> None:
+        """Choose which ammunition to shoot (None: whatever fits the weapon)."""
+        key = key.key if isinstance(key, Item) else key
+        if key is not None and (self.ammo.get(key, 0) <= 0 or ITEM_BY_KEY[key].kind != "ammo"):
+            raise ValueError(f"{self.name} carries no such ammunition")
+        self.loaded = key
+
+    def shots_left(self, weapon: Item | None = None) -> int | None:
+        """Attacks the weapon in hand can still make; None for weapons that need no ammunition."""
+        weapon = weapon or self.equipment["weapon"]
+        if weapon is None:
+            return None
+        if weapon.ammo:
+            return sum(n for k, n in self.ammo.items() if ITEM_BY_KEY[k].kind == "ammo" and ITEM_BY_KEY[k].ammo == weapon.ammo)
+        return self.ammo.get(weapon.key, 0) if weapon.stackable else None
+
+    def spend_shot(self, key: str) -> bool:
+        """Use up one arrow, stone or thrown weapon. False when there was none left."""
+        n = self.ammo.get(key, 0)
+        if n <= 0:
+            return False
+        if n == 1:
+            del self.ammo[key]
+            for slot in ("weapon", "offhand"):       # the last thrown weapon has left the hand
+                if self.equipment[slot] is not None and self.equipment[slot].key == key:
+                    self.equipment[slot] = None
+        else:
+            self.ammo[key] = n - 1
+        return True
 
     def _unarmed_profile(self, rules: Rules) -> AttackProfile:
         skill = self.skill("hands_feet")
@@ -197,6 +265,8 @@ class Character(Actor):
     def attack_profiles(self, rules: Rules | None = None) -> list[AttackProfile]:
         rules = rules or self.rules
         w, off = self.equipment["weapon"], self.equipment["offhand"]
+        if w and w.ammo and self.ammo_for(w) is None:
+            w = None                                    # nothing to shoot: fists and feet
         out = [self._weapon_profile(w, rules) if w else self._unarmed_profile(rules)]
         if off and off.kind == "weapon":
             out.append(self._weapon_profile(off, rules, offhand=True))
@@ -204,6 +274,8 @@ class Character(Actor):
 
     def weapon_modes(self) -> tuple[str, ...]:
         w = self.equipment["weapon"]
+        if w and w.ammo and self.ammo_for(w) is None:
+            w = None
         return w.modes if w else ("punch", "kick")
 
     # ------------------------------------------------------------------- magic
@@ -228,6 +300,15 @@ class Character(Actor):
 
     def pay(self, spell: Spell, power: int) -> None:
         self.sp[spell.realm][0] = max(0, self.sp[spell.realm][0] - spell.cost * power)
+
+    def restore_spell_points(self, amount: int) -> int:
+        """Give back up to ``amount`` spell points in every realm. Returns the total restored."""
+        total = 0
+        for pool in self.sp.values():
+            n = max(0, min(int(amount), pool[1] - pool[0]))
+            pool[0] += n
+            total += n
+        return total
 
     def learnable_spells(self) -> list[Spell]:
         top = self.cls.spell_level(self.level)
@@ -440,11 +521,21 @@ class Character(Actor):
         if not self.can_use(it):
             raise ValueError(f"a {self.profile.name[:-1] if self.profile.name.endswith('s') else self.profile.name} "
                              f"{self.cls.name} cannot use {it.name}")
+        if it.stackable and self.ammo.get(it.key, 0) <= 0:
+            raise ValueError(f"{self.name} carries no {it.name}")
+        if slot is None and it.slot == "accessory" and self.equipment["accessory"] is not None \
+                and self.equipment["accessory2"] is None:
+            slot = "accessory2"
         slot = slot or it.slot
         if slot == "offhand" and it.kind == "weapon" and it.hands != 1:
             raise ValueError("only a one-handed weapon fits the off hand")
-        if slot not in (it.slot, "offhand") or (slot == "offhand" and it.kind not in ("weapon", "shield")):
+        fits = (it.slot, "offhand") + (("accessory2",) if it.slot == "accessory" else ())
+        if slot not in fits or (slot == "offhand" and it.kind not in ("weapon", "shield")):
             raise ValueError(f"{it.name} does not go into the {slot} slot")
+        held = [self.equipment[slot]] + ([self.equipment["offhand"]] if slot == "weapon" and it.hands == 2 else [])
+        stuck = next((h for h in held if h is not None and h.cursed), None)
+        if stuck is not None:
+            raise ValueError(f"the {stuck.name} is cursed and will not come off")
         main = self.equipment["weapon"]
         if slot == "offhand" and main and main.hands == 2:
             raise ValueError(f"{main.name} needs both hands")
@@ -455,17 +546,94 @@ class Character(Actor):
             self.unequip("offhand")
         self.equipment[slot] = it
 
-    def unequip(self, slot: str) -> Item | None:
+    def unequip(self, slot: str, force: bool = False) -> Item | None:
+        """Take off what is in ``slot``. A cursed item stays on (ValueError) unless ``force``."""
         it = self.equipment.get(slot)
         if it:
-            self.inventory.append(it)
+            if it.cursed and not force:
+                raise ValueError(f"the {it.name} is cursed and will not come off")
+            if not it.stackable:
+                self.inventory.append(it)
             self.equipment[slot] = None
         return it
 
-    def give(self, it: "Item | str") -> Item:
+    def remove_curse(self) -> list[Item]:
+        """Lift the curses: every cursed item worn crumbles. Returns what was destroyed."""
+        gone = []
+        for slot, it in self.equipment.items():
+            if it is not None and it.cursed:
+                self.equipment[slot] = None
+                gone.append(it)
+        return gone
+
+    @property
+    def cursed_items(self) -> list[Item]:
+        return [it for it in self.equipment.values() if it is not None and it.cursed]
+
+    def give(self, it: "Item | str", count: int = 1) -> Item:
+        """Put ``count`` pieces into the pack. Ammunition and thrown weapons add to their stack."""
         it = get_item(it) if isinstance(it, str) else it
-        self.inventory.append(it)
+        if count < 1:
+            raise ValueError("count must be at least 1")
+        if it.stackable:
+            self.ammo[it.key] = self.ammo.get(it.key, 0) + count
+        else:
+            self.inventory.extend([it] * count)
         return it
+
+    def count(self, it: "Item | str") -> int:
+        """Pieces carried and not worn (for stackables: the whole stack, in hand or not)."""
+        key = it.key if isinstance(it, Item) else it
+        if key in self.ammo:
+            return self.ammo[key]
+        return sum(1 for i in self.inventory if i.key == key)
+
+    def take(self, it: "Item | str", count: int = 1) -> int:
+        """Remove up to ``count`` pieces from the pack (to sell, drop or hand over).
+        Returns how many were removed. Worn items must be taken off first."""
+        key = it.key if isinstance(it, Item) else it
+        if key in self.ammo:
+            n = min(count, self.ammo[key])
+            self.ammo[key] -= n
+            if self.ammo[key] <= 0:
+                del self.ammo[key]
+                if self.loaded == key:
+                    self.loaded = None
+                for slot in ("weapon", "offhand"):
+                    if self.equipment[slot] is not None and self.equipment[slot].key == key:
+                        self.equipment[slot] = None
+            return n
+        n = 0
+        while n < count:
+            found = next((i for i in self.inventory if i.key == key), None)
+            if found is None:
+                break
+            self.inventory.remove(found)
+            n += 1
+        return n
+
+    def stacks(self) -> list[tuple[Item, int]]:
+        """Ammunition and thrown weapons carried, with their counts."""
+        return [(ITEM_BY_KEY[k], n) for k, n in self.ammo.items() if n > 0]
+
+    def _item_row(self, it: Item, slot: str | None, count: int) -> dict:
+        return {"key": it.key, "name": it.name, "kind": it.kind, "slot": slot or it.slot, "weight": it.weight,
+                "equipped": slot is not None, "description": it.description, "count": count, "value": it.value,
+                "level": it.level, "bonus": it.bonus, "magical": it.magical, "cursed": it.cursed,
+                "usable": it.usable, "use_target": it.use_target, "can_use": self.can_use(it),
+                "loaded": it.key == self.loaded}
+
+    def ammo_status(self) -> dict | None:
+        """What the weapon in hand shoots or throws and how much is left; None for other weapons."""
+        w = self.equipment["weapon"]
+        if w is None or not (w.ammo or w.stackable):
+            return None
+        shot = self.ammo_for(w) if w.ammo else w
+        return {"weapon": w.key, "family": w.ammo, "key": shot.key if shot else None,
+                "name": shot.name if shot else None, "count": self.ammo.get(shot.key, 0) if shot else 0,
+                "total": self.shots_left(w) or 0,
+                "choices": [{"key": i.key, "name": i.name, "count": n} for i, n in self.stacks()
+                            if w.ammo and i.kind == "ammo" and i.ammo == w.ammo]}
 
     # -------------------------------------------------------------------- rest
     def rest(self) -> None:
@@ -514,11 +682,12 @@ class Character(Actor):
                         "target": s.target, "max_power": self.power_limit(s), "description": s.describe()}
                        for s in sorted((SPELL_BY_KEY[k] for k in self.spells), key=lambda s: (s.realm, s.level, s.name))],
             "equipment": {slot: (it.key if it else None) for slot, it in self.equipment.items()},
-            "inventory": [{"key": it.key, "name": it.name, "kind": it.kind, "slot": it.slot, "weight": it.weight,
-                           "equipped": False, "description": it.description} for it in self.inventory]
-                         + [{"key": it.key, "name": it.name, "kind": it.kind, "slot": slot, "weight": it.weight,
-                             "equipped": True, "description": it.description}
-                            for slot, it in self.equipment.items() if it],
+            "inventory": [self._item_row(it, None, 1) for it in self.inventory]
+                         + [self._item_row(it, slot, 1) for slot, it in self.equipment.items()
+                            if it and not it.stackable]
+                         + [self._item_row(it, next((s for s, e in self.equipment.items() if e is it), None), n)
+                            for it, n in self.stacks()],
+            "ammo": self.ammo_status(),
             "attacks": [{"name": p.name, "damage": str(p.dice), "to_hit": round(self.to_hit_base() + p.to_hit),
                          "attacks": p.attacks, "swings": p.swings, "range": R.RANGE_NAMES[p.reach]}
                         for p in self.attack_profiles()],
@@ -602,7 +771,12 @@ def create_character(name: str, race: str, cls: str, sex: str = "female", seed=N
     if kit:
         for key in STARTING_KIT[cls]:
             it = ITEM_BY_KEY[key]
-            if not ch.can_use(it):
+            if it.stackable:
+                ch.give(it, STARTING_STACKS.get(key, it.bundle))
+                if it.kind == "weapon" and ch.can_use(it) and ch.equipment["weapon"] is None \
+                        and "unarmed" not in c.abilities:
+                    ch.equip(it)
+            elif not ch.can_use(it):
                 ch.inventory.append(it)
             elif it.kind == "weapon" and "unarmed" in c.abilities:
                 ch.inventory.append(it)
