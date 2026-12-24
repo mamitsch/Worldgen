@@ -176,6 +176,20 @@ class Plant:
 
 
 @dataclass
+class Creature:
+    """One animal or monster of a detailed area."""
+    species: str
+    kind: str
+    level: int                      # level of the species, 1 .. 20
+    x: int                          # global voxel coordinates of the voxel it stands, swims or flies in
+    y: int
+    z: int
+    layer: int = 0                  # 0 = surface, 1..3 = cavern layer
+    group: str = ""                 # members of one pack share the group
+    source: str = ""                # game the species comes from
+
+
+@dataclass
 class Deposit:
     id: str
     mineral: str
@@ -275,6 +289,7 @@ class Tile:
     water: str
     vegetation: float
     tree_cover: float
+    wild_level: float
     water_table_z: float
     aquifer: str
     discharge: float
@@ -324,6 +339,7 @@ class World:
         self._deposit_cells: dict[tuple, list[Deposit]] = {}
         self._surface_cells: dict[tuple, list[Deposit]] = {}
         self._flora: dict[tuple[int, int], dict] = {}
+        self._fauna: dict[tuple, list] = {}
 
     # ------------------------------------------------------------ views ----
     @property
@@ -350,6 +366,7 @@ class World:
             water=("none", "ocean", "lake", "river")[int(f["water"][y, x])],
             vegetation=round(float(f["vegetation"][y, x]), 1),
             tree_cover=round(float(f["tree_cover"][y, x]), 1),
+            wild_level=round(float(f["wild_level"][y, x]), 1),
             water_table_z=round(float(f["water_table"][y, x]), 1),
             aquifer=("none", "light", "heavy")[int(f["aquifer"][y, x])],
             discharge=round(float(f["discharge"][y, x]), 1),
@@ -371,6 +388,17 @@ class World:
             self._flora[key] = tile_flora(self, x, y)
         return self._flora[key]
 
+    def fauna(self, x: int, y: int, level: float | None = None) -> dict:
+        """Creatures of a world tile: {"land": [(species, share), ...], "air", "water", "cavern1" ...}.
+
+        ``level`` is the level of the place; without it the tile's own wild level is used.
+        Cavern layers lie ``cavern_level_step`` levels higher each.
+        """
+        from .stages import fauna
+        level = float(self.fields["wild_level"][y, x]) if level is None else level
+        step = self.config.cavern_level_step
+        return {s: fauna.tile_fauna(self, x, y, min(20.0, level + step * fauna._LAYER[s]), s) for s in fauna.STREAMS}
+
     def chunk(self, cx: int, cy: int):
         if self.config.wrap_x:
             cx %= self.config.region_width
@@ -382,12 +410,18 @@ class World:
             self._chunks[key] = generate_chunk(self, cx, cy)
         return self._chunks[key]
 
-    def area(self, rx: int, ry: int, width: int | None = None, height: int | None = None):
-        """Start area of ``width x height`` region tiles with its north-west corner at (rx, ry)."""
-        from .voxel import generate_area
-        return generate_area(self, rx, ry, width, height)
+    def area(self, rx: int, ry: int, width: int | None = None, height: int | None = None,
+             level: float | None = None):
+        """Start area of ``width x height`` region tiles with its north-west corner at (rx, ry).
 
-    def area_of_tile(self, x: int, y: int, width: int | None = None, height: int | None = None):
+        ``level`` is the monster level of the cell (1 .. 20): None = ``config.start_level``,
+        0 = the wild level of the land. See ``stages/fauna.py``.
+        """
+        from .voxel import generate_area
+        return generate_area(self, rx, ry, width, height, level)
+
+    def area_of_tile(self, x: int, y: int, width: int | None = None, height: int | None = None,
+                     level: float | None = None):
         """Start area centred in a world tile."""
         c = self.config
         width = width or c.embark_size
@@ -397,7 +431,7 @@ class World:
         if not c.wrap_x:
             rx = min(max(0, rx), c.region_width - width)
         ry = min(max(0, y * n + (n - height) // 2), c.region_height - height)
-        return self.area(rx, ry, width, height)
+        return self.area(rx, ry, width, height, level)
 
     def chunk_of_tile(self, x: int, y: int):
         """Chunk at the centre of a world tile."""

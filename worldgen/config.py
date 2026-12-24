@@ -42,6 +42,14 @@ class WorldConfig:
     aquifer_min_moisture: float = 14.0   # DF moisture (0-100) a tile needs to recharge an aquifer
     # --- vegetation ---
     vegetation_density: float = 1.0      # scales the number of plants placed in detailed areas
+    # --- fauna ---
+    fauna_density: float = 1.0           # scales the number of creature packs placed in detailed areas
+    start_level: float = 1.0             # level of a start area that is not given one (1 = harmless, 20 = deadliest)
+    level_edge_band: float = 0.6         # share of the way from the edge to the middle over which a cell's level
+    #                                      blends into the wild level of the land around it
+    wild_level_min: float = 3.0          # wild level of tame, neutral, unmagical land
+    cavern_level_step: float = 2.0       # levels added per cavern layer below the surface
+    wizardry_share: float = 1.0          # weight of Wizardry monsters against Dwarf Fortress creatures
     # --- voxel scale ---
     # Dwarf Fortress scale: world tile -> 16 x 16 region tiles -> 48 x 48 voxel columns each.
     region_tiles_per_world_tile: int = 16

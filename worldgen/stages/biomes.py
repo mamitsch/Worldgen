@@ -103,5 +103,6 @@ def run(world: World) -> None:
                                     ALIGNMENT_NAMES[align], round(float(f["savagery"][ys, xs].mean()), 1),
                                     (round(float(xs.mean()), 1), round(float(ys.mean()), 1))))
     f["region"] = labels
-    from . import vegetation
+    from . import fauna, vegetation
     vegetation.run(world)
+    fauna.run(world)
