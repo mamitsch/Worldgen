@@ -82,6 +82,7 @@ MAX_ITEM_LEVEL = {1: 4, 2: 10, 3: 20}
 MARKUP = {1: 1.25, 2: 1.1, 3: 1.0}
 PURSE = {1: 400, 2: 2000, 3: 8000}
 PRESENCE = {1: 0.6, 2: 0.75, 3: 0.9}      # chance that a non-staple item is on the shelf this week
+RARE = 0.3                                # ... times this for an enchanted one
 BASICS_LEVEL = 2                          # a general store also carries everything up to this level
 TRAVEL_LEVEL = 4                          # ... and potions and ammunition up to this level
 
@@ -241,7 +242,10 @@ class Shop:
                 continue
             if is_staple(it):
                 shelf[it.key] = rng.randint(4, 9) + (4 if it.kind == "ammo" else 0)
-            elif rng.random() < PRESENCE[self.tier] * (0.6 if getattr(it, "magical", False) else 1.0):
+            elif getattr(it, "magical", False):
+                if rng.random() < PRESENCE[self.tier] * RARE:      # enchanted pieces are the weekly specials
+                    shelf[it.key] = 1
+            elif rng.random() < PRESENCE[self.tier]:
                 shelf[it.key] = rng.randint(1, 2)
         return shelf
 
