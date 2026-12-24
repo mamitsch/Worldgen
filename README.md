@@ -54,6 +54,31 @@ plan.rooms, plan.features, plan.grid(0)
 world.language("dwarf").compound("iron", "hold")   # ("Kazgul", "Ironhold"): Name und Bedeutung
 ```
 
+## Spiel-UI (Prototyp)
+
+`gameui/` ist eine einfache Oberfläche mit pygame-ce (`pip install pygame-ce`). Sie liest nur aus dem
+Generator, der selbst ohne Grafik bleibt.
+
+```bash
+python -m gameui --seed 7 --size smaller          # Fenster öffnen, Start in einer Siedlung
+python -m gameui --tile 10 16                     # Start in einer bestimmten Weltkachel
+python -m gameui --screenshot bild.png --tab 1    # ein Bild rendern, ohne Bildschirm
+```
+
+Links die Karte von oben (Umgebung der Gruppe, mit `M` die Weltkarte), rechts die Gruppe mit den Reitern
+Character, Inventory, Spellbook, Skills und Journal, unten Protokoll und Aktionsleiste. Bewegen mit
+Pfeiltasten oder WASD, `1` bis `6` wählt die Figur, `Tab` den Reiter, Klick auf die Karte sieht nach.
+
+| Datei | Inhalt |
+| --- | --- |
+| `gameui/party.py` | Sichtmodell der Gruppe (`Character`, `Item`, `Spell`, `Skill`) und Platzhalter-Gruppe |
+| `gameui/game.py` | Spielzustand und Aktionen, ohne pygame: Bewegen, Umsehen, Suchen, Sammeln, Rasten, Reisen |
+| `gameui/mapview.py` | Zeichnen der Umgebung und der Weltkarte |
+| `gameui/app.py` | Fenster, Aufteilung, Reiter, Eingaben |
+
+Die Gruppe ist ein Platzhalter im Stil von Wizardry 7. Kampf (`Attack`) und Zauberwirkung (`Cast`) werden
+angeschlossen, sobald das Charakter- und Kampfsystem da ist; neue Aktionen kommen in `default_actions()`.
+
 ## Maßstab (wie Dwarf Fortress)
 
 | Ebene | Größe | Wird berechnet |
