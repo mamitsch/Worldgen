@@ -1,0 +1,689 @@
+"""Player characters: creation, attributes, skills, spells, equipment, levels.
+
+    hero = create_character("Vi", "felpurr", "samurai", sex="female", seed=7)
+    hero.gain_xp(5000)            # levels up, trains skills, learns spells
+    hero.sheet()                  # everything as plain data
+"""
+from __future__ import annotations
+
+import random
+from dataclasses import dataclass, field
+
+from ..core import py_rng
+from . import rules as R
+from .actor import Actor, AttackProfile
+from .classes import CLASS_BY_KEY, CharacterClass, character_class
+from .items import ITEM_BY_KEY, SLOTS, STARTING_KIT, Item, item as get_item
+from .races import RaceProfile, profile as race_profile
+from .rules import ATTRIBUTES, DEFAULT_RULES, REALMS, Dice, Rules, clamp
+from .skills import PERSONAL_SKILL_LEVEL, SKILL_BY_KEY, SKILLS
+from .spells import SPELL_BY_KEY, Spell, spell as get_spell, spells_of
+
+# spells a new caster picks first, by spellbook
+_FIRST_SPELLS = {
+    "thaumaturgy": ("energy_blast", "sleep", "armor_shield", "chilling_touch"),
+    "theology": ("heal_wounds", "bless", "make_wounds", "stamina"),
+    "alchemy": ("heal_wounds", "acid_splash", "sleep", "poison"),
+    "theosophy": ("mental_attack", "heal_wounds", "sleep", "bless"),
+}
+
+
+@dataclass
+class LevelUp:
+    level: int
+    hp: int
+    attributes: dict
+    skill_points: int
+    skills: dict
+    spells: list
+
+    def text(self) -> str:
+        parts = [f"level {self.level}", f"+{self.hp} hit points"]
+        parts += [f"{R.ATTRIBUTE_NAMES[a]} +{v}" for a, v in self.attributes.items()]
+        parts += [f"learned {SPELL_BY_KEY[s].name}" for s in self.spells]
+        return ", ".join(parts)
+
+
+def roll_bonus_points(rng: random.Random) -> int:
+    """Bonus points at creation: usually 6 to 11, with luck a good deal more."""
+    points = 5 + rng.randint(1, 6)
+    while rng.random() < 0.12 and points < 30:
+        points += 5
+    return points
+
+
+def points_needed(race: str, cls: str) -> int:
+    base = race_profile(race).attributes
+    return sum(max(0, need - base[a]) for a, need in character_class(cls).requirements.items())
+
+
+def eligible_classes(race: str, bonus: int, sex: str = "female", rules: Rules = DEFAULT_RULES) -> list[str]:
+    """The classes a new character of this race can enter with ``bonus`` points to spend."""
+    return [c.key for c in CLASS_BY_KEY.values() if points_needed(race, c.key) <= bonus
+            and not (c.sex and rules.valkyrie_female_only and sex != c.sex)]
+
+
+class Character(Actor):
+    is_character = True
+
+    def __init__(self, name: str, race: str, cls: str, sex: str = "female", rules: Rules = DEFAULT_RULES):
+        self._init_actor()
+        self.name = name
+        self.race = race
+        self.cls_key = cls
+        self.sex = sex
+        self.rules = rules
+        self.level = 1
+        self.xp = 0
+        self.attributes = dict(race_profile(race).attributes, kar=10)
+        self.skills: dict[str, int] = {}
+        self.spells: set[str] = set()
+        self.sp: dict[str, list[int]] = {r: [0, 0] for r in REALMS}
+        self.equipment: dict[str, Item | None] = {s: None for s in SLOTS}
+        self.inventory: list[Item] = []
+        self.gold = 0
+        self.skill_points = 0
+        self.spell_picks = 0
+        self.bonus_points = 0
+        self.past_classes: list[tuple[str, int]] = []
+        self.max_hp = self.hp = 1
+        self.max_stamina = self.stamina = 1
+        self.kinds = frozenset({"humanoid", race})
+        self._refresh()
+
+    # ------------------------------------------------------------- definitions
+    @property
+    def cls(self) -> CharacterClass:
+        return CLASS_BY_KEY[self.cls_key]
+
+    @property
+    def profile(self) -> RaceProfile:
+        return race_profile(self.race)
+
+    def _refresh(self):
+        self.abilities = frozenset(self.cls.abilities) | frozenset(self.profile.abilities)
+        self.max_stamina = 2 * self.attr("vit") + self.attr("str") + 3 * self.level
+        self.stamina = min(self.stamina, self.max_stamina)
+
+    def attr(self, key: str) -> int:
+        v = self.attributes[key]
+        if key in ("str", "dex", "spd"):
+            v += 2 * self.strength(R.EMPOWERED) - 2 * self.strength(R.WEAKENED)
+        return v
+
+    def skill(self, key: str) -> int:
+        return self.skills.get(key, 0)
+
+    # ------------------------------------------------------------------ armour
+    @property
+    def load(self) -> float:
+        worn = sum(i.weight for i in self.equipment.values() if i)
+        return worn + sum(i.weight for i in self.inventory)
+
+    @property
+    def carrying_capacity(self) -> float:
+        return self.attributes["str"] * 9 + self.attributes["vit"] * 5
+
+    @property
+    def encumbrance(self) -> int:
+        """0 free, 1 burdened (over two thirds), 2 overloaded."""
+        cap = self.carrying_capacity
+        return 2 if self.load > cap else 1 if self.load > cap * 2 / 3 else 0
+
+    def base_armor_class(self) -> int:
+        ac = 10 - self.profile.natural_ac
+        heavy = False
+        for slot, it in self.equipment.items():
+            if not it or it.kind == "weapon":
+                continue
+            bonus = it.ac
+            if it.kind == "shield":
+                bonus += self.skill("shield") // 34
+            ac -= bonus
+            heavy = heavy or it.armor in ("mail", "plate") or it.kind == "shield"
+        ac -= max(0, self.attr("dex") - 15)
+        ac -= self.skill("reflexion") // 20
+        if "ninja_ac" in self.abilities and not heavy:
+            ac -= self.level // 3 + self.skill("ninjutsu") // 20
+        return ac + 2 * self.encumbrance
+
+    def base_resist(self, realm: str) -> int:
+        r = self.profile.resist.get(realm, 0) + self.level + max(0, self.attributes["kar"] - 12)
+        if realm == "mental":
+            r += self.skill("mind_control") // 4
+        return r
+
+    def initiative(self, rng, rules: Rules = DEFAULT_RULES) -> int:
+        return super().initiative(rng, rules) - 5 * self.encumbrance
+
+    # ----------------------------------------------------------------- attacks
+    def to_hit_base(self, rules: Rules = DEFAULT_RULES) -> float:
+        grow = rules.to_hit_per_level * self.cls.fighting * min(self.level, rules.to_hit_level_cap)
+        return rules.base_to_hit + grow + 2 * (self.attr("dex") - 10)
+
+    def damage_bonus(self) -> int:
+        s = self.attr("str")
+        return s - 15 if s > 15 else -1 if s < 6 else 0
+
+    def _counts(self, skill: int, rules: Rules) -> tuple[int, int]:
+        attacks = 1 + (self.level - 1) // self.cls.attack_rate + (self.attr("spd") >= 17)
+        swings = 1 + (self.attr("dex") >= 16 and skill >= 40) + (self.level >= 12 and skill >= 75)
+        return min(attacks, rules.max_attacks), min(swings, rules.max_swings)
+
+    def _weapon_profile(self, w: Item, rules: Rules, offhand=False) -> AttackProfile:
+        skill = self.skill(w.skill)
+        attacks, swings = (1 + ("four_arms" in self.abilities), 1) if offhand else self._counts(skill, rules)
+        to_hit = w.to_hit + skill // 3 - (10 if offhand else 0)
+        if w.reach == R.LONG:
+            to_hit += self.skill("eagle_eye") // 5
+        crit = w.crit + (self.skill("kirijutsu") // 8 if "critical" in self.abilities else 0)
+        dice = Dice(w.damage.n, w.damage.sides, w.damage.bonus + self.damage_bonus())
+        return AttackProfile(w.name, dice, w.modes[0], w.skill, to_hit, w.reach, attacks, swings, crit,
+                             w.condition, w.chance, "air" if w.condition == R.POISONED else None,
+                             stamina=1 + (w.weight >= 8), offhand=offhand)
+
+    def _unarmed_profile(self, rules: Rules) -> AttackProfile:
+        skill = self.skill("hands_feet")
+        attacks, swings = self._counts(skill, rules)
+        if "unarmed" in self.abilities:
+            dice = Dice(1 + self.level // 6, 4, 1 + self.level // 3 + self.damage_bonus())
+        else:
+            dice = Dice(1, 3, self.damage_bonus())
+        if "natural_weapons" in self.abilities:
+            dice = Dice(dice.n, dice.sides, dice.bonus + 2)
+        crit = self.skill("kirijutsu") // 8 if "critical" in self.abilities else 0
+        return AttackProfile("Hands & Feet", dice, "punch", "hands_feet", skill // 3, R.SHORT, attacks, swings, crit)
+
+    def attack_profiles(self, rules: Rules | None = None) -> list[AttackProfile]:
+        rules = rules or self.rules
+        w, off = self.equipment["weapon"], self.equipment["offhand"]
+        out = [self._weapon_profile(w, rules) if w else self._unarmed_profile(rules)]
+        if off and off.kind == "weapon":
+            out.append(self._weapon_profile(off, rules, offhand=True))
+        return out
+
+    def weapon_modes(self) -> tuple[str, ...]:
+        w = self.equipment["weapon"]
+        return w.modes if w else ("punch", "kick")
+
+    # ------------------------------------------------------------------- magic
+    def book_skill(self, spell: Spell) -> int:
+        return max((self.skill(b) for b in spell.books), default=0)
+
+    def power_limit(self, spell: Spell) -> int:
+        """Highest power level the caster's study allows (1..7), 0 when the spell is unknown."""
+        if spell.key not in self.spells:
+            return 0
+        skill = self.book_skill(spell)
+        return sum(1 for t in self.rules.power_thresholds if skill >= t)
+
+    def max_power(self, spell: Spell) -> int:
+        return min(self.power_limit(spell), self.sp[spell.realm][0] // spell.cost)
+
+    def castable(self) -> list[Spell]:
+        return [SPELL_BY_KEY[k] for k in sorted(self.spells) if self.sp[SPELL_BY_KEY[k].realm][0] >= SPELL_BY_KEY[k].cost]
+
+    def spell_points(self, realm: str) -> int:
+        return self.sp[realm][0]
+
+    def pay(self, spell: Spell, power: int) -> None:
+        self.sp[spell.realm][0] = max(0, self.sp[spell.realm][0] - spell.cost * power)
+
+    def learnable_spells(self) -> list[Spell]:
+        top = self.cls.spell_level(self.level)
+        out = {}
+        for book in self.cls.spellbooks:
+            for s in spells_of(book, top):
+                if s.key not in self.spells:
+                    out[s.key] = s
+        return sorted(out.values(), key=lambda s: (s.level, s.name))
+
+    def learn_spell(self, key: str, force: bool = False) -> Spell:
+        s = get_spell(key)
+        if not force and s.key not in {x.key for x in self.learnable_spells()}:
+            raise ValueError(f"{self.name} ({self.cls.name}, level {self.level}) cannot learn {s.name} yet")
+        if not force:
+            if self.spell_picks < 1:
+                raise ValueError(f"{self.name} has no spell to choose right now")
+            self.spell_picks -= 1
+        first_in_realm = not any(SPELL_BY_KEY[k].realm == s.realm for k in self.spells)
+        self.spells.add(s.key)
+        if first_in_realm:
+            gain = s.cost + 2 + self._casting_bonus()
+            self.sp[s.realm][0] += gain
+            self.sp[s.realm][1] += gain
+        return s
+
+    def _casting_bonus(self) -> int:
+        return max(0, (max(self.attributes["int"], self.attributes["pie"]) - 10) // 3)
+
+    def _grow_spell_points(self, rng) -> None:
+        known = {}
+        for k in self.spells:
+            known[SPELL_BY_KEY[k].realm] = known.get(SPELL_BY_KEY[k].realm, 0) + 1
+        for realm, n in known.items():
+            gain = rng.randint(1, 3) + n + self._casting_bonus()
+            self.sp[realm][0] += gain
+            self.sp[realm][1] += gain
+
+    # ------------------------------------------------------------------ skills
+    def may_learn(self, skill: str) -> bool:
+        s = SKILL_BY_KEY[skill]
+        if s.category == "personal" and self.level < PERSONAL_SKILL_LEVEL:
+            return False
+        return self.cls.may_learn(skill)
+
+    def train(self, skill: str, points: int = 1) -> int:
+        """Spend level-up points on a skill. Returns the points actually spent."""
+        if not self.may_learn(skill):
+            raise ValueError(f"a {self.cls.name} of level {self.level} cannot study {SKILL_BY_KEY[skill].name}")
+        points = min(points, self.skill_points, self.rules.skill_cap - self.skill(skill))
+        if points > 0:
+            self.skills[skill] = self.skill(skill) + points
+            self.skill_points -= points
+        return max(0, points)
+
+    def use_skill(self, key: str, rng, rules: Rules | None = None) -> bool:
+        """Practice: skills that grow by use may improve by one. True if it did."""
+        rules = rules or self.rules
+        s = SKILL_BY_KEY.get(key)
+        if not s or not s.by_use or not self.cls.may_learn(key):
+            return False
+        cur = self.skill(key)
+        chance = (rules.skill_cap - cur) / rules.skill_gain_divisor + (self.attributes[s.attribute] - 10)
+        if cur < rules.skill_cap and rng.random() * 100 < chance:
+            self.skills[key] = cur + 1
+            return True
+        return False
+
+    def skill_check(self, skill: str, rng, difficulty: int = 50) -> bool:
+        s = SKILL_BY_KEY[skill]
+        chance = clamp(self.skill(skill) + 3 * self.attr(s.attribute) + self.level - difficulty, 2, 98)
+        ok = rng.randint(1, 100) <= chance
+        self.use_skill(skill, rng)
+        return ok
+
+    def _auto_train(self, rng) -> dict:
+        before = dict(self.skills)
+        primary = [s for s in self.cls.primary if s in SKILL_BY_KEY and self.may_learn(s)]
+        w = self.equipment["weapon"]
+        if w and w.skill not in primary and self.may_learn(w.skill):
+            primary.append(w.skill)
+        others = [s.key for s in SKILLS if self.may_learn(s.key) and s.key not in primary
+                  and (self.skill(s.key) > 0 or not s.by_use)]
+        guard = 0
+        while self.skill_points > 0 and guard < 400:
+            guard += 1
+            pool = primary if (primary and rng.random() < 0.7) or not others else others
+            pool = [s for s in pool if self.skill(s) < self.rules.skill_cap]
+            if not pool:
+                primary = [s for s in primary if self.skill(s) < self.rules.skill_cap]
+                others = [s for s in others if self.skill(s) < self.rules.skill_cap]
+                if not primary and not others:
+                    break
+                continue
+            self.train(rng.choice(pool), 1)
+        return {k: v - before.get(k, 0) for k, v in self.skills.items() if v != before.get(k, 0)}
+
+    # ------------------------------------------------------------------ levels
+    def _hp_gain(self, rng, first=False) -> int:
+        vit = self.attributes["vit"]
+        bonus = (vit - 13) // 2 if vit > 13 else -1 if vit < 6 else 0
+        die = self.cls.hit_die
+        return max(1, (die if first else rng.randint(1, die)) + bonus)
+
+    @property
+    def xp_next(self) -> int:
+        return self.cls.xp_for_level(self.level + 1, self.rules)
+
+    def gain_xp(self, amount: int, rng=None, auto: bool = True) -> list[LevelUp]:
+        """Add experience. With ``auto`` the character levels up at once."""
+        self.xp += max(0, int(amount))
+        ups = []
+        while auto and self.alive and self.level < self.rules.max_level and self.xp >= self.xp_next:
+            ups.append(self.level_up(rng))
+        return ups
+
+    @property
+    def can_level_up(self) -> bool:
+        return self.level < self.rules.max_level and self.xp >= self.xp_next
+
+    def level_up(self, rng=None, spells: list[str] | None = None, auto_train: bool = True,
+                 auto_spells: bool = True) -> LevelUp:
+        """One level: hit points, attributes, skill points, new spells, spell points.
+
+        For a level-up screen pass ``auto_train=False, auto_spells=False``: the character
+        then holds ``skill_points`` to spend with ``train`` and ``spell_picks`` to spend
+        with ``learn_spell`` (choices in ``learnable_spells()``)."""
+        rng = rng or py_rng("levelup", self.name, self.race, self.cls_key, self.level, self.xp)
+        self.level += 1
+        hp = self._hp_gain(rng)
+        self.max_hp += hp
+        self.hp += hp
+        gains = {}
+        cap = self.rules.attribute_cap
+        for a in ATTRIBUTES:
+            chance = 0.5 if a in self.cls.primary else 0.25
+            if self.attributes[a] < cap and rng.random() < chance:
+                gains[a] = 1
+        if not gains:
+            open_ = [a for a in ATTRIBUTES if self.attributes[a] < cap]
+            if open_:
+                gains[rng.choice(open_)] = 1
+        for a, v in gains.items():
+            self.attributes[a] += v
+        points = 5 + rng.randint(1, 6) + (self.attributes["int"] >= 15)
+        self.skill_points += points
+        trained = self._auto_train(rng) if auto_train else {}
+        learned = []
+        picks = list(spells or [])
+        options = self.learnable_spells()
+        n = min(len(options), 1 + (self.cls.spell_start == 1 and rng.random() < 0.35)) if options else 0
+        self.spell_picks += max(n, len(picks))
+        if not picks and options and auto_spells:
+            combat = [s for s in options if s.combat] or options
+            for _ in range(n):
+                if not combat:
+                    break
+                lowest = min(s.level for s in combat)
+                pick = rng.choice([s for s in combat if s.level <= lowest + 1])
+                picks.append(pick.key)
+                combat.remove(pick)
+        for key in picks:
+            learned.append(self.learn_spell(key).key)
+        self._grow_spell_points(rng)
+        self._refresh()
+        self.stamina = self.max_stamina
+        return LevelUp(self.level, hp, gains, points, trained, learned)
+
+    def meets(self, cls: str) -> bool:
+        c = character_class(cls)
+        if c.sex and self.rules_sex_locked and self.sex != c.sex:
+            return False
+        return all(self.attributes[a] >= v for a, v in c.requirements.items())
+
+    @property
+    def rules_sex_locked(self) -> bool:
+        return getattr(self.rules, "valkyrie_female_only", True)
+
+    def change_class(self, cls: str) -> None:
+        """Wizardry's profession change: back to level 1 with the new class's minimum
+        attributes, keeping hit points, skills, spells and spell points."""
+        new = character_class(cls)
+        if cls == self.cls_key:
+            raise ValueError("already of that class")
+        if not self.meets(cls):
+            raise ValueError(f"{self.name} does not meet the requirements of the {new.name}")
+        self.past_classes.append((self.cls_key, self.level))
+        base = self.profile.attributes
+        for a in ATTRIBUTES[:-1]:
+            self.attributes[a] = max(base[a], new.requirements.get(a, 0))
+        self.cls_key = cls
+        self.level, self.xp = 1, 0
+        for book in new.spellbooks:
+            self.skills.setdefault(book, 1)
+        for slot, it in list(self.equipment.items()):
+            if it and not it.usable_by(new, self.profile):
+                self.inventory.append(it)
+                self.equipment[slot] = None
+        self._refresh()
+
+    # --------------------------------------------------------------- equipment
+    def can_use(self, it: Item) -> bool:
+        return it.usable_by(self.cls, self.profile)
+
+    def equip(self, it: "Item | str", slot: str | None = None) -> None:
+        if isinstance(it, str):
+            it = get_item(it)
+        if it.slot is None:
+            raise ValueError(f"{it.name} cannot be worn or wielded")
+        if not self.can_use(it):
+            raise ValueError(f"a {self.profile.name[:-1] if self.profile.name.endswith('s') else self.profile.name} "
+                             f"{self.cls.name} cannot use {it.name}")
+        slot = slot or it.slot
+        if slot == "offhand" and it.kind == "weapon" and it.hands != 1:
+            raise ValueError("only a one-handed weapon fits the off hand")
+        if slot not in (it.slot, "offhand") or (slot == "offhand" and it.kind not in ("weapon", "shield")):
+            raise ValueError(f"{it.name} does not go into the {slot} slot")
+        main = self.equipment["weapon"]
+        if slot == "offhand" and main and main.hands == 2:
+            raise ValueError(f"{main.name} needs both hands")
+        if it in self.inventory:
+            self.inventory.remove(it)
+        self.unequip(slot)
+        if slot == "weapon" and it.hands == 2:
+            self.unequip("offhand")
+        self.equipment[slot] = it
+
+    def unequip(self, slot: str) -> Item | None:
+        it = self.equipment.get(slot)
+        if it:
+            self.inventory.append(it)
+            self.equipment[slot] = None
+        return it
+
+    def give(self, it: "Item | str") -> Item:
+        it = get_item(it) if isinstance(it, str) else it
+        self.inventory.append(it)
+        return it
+
+    # -------------------------------------------------------------------- rest
+    def rest(self) -> None:
+        """A night's sleep: stamina and spell points return, wounds partly close."""
+        if not self.alive:
+            return
+        for c in (R.ASLEEP, R.AFRAID, R.NAUSEATED, R.IRRITATED, R.BLINDED, R.SILENCED, R.SLOWED, R.WEAKENED,
+                  R.HASTED, R.BLESSED, R.HIDDEN, R.DEFENDING, R.CHARMED):
+            self.conditions.pop(c, None)
+        for c in [c for c in self.conditions if c.startswith("ward:") or c in ("armored", "armormelt", "antimagic",
+                                                                                "missile_shield", "berserk")]:
+            del self.conditions[c]
+        self.stamina = self.max_stamina
+        if not (self.has(R.POISONED) or self.has(R.DISEASED)):
+            self.heal(max(1, self.max_hp // 4 + self.attributes["vit"] // 3))
+        for realm in REALMS:
+            self.sp[realm][0] = self.sp[realm][1]
+
+    def revive(self, hp: int = 1) -> None:
+        self.conditions.pop(R.DEAD, None)
+        self.hp = clamp(hp, 1, self.max_hp)
+        self.attributes["vit"] = max(1, self.attributes["vit"] - 1)   # Wizardry: each death costs vitality
+
+    def die(self):
+        super().die()
+
+    # ------------------------------------------------------------------ export
+    def sheet(self) -> dict:
+        """The character as plain data, for a user interface or JSON."""
+        return {
+            "name": self.name, "race": self.race, "race_name": self.profile.name, "class": self.cls_key,
+            "class_name": self.cls.name, "sex": self.sex, "level": self.level,
+            "xp": self.xp, "xp_next": self.xp_next,
+            "hp": self.hp, "hp_max": self.max_hp, "stamina": self.stamina, "stamina_max": self.max_stamina,
+            "armor_class": self.armor_class(), "gold": self.gold,
+            "load": round(self.load, 1), "carrying_capacity": self.carrying_capacity,
+            "attributes": dict(self.attributes),
+            "resist": {r: self.resist(r) for r in REALMS},
+            "spell_points": {r: list(v) for r, v in self.sp.items()},
+            "skills": [{"key": s.key, "name": s.name, "category": s.category, "value": self.skill(s.key)}
+                       for s in SKILLS if self.skill(s.key) > 0 or self.cls.may_learn(s.key)],
+            "skill_points": self.skill_points, "spell_picks": self.spell_picks,
+            "can_level_up": self.can_level_up,
+            "learnable_spells": [s.key for s in self.learnable_spells()] if self.spell_picks else [],
+            "spells": [{"key": s.key, "name": s.name, "realm": s.realm, "level": s.level, "cost": s.cost,
+                        "target": s.target, "max_power": self.power_limit(s), "description": s.describe()}
+                       for s in sorted((SPELL_BY_KEY[k] for k in self.spells), key=lambda s: (s.realm, s.level, s.name))],
+            "equipment": {slot: (it.key if it else None) for slot, it in self.equipment.items()},
+            "inventory": [{"key": it.key, "name": it.name, "kind": it.kind, "slot": it.slot, "weight": it.weight,
+                           "equipped": False, "description": it.description} for it in self.inventory]
+                         + [{"key": it.key, "name": it.name, "kind": it.kind, "slot": slot, "weight": it.weight,
+                             "equipped": True, "description": it.description}
+                            for slot, it in self.equipment.items() if it],
+            "attacks": [{"name": p.name, "damage": str(p.dice), "to_hit": round(self.to_hit_base() + p.to_hit),
+                         "attacks": p.attacks, "swings": p.swings, "range": R.RANGE_NAMES[p.reach]}
+                        for p in self.attack_profiles()],
+            "conditions": sorted(self.conditions),
+            "abilities": sorted(self.abilities),
+            "past_classes": list(self.past_classes),
+        }
+
+
+def create_character(name: str, race: str, cls: str, sex: str = "female", seed=None, rng=None,
+                     bonus: int | None = None, allocate: dict | None = None, spells: list[str] | None = None,
+                     kit: bool = True, rules: Rules = DEFAULT_RULES) -> Character:
+    """Roll a level 1 character.
+
+    ``bonus`` fixes the bonus points; otherwise they are rolled, and rolled again
+    until they reach the minimum the class asks of this race (as players do).
+    ``allocate`` spends them by hand ({"str": 3, ...}); what is left over goes to
+    the class's requirements first and then to its primary attributes.
+    """
+    rng = rng or py_rng("character", name, race, cls, sex, seed if seed is not None else 0)
+    c = character_class(cls)
+    prof = race_profile(race)
+    if c.sex and getattr(rules, "valkyrie_female_only", True) and sex != c.sex:
+        raise ValueError(f"only {c.sex} characters can become a {c.name}")
+    need = points_needed(race, cls)
+    if bonus is None:
+        bonus = roll_bonus_points(rng)
+        tries = 0
+        while bonus < need and tries < 200:
+            bonus = roll_bonus_points(rng)
+            tries += 1
+        bonus = max(bonus, need)
+    elif bonus < need:
+        raise ValueError(f"a {prof.name} needs {need} bonus points to become a {c.name}, only {bonus} given")
+    ch = Character(name, race, cls, sex, rules)
+    ch.bonus_points = bonus
+    ch.attributes["kar"] = rng.randint(3, 15)
+    left = bonus
+    cap = rules.attribute_cap
+    for a, v in (allocate or {}).items():
+        v = min(v, left, cap - ch.attributes[a])
+        ch.attributes[a] += v
+        left -= v
+    for a, v in c.requirements.items():
+        short = max(0, v - ch.attributes[a])
+        if short > left:
+            raise ValueError(f"allocation leaves too few points for the {c.name}'s {R.ATTRIBUTE_NAMES[a]} {v}")
+        ch.attributes[a] += short
+        left -= short
+    order = [a for a in c.primary if a in ATTRIBUTES] + [a for a in ("vit", "spd", "dex", "str", "int", "pie", "per")]
+    i = 0
+    while left > 0 and any(ch.attributes[a] < cap for a in order):
+        a = order[i % len(order)]
+        i += 1
+        if ch.attributes[a] < cap:
+            ch.attributes[a] += 1
+            left -= 1
+    # skills
+    for s in c.primary:
+        if s in SKILL_BY_KEY:
+            ch.skills[s] = 6 + rng.randint(1, 8)
+    for book in c.spellbooks:
+        ch.skills[book] = max(ch.skill(book), 8 + rng.randint(1, 8))
+    for s in ("oratory",):
+        if c.spellbooks and c.may_learn(s):
+            ch.skills[s] = max(ch.skill(s), 5 + rng.randint(1, 6))
+    # hit points, stamina
+    ch.max_hp = ch.hp = ch._hp_gain(rng, first=True)
+    ch._refresh()
+    ch.stamina = ch.max_stamina
+    # spells
+    if c.spell_level(1):
+        picks = list(spells or [])
+        if not picks:
+            for book in c.spellbooks:
+                picks += [k for k in _FIRST_SPELLS[book] if k not in picks][:2]
+        ch.spell_picks = len(picks)
+        for k in picks:
+            ch.learn_spell(k)
+    # equipment
+    if kit:
+        for key in STARTING_KIT[cls]:
+            it = ITEM_BY_KEY[key]
+            if not ch.can_use(it):
+                ch.inventory.append(it)
+            elif it.kind == "weapon" and "unarmed" in c.abilities:
+                ch.inventory.append(it)
+            elif it.slot == "weapon" and ch.equipment["weapon"] is None:
+                ch.equip(it)
+            elif it.kind == "weapon" and it.hands == 1 and ch.equipment["weapon"] and ch.equipment["weapon"].hands == 1 \
+                    and ch.equipment["offhand"] is None and it.reach == R.SHORT:
+                ch.equip(it, "offhand")
+            elif it.slot and it.kind != "weapon" and ch.equipment[it.slot] is None \
+                    and not (it.slot == "offhand" and ch.equipment["weapon"] and ch.equipment["weapon"].hands == 2):
+                ch.equip(it)
+            else:
+                ch.inventory.append(it)
+        w = ch.equipment["weapon"]
+        skill = w.skill if w else "hands_feet"
+        if c.may_learn(skill):
+            ch.skills[skill] = max(ch.skill(skill), 8 + rng.randint(1, 6))
+        ch.gold = 50 + rng.randint(0, 100)
+    return ch
+
+
+class Party:
+    """Up to six characters in marching order; the first three stand in front."""
+
+    def __init__(self, members: list[Character] | None = None, rules: Rules = DEFAULT_RULES):
+        self.rules = rules
+        self.members: list[Character] = []
+        for m in members or []:
+            self.add(m)
+
+    def add(self, ch: Character) -> None:
+        if len(self.members) >= self.rules.party_size:
+            raise ValueError(f"a party holds at most {self.rules.party_size} characters")
+        self.members.append(ch)
+
+    def remove(self, ch: Character) -> None:
+        self.members.remove(ch)
+
+    def move(self, ch: Character, position: int) -> None:
+        self.members.remove(ch)
+        self.members.insert(position, ch)
+
+    @property
+    def front(self) -> list[Character]:
+        return self.members[: self.rules.front_row]
+
+    @property
+    def back(self) -> list[Character]:
+        return self.members[self.rules.front_row:]
+
+    @property
+    def alive(self) -> list[Character]:
+        return [m for m in self.members if m.alive]
+
+    @property
+    def level(self) -> float:
+        return sum(m.level for m in self.members) / max(1, len(self.members))
+
+    @property
+    def gold(self) -> int:
+        return sum(m.gold for m in self.members)
+
+    def rest(self) -> None:
+        for m in self.members:
+            m.rest()
+
+    def __iter__(self):
+        return iter(self.members)
+
+    def __len__(self):
+        return len(self.members)
+
+    def sheet(self) -> list[dict]:
+        return [m.sheet() for m in self.members]
+
+
+def create_party(specs: list[tuple], seed=0, rules: Rules = DEFAULT_RULES) -> Party:
+    """``specs``: (name, race, class) or (name, race, class, sex) per member."""
+    party = Party(rules=rules)
+    for spec in specs:
+        name, race, cls, *rest = spec
+        sex = rest[0] if rest else ("female" if character_class(cls).sex == "female" else "male")
+        party.add(create_character(name, race, cls, sex, seed=seed, rules=rules))
+    return party

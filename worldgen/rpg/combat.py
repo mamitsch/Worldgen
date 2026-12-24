@@ -1,0 +1,817 @@
+"""Turn-based combat in the manner of Wizardry VI/VII.
+
+Each round every combatant picks an action; then all actions are carried out
+in order of initiative. The party stands in two rows (the first three in
+front), the monsters in groups one behind the other. A short weapon reaches
+from front to front only, an extended one (spear, halberd) one row further,
+bows, slings, thrown weapons, breath and spells reach everything.
+
+    enc = Encounter(party, [wolves, [shaman]], seed=1)
+    enc.options(hero)                       # what this character can do now
+    events = enc.round({hero: Attack(0), mage: Cast("sleep", 2, 0)})
+    result = enc.run()                      # or let both sides fight it out
+
+Characters without an order act on their own (``auto_action``), monsters
+always do. Everything that happens comes back as ``Event`` objects.
+"""
+from __future__ import annotations
+
+import random
+from dataclasses import dataclass, field
+
+from ..core import py_rng
+from . import rules as R
+from .actor import Actor, AttackProfile, Condition
+from .items import Item
+from .magic import Event, apply_damage, cast, inflict
+from .monsters import Monster, MonsterTemplate
+from .rules import DEFAULT_RULES, Dice, Rules, clamp
+from .spells import Spell, spell as get_spell
+
+
+# ------------------------------------------------------------------ actions
+@dataclass
+class Attack:
+    """Attack with the weapons in hand. ``target``: an actor, or the number of an enemy
+    group (0 is the nearest), or None for the nearest in reach."""
+    target: "Actor | int | None" = None
+    mode: str | None = None          # swing, thrust, bash ...: one of the weapon's modes
+    berserk: bool = False            # Fighter: double damage, worse armour class
+
+
+@dataclass
+class Cast:
+    spell: "Spell | str"
+    power: int = 1
+    target: "Actor | int | None" = None   # actor, enemy group number, or None
+
+
+@dataclass
+class UseItem:
+    item: "Item | str"
+    target: "Actor | int | None" = None
+
+
+@dataclass
+class Defend:
+    pass
+
+
+@dataclass
+class Hide:
+    pass
+
+
+@dataclass
+class Breathe:
+    target: int = 0                  # enemy group
+
+
+@dataclass
+class Dispel:
+    target: int = 0                  # enemy group of undead
+
+
+@dataclass
+class Flee:
+    pass
+
+
+@dataclass
+class Cloud:
+    spell: Spell
+    power: int
+    caster: Actor
+    group: list
+    turns: int
+
+
+class Side:
+    def __init__(self, name: str, groups: list[list[Actor]]):
+        self.name = name
+        self.groups = [list(g) for g in groups]
+        self.clouds: list[Cloud] = []       # clouds lying ON this side's groups
+
+    @property
+    def actors(self) -> list[Actor]:
+        return [a for g in self.groups for a in g]
+
+    def live_groups(self) -> list[list[Actor]]:
+        return [g for g in self.groups if any(a.in_fight for a in g)]
+
+    def row_of(self, actor: Actor) -> int:
+        for i, g in enumerate(self.live_groups()):
+            if actor in g:
+                return i
+        return 99
+
+    @property
+    def standing(self) -> list[Actor]:
+        return [a for a in self.actors if a.in_fight]
+
+    @property
+    def defeated(self) -> bool:
+        """No one left who could still fight on (sleepers and the paralysed still count)."""
+        return not self.standing
+
+
+@dataclass
+class Result:
+    winner: str | None              # "party", "monsters", "fled" or None while undecided
+    rounds: int
+    xp: int = 0
+    xp_each: int = 0
+    gold: int = 0                   # coins found on the fallen, already shared out among the living
+    events: list = field(default_factory=list)
+    level_ups: dict = field(default_factory=dict)
+
+    @property
+    def log(self) -> str:
+        return "\n".join(e.text for e in self.events if e.text)
+
+
+class Encounter:
+    def __init__(self, party, monsters: "list[list[Monster]] | list[Monster]", seed=0, rng: random.Random | None = None,
+                 rules: Rules | None = None, award_xp: bool = True):
+        members = list(party.members if hasattr(party, "members") else party)
+        self.rules = rules or getattr(party, "rules", DEFAULT_RULES)
+        self.rng = rng or py_rng("encounter", seed, len(members))
+        front, back = members[: self.rules.front_row], members[self.rules.front_row:]
+        if monsters and not isinstance(monsters[0], (list, tuple)):
+            monsters = [monsters]
+        self.party = Side("party", [g for g in (front, back) if g])
+        self.monsters = Side("monsters", [g for g in monsters if g])
+        self.members = members
+        self.round_no = 0
+        self.events: list[Event] = []
+        self.winner: str | None = None
+        self.award_xp = award_xp
+        self.result: Result | None = None
+        self._ev: list[Event] = []
+
+    # ------------------------------------------------------------- geometry
+    def side_of(self, actor: Actor) -> Side:
+        return self.party if any(actor in g for g in self.party.groups) else self.monsters
+
+    def foes_of(self, actor: Actor) -> Side:
+        mine = self.side_of(actor)
+        if actor.has(R.CHARMED):
+            return mine
+        return self.monsters if mine is self.party else self.party
+
+    def allies_of(self, actor: Actor) -> Side:
+        mine = self.side_of(actor)
+        if actor.has(R.CHARMED):
+            return self.monsters if mine is self.party else self.party
+        return mine
+
+    def distance(self, a: Actor, b: Actor) -> int:
+        """0 short, 1 extended, 2 long."""
+        sa, sb = self.side_of(a), self.side_of(b)
+        if sa is sb:
+            return R.SHORT if any(a in g and b in g for g in sa.groups) else R.EXTENDED
+        return min(R.LONG, sa.row_of(a) + sb.row_of(b))
+
+    def reachable(self, actor: Actor, reach: int) -> list[Actor]:
+        out = [t for t in self.foes_of(actor).standing if t is not actor and self.distance(actor, t) <= reach]
+        seen = [t for t in out if not t.has(R.HIDDEN)]
+        return seen or out
+
+    def _group(self, actor: Actor, index: int) -> list[Actor]:
+        groups = self.foes_of(actor).live_groups()
+        if not groups:
+            return []
+        return groups[clamp(index, 0, len(groups) - 1)]
+
+    # -------------------------------------------------------------- options
+    def options(self, actor: Actor) -> dict:
+        """What ``actor`` can do this round, for a user interface."""
+        if not actor.can_act:
+            return {"can_act": False}
+        profiles = actor.attack_profiles(self.rules)
+        reach = max(p.reach for p in profiles) if profiles else R.SHORT
+        groups = self.foes_of(actor).live_groups()
+        return {
+            "can_act": True,
+            "attack_groups": [i for i, g in enumerate(groups)
+                              if any(self.distance(actor, t) <= reach for t in g if t.in_fight)],
+            "attack_modes": list(actor.weapon_modes()) if actor.is_character else [p.mode for p in profiles],
+            "spells": [] if actor.has(R.SILENCED) else
+                      [{"key": s.key, "name": s.name, "max_power": actor.max_power(s), "target": s.target,
+                        "cost": s.cost} for s in actor.castable() if s.combat and actor.max_power(s) > 0],
+            "items": [it.key for it in getattr(actor, "inventory", []) if it.spell],
+            "hide": "hide" in actor.abilities and not actor.has(R.HIDDEN),
+            "breathe": "breath_acid" in actor.abilities and actor.stamina > 8,
+            "dispel": "dispel" in actor.abilities,
+            "berserk": "berserk" in actor.abilities,
+            "flee": self.side_of(actor) is self.party,
+            "enemy_groups": [[{"name": t.name, "hp": t.hp, "hp_max": t.max_hp, "conditions": sorted(t.conditions)}
+                              for t in g if t.in_fight] for g in groups],
+        }
+
+    def state(self) -> dict:
+        """Both sides as plain data, for drawing the battle after each round."""
+        def one(a):
+            return {"uid": a.uid, "name": a.name, "level": a.level, "hp": a.hp, "hp_max": a.max_hp,
+                    "stamina": a.stamina, "stamina_max": a.max_stamina, "armor_class": a.armor_class(),
+                    "conditions": sorted(a.conditions), "alive": a.alive, "fled": a.fled,
+                    "kinds": sorted(a.kinds), "summoned": a.summoned}
+        return {"round": self.round_no, "winner": self.winner,
+                "party": [[one(a) for a in g] for g in self.party.groups],
+                "monsters": [[one(a) for a in g if not a.fled] for g in self.monsters.live_groups()]}
+
+    # --------------------------------------------------------------- a round
+    def round(self, orders: dict | None = None) -> list[Event]:
+        """Play one round. ``orders`` maps party members to actions."""
+        if self.winner:
+            return []
+        self.round_no += 1
+        self._ev = []
+        orders = dict(orders or {})
+        plan = []
+        for actor in self.party.actors + self.monsters.actors:
+            if not actor.in_fight:
+                continue
+            action = orders.get(actor)
+            if action is None:
+                action = self.auto_action(actor)
+            plan.append((actor.initiative(self.rng, self.rules), self.rng.random(), actor, action))
+            if isinstance(action, Defend):
+                actor.add_condition(R.DEFENDING, 1)
+        plan.sort(key=lambda t: (-t[0], t[1]))
+        for _, _, actor, action in plan:
+            if self.winner or self._decided():
+                break
+            self._act(actor, action)
+        if not self.winner:
+            self._end_of_round()
+            self._decided()
+        for e in self._ev:
+            e.round = self.round_no
+        self.events += self._ev
+        return self._ev
+
+    def run(self, max_rounds: int = 60, policy=None) -> Result:
+        """Fight to the end. ``policy(encounter, character)`` may return an action per character."""
+        while not self.winner and self.round_no < max_rounds:
+            orders = {}
+            if policy:
+                for m in self.members:
+                    if m.can_act:
+                        a = policy(self, m)
+                        if a is not None:
+                            orders[m] = a
+            self.round(orders)
+        return self.result or Result(None, self.round_no, events=self.events)
+
+    def _say(self, kind, actor=None, target=None, amount=0, text="", detail=""):
+        self._ev.append(Event(kind, actor, target, amount, text, detail))
+
+    def _decided(self) -> bool:
+        if self.winner:
+            return True
+        if self.monsters.defeated:
+            self.winner = "party"
+        elif self.party.defeated:
+            self.winner = "monsters"
+        else:
+            return False
+        self._finish()
+        return True
+
+    def _finish(self):
+        for side in (self.party, self.monsters):
+            side.clouds.clear()
+        for m in self.members:
+            for c in (R.HIDDEN, R.DEFENDING, R.BLINKING, "berserk", "cheated_death", R.CHARMED):
+                m.conditions.pop(c, None)
+        xp = each = gold = 0
+        ups = {}
+        if self.winner == "party":
+            xp = sum(m.xp for m in self.monsters.actors if isinstance(m, Monster) and not m.alive and not m.summoned)
+            alive = [m for m in self.members if m.alive]
+            each = xp // max(1, len(alive))
+            self._say("victory", text=f"The party is victorious and gains {each} experience each.", amount=each)
+            for m in self.monsters.actors:
+                if isinstance(m, Monster) and not m.alive and not m.summoned and m.kinds & _CARRIES_GOLD:
+                    gold += m.level * self.rng.randint(2, 12) * (10 if "dragon" in m.kinds else 1)
+            if gold and alive:
+                for i, m in enumerate(alive):
+                    m.gold += gold // len(alive) + (i < gold % len(alive))
+                self._say("loot", text=f"The party finds {gold} gold.", amount=gold)
+            if self.award_xp:
+                for m in alive:
+                    got = m.gain_xp(each, self.rng)
+                    if got:
+                        ups[m.name] = got
+                        for u in got:
+                            self._say("level_up", m, text=f"{m.name} reaches {u.text()}.", amount=u.level)
+        elif self.winner == "monsters":
+            self._say("defeat", text="The party has fallen.")
+        self.result = Result(self.winner, self.round_no, xp, each, gold, self.events, ups)
+
+    # ------------------------------------------------------------ one action
+    def _act(self, actor: Actor, action) -> None:
+        rng = self.rng
+        if not actor.in_fight:
+            return
+        if actor.has(R.ASLEEP):
+            if rng.randint(1, 100) <= self.rules.wake_chance:
+                actor.cure(R.ASLEEP)
+                self._say("wake", actor, text=f"{actor.name} wakes up.")
+            return
+        if not actor.can_act:
+            return
+        if actor.has(R.NAUSEATED) and rng.random() < 0.4:
+            return self._say("lost", actor, text=f"{actor.name} retches.", detail=R.NAUSEATED)
+        if actor.has(R.AFRAID) and rng.random() < 0.5:
+            if not actor.is_character and rng.random() < 0.4:
+                actor.fled = True
+                return self._say("flee", actor, text=f"{actor.name} runs away.")
+            return self._say("lost", actor, text=f"{actor.name} cowers in fear.", detail=R.AFRAID)
+        if actor.has(R.INSANE):
+            roll = rng.random()
+            if roll < 0.34:
+                return self._say("lost", actor, text=f"{actor.name} babbles.", detail=R.INSANE)
+            if roll < 0.67:
+                mates = [a for a in self.side_of(actor).standing if a is not actor and self.distance(actor, a) == 0]
+                if mates:
+                    return self._attack(actor, Attack(rng.choice(mates)), friendly_fire=True)
+        if isinstance(action, Attack):
+            self._attack(actor, action)
+        elif isinstance(action, Cast):
+            self._cast(actor, action)
+        elif isinstance(action, UseItem):
+            self._use(actor, action)
+        elif isinstance(action, Defend):
+            self._say("defend", actor, text=f"{actor.name} parries.")
+        elif isinstance(action, Hide):
+            self._hide(actor)
+        elif isinstance(action, Breathe):
+            self._breathe(actor, action)
+        elif isinstance(action, Dispel):
+            self._dispel(actor, action)
+        elif isinstance(action, Flee):
+            self._flee(actor)
+        else:
+            raise TypeError(f"not an action: {action!r}")
+
+    # ---------------------------------------------------------------- attack
+    def _pick_target(self, actor: Actor, wanted, reach: int) -> Actor | None:
+        options = self.reachable(actor, reach)
+        if isinstance(wanted, Actor):
+            if wanted.in_fight and (self.distance(actor, wanted) <= reach):
+                return wanted
+            mates = [t for g in self.side_of(wanted).groups if wanted in g for t in g if t in options]
+            return self.rng.choice(mates) if mates else None
+        if isinstance(wanted, int):
+            group = [t for t in self._group(actor, wanted) if t in options]
+            return self.rng.choice(group) if group else None
+        if not options:
+            return None
+        nearest = min(self.distance(actor, t) for t in options)
+        return self.rng.choice([t for t in options if self.distance(actor, t) == nearest])
+
+    def to_hit_chance(self, actor: Actor, target: Actor, prof: AttackProfile, mode: str | None = None) -> int:
+        rules = self.rules
+        mode_hit, _ = R.ATTACK_MODES.get(mode or prof.mode, (0, 0))
+        v = actor.to_hit_base(rules) + prof.to_hit + mode_hit
+        v += 5 * actor.strength(R.BLESSED) + 5 * actor.strength(R.ENCHANTED) + 5 * actor.strength(R.EMPOWERED)
+        v -= 30 * actor.has(R.BLINDED) + 15 * actor.has(R.IRRITATED) + 10 * actor.has(R.AFRAID) \
+            + 10 * actor.strength(R.WEAKENED)
+        v += 20 * actor.has(R.HIDDEN)
+        v -= rules.to_hit_per_ac * (10 - target.armor_class())
+        if prof.reach == R.LONG:
+            v -= target.strength("missile_shield")
+        if "flying" in target.kinds or "flying" in target.abilities:
+            v -= 0 if prof.reach == R.LONG else 5
+        return int(clamp(v, rules.to_hit_min, rules.to_hit_max))
+
+    def _attack(self, actor: Actor, action: Attack, friendly_fire: bool = False) -> None:
+        rng, rules = self.rng, self.rules
+        profiles = actor.attack_profiles(rules)
+        if not profiles:
+            return
+        if not actor.is_character:
+            # a monster uses one of its attack forms per round
+            usable = [p for p in profiles if friendly_fire or self.reachable(actor, p.reach)]
+            if not usable:
+                return self._say("wait", actor, text=f"{actor.name} cannot reach anyone.")
+            profiles = [rng.choice(usable)]
+        berserk = action.berserk and "berserk" in actor.abilities
+        if berserk:
+            actor.add_condition("berserk", 1)
+        backstab = actor.has(R.HIDDEN)
+        struck = False
+        for prof in profiles:
+            if prof.area:
+                self._area_attack(actor, prof, action.target)
+                struck = True
+                continue
+            mode = action.mode if (action.mode and actor.is_character and not prof.offhand
+                                   and action.mode in actor.weapon_modes()) else prof.mode
+            _, mode_dmg = R.ATTACK_MODES.get(mode, (0, 0))
+            attacks = prof.attacks + (1 if mode == "melee" else 0)
+            if "lightning" in actor.abilities and not prof.offhand and rng.random() < 0.10 + actor.level * 0.01:
+                attacks += 1
+                self._say("lightning", actor, text=f"{actor.name} strikes like lightning!")
+            target = None
+            for _ in range(attacks):
+                if not actor.can_act:
+                    break
+                if target is None or not target.in_fight:
+                    target = action.target if friendly_fire else self._pick_target(actor, action.target, prof.reach)
+                if target is None:
+                    if not struck:
+                        self._say("wait", actor, text=f"{actor.name} cannot reach anyone.")
+                    break
+                struck = True
+                for _ in range(prof.swings):
+                    if not target.in_fight or not actor.can_act:
+                        break
+                    if actor.spend_stamina(prof.stamina * rules.swing_stamina):
+                        self._say("exhausted", actor, text=f"{actor.name} collapses from exhaustion.")
+                        break
+                    chance = self.to_hit_chance(actor, target, prof, mode)
+                    helpless = target.helpless
+                    if not helpless and rng.randint(1, 100) > chance:
+                        self._say("miss", actor, target, text=f"{actor.name} {_verb(mode)} at {target.name} and misses.", detail=mode)
+                        continue
+                    dmg = prof.dice.roll(rng) + mode_dmg
+                    if actor.skill("power_strike") and rng.randint(1, 100) <= actor.skill("power_strike") // 2:
+                        dmg = prof.dice.maximum + mode_dmg
+                    dmg = max(1, dmg)
+                    mult = 1
+                    if helpless:
+                        mult *= rules.helpless_damage
+                    if backstab:
+                        mult *= rules.backstab_damage
+                    if berserk:
+                        mult *= 2
+                    dmg *= mult
+                    self._say("hit", actor, target, dmg, f"{actor.name} {_verb(mode)} {target.name} for {dmg}.", mode)
+                    if prof.skill and actor.use_skill(prof.skill, rng, rules):
+                        self._say("skill", actor, amount=1, text=f"{actor.name} improves in {prof.skill.replace('_', ' ')}.", detail=prof.skill)
+                    crit = prof.crit - target.level // 2
+                    if crit > 0 and not getattr(target, "crit_immune", False) and rng.randint(1, 100) <= crit:
+                        target.die()
+                        self._say("critical", actor, target, text=f"{actor.name} kills {target.name} with a single blow!")
+                        self._say("death", actor, target, text=f"{target.name} dies.")
+                        break
+                    apply_damage(target, dmg, actor, self._ev, rng)
+                    if target.alive and prof.condition and rng.randint(1, 100) <= prof.chance:
+                        r = clamp(target.resist(prof.realm) if prof.realm else 0, 0, 90)
+                        if rng.randint(1, 100) > r:
+                            inflict(target, prof.condition, PERMANENT_OR(prof.condition, rng), 1 + actor.level // 5,
+                                    actor, self._ev)
+                    if target.is_character and target.alive and target.equipment.get("offhand") is not None \
+                            and target.equipment["offhand"].kind == "shield":
+                        target.use_skill("shield", rng, rules)
+        if backstab:
+            actor.cure(R.HIDDEN)
+
+    def _area_attack(self, actor: Actor, prof: AttackProfile, wanted) -> None:
+        index = wanted if isinstance(wanted, int) else None
+        if isinstance(wanted, Actor):
+            group = next((g for g in self.side_of(wanted).groups if wanted in g), [])
+        else:
+            groups = self.foes_of(actor).live_groups()
+            group = groups[clamp(index if index is not None else self.rng.randrange(len(groups)), 0, len(groups) - 1)] if groups else []
+        victims = [t for t in group if t.in_fight]
+        if not victims:
+            return
+        self._say("breath", actor, text=f"{actor.name} breathes {prof.realm or 'fire'}!", detail=prof.realm or "")
+        for t in victims:
+            dmg = prof.dice.roll(self.rng)
+            r = t.resist(prof.realm) if prof.realm else 0
+            if r >= 100:
+                continue
+            if self.rng.randint(1, 100) <= clamp(r, 0, 90):
+                dmg = (dmg + 1) // 2
+            self._say("hit", actor, t, dmg, f"{t.name} takes {dmg}.", "breath")
+            apply_damage(t, dmg, actor, self._ev, self.rng)
+
+    # ----------------------------------------------------------------- magic
+    def _targets(self, actor: Actor, sp: Spell, power: int, wanted) -> list[Actor]:
+        foes, allies = self.foes_of(actor), self.allies_of(actor)
+        if sp.target in ("self", "none"):
+            return [actor]
+        if sp.target == "party":
+            return [a for a in allies.actors if a.alive and not a.fled]
+        if sp.target == "ally":
+            if isinstance(wanted, Actor):
+                return [wanted]
+            pool = allies.actors
+            if sp.kind == "resurrect":
+                dead = [a for a in pool if not a.alive]
+                return dead[:1]
+            hurt = sorted((a for a in pool if a.alive), key=lambda a: a.hp / a.max_hp)
+            return hurt[:1]
+        if sp.target == "all":
+            return foes.standing
+        if isinstance(wanted, Actor):
+            group = next((g for g in self.side_of(wanted).groups if wanted in g), [wanted])
+            first = wanted
+        else:
+            groups = foes.live_groups()
+            if not groups:
+                return []
+            group = groups[clamp(wanted if isinstance(wanted, int) else 0, 0, len(groups) - 1)]
+            first = None
+        live = [t for t in group if t.in_fight]
+        if not live:
+            return []
+        if sp.target == "one":
+            return [first if first in live else self.rng.choice(live)]
+        if sp.target == "groupN":
+            self.rng.shuffle(live)
+            if first in live:
+                live.remove(first)
+                live.insert(0, first)
+            return live[: 2 + power]
+        return live     # group, cloud
+
+    def _cast(self, actor: Actor, action: Cast, free: bool = False, power: int | None = None) -> None:
+        sp = get_spell(action.spell) if isinstance(action.spell, str) else action.spell
+        power = power or action.power
+        if not free:
+            if actor.has(R.SILENCED) and not (actor.is_character and "alchemy" in sp.books and actor.skill("alchemy")):
+                return self._say("lost", actor, text=f"{actor.name} cannot speak the spell.", detail=R.SILENCED)
+            power = min(power, actor.max_power(sp))
+            if power < 1:
+                return self._say("lost", actor, text=f"{actor.name} lacks the power for {sp.name}.")
+        targets = self._targets(actor, sp, power, action.target)
+        if sp.hostile and not targets:
+            return self._say("wait", actor, text=f"{actor.name} finds no target.")
+        self._ev += cast(actor, sp, power, targets, self.rng, self.rules, free=free, encounter=self)
+        if sp.hostile:
+            actor.cure(R.HIDDEN)
+
+    def _spell_hook(self, caster: Actor, sp: Spell, power: int, targets: list[Actor], ev: list) -> None:
+        """Effects that need the battlefield: clouds, summons, purification."""
+        if sp.kind == "cloud":
+            if not targets:
+                return
+            side = self.side_of(targets[0])
+            group = next(g for g in side.groups if targets[0] in g)
+            side.clouds.append(Cloud(sp, power, caster, group, 2 + power))
+            ev.append(Event("cloud", caster, None, 2 + power, f"A cloud of {sp.name} settles."))
+            self._cloud_tick(side.clouds[-1], ev)
+        elif sp.kind == "purify":
+            side = self.allies_of(caster)
+            n = len(side.clouds)
+            side.clouds.clear()
+            ev.append(Event("purify", caster, None, n, "The air clears." if n else "The air is already clear."))
+        elif sp.kind == "summon":
+            side = self.allies_of(caster)
+            level = max(1, sp.params["level_per_power"] * power)
+            kinds = sp.params.get("kinds", ("monster",))
+            name = {"illusion": "Illusion", "construct": "Homunculus", "elemental": "Elemental"}.get(kinds[0], "Summoned Creature")
+            m = MonsterTemplate.derive("summoned_" + kinds[0], level, kinds, name=name, toughness=1.0).spawn(self.rng)
+            m.summoned = True
+            (side.live_groups() or side.groups)[0].append(m)
+            ev.append(Event("summon", caster, m, level, f"{m.name} appears at {caster.name}'s side."))
+
+    def _cloud_tick(self, cloud: Cloud, ev: list) -> None:
+        sp, p = cloud.spell, cloud.spell.params
+        for t in [t for t in cloud.group if t.in_fight]:
+            if p.get("kill"):
+                r = clamp(55 + t.resist(sp.realm) - 4 * cloud.power, 5, 97)
+                if self.rng.randint(1, 100) > r:
+                    t.die()
+                    ev.append(Event("death", cloud.caster, t, text=f"{t.name} dies in the {sp.name}."))
+                continue
+            dmg = Dice.parse(p["dice"]).roll(self.rng, cloud.power)
+            r = t.resist(sp.realm)
+            if r >= 100:
+                continue
+            if self.rng.randint(1, 100) <= clamp(r, 0, 90):
+                dmg = (dmg + 1) // 2
+            if dmg:
+                ev.append(Event("spell_damage", cloud.caster, t, dmg, f"{t.name} takes {dmg} from the {sp.name}.", sp.key))
+                apply_damage(t, dmg, cloud.caster, ev, self.rng)
+            if p.get("stamina") and t.alive:
+                t.spend_stamina(Dice.parse(p["stamina"]).roll(self.rng, cloud.power))
+            if p.get("condition") and t.alive and self.rng.randint(1, 100) <= p.get("chance", 100) \
+                    and self.rng.randint(1, 100) > clamp(t.resist(sp.realm), 0, 90):
+                inflict(t, p["condition"], 4, cloud.power, cloud.caster, ev)
+
+    def _use(self, actor: Actor, action: UseItem) -> None:
+        inv = getattr(actor, "inventory", [])
+        it = action.item
+        if isinstance(it, str):
+            it = next((i for i in inv if i.key == it), None)
+        if it is None or it not in inv or not it.spell:
+            return self._say("lost", actor, text=f"{actor.name} fumbles with the pack.")
+        sp = get_spell(it.spell)
+        if it.kind == "instrument":
+            if "songs" not in actor.abilities:
+                return self._say("lost", actor, text=f"{actor.name} cannot play the {it.name}.")
+            chance = clamp(40 + actor.skill("music") + actor.level * 2, 5, 97)
+            ok = self.rng.randint(1, 100) <= chance
+            actor.use_skill("music", self.rng, self.rules)
+            if not ok:
+                return self._say("fizzle", actor, text=f"{actor.name} plays a sour note.")
+        elif it.kind == "scroll":
+            chance = clamp(50 + actor.skill("scribe") + actor.level * 3 - sp.level * 5, 5, 97)
+            if self.rng.randint(1, 100) > chance:
+                inv.remove(it)
+                return self._say("fizzle", actor, text=f"{actor.name} misreads the {it.name}.")
+        self._say("use", actor, text=f"{actor.name} uses {it.name}.", detail=it.key)
+        if it.consumable:
+            inv.remove(it)
+        self._cast(actor, Cast(sp, it.power, action.target), free=True)
+
+    # ---------------------------------------------------------- other actions
+    def _hide(self, actor: Actor) -> None:
+        if "hide" not in actor.abilities:
+            return self._say("lost", actor, text=f"{actor.name} finds no cover.")
+        chance = clamp(25 + actor.skill("ninjutsu") // 2 + actor.level * 2 + 2 * (actor.attr("spd") - 10), 5, 95)
+        actor.use_skill("ninjutsu", self.rng, self.rules)
+        if self.rng.randint(1, 100) <= chance:
+            actor.add_condition(R.HIDDEN, 4)
+            self._say("hide", actor, text=f"{actor.name} slips into the shadows.")
+        else:
+            self._say("lost", actor, text=f"{actor.name} fails to hide.")
+
+    def _breathe(self, actor: Actor, action: Breathe) -> None:
+        if "breath_acid" not in actor.abilities:
+            return self._say("lost", actor, text=f"{actor.name} has no breath weapon.")
+        prof = AttackProfile("acid breath", Dice(1 + actor.level // 2, 4, 0), "breath", realm="earth", area=True, reach=R.LONG)
+        exhausted = actor.spend_stamina(8 + actor.level // 2)
+        self._area_attack(actor, prof, action.target)
+        if exhausted:
+            self._say("exhausted", actor, text=f"{actor.name} collapses from exhaustion.")
+
+    def _dispel(self, actor: Actor, action: Dispel) -> None:
+        if "dispel" not in actor.abilities:
+            return self._say("lost", actor, text=f"{actor.name} has no power over the undead.")
+        self._say("dispel", actor, text=f"{actor.name} calls on the divine to dispel the undead.")
+        for t in [t for t in self._group(actor, action.target) if t.in_fight]:
+            if "undead" not in t.kinds:
+                continue
+            chance = clamp(50 + 5 * (actor.level - t.level) + actor.attr("pie"), 5, 95)
+            if self.rng.randint(1, 100) <= chance:
+                t.die()
+                self._say("death", actor, t, text=f"{t.name} crumbles to dust.")
+            else:
+                self._say("resist", actor, t, text=f"{t.name} resists.")
+
+    def _flee(self, actor: Actor) -> None:
+        if self.side_of(actor) is not self.party:
+            actor.fled = True
+            return self._say("flee", actor, text=f"{actor.name} runs away.")
+        mine = [a.attr("spd") for a in self.party.standing if a.can_act] or [0]
+        theirs = [a.attr("spd") for a in self.monsters.standing if a.can_act] or [0]
+        chance = clamp(self.rules.flee_base + 4 * (sum(mine) / len(mine) - sum(theirs) / len(theirs)), 5, 95)
+        if not any(a.can_act for a in self.monsters.standing):
+            chance = 100
+        if self.rng.randint(1, 100) <= chance:
+            self.winner = "fled"
+            self._say("flee", actor, text="The party escapes.")
+            self._finish()
+        else:
+            self._say("lost", actor, text=f"{actor.name} finds no way out.")
+
+    # ----------------------------------------------------------- end of round
+    def _end_of_round(self) -> None:
+        rng = self.rng
+        for side in (self.party, self.monsters):
+            for cloud in list(side.clouds):
+                cloud.turns -= 1
+                if cloud.turns <= 0:
+                    side.clouds.remove(cloud)
+                    self._say("cloud_gone", text=f"The {cloud.spell.name} disperses.")
+                else:
+                    self._cloud_tick(cloud, self._ev)
+        for a in self.party.actors + self.monsters.actors:
+            if not a.alive or a.fled:
+                continue
+            if a.has(R.POISONED):
+                dmg = Dice.parse(self.rules.poison_tick).roll(rng) + a.strength(R.POISONED) - 1
+                self._say("poison", None, a, dmg, f"{a.name} suffers {dmg} from poison.")
+                apply_damage(a, dmg, None, self._ev, rng)
+            if a.alive and "regeneration" in a.abilities and a.hp < a.max_hp:
+                a.heal(1 + a.level // 6)
+            if a.alive and a.summoned and "illusion" in a.kinds and rng.random() < 0.15:
+                a.fled = True
+                self._say("vanish", a, text=f"{a.name} fades away.")
+            for cond in a.tick_conditions():
+                if cond in R.AILMENTS:
+                    self._say("recover", a, text=f"{a.name} is no longer {cond}.", detail=cond)
+
+    # --------------------------------------------------------------------- AI
+    def auto_action(self, actor: Actor):
+        """A sensible action: used for monsters and for characters without orders."""
+        rng = self.rng
+        if not actor.can_act:
+            return Defend()
+        allies = [a for a in self.allies_of(actor).actors if a.alive and not a.fled]
+        spells = [] if actor.has(R.SILENCED) else [s for s in actor.castable() if s.combat and actor.max_power(s) > 0]
+        profiles = actor.attack_profiles(self.rules)
+        can_hit = any(self.reachable(actor, p.reach) for p in profiles)
+        foes = self.foes_of(actor)
+        groups = foes.live_groups()
+        # 1. keep people alive
+        hurt = [a for a in allies if a.hp <= a.max_hp * 0.4]
+        if hurt:
+            heals = [s for s in spells if s.kind == "heal"]
+            if heals:
+                worst = min(hurt, key=lambda a: a.hp / a.max_hp)
+                many = [s for s in heals if s.target == "party"] if len(hurt) >= 3 else []
+                s = (many or [h for h in heals if h.target == "ally"] or heals)[0]
+                return Cast(s, min(actor.max_power(s), 1 + (worst.max_hp - worst.hp) // 8), worst)
+            if actor.is_character and actor.hp <= actor.max_hp * 0.4:
+                potion = next((i for i in actor.inventory if i.spell == "heal_wounds" and i.kind == "potion"), None)
+                if potion:
+                    return UseItem(potion, actor)
+        if actor.is_character:
+            for cond, name in ((R.PARALYZED, "cure_paralysis"), (R.STONED, "cure_stone"), (R.POISONED, "cure_poison")):
+                sick = [a for a in allies if a.has(cond)]
+                s = next((s for s in spells if s.key == name), None)
+                if sick and s:
+                    return Cast(s, min(actor.max_power(s), max(1, sick[0].strength(cond))), sick[0])
+        # 2. offensive magic: casters prefer it, fighters only when they cannot reach
+        caster_type = not actor.is_character or actor.cls.fighting < 0.65
+        want_magic = spells and (not can_hit or (rng.random() < (0.75 if actor.is_character else 0.3) and caster_type))
+        if want_magic and groups:
+            sizes = [sum(t.in_fight for t in g) for g in groups]
+            big = max(range(len(groups)), key=lambda i: sizes[i])
+            total = sum(sizes)
+            hostile = [s for s in spells if s.hostile and s.kind in ("damage", "drain", "condition", "cloud", "kill")
+                       and not (s.params.get("kinds") and not any(set(s.params["kinds"]) & t.kinds for t in foes.standing))]
+            if hostile:
+                def worth(s):
+                    reach_ = {"one": 1, "group": sizes[big], "groupN": min(sizes[big], 3), "cloud": sizes[big] * 1.5,
+                              "all": total}[s.target]
+                    base = Dice.parse(s.params["dice"]).mean if "dice" in s.params else 4
+                    return reach_ * base * (0.8 + 0.4 * rng.random())
+                s = max(hostile, key=worth)
+                limit = actor.max_power(s)
+                # do not empty the realm on one spell
+                thrifty = max(1, min(limit, 1 + actor.spell_points(s.realm) // (s.cost * 3)))
+                target = big if s.target != "one" else min(foes.standing, key=lambda t: t.hp)
+                return Cast(s, thrifty, target)
+            if actor.is_character and self.round_no <= 2:
+                buff = next((s for s in spells if s.kind in ("buff", "ward") and s.target == "party"
+                             and not any(a.has(s.params.get("condition", "ward:" + s.params.get("against", ""))) for a in allies)), None)
+                if buff:
+                    return Cast(buff, 1)
+        if can_hit:
+            return Attack()
+        if actor.is_character:
+            bomb = next((i for i in actor.inventory if i.spell and get_spell(i.spell).hostile and i.kind == "potion"), None)
+            if bomb:
+                return UseItem(bomb, 0)
+            if "breath_acid" in actor.abilities and actor.stamina > actor.max_stamina // 2:
+                return Breathe(0)
+        if spells and groups and not actor.is_character:
+            s = rng.choice(spells)
+            return Cast(s, 1, 0)
+        return Defend()
+
+
+_CARRIES_GOLD = frozenset({"humanoid", "outlaw", "animal_person", "giant", "undead", "demon", "dragon"})
+
+
+def PERMANENT_OR(cond: str, rng) -> int:
+    return R.PERMANENT if cond in (R.STONED, R.DISEASED) else 6 if cond == R.POISONED else rng.randint(2, 4)
+
+
+def _verb(mode: str) -> str:
+    return {"swing": "swings", "thrust": "thrusts", "bash": "bashes", "melee": "flails", "throw": "throws",
+            "shoot": "shoots", "punch": "punches", "kick": "kicks", "lash": "lashes", "bite": "bites",
+            "claw": "claws", "sting": "stings", "touch": "touches"}.get(mode, "attacks")
+
+
+def encounter_from_creatures(party, creatures, seed=0, rules: Rules | None = None, **kw) -> Encounter:
+    """Start a fight against placed creatures of the fauna stage.
+
+    ``creatures``: species (``worldgen.data.fauna.Creature``), species keys, or placed
+    individuals (``worldgen.model.Creature`` with ``species``/``level``). Individuals of
+    the same species form one group; a (species, count) pair spawns that many.
+    """
+    rng = py_rng("spawn", seed)
+    by_key = None
+    groups: dict[str, list[Monster]] = {}
+    for c in creatures:
+        count = 1
+        if isinstance(c, tuple):
+            c, count = c
+        if isinstance(c, str) or getattr(c, "species", None):
+            if by_key is None:
+                from ..data import fauna
+                by_key = fauna.BY_KEY
+            species = by_key[c if isinstance(c, str) else c.species]
+            level = getattr(c, "level", None) or species.level
+            tpl = MonsterTemplate.from_creature(species, level=level) if level != species.level else MonsterTemplate.from_creature(species)
+        else:
+            tpl = c if isinstance(c, MonsterTemplate) else MonsterTemplate.from_creature(c)
+        g = groups.setdefault(tpl.key, [])
+        for _ in range(count):
+            g.append(tpl.spawn(rng))
+    for g in groups.values():
+        if len(g) > 1:
+            for i, m in enumerate(g):
+                m.name = f"{m.template.name} {i + 1}"
+    return Encounter(party, list(groups.values()), seed=seed, rules=rules, **kw)
