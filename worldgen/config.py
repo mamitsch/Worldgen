@@ -37,6 +37,11 @@ class WorldConfig:
     # --- geology ---
     province_area: int = 140             # average tiles per geological province
     mineral_scarcity: float = 1.0        # >1 = rarer deposits, <1 = richer
+    mineral_richness: float = 0.5        # share of the tried sites in rock that become a deposit (world average)
+    surface_resources: float = 1.0       # density of clay pits, bog iron, salt flats, placers ...
+    aquifer_min_moisture: float = 14.0   # DF moisture (0-100) a tile needs to recharge an aquifer
+    # --- vegetation ---
+    vegetation_density: float = 1.0      # scales the number of plants placed in detailed areas
     # --- voxel scale ---
     # Dwarf Fortress scale: world tile -> 16 x 16 region tiles -> 48 x 48 voxel columns each.
     region_tiles_per_world_tile: int = 16
