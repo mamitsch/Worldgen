@@ -61,9 +61,12 @@ class Game:
         self.gathered: set[tuple[int, int]] = set()
         self.revision = 0                                 # bumped when the ground changes, so views redraw
         self._ground: dict[tuple[int, int], Ground] = {}
+        self._cells: dict[tuple[int, int], dict] = {}     # cell -> {(x, y): Creature} on the surface
+        self.cell_levels: dict[tuple[int, int], float] = {}   # cells with their own monster level, the rest is wild
         tx, ty = start_tile if start_tile is not None else self.pick_start_tile()
         self.x, self.y = 0, 0
         self.place_in_tile(tx, ty)
+        self.cell_levels[self.cell_of(self.x, self.y)] = self.cfg.start_level     # the home cell is the tame one
         self.say("Placeholder party: the rules engine is not connected yet.")
         self.say(f"The party sets out in {self.place_name()}.")
 
@@ -129,6 +132,62 @@ class Game:
         if col is None or (self.wrap(gx), gy) in self.gathered:
             return None
         return col[0].plants.get((col[1], col[2]))
+
+    # --------------------------------------------------------- creatures ----
+    def cell_of(self, gx: int, gy: int) -> tuple[int, int]:
+        """The cell (a start area of ``embark_size`` region tiles) a voxel column lies in."""
+        side = self.cfg.embark_size * self.cfg.chunk_size
+        return gx // side, gy // side
+
+    def creatures_in_cell(self, cell: tuple[int, int]) -> dict:
+        """Animals and monsters on the surface of a cell, by voxel column. Computed once per cell, on demand."""
+        cfg, e = self.cfg, self.cfg.embark_size
+        cx, cy = cell
+        if cfg.wrap_x:
+            cx %= cfg.region_width // e
+        if not 0 <= cy < cfg.region_height // e or not 0 <= cx < cfg.region_width // e:
+            return {}
+        found = self._cells.get((cx, cy))
+        if found is None:
+            area = self.world.area(cx * e, cy * e, e, e, level=self.cell_levels.get((cx, cy), 0))
+            found = {}
+            for c in area.creatures:
+                if c.layer == 0 and (c.x, c.y) not in found:
+                    found[(c.x, c.y)] = c
+            if len(self._cells) > 24:
+                self._cells.pop(next(iter(self._cells)))
+            self._cells[(cx, cy)] = found
+        return found
+
+    def creature_at(self, gx: int, gy: int):
+        gx = self.wrap(gx)
+        if gx is None or not 0 <= gy <= self.max_y:
+            return None
+        return self.creatures_in_cell(self.cell_of(gx, gy)).get((gx, gy))
+
+    def creatures_near(self, radius: int) -> list[tuple[float, int, int, object]]:
+        """(distance, dx, dy, creature) around the party, nearest first."""
+        out = []
+        w = self.cfg.world_voxels_x
+        c0, c1 = self.cell_of(self.x - radius, self.y - radius), self.cell_of(self.x + radius, self.y + radius)
+        for cy in range(c0[1], c1[1] + 1):
+            for cx in range(c0[0], c1[0] + 1):
+                for (gx, gy), c in self.creatures_in_cell((cx, cy)).items():
+                    dx, dy = gx - self.x, gy - self.y
+                    if self.cfg.wrap_x:
+                        dx = (dx + w // 2) % w - w // 2
+                    if abs(dx) <= radius and abs(dy) <= radius:
+                        out.append((float(np.hypot(dx, dy)), dx, dy, c))
+        return sorted(out, key=lambda t: t[0])
+
+    def danger_level(self) -> float:
+        """Monster level of the ground the party stands on."""
+        from worldgen.stages import fauna
+        side = self.cfg.embark_size * self.cfg.chunk_size
+        cx, cy = self.cell_of(self.x, self.y)
+        level = self.cell_levels.get((cx, cy), 0)
+        rect = (cx * side, cy * side, (cx + 1) * side, (cy + 1) * side)
+        return float(fauna.level_at(self.world, np.array([self.x]), np.array([self.y]), rect, level)[0])
 
     def pick_start_tile(self) -> tuple[int, int]:
         """A living settlement in a mild biome if there is one, otherwise the most temperate piece of land."""
@@ -214,7 +273,11 @@ class Game:
         plant = self.plant_at(gx, gy)
         if plant is not None:
             ground += f", with a {nice(plant.species)} ({nice(plant.kind)})"
-        return f"{ground}. Height {int(g.surface[lx, ly]) - self.cfg.z_sea:+d} levels from the sea."
+        text = f"{ground}. Height {int(g.surface[lx, ly]) - self.cfg.z_sea:+d} levels from the sea."
+        creature = self.creature_at(gx, gy)
+        if creature is not None:
+            text += f" A {nice(creature.species)} is here ({nice(creature.kind)}, level {creature.level})."
+        return text
 
     def look(self, gx: int | None = None, gy: int | None = None) -> None:
         if gx is None:
@@ -245,8 +308,15 @@ class Game:
                     d = float(np.hypot(dx, dy))
                     if mat.key not in found or d < found[mat.key][0]:
                         found[mat.key] = (d, dx, dy)
+        seen: dict[str, tuple[float, int, int, object]] = {}
+        for t in self.creatures_near(radius * 3):
+            seen.setdefault(t[3].species, t)
+        for species, (d, dx, dy, c) in list(seen.items())[:4]:
+            where = "right here" if d < 1 else f"{d:.0f} steps to the {direction(dx, dy)}"
+            self.say(f"Tracks of a {nice(species)} (level {c.level}) {where}.")
         if not found:
-            self.say("The party searches the ground and finds nothing of value.")
+            if not seen:
+                self.say("The party searches the ground and finds nothing of value.")
             return
         for key, (d, dx, dy) in sorted(found.items(), key=lambda kv: kv[1][0]):
             where = "underfoot" if d < 1 else f"{d:.0f} steps to the {direction(dx, dy)}"
@@ -278,7 +348,13 @@ class Game:
         self.say("The party waits a while.")
 
     def attack(self) -> None:
-        self.say("No enemy in sight. Combat arrives with the character and combat system.")
+        near = [t for t in self.creatures_near(1) if t[0] > 0] or self.creatures_near(0)
+        if not near:
+            self.say("No creature within reach. Step next to one first.")
+            return
+        c = near[0][3]
+        self.say(f"{self.character.name} squares up to the {nice(c.species)} (level {c.level}). "
+                 "Combat arrives with the character and combat system.")
 
     def cast(self) -> None:
         c = self.character

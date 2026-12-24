@@ -76,6 +76,10 @@ Pfeiltasten oder WASD, `1` bis `6` wählt die Figur, `Tab` den Reiter, Klick auf
 | `gameui/mapview.py` | Zeichnen der Umgebung und der Weltkarte |
 | `gameui/app.py` | Fenster, Aufteilung, Reiter, Eingaben |
 
+Tiere und Monster der Umgebung kommen aus dem Generator (`area.creatures`): Tiere als Kreise, alles andere
+als Rauten, die Farbe zeigt die Stufe. Die Zelle, in der die Gruppe startet, hat die Startstufe, alle
+anderen die Wildnisstufe. Die Kreaturen stehen noch still.
+
 Die Gruppe ist ein Platzhalter im Stil von Wizardry 7. Kampf (`Attack`) und Zauberwirkung (`Cast`) werden
 angeschlossen, sobald das Charakter- und Kampfsystem da ist; neue Aktionen kommen in `default_actions()`.
 

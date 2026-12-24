@@ -136,12 +136,45 @@ class LocalMap:
             if game.cfg.wrap_x:
                 cx_ = game.x + (cx_ - game.x + w // 2) % w - w // 2
             pygame.draw.rect(screen, (250, 240, 200), (ox + cx_ * z, oy + cy_ * z, z, z), max(1, z // 8))
+        side = game.cfg.embark_size * s
+        x_lo, x_hi = (rect.left - ox) // z, (rect.right - 1 - ox) // z
+        y_lo, y_hi = (rect.top - oy) // z, (rect.bottom - 1 - oy) // z
+        w = game.cfg.world_voxels_x
+        for cell_y in range(y_lo // side, y_hi // side + 1):
+            for cell_x in range(x_lo // side, x_hi // side + 1):
+                for (gx, gy), c in game.creatures_in_cell((cell_x, cell_y)).items():
+                    if game.cfg.wrap_x:
+                        gx = game.x + (gx - game.x + w // 2) % w - w // 2
+                    if x_lo <= gx <= x_hi and y_lo <= gy <= y_hi:
+                        self._draw_creature(screen, c, ox + gx * z + z // 2, oy + gy * z + z // 2)
         centre = (rect.centerx - z // 2 + z // 2, rect.centery - z // 2 + z // 2)
         r = max(3, int(z * 0.42))
         pygame.draw.circle(screen, (20, 16, 12), centre, r + 2)
         pygame.draw.circle(screen, (244, 200, 72), centre, r)
         pygame.draw.circle(screen, (150, 40, 30), centre, max(1, r // 2))
         screen.set_clip(clip)
+
+
+    def _draw_creature(self, screen: pygame.Surface, c, px: int, py: int) -> None:
+        """Animals are round, everything else is a diamond; the colour tells the level."""
+        z = self.zoom
+        colour = creature_colour(c)
+        r = max(2, int(z * 0.36))
+        if c.kind == "animal":
+            pygame.draw.circle(screen, (20, 16, 12), (px, py), r + 1)
+            pygame.draw.circle(screen, colour, (px, py), r)
+        else:
+            r += 1
+            pygame.draw.polygon(screen, (20, 16, 12), [(px, py - r - 2), (px + r + 2, py), (px, py + r + 2), (px - r - 2, py)])
+            pygame.draw.polygon(screen, colour, [(px, py - r), (px + r, py), (px, py + r), (px - r, py)])
+
+
+def creature_colour(c) -> tuple[int, int, int]:
+    if c.level <= 2:
+        return (214, 200, 168) if c.kind == "animal" else (232, 214, 96)
+    if c.level <= 4:
+        return (232, 214, 96)
+    return (236, 142, 54) if c.level <= 8 else (222, 58, 48)
 
 
 class WorldMap:
