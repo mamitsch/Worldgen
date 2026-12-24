@@ -1,0 +1,362 @@
+"""Game state behind the UI: where the party stands, what it can do there. No pygame in here."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Callable
+
+import numpy as np
+
+from worldgen import World
+from worldgen.data import materials as M
+from worldgen.stages.biomes import Biome
+
+from .party import Character, Item, demo_party
+
+_WATER, _ICE = M.mid("water"), M.mid("ice")
+_RESOURCE_CLASSES = (M.ORE, M.GEM, M.MINERAL, M.ARCANE)
+_COMPASS = ("east", "south-east", "south", "south-west", "west", "north-west", "north", "north-east")
+MINUTES_PER_STEP = 1
+LOG_LIMIT = 200
+
+
+def nice(key: str) -> str:
+    return key.replace("_", " ")
+
+
+def direction(dx: float, dy: float) -> str:
+    return _COMPASS[int(round(np.arctan2(dy, dx) / (np.pi / 4))) % 8]
+
+
+@dataclass
+class Ground:
+    """Top view of one chunk: what lies at the surface of each column ([x, y] like the chunk itself)."""
+    top: np.ndarray                 # material id of the topmost solid voxel
+    surface: np.ndarray             # its z
+    water: np.ndarray               # bool: open water above it
+    ice: np.ndarray                 # bool: ice above it
+    plants: dict                    # (local x, local y) -> Plant standing on the surface
+
+
+@dataclass
+class Action:
+    id: str
+    label: str
+    hotkey: str                     # pygame key name, shown on the button
+    run: Callable[["Game"], None]
+
+
+class Game:
+    def __init__(self, world: World, party: list[Character] | None = None, start_tile: tuple[int, int] | None = None):
+        self.world = world
+        self.cfg = world.config
+        self.party = party if party is not None else demo_party()
+        self.active = 0                                   # index of the character whose sheet is open
+        self.selected_item = 0
+        self.selected_spell = 0
+        self.mode = "local"                               # "local" or "world" map
+        self.minutes = 8 * 60                             # time since midnight of day 1
+        self.log: list[str] = []
+        self.cursor: tuple[int, int] | None = None        # voxel column last looked at
+        self.world_cursor: tuple[int, int] | None = None  # world tile picked on the world map
+        self.gathered: set[tuple[int, int]] = set()
+        self.revision = 0                                 # bumped when the ground changes, so views redraw
+        self._ground: dict[tuple[int, int], Ground] = {}
+        tx, ty = start_tile if start_tile is not None else self.pick_start_tile()
+        self.x, self.y = 0, 0
+        self.place_in_tile(tx, ty)
+        self.say("Placeholder party: the rules engine is not connected yet.")
+        self.say(f"The party sets out in {self.place_name()}.")
+
+    # ------------------------------------------------------------ world ----
+    @property
+    def character(self) -> Character:
+        return self.party[self.active]
+
+    @property
+    def tile_xy(self) -> tuple[int, int]:
+        v = self.cfg.voxels_per_tile
+        return self.x // v, self.y // v
+
+    @property
+    def max_y(self) -> int:
+        return self.cfg.height * self.cfg.voxels_per_tile - 1
+
+    def wrap(self, gx: int) -> int | None:
+        """Voxel x inside the world, or None if it lies beyond an open edge."""
+        if self.cfg.wrap_x:
+            return gx % self.cfg.world_voxels_x
+        return gx if 0 <= gx < self.cfg.world_voxels_x else None
+
+    def ground(self, cx: int, cy: int) -> Ground | None:
+        """Surface of chunk (cx, cy); None outside the world."""
+        if not 0 <= cy < self.cfg.region_height:
+            return None
+        if self.cfg.wrap_x:
+            cx %= self.cfg.region_width
+        elif not 0 <= cx < self.cfg.region_width:
+            return None
+        key = (cx, cy)
+        g = self._ground.get(key)
+        if g is None:
+            ch = self.world.chunk(cx, cy)
+            zmax = ch.materials.shape[2] - 1
+            surf = ch.surface.astype(np.intp)
+            top = np.take_along_axis(ch.materials, surf[:, :, None], axis=2)[:, :, 0]
+            above = np.take_along_axis(ch.materials, np.minimum(surf + 1, zmax)[:, :, None], axis=2)[:, :, 0]
+            ox, oy = ch.origin
+            plants = {(p.x - ox, p.y - oy): p for p in ch.plants if p.layer == 0}
+            g = Ground(top, ch.surface, above == _WATER, above == _ICE, plants)
+            if len(self._ground) > 80:
+                self._ground.pop(next(iter(self._ground)))
+            self._ground[key] = g
+        return g
+
+    def column(self, gx: int, gy: int):
+        """(Ground, local x, local y) of a voxel column, or None outside the world."""
+        gx = self.wrap(gx)
+        if gx is None or not 0 <= gy <= self.max_y:
+            return None
+        s = self.cfg.chunk_size
+        g = self.ground(gx // s, gy // s)
+        return g, gx % s, gy % s
+
+    def walkable(self, gx: int, gy: int) -> bool:
+        col = self.column(gx, gy)
+        return col is not None and not col[0].water[col[1], col[2]]
+
+    def plant_at(self, gx: int, gy: int):
+        col = self.column(gx, gy)
+        if col is None or (self.wrap(gx), gy) in self.gathered:
+            return None
+        return col[0].plants.get((col[1], col[2]))
+
+    def pick_start_tile(self) -> tuple[int, int]:
+        """A living settlement in a mild biome if there is one, otherwise the most temperate piece of land."""
+        ocean = self.world.fields["ocean"]
+        biome = self.world.fields["biome"]
+        harsh = (int(Biome.MOUNTAIN), int(Biome.GLACIER), int(Biome.TUNDRA))
+        order = ("capital", "town", "fortress")
+        homes = [s for s in self.world.sites if s.kind in order and s.ruined is None and not ocean[s.y, s.x]]
+        if homes:
+            best = min(homes, key=lambda s: (int(biome[s.y, s.x]) in harsh, order.index(s.kind), s.id))
+            return best.x, best.y
+        f = self.world.fields
+        score = np.where(ocean | (f["water"] != 0), 1e9, np.abs(f["temperature"] - 14.0) + f["elevation"] / 400.0)
+        y, x = np.unravel_index(int(np.argmin(score)), score.shape)
+        return int(x), int(y)
+
+    def place_in_tile(self, tx: int, ty: int) -> bool:
+        """Put the party on dry ground near the centre of a world tile."""
+        v = self.cfg.voxels_per_tile
+        cx, cy = tx * v + v // 2, ty * v + v // 2
+        for r in range(0, v // 2, 3):
+            for dx, dy in ((0, 0), (r, 0), (-r, 0), (0, r), (0, -r), (r, r), (-r, -r), (r, -r), (-r, r)):
+                if self.walkable(cx + dx, cy + dy):
+                    self.x, self.y = self.wrap(cx + dx), cy + dy
+                    return True
+        return False
+
+    def site_here(self, tx: int, ty: int):
+        return next((s for s in self.world.sites if (s.x, s.y) == (tx, ty)), None)
+
+    def place_name(self, tile: tuple[int, int] | None = None) -> str:
+        tx, ty = tile or self.tile_xy
+        site = self.site_here(tx, ty)
+        rid = int(self.world.fields["region"][ty, tx])
+        region = self.world.regions[rid].name if 0 <= rid < len(self.world.regions) else "the wilds"
+        return f"{site.name} ({nice(site.kind)}), {region}" if site else region
+
+    def biome_name(self, tile: tuple[int, int] | None = None) -> str:
+        tx, ty = tile or self.tile_xy
+        return nice(Biome(int(self.world.fields["biome"][ty, tx])).name.lower())
+
+    def clock(self) -> str:
+        return f"Day {self.minutes // 1440 + 1}, {self.minutes // 60 % 24:02d}:{self.minutes % 60:02d}"
+
+    def say(self, text: str) -> None:
+        self.log.append(text)
+        del self.log[:-LOG_LIMIT]
+
+    # ---------------------------------------------------------- actions ----
+    def move(self, dx: int, dy: int) -> bool:
+        if self.mode != "local":
+            return False
+        nx, ny = self.x + dx, self.y + dy
+        col = self.column(nx, ny)
+        if col is None:
+            self.say("The world ends here.")
+            return False
+        g, lx, ly = col
+        if g.water[lx, ly]:
+            self.say("Deep water blocks the way.")
+            return False
+        before = self.tile_xy
+        self.x, self.y = self.wrap(nx), ny
+        self.minutes += MINUTES_PER_STEP
+        if self.tile_xy != before and self.place_name() != self.place_name(before):
+            self.say(f"The party enters {self.place_name()}.")
+        return True
+
+    def describe(self, gx: int, gy: int) -> str:
+        col = self.column(gx, gy)
+        if col is None:
+            return "Nothing but the edge of the world."
+        g, lx, ly = col
+        mat = M.BY_ID[int(g.top[lx, ly])]
+        if g.water[lx, ly]:
+            ground = f"Water over {nice(mat.key)}"
+        elif g.ice[lx, ly]:
+            ground = f"Ice over {nice(mat.key)}"
+        else:
+            ground = nice(mat.key).capitalize()
+            if mat.cls in _RESOURCE_CLASSES:
+                ground += f" ({nice(mat.cls)}) crops out"
+        plant = self.plant_at(gx, gy)
+        if plant is not None:
+            ground += f", with a {nice(plant.species)} ({nice(plant.kind)})"
+        return f"{ground}. Height {int(g.surface[lx, ly]) - self.cfg.z_sea:+d} levels from the sea."
+
+    def look(self, gx: int | None = None, gy: int | None = None) -> None:
+        if gx is None:
+            gx, gy = self.x, self.y
+        self.cursor = (self.wrap(gx), gy) if self.wrap(gx) is not None else None
+        here = (self.wrap(gx), gy) == (self.x, self.y)
+        self.say(("Here: " if here else "There: ") + self.describe(gx, gy))
+        if here:
+            self.say(f"{self.place_name()}, {self.biome_name()}.")
+
+    def look_world(self, tx: int, ty: int) -> None:
+        self.world_cursor = (tx, ty)
+        t = self.world.tile(tx, ty)
+        self.say(f"{self.place_name((tx, ty))}: {nice(t.biome)}, {t.elevation_m:.0f} m, {t.temperature_c:.0f} °C, "
+                 f"{t.rainfall_mm:.0f} mm rain, {t.alignment}.")
+
+    def search(self, radius: int = 10) -> None:
+        self.minutes += 10
+        found: dict[str, tuple[float, int, int]] = {}
+        for dy in range(-radius, radius + 1):
+            for dx in range(-radius, radius + 1):
+                col = self.column(self.x + dx, self.y + dy)
+                if col is None:
+                    continue
+                g, lx, ly = col
+                mat = M.BY_ID[int(g.top[lx, ly])]
+                if mat.cls in _RESOURCE_CLASSES or mat.key in ("clay", "peat"):
+                    d = float(np.hypot(dx, dy))
+                    if mat.key not in found or d < found[mat.key][0]:
+                        found[mat.key] = (d, dx, dy)
+        if not found:
+            self.say("The party searches the ground and finds nothing of value.")
+            return
+        for key, (d, dx, dy) in sorted(found.items(), key=lambda kv: kv[1][0]):
+            where = "underfoot" if d < 1 else f"{d:.0f} steps to the {direction(dx, dy)}"
+            self.say(f"Found {nice(key)} {where}.")
+
+    def gather(self) -> None:
+        plant = self.plant_at(self.x, self.y)
+        if plant is None:
+            self.say("Nothing grows here that could be gathered.")
+        elif plant.kind in ("tree", "fungus_tree"):
+            self.say(f"The {nice(plant.species)} is too large to carry off. It needs an axe and time.")
+        else:
+            self.gathered.add((self.x, self.y))
+            self.revision += 1
+            self.minutes += 5
+            self.character.add_item(Item(nice(plant.species).title(), "plant", weight=0.2,
+                                         description=f"A {nice(plant.kind)} gathered in {self.place_name()}."))
+            self.say(f"{self.character.name} gathers {nice(plant.species)}.")
+
+    def rest(self) -> None:
+        for c in self.party:
+            if c.alive:
+                c.rest()
+        self.minutes += 8 * 60
+        self.say("The party makes camp and rests for eight hours.")
+
+    def wait(self) -> None:
+        self.minutes += 10
+        self.say("The party waits a while.")
+
+    def attack(self) -> None:
+        self.say("No enemy in sight. Combat arrives with the character and combat system.")
+
+    def cast(self) -> None:
+        c = self.character
+        if not c.spells:
+            self.say(f"{c.name} knows no spells.")
+            return
+        spell = c.spells[min(self.selected_spell, len(c.spells) - 1)]
+        pool = c.spell_points.get(spell.realm, [0, 0])
+        if pool[0] < spell.cost:
+            self.say(f"{c.name} lacks the {spell.realm} points for {spell.name} ({pool[0]} of {spell.cost}).")
+            return
+        pool[0] -= spell.cost
+        self.minutes += 1
+        if spell.heal:
+            target = min((p for p in self.party if p.alive), key=lambda p: p.hp / p.hp_max)
+            healed = min(spell.heal, target.hp_max - target.hp)
+            target.hp += healed
+            self.say(f"{c.name} casts {spell.name}: {target.name} regains {healed} hit points.")
+        else:
+            self.say(f"{c.name} casts {spell.name}. Without a target it fades away.")
+
+    def use(self) -> None:
+        c = self.character
+        if not c.inventory:
+            self.say(f"{c.name} carries nothing.")
+            return
+        item = c.inventory[min(self.selected_item, len(c.inventory) - 1)]
+        if item.slot:
+            if not item.equipped:
+                for other in c.inventory:
+                    if other.slot == item.slot:
+                        other.equipped = False
+            item.equipped = not item.equipped
+            self.say(f"{c.name} {'equips' if item.equipped else 'puts away'} the {item.name}.")
+        elif item.heal:
+            healed = min(item.heal, c.hp_max - c.hp)
+            c.hp += healed
+            item.qty -= 1
+            if item.qty <= 0:
+                c.inventory.remove(item)
+                self.selected_item = max(0, min(self.selected_item, len(c.inventory) - 1))
+            self.say(f"{c.name} uses a {item.name} and regains {healed} hit points.")
+        else:
+            self.say(f"{c.name} turns the {item.name} over. Nothing happens.")
+
+    def toggle_map(self) -> None:
+        self.mode = "world" if self.mode == "local" else "local"
+        if self.mode == "world":
+            self.world_cursor = self.tile_xy
+            self.say("World map. Click a tile to inspect it, then Travel to go there.")
+
+    def travel(self) -> None:
+        if self.mode != "world" or self.world_cursor is None:
+            self.say("Open the world map and pick a destination first.")
+            return
+        tx, ty = self.world_cursor
+        if self.world.fields["ocean"][ty, tx]:
+            self.say("The party has no ship to cross the sea.")
+            return
+        here = self.tile_xy
+        dx = abs(tx - here[0])
+        if self.cfg.wrap_x:
+            dx = min(dx, self.cfg.width - dx)
+        dist = float(np.hypot(dx, ty - here[1]))
+        if not self.place_in_tile(tx, ty):
+            self.say("There is no dry ground to stand on there.")
+            return
+        self.minutes += int(dist * 6 * 60)
+        self.mode = "local"
+        self.cursor = None
+        self.say(f"After {dist * 6:.0f} hours on the road the party reaches {self.place_name()}.")
+
+
+def default_actions() -> list[Action]:
+    """The buttons of the action panel, in display order."""
+    A = Action
+    return [A("look", "Look", "l", Game.look), A("search", "Search", "f", Game.search),
+            A("gather", "Gather", "g", Game.gather), A("rest", "Rest", "r", Game.rest),
+            A("attack", "Attack", "k", Game.attack), A("cast", "Cast", "c", Game.cast),
+            A("use", "Use", "u", Game.use), A("wait", "Wait", ".", Game.wait),
+            A("map", "World", "m", Game.toggle_map), A("travel", "Travel", "t", Game.travel)]
