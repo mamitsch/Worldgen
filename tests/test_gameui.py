@@ -74,16 +74,16 @@ def test_map_actions_run_and_report(game):
 
 
 def test_gather_puts_a_plant_into_the_pack(game):
-    col = game.column(game.x, game.y)
-    plants = [(xy, p) for xy, p in col[0].plants.items() if p.kind in ("herb", "shrub") and not col[0].water[xy]]
-    if not plants:
-        pytest.skip("no herb in the start chunk")
-    (lx, ly), plant = plants[0]
-    s = game.cfg.chunk_size
-    game.x, game.y = game.x // s * s + lx, game.y // s * s + ly
+    from worldgen.model import Plant
+    g, lx, ly = game.column(game.x, game.y)
+    g.plants[(lx, ly)] = Plant("fern", "herb", game.x, game.y, int(g.surface[lx, ly]) + 1)   # whatever the seed grew here
     game.gather()
     assert sum(i.qty for i in game.character.inventory if i.kind == "plant") == 1
     assert game.plant_at(game.x, game.y) is None
+    g.plants[(lx + 1, ly)] = Plant("oak", "tree", game.x + 1, game.y, int(g.surface[lx, ly]) + 1)
+    game.x += 1
+    game.gather()
+    assert game.plant_at(game.x, game.y) is not None        # a tree stays where it is
 
 
 def test_creatures_come_from_the_generated_cell(game, world):
@@ -134,6 +134,20 @@ def test_use_equips_and_rest_and_cast_go_through_the_rules(game):
     assert healer.spell_points(spell.realm) == points - spell.cost
     game.rest()
     assert healer.spell_points(spell.realm) == points
+
+
+def test_potions_work_outside_combat_and_bombs_do_not(game):
+    m = game.rpg.members[0]
+    m.give("heal_potion")
+    m.give("fire_bomb")
+    game.refresh()
+    m.hp = 1
+    game.selected_item = next(i for i, it in enumerate(game.character.inventory) if it.key == "heal_potion")
+    game.use()
+    assert m.hp > 1 and not any(it.key == "heal_potion" for it in m.inventory)
+    game.selected_item = next(i for i, it in enumerate(game.character.inventory) if it.key == "fire_bomb")
+    game.use()
+    assert any(it.key == "fire_bomb" for it in m.inventory)       # refused, with the reason in the log
 
 
 def test_creation_follows_the_rules(world):
@@ -222,10 +236,10 @@ def test_spell_orders_ask_for_power_and_target(game):
 
 def test_a_fight_ends_and_the_slain_leave_the_map(game):
     shown = game.creatures_in_cell(game.cell_of(game.x, game.y))
-    foe = next((c for c in shown.values() if game.walkable(c.x, c.y) and c.level <= 2), None)
-    if foe is None:
-        pytest.skip("no weak creature in the start cell")
-    game.x, game.y = foe.x, foe.y
+    for xy in [xy for xy in shown if abs(xy[0] - game.x) <= 10 and abs(xy[1] - game.y) <= 10]:
+        del shown[xy]                                    # whatever the seed put here; the test brings its own foe
+    foe = Creature("giant_rat", "animal", 1, game.x, game.y, 170, 0, "test")
+    shown[(foe.x, foe.y)] = foe
     for m in game.rpg.members:
         m.max_hp = m.hp = 500
     game.attack()

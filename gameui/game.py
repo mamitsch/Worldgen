@@ -565,7 +565,7 @@ class Game:
         self.refresh()
 
     def use(self) -> None:
-        """Equip or put away the item picked in the Inventory tab."""
+        """Equip or put away the item picked in the Inventory tab, or use it up (potions, scrolls)."""
         if self.busy:
             return
         c, m = self.character, self.member
@@ -585,7 +585,18 @@ class Game:
             except ValueError as err:
                 self.say(str(err).capitalize() + ".")
         else:
-            self.say(f"The {item.name} is kept for battle.")
+            hurt = min((p for p in self.rpg.members if p.alive), key=lambda p: p.hp / max(1, p.max_hp), default=m)
+            try:
+                events = rpg.use_item_outside_combat(m, item.key, target=hurt, party=self.rpg)
+            except ValueError as err:
+                self.say(str(err).capitalize() + ".")
+            else:
+                self.minutes += 1
+                self.say(f"{c.name} uses the {item.name}.")
+                for e in events:
+                    if e.text:
+                        self.say(e.text)
+                self.selected_item = max(0, min(self.selected_item, len(c.inventory) - 2))
         self.refresh()
 
     def toggle_map(self) -> None:
