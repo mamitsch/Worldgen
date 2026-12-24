@@ -13,6 +13,7 @@ def main() -> None:
     ap.add_argument("--window", nargs=2, type=int, default=(1280, 800), metavar=("W", "H"))
     ap.add_argument("--tab", type=int, default=0, help="sheet tab to open first, 0 to 4")
     ap.add_argument("--world-map", action="store_true", help="open on the world map")
+    ap.add_argument("--battle", action="store_true", help="open in a fight with the nearest creatures")
     ap.add_argument("--screenshot", help="draw one frame into this image file and quit (needs no display)")
     args = ap.parse_args()
     if args.screenshot:
@@ -32,6 +33,10 @@ def main() -> None:
     app.tab = args.tab % len(TABS)
     if args.world_map:
         game.toggle_map()
+    if args.battle:
+        near = game.creatures_near(60)
+        if near:
+            game.start_battle(near[0][3])
     if args.screenshot:
         app.screenshot(args.screenshot)
         print("saved", args.screenshot)

@@ -84,7 +84,7 @@ def test_creatures_come_from_the_generated_cell(game, world):
             assert game.creatures_near(0)[0][3] is creature
             before = len(game.log)
             game.attack()
-            assert creature.species.replace("_", " ") in game.log[before]
+            assert creature.species.replace("_", " ") in game.log[before].lower() and game.battle is not None
 
 
 def test_use_and_cast_change_the_character(game):
@@ -141,5 +141,91 @@ def test_window_layout_and_drawing(game):
             app.local.change_zoom(zoom_step)
             game.mode = "local"
             app.draw()
+    finally:
+        pygame.quit()
+
+
+def _foes(world, species=("wolf", "giant_spider")):
+    from worldgen.model import Creature
+    out = []
+    for k, key in enumerate(species):
+        out += [Creature(key, "animal" if key == "wolf" else "monster", 3 + k, 10 + n, 20 + k, 170, 0, f"pack{k}") for n in range(2)]
+    return out
+
+
+def test_battle_takes_an_order_per_character_then_plays_the_round(game, world):
+    from gameui import combat
+    groups = combat.group_creatures(_foes(world))
+    assert [g.species for g in groups] == ["giant_spider", "wolf"] and all(len(g.members) == 2 for g in groups)
+    battle = combat.Battle(game.party, combat.PlaceholderEncounter(game.party, groups, seed=1))
+    assert battle.current == 0 and combat.SPELL not in battle.verbs()      # the fighter has no spells
+    assert battle.choose(combat.FIGHT) == [] and battle.pending is not None  # two groups: a target is asked for
+    battle.back()
+    assert battle.pending is None and battle.current == 0
+    battle.choose(combat.FIGHT)
+    assert battle.target(1) == [] and battle.orders[0].target == 1 and battle.current == 1
+    battle.back()
+    assert battle.current == 0
+    events = []
+    while not events:
+        events = battle.choose(combat.PARRY)
+    assert battle.encounter.round == 1 and battle.orders == {}
+    assert sum("parries" in e for e in events) >= 1
+
+
+def test_a_fight_ends_and_the_slain_leave_the_map(game, world):
+    from gameui import combat
+    shown = game.creatures_in_cell(game.cell_of(game.x, game.y))
+    hostile = next((c for c in shown.values() if game.hostile(c) and game.walkable(c.x, c.y)), None)
+    if hostile is None:
+        pytest.skip("no hostile creature in the start cell")
+    game.x, game.y = hostile.x, hostile.y
+    for c in game.party:
+        c.hp = c.hp_max = 500
+    game.attack()
+    battle = game.battle
+    assert battle is not None and not game.move(1, 0)
+    for _ in range(400):
+        if battle.state != combat.ONGOING:
+            break
+        game.battle_events(battle.choose(combat.FIGHT) or (battle.target(battle.live_groups()[0]) if battle.pending else []))
+    assert battle.state == combat.WON
+    assert game.creature_at(hostile.x, hostile.y) is None
+    assert all(c.xp > 0 for c in game.party)
+    game.end_battle()
+    assert game.battle is None
+
+
+def test_combat_screen_draws_and_takes_keys(game, world):
+    pygame = pytest.importorskip("pygame")
+    os.environ["SDL_VIDEODRIVER"] = "dummy"
+    from gameui import combat
+    from gameui.app import App
+
+    groups = combat.group_creatures(_foes(world, ("wolf", "giant_spider", "zombie", "bubbly_slime")))
+    game.battle = combat.Battle(game.party, combat.PlaceholderEncounter(game.party, groups, seed=2))
+    app = App(game, (1280, 800))
+    try:
+        app.draw()
+        key = lambda k: app.handle(pygame.event.Event(pygame.KEYDOWN, key=k, mod=0))
+        key(pygame.K_f)
+        assert game.battle.pending is not None
+        app.draw()
+        app.click(app.battleview.group_rects[0][0].center)      # pick a group by clicking it
+        assert game.battle.pending is None and len(game.battle.orders) == 1
+        key(pygame.K_BACKSPACE)
+        assert game.battle.orders == {}
+        for _ in range(len(game.party)):
+            key(pygame.K_p)
+        assert game.battle.encounter.round == 1
+        app.draw()
+        for m in (m for g in groups for m in g.members):
+            m.hp = 0
+        game.battle.encounter.state = combat.WON
+        game.battle_events([])
+        app.draw()
+        key(pygame.K_RETURN)
+        assert game.battle is None
+        app.draw()
     finally:
         pygame.quit()
