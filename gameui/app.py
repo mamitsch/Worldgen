@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import pygame
 
-from .game import Action, Game, default_actions, nice
-from .mapview import LocalMap, WorldMap
+from .game import Action, Game, default_actions, direction, nice
+from .mapview import LocalMap, WorldMap, creature_colour
 from .party import ATTRIBUTES, EQUIP_SLOTS, REALMS, SKILL_CATEGORIES
 
 TABS = ("Character", "Inventory", "Spellbook", "Skills", "Journal")
@@ -328,7 +328,7 @@ class App:
                 ("Position", f"{g.x}, {g.y}"), ("Elevation", f"{t.elevation_m:.0f} m"),
                 ("Climate", f"{t.temperature_c:.0f} °C, {t.rainfall_mm:.0f} mm rain"),
                 ("Surroundings", f"{t.alignment}, savagery {t.savagery:.0f}, arcane flux {t.arcane_flux:.0f}"),
-                ("Groundwater", f"{t.aquifer} aquifer"))
+                ("Monster level", f"{g.danger_level():.1f} here, {float(g.world.fields['wild_level'][ty, tx]):.1f} in the wilds"))
         for label, value in rows:
             self.text(label, (r.x, y), "body", DIM)
             self.text(value, (r.x + 110, y), "body", TEXT, max_width=r.w - 110)
@@ -338,6 +338,21 @@ class App:
         if trees:
             self.text("Trees", (r.x, y), "body", DIM)
             self.text(trees, (r.x + 110, y), "body", TEXT, max_width=r.w - 110)
+            y += 20
+        y += 10
+        self.text("Creatures in sight", (r.x, y), "bold", ACCENT)
+        y += 22
+        seen: dict[str, tuple] = {}
+        for found in g.creatures_near(30):
+            seen.setdefault(found[3].species, found)
+        if not seen:
+            self.text("none", (r.x, y), "body", DIM)
+            y += 20
+        for species, (d, dx, dy, c) in list(seen.items())[:5]:
+            pygame.draw.circle(self.screen, creature_colour(c), (r.x + 6, y + 9), 5)
+            self.text(nice(species), (r.x + 18, y), "body", TEXT, max_width=r.w - 280)
+            self.text(f"{nice(c.kind)}, level {c.level}", (r.right - 250, y), "body", DIM, max_width=150)
+            self.text(f"{d:.0f} {direction(dx, dy)}" if d >= 1 else "here", (r.right, y), "body", TEXT, "right")
             y += 20
         y += 10
         self.text("Known places nearby", (r.x, y), "bold", ACCENT)
@@ -350,7 +365,7 @@ class App:
                 dx = min(dx, W - dx)
             return (dx * dx + (s.y - ty) ** 2) ** 0.5
 
-        for s in sorted(g.world.sites, key=dist)[:6]:
+        for s in sorted(g.world.sites, key=dist)[:4]:
             state = f"ruined in {s.ruined}" if s.ruined is not None else f"founded {s.founded}"
             self.text(s.name, (r.x, y), "body", TEXT, max_width=r.w - 260)
             self.text(f"{nice(s.kind)}, {state}", (r.right - 250, y), "body", DIM, max_width=170)

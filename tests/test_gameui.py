@@ -67,6 +67,26 @@ def test_gather_moves_a_plant_into_the_pack(game):
     assert game.plant_at(game.x, game.y) is None
 
 
+def test_creatures_come_from_the_generated_cell(game, world):
+    e = game.cfg.embark_size
+    cell = game.cell_of(game.x, game.y)
+    shown = game.creatures_in_cell(cell)
+    area = world.area(cell[0] * e, cell[1] * e, e, e, level=game.cfg.start_level)
+    assert set(shown) == {(c.x, c.y) for c in area.creatures if c.layer == 0}
+    assert game.cell_levels == {cell: game.cfg.start_level}
+    assert 1 <= game.danger_level() <= 20
+    if shown:
+        (gx, gy), creature = next(iter(shown.items()))
+        assert game.creature_at(gx, gy) is creature
+        assert creature.species.replace("_", " ") in game.describe(gx, gy)
+        if game.walkable(gx, gy):
+            game.x, game.y = gx, gy
+            assert game.creatures_near(0)[0][3] is creature
+            before = len(game.log)
+            game.attack()
+            assert creature.species.replace("_", " ") in game.log[before]
+
+
 def test_use_and_cast_change_the_character(game):
     fighter = game.party[0]
     game.selected_item = next(i for i, it in enumerate(fighter.inventory) if it.heal)
