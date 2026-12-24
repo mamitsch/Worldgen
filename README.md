@@ -17,6 +17,7 @@ python -m worldgen.balance                        # Mineralbilanz: Soll und Ist 
 python -m worldgen --seed 7 --legends             # Völker, Kriege, Ruinen, Artefakte, verlorene Bücher
 python -m worldgen --seed 7 --civ 0               # Chronik eines Volkes
 python -m worldgen --seed 7 --site 12             # ein Ort oder eine Ruine mit Grundriss
+python -m worldgen --seed 7 --settlements         # lebende Reiche mit Städten, Dörfern, Höfen und Minen
 python -m pytest tests                            # Tests
 ```
 
@@ -53,6 +54,45 @@ plan = world.site_plan(12)           # Grundriss eines Ortes: Räume, Zustand, F
 plan.rooms, plan.features, plan.grid(0)
 world.language("dwarf").compound("iron", "hold")   # ("Kazgul", "Ironhold"): Name und Bedeutung
 ```
+
+## Siedlungen der lebenden Völker
+
+Nach der Geschichte läuft die Stufe `settlements` (`worldgen/stages/settlements.py`). Sie macht aus den
+überlebenden Reichen ein besiedeltes Land. Alle Orte sind `Site`-Objekte in `world.sites`, höchstens einer
+je Weltkachel.
+
+```python
+s = world.sites[12]
+s.kind, s.rank                       # capital | city | town | village | fortress | temple | farm | mine; Größe: city | town | village | hamlet
+s.subtype, s.resources               # "grain farm", "iron mine", "fishing village" ... und was der Ort liefert
+s.parent, world.settlements_of(12)   # zu welcher Stadt ein Dorf, Hof oder eine Mine gehört, und umgekehrt
+s.residents, s.mixed                 # {"gnome": 3053, "human": 1386}: gemischte Stadt verträglicher Völker
+s.rx, s.ry, s.extent                 # Grundfläche in Regionskacheln, trocken gelegt (nicht im Fluss, See oder Meer)
+world.fields["territory"]            # Reich (civ id) je Weltkachel, -1 = herrenlos
+world.structures(12)                 # Structure: Gebäude, Mauern, Felder, Teiche, Straßenfläche in Welt-Voxelkoordinaten
+world.structures_in(gx0, gy0, gx1, gy1, level=0)
+area.structures, area.sites, area.settlements(world)    # dasselbe für ein Startgebiet; chunk.structures je Chunk
+from worldgen.layout import service_buildings
+service_buildings(world, 12)         # {"inn": Structure, "shop_general": ..., "portal": ...} je nach Größe des Ortes
+from worldgen.data.relations import compatibility      # 0..1, ab 0.55 teilen zwei Völker eine Stadt
+```
+
+- **Größe:** ab 2500 Einwohnern Stadt, ab 500 Kleinstadt, darunter Dorf (`city_population`, `town_population`).
+  Eine "town" aus der Geschichte heißt danach `city` oder `village`; Hauptstadt, Festung und Tempel behalten ihre Art.
+- **Umland:** Jede Stadt bekommt in ihrem Gebiet Dörfer, Höfe und Minen (`settlement_density`). Was angebaut wird,
+  hängt von Land und Volk ab: Getreide im Grasland, Wein in warmen Hügeln, Reis im warmen Sumpf, Pilzhöhlen bei
+  Zwergen, Gnomen, Kobolden und Rattkin, Waldgärten bei Elfen, Feen und Trynnie, Brutteiche bei T'Rang.
+  Minen stehen nur, wo die Gesteinsschichten der Kachel das Mineral nach den Regeln der Voxel-Stufe führen können.
+- **Gemischte Städte:** Städte, die mit einem verträglichen Volk handeln, an es grenzen oder ihm abgenommen wurden,
+  beherbergen einen Teil davon (`mixing`). Verträglichkeit steht in `data/relations.py`: Feindschaften und
+  Freundschaften aus den Spielen, sonst aus dem Temperament; lange gute Beziehungen in der Geschichte der Welt
+  heben sie an, Krieg und schlechtes Ansehen schließen das Zusammenleben aus.
+- **Im Startgebiet:** Die Räume des Grundrisses (`world.site_plan`) liegen als `Structure` an festen Weltkoordinaten,
+  Höfe haben Felder, Weiden oder Teiche auf den acht Regionskacheln um das Gehöft. Zwei Nachbargebiete nennen
+  dieselbe `Structure`, wenn sie über die Grenze reicht, deshalb schließen Siedlungen so nahtlos an wie der Boden.
+  In bewohnten Orten wachsen keine Wildpflanzen und stehen keine wilden Kreaturen; Ruinen bleiben überwuchert.
+  Die Gebäude sind noch nicht in die Voxel geschnitten.
+- Sind am Ende der Geschichte alle Reiche gefallen, sammeln sich die Überlebenden des letzten zu einem neuen.
 
 ## Spiel-UI (Prototyp)
 

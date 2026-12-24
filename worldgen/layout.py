@@ -23,13 +23,13 @@ import numpy as np
 
 from .core import py_rng
 
-BUILDING, WALL, FIELD, POND = "building", "wall", "field", "pond"
+BUILDING, WALL, FIELD, POND, YARD = "building", "wall", "field", "pond", "yard"
 
 
 @dataclass(frozen=True)
 class Structure:
     site_id: int
-    kind: str                       # building | wall | field | pond
+    kind: str                       # building | wall | field | pond | yard (streets and open ground of a living place)
     label: str                      # the room ("market", "barn") or what the field carries ("grain", "pasture")
     x: int                          # world voxel column of the north-west corner
     y: int
@@ -84,6 +84,9 @@ def _build(world, site) -> list[Structure]:
     roles = _roles(site, plan)
     out = [Structure(site.id, BUILDING, r.kind, ox + r.x, oy + r.y, r.w, r.h, r.level, r.condition, r.id, ruined,
                      roles.get(r.id, "")) for r in plan.rooms]
+    if not ruined and site.civ_id is not None and site.style != "grove":      # grove builders live among the trees
+        label = "farmyard" if site.kind == "farm" else "pit head" if site.kind == "mine" else "streets"
+        out.insert(0, Structure(site.id, YARD, label, ox, oy, plan.size, plan.size))
     if site.style == "walled" and site.defenses:
         n = plan.size
         for x, y, w, h in ((0, 0, n, 1), (0, n - 1, n, 1), (0, 1, 1, n - 2), (n - 1, 1, 1, n - 2)):
@@ -164,7 +167,7 @@ def structures_in(world, gx0: int, gy0: int, gx1: int, gy1: int, level: int | No
 
 
 def settled_mask(world, ox: int, oy: int, size_x: int, size_y: int, plants: bool = False) -> np.ndarray | None:
-    """Columns [x, y] of a voxel block that lie in a building, wall, field or pond of a living place.
+    """Columns [x, y] of a voxel block that lie in the streets, a building, a field or a pond of a living place.
 
     With ``plants`` the mask is the ground that is kept clear of wild growth:
     peoples who live among trees (grove builders) leave them standing in their fields.
