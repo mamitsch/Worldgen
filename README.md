@@ -156,6 +156,8 @@ Plattengrenzen, Ozeane mit Schelf und Tiefsee).
 | `worldgen/data/fauna.py` | 257 Kreaturen: Tierwelt aus Dwarf Fortress, Monster aus Wizardry 1 und 6 bis 8, je mit Stufe |
 | `worldgen/data/flora.py` | Pflanzenarten der Biome und der drei Höhlenebenen |
 | `worldgen/data/races.py` | Völker aus Dwarf Fortress und Wizardry |
+| `worldgen/sim/life.py` | Lebenssimulation der aktiven Zellen: zellulärer Automat (Futter, Witterung), wandernde Tiere und Monster |
+| `worldgen/data/behavior.py` | Verhalten je Kreaturenart: Streifradius, Unruhe, Nahrung, Verhalten gegenüber der Gruppe |
 
 Felder liegen als numpy-Arrays in `world.fields`, indiziert mit `[y, x]`. Chunks sind `[x, y, z]`.
 Plan und Architektur stehen im Dokument "Weltgenerator: Plan und Architektur".
@@ -198,6 +200,57 @@ Plan und Architektur stehen im Dokument "Weltgenerator: Plan und Architektur".
   dasselbe Rudel. `fauna_density`, `start_level`, `level_edge_band`, `wild_level_min` und
   `wizardry_share` stellen das ein.
 
+
+## Lebenssimulation: wandernde Tiere und Monster
+
+Der Generator sagt, wer in einer Zelle lebt. `worldgen/sim` sagt, wo sie jetzt sind. Die Simulation
+schreibt nie in die Welt oder in ein Startgebiet, der veränderliche Zustand liegt nur in `LifeSim`.
+
+```python
+from worldgen.sim import LifeSim, SimConfig
+
+sim = LifeSim(world, SimConfig(monster_roam_scale=1.5))
+cell = sim.activate(rx, ry, 4, 4, level=1)      # wie world.area(...); oder activate(0, 0, area=fertiges_gebiet)
+sim.set_actors([(gruppe_x, gruppe_y, 0)])       # wo die Gruppe steht (x, y, Ebene)
+events = sim.step()                             # ein Tick; liefert Risse und Geburten
+sim.creatures(cell)                             # LiveCreature: Art, Ort, uid, Heimat, Hunger, Stimmung
+sim.positions(layer=0)                          # {(x, y): Kreatur} für eine Karte
+sim.remove(uid)                                 # im Kampf gefallen
+sim.advance(minutes, night=True)                # an eine Spieluhr hängen: Minuten statt Ticks, Tag oder Nacht
+sim.hostiles_near(x, y, radius)                 # feindliche Kreaturen in der Nähe, für Überfälle beim Rasten
+```
+
+Ansehen im Terminal: `python -m worldgen.sim --seed 7 --ticks 400 --every 100 --party`
+(`--monster-roam 3` lässt Monster dreimal so weit streifen, `--neighbours` schaltet die acht Nachbarzellen dazu).
+
+- **Zellulärer Automat.** Über allen aktiven Zellen liegt ein Gitter mit Feldern von 4 Voxeln Kantenlänge
+  und drei Größen. *Futter* wächst bis zu dem nach, was die Pflanzendecke hergibt, und breitet sich von
+  bewachsenen Nachbarfeldern auf kahle aus. *Beutewitterung* und *Gefahrenwitterung* werden von den Tieren
+  gelegt, verteilen sich auf die Nachbarfelder und verfliegen.
+- **Kreaturen.** Jede bewertet pro Tick die neun Voxelsäulen um sich und nimmt die beste. Pflanzenfresser
+  gehen dem Futter nach und der Gefahr aus dem Weg, Jäger folgen der Beutewitterung und reißen Beute bis
+  zu ihrer eigenen Stufe, Rudel halten zusammen. Satte Pflanzenfresser füllen ihr Rudel wieder auf, aber
+  nie über die erzeugte Größe; ein ganz ausgelöschtes Rudel kommt nicht zurück. Futter und Jagd gibt es
+  bisher nur an der Oberfläche, in Wasser, Luft und Höhlen streifen die Kreaturen nur.
+- **Wie weit sie streifen** steht je Art in `data/behavior.py` (`roam`, in Voxeln um den erzeugten
+  Standort): Konstrukte bewachen ihren Platz (3), Rehe ziehen durch ihren Wald (20), ein Drache
+  patrouilliert ein Tal (48). Dazu `pace` (wie oft sie sich bewegen), Nahrung und das Verhalten gegenüber
+  der Gruppe: scheue fliehen, feindliche kommen bis `chase` Voxel über ihren Streifradius hinaus nach,
+  niemand tritt auf das Feld der Gruppe. Zur Laufzeit stellen `SimConfig.roam_scale`,
+  `monster_roam_scale`, `pace_scale` und `overrides` (Art oder Kreaturentyp) das um.
+- **Tag und Nacht.** Jede Art hat `active` (`day`, `night`, `any`): Pflanzenfresser sind tagsüber
+  unterwegs, Untote, Wölfe, Eulen, Werwesen und Spinnen nachts. Außerhalb ihrer Zeit bewegen sie sich
+  nur ein Viertel so oft und bemerken die Gruppe erst auf halbe Entfernung. Die Simulation hat keine
+  eigene Uhr: `set_night` oder `advance(minutes, night)` sagt ihr die Tageszeit, ein Tick steht für
+  `SimConfig.minutes_per_tick` Spielminuten (Vorgabe 1).
+- **Zellgrenzen.** Zwischen aktiven Nachbarzellen wandern Kreaturen frei. Die Grenze zu einer nicht
+  aktiven Zelle ist für sie eine Wand. `deactivate` legt eine Zelle mit allem schlafen, was gerade in ihr
+  ist, auch mit Besuchern von nebenan; `activate` weckt sie unverändert, die Zeit dazwischen wird nicht
+  nachgeholt. Aktive Zellen liegen in einem gemeinsamen Raster, deshalb eine `LifeSim` je zusammenhängender
+  Gegend.
+- **Kein Zufall.** Jede Entscheidung ist ein Hash aus Seed, Kreatur und Tick. Gleiche Aufrufe ergeben
+  dieselbe Welt. `state()` und `LifeSim.restore()` speichern und laden den Zustand als einfache Listen.
+- **Tempo.** Etwa 2 ms je Tick für eine Zelle von 4 x 4 Regionskacheln mit rund 370 Kreaturen.
 
 ## Charaktere und Kampf (nach Wizardry VI/VII)
 
