@@ -324,7 +324,8 @@ use_item_outside_combat(vi, "heal_potion")           # Trank oder Schriftrolle i
 | `rpg/classes.py` | die 14 Klassen: Mindestwerte, Trefferwürfel, Zauberbücher, Skills, Erfahrungstabelle |
 | `rpg/skills.py` | 34 Skills: Waffen, Körper, Wissen, persönliche Skills |
 | `rpg/spells.py` | 96 Zauber in 6 Reichen und 4 Zauberbüchern, Machtstufen 1 bis 7 |
-| `rpg/items.py` | Waffen, Rüstungen, Tränke, Schriftrollen, Instrumente; Startausrüstung je Klasse |
+| `rpg/items.py` | Waffen, Rüstungen, Munition, Tränke, Bomben, Schriftrollen, Stäbe, Schmuck; Startausrüstung je Klasse |
+| `rpg/loot.py` | Beute der Besiegten und Schatztruhen nach Stufe |
 | `rpg/character.py` | `Character`, `Party`: Erschaffung, Stufenaufstieg, Klassenwechsel, Ausrüstung, Rast |
 | `rpg/monsters.py` | `MonsterTemplate`: Kampfwerte aus Stufe, Art und Größe; Adapter für `data/fauna.py` |
 | `rpg/magic.py` | Zaubern: Kosten, Versprecher (Oratory), Resistenz, Wirkungen; `Event` |
@@ -365,3 +366,42 @@ Schwellen der Machtstufen folgen Wizardry VI/VII (Zauberliste und Schwellen im N
 dem Gedächtnis und noch gegen das Handbuch zu prüfen). Die Kampfformeln der Originale sind nicht
 veröffentlicht; Trefferchance, Schaden, Initiative, Monsterwerte und Erfahrung sind eigene Formeln im Stil
 der Vorlage. Die Wizardry-Namen sind Platzhalter wie im übrigen Projekt.
+
+## Gegenstände, Munition und Beute
+
+```python
+from worldgen.rpg import ITEM_BY_KEY, items_of, Equip, UseItem, use_item, roll_loot, treasure_chest, random_item
+
+items_of(("potion", "ammo"), max_level=3)            # Katalog filtern: Art, Stufe 1 bis 20, magisch, verflucht
+it = ITEM_BY_KEY["long_sword_plus1"]                 # it.kind, it.value (Preis je Stück), it.level, it.bonus, it.cursed
+
+robin.give("arrow", 20); robin.take("arrow", 5); robin.count("arrow")   # Munition und Wurfwaffen sind Stapel
+robin.load_ammo("peacemaker")                        # welche Pfeile verschossen werden
+robin.ammo_status(); robin.sheet()["inventory"]      # Anzeige: Vorrat, Stückzahl, Preis, benutzbar, verflucht
+
+fight.round({robin: Attack(0), brenna: UseItem("mana_potion", sil), miu: Equip("dagger")})
+fight.options(robin)                                 # darin "ammo", "use" und "equip" für die Anzeige
+result = fight.run(); result.gold; result.loot       # [(Item, Anzahl, Empfänger)], schon verteilt
+use_item(sil, "mana_potion")                         # im Lager: Trank, Schriftrolle, Stab
+treasure_chest(6, rng); random_item(4, rng, kinds=("potion",))
+```
+
+- **Arten** (`Item.kind`): weapon, armor, shield, ammo, accessory, potion, bomb, scroll, wand, instrument.
+  `value` ist der Preis für ein Stück, `bundle` die übliche Verkaufsmenge (20 Pfeile), `level` sagt, wie tief
+  im Spiel der Gegenstand zu Hause ist. Läden und Beute wählen danach.
+- **Fernkampf:** Bogen, Armbrust, Schleuder und Muskete brauchen Munition ihrer Familie (`Item.ammo`: arrow,
+  bolt, stone, shot). Jeder Schuss verbraucht ein Stück, bessere Munition trifft und verwundet besser oder
+  vergiftet. Wurfwaffen (Shuriken, Wurfmesser, Wurfspeere) sind selbst der Stapel. Ohne Munition bleibt nur
+  die Faust oder ein Waffenwechsel (`Equip`, kostet die Runde); ohne Befehl greift die Figur selbst zur
+  Ersatzwaffe. Missile Shield senkt die Trefferchance von Fernangriffen, Enchanted Blade hilft auch Schützen.
+- **Tränke:** Heiltränke in drei Stärken, Manatränke (4 Zauberpunkte je Stärke in jedem Reich), Heilmittel
+  gegen Gift, Lähmung, Krankheit und Versteinerung, dazu Bomben und Schriftrollen. Stäbe (`wand`) kann jeder
+  benutzen, sie zerfallen mit einer kleinen Chance bei jedem Einsatz.
+- **Magisches:** verzauberte Fassungen aller einfachen Waffen und Rüstungen (+1 bis +3), benannte Stücke,
+  Ringe und Amulette (zwei Plätze) mit Wirkungen auf Attribute, Resistenzen, Rüstungsklasse und Regeneration.
+  Verfluchte Stücke lassen sich nicht ablegen, bis Remove Curse sie zerstört (`Character.remove_curse()`).
+- **Beute:** Tiere tragen nichts. Humanoide, Riesen, Untote und Dämonen lassen Gold und mit 15 % plus 2 % je
+  Stufe einen Gegenstand nahe ihrer Stufe fallen, selten deutlich Besseres, Drachen einen Hort. Die Zahlen
+  stehen oben in `rpg/loot.py`.
+- Noch offen: Gegenstände sind immer erkannt (kein Identify), Fallen und Schlösser an Truhen fehlen. Preise,
+  Werte und Beutechancen sind eigene Zahlen im Stil von Wizardry VII, die Namen Platzhalter wie sonst auch.

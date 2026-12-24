@@ -43,6 +43,8 @@ def main() -> None:
         for e in events:
             if e.text:
                 print("  " + e.text)
+    if fight.result and fight.result.loot:
+        print("loot: " + ", ".join(f"{n} x {it.name}" for it, n, _ in fight.result.loot))
 
 
 if __name__ == "__main__":
