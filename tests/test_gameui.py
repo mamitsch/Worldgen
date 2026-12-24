@@ -86,7 +86,7 @@ def test_gather_puts_a_plant_into_the_pack(game):
     assert game.plant_at(game.x, game.y) is not None        # a tree stays where it is
 
 
-def test_creatures_come_from_the_generated_cell(game, world):
+def test_creatures_come_from_the_generated_cell_and_then_roam(game, world):
     e = game.cfg.embark_size
     cell = game.cell_of(game.x, game.y)
     shown = game.creatures_in_cell(cell)
@@ -95,8 +95,25 @@ def test_creatures_come_from_the_generated_cell(game, world):
     assert game.cell_levels == {cell: game.cfg.start_level}
     if shown:
         (gx, gy), creature = next(iter(shown.items()))
-        assert game.creature_at(gx, gy) is creature
+        assert game.creature_at(gx, gy).uid == creature.uid
         assert creature.species.replace("_", " ") in game.describe(gx, gy)
+    before = {c.uid: (c.x, c.y) for c in game.sim.creatures(layer=0)}
+    game.grace = 10 ** 6
+    for _ in range(30):
+        game.wait()
+    after = {c.uid: (c.x, c.y) for c in game.sim.creatures(layer=0)}
+    assert game.minutes == 8 * 60 + 300
+    assert sum(after.get(uid) != xy for uid, xy in before.items()) > 0       # the simulation moved them
+    assert (game.x, game.y) not in game.creatures_in_cell(cell)              # nothing steps onto the party
+
+
+def test_far_cells_go_to_sleep(game):
+    from gameui.game import ACTIVE_CELLS
+    home = game.cell_of(game.x, game.y)
+    game.creatures_in_cell(home)
+    for k in range(1, ACTIVE_CELLS + 1):
+        game.creatures_in_cell((home[0] + k, home[1]))
+    assert len(game._cells) == ACTIVE_CELLS == len(game.sim.cells) and home in game._cells
 
 
 def test_travel_on_the_world_map(game, world):
@@ -235,16 +252,14 @@ def test_spell_orders_ask_for_power_and_target(game):
 
 
 def test_a_fight_ends_and_the_slain_leave_the_map(game):
-    shown = game.creatures_in_cell(game.cell_of(game.x, game.y))
-    for xy in [xy for xy in shown if abs(xy[0] - game.x) <= 10 and abs(xy[1] - game.y) <= 10]:
-        del shown[xy]                                    # whatever the seed put here; the test brings its own foe
-    foe = Creature("giant_rat", "animal", 1, game.x, game.y, 170, 0, "test")
-    shown[(foe.x, foe.y)] = foe
+    near = game.creatures_near(150)
+    foe = next(c for _d, _dx, _dy, c in near if c.level <= 3)
     for m in game.rpg.members:
         m.max_hp = m.hp = 500
-    game.attack()
+    game.start_battle(foe)
     battle = game.battle
     assert battle is not None and game.busy and not game.move(1, 0)
+    assert foe.uid in {c.uid for c in battle.sources.values()}
     assert game.active == battle.current
     for _ in range(600):
         if battle.state != combat.ONGOING:
@@ -255,7 +270,7 @@ def test_a_fight_ends_and_the_slain_leave_the_map(game):
             events = battle.target(battle.pending.groups[0])
         game.battle_events(events)
     assert battle.state == combat.WON
-    assert game.creature_at(foe.x, foe.y) is None and (foe.x, foe.y, foe.z) in game.slain
+    assert foe.uid not in {c.uid for c in game.sim.creatures()}
     assert all(m.xp > 0 and m.level == 1 for m in game.rpg.members)      # levels wait for the level-up screen
     game.end_battle()
     assert game.battle is None and not game.busy

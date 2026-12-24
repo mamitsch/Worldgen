@@ -78,9 +78,11 @@ Pfeiltasten oder WASD, `1` bis `6` wählt die Figur, `Tab` den Reiter, Klick auf
 | `gameui/mapview.py` | Zeichnen der Umgebung, der Weltkarte und des Kampfbilds |
 | `gameui/app.py` | Fenster, Aufteilung, Reiter, Eingaben |
 
-Tiere und Monster der Umgebung kommen aus dem Generator (`area.creatures`): Tiere als Kreise, alles andere
-als Rauten, die Farbe zeigt die Stufe. Die Zelle, in der die Gruppe startet, hat die Startstufe, alle
-anderen die Wildnisstufe. Die Kreaturen stehen noch still.
+Tiere und Monster der Umgebung kommen aus dem Generator und leben in der Lebenssimulation
+(`worldgen.sim.LifeSim`): Jeder Schritt und jede Aktion der Gruppe lässt Spielzeit vergehen, in der sie
+weiterziehen. Tiere als Kreise, alles andere als Rauten, die Farbe zeigt die Stufe. Die Zelle, in der die
+Gruppe startet, hat die Startstufe, alle anderen die Wildnisstufe. Bis zu neun Zellen um die Gruppe sind
+aktiv, weiter entfernte schlafen. Feindliche Wesen kommen von selbst auf die Gruppe zu.
 
 **Erschaffung.** Das Spiel beginnt mit der Charaktererschaffung wie in Wizardry: Volk wählen, Bonuspunkte
 würfeln, Klasse nach Mindestwerten, restliche Punkte auf die Attribute verteilen. Bis zu sechs Figuren,

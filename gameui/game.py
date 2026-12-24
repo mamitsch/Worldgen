@@ -13,6 +13,7 @@ from worldgen.stages.biomes import Biome
 
 from . import combat
 from worldgen import rpg
+from worldgen.sim import LifeSim
 
 from .creation import Creation
 from .party import Character, Item, default_party, view
@@ -21,6 +22,8 @@ _WATER, _ICE = M.mid("water"), M.mid("ice")
 _RESOURCE_CLASSES = (M.ORE, M.GEM, M.MINERAL, M.ARCANE)
 _COMPASS = ("east", "south-east", "south", "south-west", "west", "north-west", "north", "north-east")
 MINUTES_PER_STEP = 1
+ACTIVE_CELLS = 9                        # cells the simulation keeps running around the party
+MAX_SIM_MINUTES = 60                    # a long rest is not simulated minute by minute
 LOG_LIMIT = 200
 
 
@@ -72,9 +75,10 @@ class Game:
         self.gathered: set[tuple[int, int]] = set()
         self.revision = 0                                 # bumped when the ground changes, so views redraw
         self._ground: dict[tuple[int, int], Ground] = {}
-        self._cells: dict[tuple[int, int], dict] = {}     # cell -> {(x, y): Creature} on the surface
+        self.sim = LifeSim(world)                         # where the creatures are now; the generator only says who lives here
+        self._cells: dict[tuple[int, int], tuple] = {}    # our cell -> the simulation's key, in order of use
+        self._by_cell: dict[tuple[int, int], dict] | None = None   # surface creatures by cell and column; None = stale
         self.cell_levels: dict[tuple[int, int], float] = {}   # cells with their own monster level, the rest is wild
-        self.slain: set[tuple[int, int, int]] = set()     # creatures killed, by position
         self.battle: combat.Battle | None = None          # set while a fight is on; the map gives way to it
         self.encounters = 0
         tx, ty = start_tile if start_tile is not None else self.pick_start_tile()
@@ -190,25 +194,47 @@ class Game:
         side = self.cfg.embark_size * self.cfg.chunk_size
         return gx // side, gy // side
 
-    def creatures_in_cell(self, cell: tuple[int, int]) -> dict:
-        """Animals and monsters on the surface of a cell, by voxel column. Computed once per cell, on demand."""
+    def _wake_cell(self, cell: tuple[int, int]) -> tuple[int, int] | None:
+        """Have the simulation run a cell. Returns the cell with x wrapped, or None outside the world."""
         cfg, e = self.cfg, self.cfg.embark_size
         cx, cy = cell
         if cfg.wrap_x:
             cx %= cfg.region_width // e
         if not 0 <= cy < cfg.region_height // e or not 0 <= cx < cfg.region_width // e:
+            return None
+        if (cx, cy) in self._cells:
+            self._cells[(cx, cy)] = self._cells.pop((cx, cy))          # most recently used last
+            return cx, cy
+        area = self.world.area(cx * e, cy * e, e, e, level=self.cell_levels.get((cx, cy), 0))
+        self._cells[(cx, cy)] = self.sim.activate(0, 0, area=area)
+        home = self.cell_of(self.x, self.y)
+        while len(self._cells) > ACTIVE_CELLS:                         # far cells go to sleep as they are
+            old = next(k for k in self._cells if k != home)
+            self.sim.deactivate(self._cells.pop(old))
+        self._by_cell = None
+        return cx, cy
+
+    def creatures_in_cell(self, cell: tuple[int, int]) -> dict:
+        """Animals and monsters on the surface of a cell right now, by voxel column."""
+        cell = self._wake_cell(cell)
+        if cell is None:
             return {}
-        found = self._cells.get((cx, cy))
-        if found is None:
-            area = self.world.area(cx * e, cy * e, e, e, level=self.cell_levels.get((cx, cy), 0))
-            found = {}
-            for c in area.creatures:
-                if c.layer == 0 and (c.x, c.y) not in found and (c.x, c.y, c.z) not in self.slain:
-                    found[(c.x, c.y)] = c
-            if len(self._cells) > 24:
-                self._cells.pop(next(iter(self._cells)))
-            self._cells[(cx, cy)] = found
-        return found
+        if self._by_cell is None:
+            self._by_cell = {}
+            for (gx, gy), c in self.sim.positions(layer=0).items():
+                self._by_cell.setdefault(self.cell_of(gx, gy), {})[(gx, gy)] = c
+        return self._by_cell.get(cell, {})
+
+    def pass_time(self, minutes: int) -> None:
+        """Game time passes, and the creatures of the active cells live through it."""
+        self.minutes += minutes
+        self.sim.set_actors([(self.x, self.y, 0)])
+        self.sim.advance(min(minutes, MAX_SIM_MINUTES), night=self.night)
+        self._by_cell = None
+
+    @property
+    def night(self) -> bool:
+        return not 6 * 60 <= self.minutes % 1440 < 20 * 60
 
     def creature_at(self, gx: int, gy: int):
         gx = self.wrap(gx)
@@ -233,16 +259,19 @@ class Game:
 
     @staticmethod
     def hostile(creature) -> bool:
-        """Ordinary wildlife leaves the party alone; everything else attacks on sight."""
+        """Whether it attacks on sight. The simulation knows each creature's temper."""
+        temper = getattr(creature, "temper", None)
+        if temper is not None:
+            return temper == "hostile"
         species = fauna_data.BY_KEY.get(creature.species)
         return species is None or not species.benign
 
     def start_battle(self, creature) -> None:
         """Fight a creature together with its pack and any other hostile creature close by."""
         near = self.creatures_near(8)
-        foes = [c for d, _dx, _dy, c in near
-                if c is creature or c.group == creature.group or (d <= 3 and self.hostile(c))]
-        foes.sort(key=lambda c: c is not creature)
+        uid = getattr(creature, "uid", None)
+        foes = [c for d, _dx, _dy, c in near if c.group == creature.group or (d <= 3 and self.hostile(c))]
+        foes = [creature] + [c for c in foes if c is not creature and (uid is None or getattr(c, "uid", None) != uid)]
         self.encounters += 1
         self.battle = combat.Battle(self.rpg, foes, seed=hash((self.cfg.seed, self.x, self.y, self.encounters)) & 0x7FFFFFFF)
         self.say("An encounter! " + ", ".join(g.name for g in self.battle.groups) + ".")
@@ -266,12 +295,10 @@ class Game:
         if getattr(b, "settled", False):
             return
         b.settled = True
-        self.minutes += b.round
+        self.pass_time(b.round)
         for c in b.slain():
-            self.slain.add((c.x, c.y, c.z))
-            for cell in self._cells.values():
-                if cell.get((c.x, c.y)) is c:
-                    del cell[(c.x, c.y)]
+            self.sim.remove(getattr(c, "uid", -1))
+        self._by_cell = None
         if b.state == combat.WON:
             for m in self.rpg.members:
                 if m.alive:
@@ -283,7 +310,7 @@ class Game:
             for m in self.rpg.members:
                 if not m.alive:
                     m.revive(1)
-            self.minutes += 6 * 60
+            self.pass_time(6 * 60)
         self.refresh()
 
     def end_battle(self) -> None:
@@ -415,9 +442,16 @@ class Game:
         if g.water[lx, ly]:
             self.say("Deep water blocks the way.")
             return False
+        blocker = self.creature_at(nx, ny)
+        if blocker is not None:
+            if self.hostile(blocker):
+                self.start_battle(blocker)
+            else:
+                self.say(f"A {nice(blocker.species)} is in the way.")
+            return False
         before = self.tile_xy
         self.x, self.y = self.wrap(nx), ny
-        self.minutes += MINUTES_PER_STEP
+        self.pass_time(MINUTES_PER_STEP)
         if self.tile_xy != before and self.place_name() != self.place_name(before):
             self.say(f"The party enters {self.place_name()}.")
         self.grace = max(0, getattr(self, "grace", 0) - 1)
@@ -467,7 +501,7 @@ class Game:
     def search(self, radius: int = 10) -> None:
         if self.busy:
             return
-        self.minutes += 10
+        self.pass_time(10)
         found: dict[str, tuple[float, int, int]] = {}
         for dy in range(-radius, radius + 1):
             for dx in range(-radius, radius + 1):
@@ -505,7 +539,7 @@ class Game:
         else:
             self.gathered.add((self.x, self.y))
             self.revision += 1
-            self.minutes += 5
+            self.pass_time(5)
             name = nice(plant.species).title()
             self.forage[name] = self.forage.get(name, 0) + 1
             self.refresh()
@@ -515,14 +549,14 @@ class Game:
         if self.busy:
             return
         self.rpg.rest()
-        self.minutes += 8 * 60
+        self.pass_time(8 * 60)
         self.refresh()
         self.say("The party makes camp and rests for eight hours.")
 
     def wait(self) -> None:
         if self.busy:
             return
-        self.minutes += 10
+        self.pass_time(10)
         self.say("The party waits a while.")
 
     def attack(self) -> None:
@@ -556,7 +590,7 @@ class Game:
         except ValueError as err:
             self.say(str(err).capitalize() + ".")
             return
-        self.minutes += 1
+        self.pass_time(1)
         for e in events:
             if e.kind == "utility":
                 self.say(f"{c.name} casts {spell.name}. {chosen.description.capitalize()}.")
@@ -591,7 +625,7 @@ class Game:
             except ValueError as err:
                 self.say(str(err).capitalize() + ".")
             else:
-                self.minutes += 1
+                self.pass_time(1)
                 self.say(f"{c.name} uses the {item.name}.")
                 for e in events:
                     if e.text:
@@ -625,7 +659,7 @@ class Game:
         if not self.place_in_tile(tx, ty):
             self.say("There is no dry ground to stand on there.")
             return
-        self.minutes += int(dist * 6 * 60)
+        self.pass_time(int(dist * 6 * 60))
         self.mode = "local"
         self.cursor = None
         self.say(f"After {dist * 6:.0f} hours on the road the party reaches {self.place_name()}.")
