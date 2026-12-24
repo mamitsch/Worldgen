@@ -7,9 +7,11 @@ from typing import Callable
 import numpy as np
 
 from worldgen import World
+from worldgen.data import fauna as fauna_data
 from worldgen.data import materials as M
 from worldgen.stages.biomes import Biome
 
+from . import combat
 from .party import Character, Item, demo_party
 
 _WATER, _ICE = M.mid("water"), M.mid("ice")
@@ -63,6 +65,9 @@ class Game:
         self._ground: dict[tuple[int, int], Ground] = {}
         self._cells: dict[tuple[int, int], dict] = {}     # cell -> {(x, y): Creature} on the surface
         self.cell_levels: dict[tuple[int, int], float] = {}   # cells with their own monster level, the rest is wild
+        self.slain: set[tuple[int, int, int]] = set()     # creatures killed, by position
+        self.battle: combat.Battle | None = None          # set while a fight is on; the map gives way to it
+        self.encounters = 0
         tx, ty = start_tile if start_tile is not None else self.pick_start_tile()
         self.x, self.y = 0, 0
         self.place_in_tile(tx, ty)
@@ -152,7 +157,7 @@ class Game:
             area = self.world.area(cx * e, cy * e, e, e, level=self.cell_levels.get((cx, cy), 0))
             found = {}
             for c in area.creatures:
-                if c.layer == 0 and (c.x, c.y) not in found:
+                if c.layer == 0 and (c.x, c.y) not in found and (c.x, c.y, c.z) not in self.slain:
                     found[(c.x, c.y)] = c
             if len(self._cells) > 24:
                 self._cells.pop(next(iter(self._cells)))
@@ -179,6 +184,80 @@ class Game:
                     if abs(dx) <= radius and abs(dy) <= radius:
                         out.append((float(np.hypot(dx, dy)), dx, dy, c))
         return sorted(out, key=lambda t: t[0])
+
+    @staticmethod
+    def hostile(creature) -> bool:
+        """Ordinary wildlife leaves the party alone; everything else attacks on sight."""
+        species = fauna_data.BY_KEY.get(creature.species)
+        return species is None or not species.benign
+
+    def start_battle(self, creature) -> None:
+        """Fight a creature together with its pack and any other hostile creature close by."""
+        near = self.creatures_near(8)
+        foes = [c for d, _dx, _dy, c in near
+                if c is creature or c.group == creature.group or (d <= 3 and self.hostile(c))]
+        groups = combat.group_creatures(foes)
+        self.encounters += 1
+        encounter = combat.PlaceholderEncounter(self.party, groups, seed=hash((self.cfg.seed, self.x, self.y, self.encounters)))
+        self.battle = combat.Battle(self.party, encounter)
+        self.active = self.battle.current if self.battle.current is not None else self.active
+        self.say("An encounter! " + ", ".join(g.name for g in groups) + ".")
+
+    def battle_events(self, events: list[str]) -> None:
+        """Log a round and settle the fight once it is over."""
+        b = self.battle
+        for e in events:
+            self.say(e)
+        if b is None:
+            return
+        if events:
+            self.minutes += 1
+        if b.state == combat.ONGOING:
+            if b.current is not None:
+                self.active = b.current
+            return
+        if getattr(b, "settled", False):
+            return
+        b.settled = True
+        for c in b.slain():
+            self.slain.add((c.x, c.y, c.z))
+            for cell in self._cells.values():
+                if cell.get((c.x, c.y)) is c:
+                    del cell[(c.x, c.y)]
+        if b.state == combat.WON:
+            alive = [c for c in self.party if c.alive]
+            share = b.encounter.xp // max(1, len(alive))
+            for c in alive:
+                c.xp += share
+            self.say(f"Victory! Each survivor gains {share} experience.")
+        elif b.state == combat.FLED:
+            self.say("The party escapes.")
+        else:
+            self.say("The party is beaten and left for dead. Hours later it comes to.")
+            for c in self.party:
+                c.hp = max(c.hp, 1)
+            self.minutes += 6 * 60
+
+    def end_battle(self) -> None:
+        """Leave the combat screen once the fight is decided."""
+        if self.battle is not None and self.battle.state != combat.ONGOING:
+            fled = self.battle.state != combat.WON
+            self.battle = None
+            if fled:                                   # step away so the same pack does not pounce at once
+                for dx, dy in ((0, 4), (4, 0), (0, -4), (-4, 0), (3, 3), (-3, -3), (3, -3), (-3, 3)):
+                    if self.walkable(self.x + dx, self.y + dy) and not self._hostile_near(self.x + dx, self.y + dy):
+                        self.x, self.y = self.wrap(self.x + dx), self.y + dy
+                        break
+                else:
+                    self.grace = 3
+
+    def _hostile_near(self, gx: int, gy: int):
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                c = self.creature_at(gx + dx, gy + dy)
+                if c is not None and self.hostile(c):
+                    return c
+        return None
 
     def danger_level(self) -> float:
         """Monster level of the ground the party stands on."""
@@ -238,7 +317,7 @@ class Game:
 
     # ---------------------------------------------------------- actions ----
     def move(self, dx: int, dy: int) -> bool:
-        if self.mode != "local":
+        if self.mode != "local" or self.battle is not None:
             return False
         nx, ny = self.x + dx, self.y + dy
         col = self.column(nx, ny)
@@ -254,6 +333,10 @@ class Game:
         self.minutes += MINUTES_PER_STEP
         if self.tile_xy != before and self.place_name() != self.place_name(before):
             self.say(f"The party enters {self.place_name()}.")
+        self.grace = max(0, getattr(self, "grace", 0) - 1)
+        foe = None if self.grace else self._hostile_near(self.x, self.y)
+        if foe is not None:
+            self.start_battle(foe)
         return True
 
     def describe(self, gx: int, gy: int) -> str:
@@ -295,6 +378,8 @@ class Game:
                  f"{t.rainfall_mm:.0f} mm rain, {t.alignment}.")
 
     def search(self, radius: int = 10) -> None:
+        if self.battle is not None:
+            return
         self.minutes += 10
         found: dict[str, tuple[float, int, int]] = {}
         for dy in range(-radius, radius + 1):
@@ -323,6 +408,8 @@ class Game:
             self.say(f"Found {nice(key)} {where}.")
 
     def gather(self) -> None:
+        if self.battle is not None:
+            return
         plant = self.plant_at(self.x, self.y)
         if plant is None:
             self.say("Nothing grows here that could be gathered.")
@@ -337,6 +424,8 @@ class Game:
             self.say(f"{self.character.name} gathers {nice(plant.species)}.")
 
     def rest(self) -> None:
+        if self.battle is not None:
+            return
         for c in self.party:
             if c.alive:
                 c.rest()
@@ -344,19 +433,23 @@ class Game:
         self.say("The party makes camp and rests for eight hours.")
 
     def wait(self) -> None:
+        if self.battle is not None:
+            return
         self.minutes += 10
         self.say("The party waits a while.")
 
     def attack(self) -> None:
+        if self.battle is not None or self.mode != "local":
+            return
         near = [t for t in self.creatures_near(1) if t[0] > 0] or self.creatures_near(0)
         if not near:
             self.say("No creature within reach. Step next to one first.")
             return
-        c = near[0][3]
-        self.say(f"{self.character.name} squares up to the {nice(c.species)} (level {c.level}). "
-                 "Combat arrives with the character and combat system.")
+        self.start_battle(near[0][3])
 
     def cast(self) -> None:
+        if self.battle is not None:
+            return
         c = self.character
         if not c.spells:
             self.say(f"{c.name} knows no spells.")
@@ -377,6 +470,8 @@ class Game:
             self.say(f"{c.name} casts {spell.name}. Without a target it fades away.")
 
     def use(self) -> None:
+        if self.battle is not None:
+            return
         c = self.character
         if not c.inventory:
             self.say(f"{c.name} carries nothing.")
@@ -401,12 +496,16 @@ class Game:
             self.say(f"{c.name} turns the {item.name} over. Nothing happens.")
 
     def toggle_map(self) -> None:
+        if self.battle is not None:
+            return
         self.mode = "world" if self.mode == "local" else "local"
         if self.mode == "world":
             self.world_cursor = self.tile_xy
             self.say("World map. Click a tile to inspect it, then Travel to go there.")
 
     def travel(self) -> None:
+        if self.battle is not None:
+            return
         if self.mode != "world" or self.world_cursor is None:
             self.say("Open the world map and pick a destination first.")
             return

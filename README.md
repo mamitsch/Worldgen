@@ -73,15 +73,24 @@ Pfeiltasten oder WASD, `1` bis `6` wählt die Figur, `Tab` den Reiter, Klick auf
 | --- | --- |
 | `gameui/party.py` | Sichtmodell der Gruppe (`Character`, `Item`, `Spell`, `Skill`) und Platzhalter-Gruppe |
 | `gameui/game.py` | Spielzustand und Aktionen, ohne pygame: Bewegen, Umsehen, Suchen, Sammeln, Rasten, Reisen |
-| `gameui/mapview.py` | Zeichnen der Umgebung und der Weltkarte |
+| `gameui/combat.py` | Kampfablauf ohne pygame: Befehle je Figur, Ziele, Runden; Platzhalter-Würfel |
+| `gameui/mapview.py` | Zeichnen der Umgebung, der Weltkarte und des Kampfbilds |
 | `gameui/app.py` | Fenster, Aufteilung, Reiter, Eingaben |
 
 Tiere und Monster der Umgebung kommen aus dem Generator (`area.creatures`): Tiere als Kreise, alles andere
 als Rauten, die Farbe zeigt die Stufe. Die Zelle, in der die Gruppe startet, hat die Startstufe, alle
 anderen die Wildnisstufe. Die Kreaturen stehen noch still.
 
-Die Gruppe ist ein Platzhalter im Stil von Wizardry 7. Kampf (`Attack`) und Zauberwirkung (`Cast`) werden
-angeschlossen, sobald das Charakter- und Kampfsystem da ist; neue Aktionen kommen in `default_actions()`.
+**Kampf.** Tritt die Gruppe neben ein feindliches Wesen (alles außer gewöhnlichen Tieren) oder greift
+sie mit `Attack` an, weicht die Karte dem Kampfbild: die Gegner in bis zu vier Gruppen, rechts bleibt die
+Gruppe. Wie in Wizardry bekommt jede Figur der Reihe nach einen Befehl (Fight, Parry, Spell, Use, Run),
+die Aktionsleiste zeigt immer die Befehle der Figur, die dran ist. Danach läuft die Runde ab und steht im
+Protokoll. `gameui/combat.py` trennt den Ablauf (`Battle`) von den Würfeln (`PlaceholderEncounter`, nur
+ein Platzhalter, bis das Charakter- und Kampfsystem angeschlossen ist). `python -m gameui --battle`
+startet direkt in einem Kampf.
+
+Die Gruppe ist ein Platzhalter im Stil von Wizardry 7. Die echten Regeln werden angeschlossen, sobald das
+Charakter- und Kampfsystem da ist; neue Aktionen kommen in `default_actions()`.
 
 ## Maßstab (wie Dwarf Fortress)
 

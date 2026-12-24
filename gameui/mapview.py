@@ -228,3 +228,146 @@ class WorldMap:
         c = centre(*game.tile_xy)
         pygame.draw.circle(screen, (20, 16, 12), c, dot + 4, 2)
         pygame.draw.circle(screen, (244, 200, 72), c, dot + 3, 2)
+
+
+# ------------------------------------------------------------- combat ----
+_FAMILY = {"animal": "beast", "giant": "beast", "monster": "beast", "animal_person": "person", "humanoid": "person",
+           "outlaw": "person", "undead": "undead", "demon": "demon", "slime": "slime", "construct": "construct",
+           "elemental": "elemental", "dragon": "dragon"}
+_INK = (18, 14, 12)
+
+
+def species_colour(species: str, kind: str) -> tuple[int, int, int]:
+    """A steady colour per species, in a range that suits its kind."""
+    h = sum((i + 1) * ord(ch) for i, ch in enumerate(species))
+    base = {"undead": (196, 200, 186), "slime": (96, 190, 110), "construct": (150, 150, 162), "elemental": (236, 150, 60),
+            "demon": (176, 52, 52), "dragon": (70, 140, 96)}.get(kind, (150, 112, 76))
+    return tuple(max(30, min(245, v + (h >> (4 * k)) % 61 - 30)) for k, v in enumerate(base))
+
+
+def draw_figure(screen: pygame.Surface, kind: str, colour, cx: int, base: int, h: int, flying: bool = False) -> None:
+    """A plain silhouette built from a few shapes, standing on ``base`` and ``h`` pixels tall."""
+    family = _FAMILY.get(kind, "beast")
+    dark = tuple(int(v * 0.6) for v in colour)
+    o = max(2, h // 28)                                   # outline width
+    if flying:
+        base -= h // 3
+        wing = [(cx, base - h * 0.55), (cx - h * 0.75, base - h * 0.95), (cx - h * 0.45, base - h * 0.45)]
+        for side in (1, -1):
+            pts = [(cx + (x - cx) * side, y) for x, y in wing]
+            pygame.draw.polygon(screen, dark, pts)
+            pygame.draw.polygon(screen, _INK, pts, o)
+
+    def ellipse(x, y, w, hh, c=colour):
+        r = pygame.Rect(int(cx + x - w / 2), int(base - y - hh / 2), int(w), int(hh))
+        pygame.draw.ellipse(screen, c, r)
+        pygame.draw.ellipse(screen, _INK, r, o)
+
+    def box(x, y, w, hh, c=colour):
+        r = pygame.Rect(int(cx + x - w / 2), int(base - y - hh / 2), int(w), int(hh))
+        pygame.draw.rect(screen, c, r, border_radius=o)
+        pygame.draw.rect(screen, _INK, r, o, border_radius=o)
+
+    def eyes(x, y, gap, c=(250, 236, 150)):
+        for s in (-1, 1):
+            pygame.draw.circle(screen, _INK, (int(cx + x + s * gap), int(base - y)), max(2, h // 22))
+            pygame.draw.circle(screen, c, (int(cx + x + s * gap), int(base - y)), max(1, h // 40))
+
+    if family == "slime":
+        ellipse(0, h * 0.22, h * 0.95, h * 0.44)
+        ellipse(-h * 0.05, h * 0.42, h * 0.55, h * 0.36)
+        eyes(-h * 0.05, h * 0.45, h * 0.1)
+    elif family == "construct":
+        for s in (-1, 1):
+            box(s * h * 0.15, h * 0.14, h * 0.16, h * 0.28, dark)
+            box(s * h * 0.36, h * 0.5, h * 0.14, h * 0.4, dark)
+        box(0, h * 0.5, h * 0.52, h * 0.46)
+        box(0, h * 0.86, h * 0.3, h * 0.24)
+        eyes(0, h * 0.88, h * 0.07, (120, 220, 250))
+    elif family == "elemental":
+        pts = [(cx - h * 0.3, base), (cx - h * 0.36, base - h * 0.4), (cx - h * 0.14, base - h * 0.62),
+               (cx - h * 0.1, base - h * 0.95), (cx + h * 0.12, base - h * 0.66), (cx + h * 0.3, base - h * 0.8),
+               (cx + h * 0.36, base - h * 0.3), (cx + h * 0.26, base)]
+        pygame.draw.polygon(screen, colour, pts)
+        pygame.draw.polygon(screen, _INK, pts, o)
+        ellipse(0, h * 0.25, h * 0.3, h * 0.36, (250, 226, 130))
+        eyes(0, h * 0.42, h * 0.08, (255, 255, 255))
+    elif family in ("person", "undead", "demon"):
+        for s in (-1, 1):
+            box(s * h * 0.1, h * 0.2, h * 0.14, h * 0.4, dark)
+            box(s * h * 0.27, h * 0.56, h * 0.11, h * 0.36, dark)
+        box(0, h * 0.58, h * 0.4, h * 0.4)
+        ellipse(0, h * 0.88, h * 0.28, h * 0.26)
+        if family == "demon":
+            for s in (-1, 1):
+                pts = [(cx + s * h * 0.08, base - h * 0.98), (cx + s * h * 0.24, base - h * 1.14), (cx + s * h * 0.15, base - h * 0.93)]
+                pygame.draw.polygon(screen, dark, pts)
+                pygame.draw.polygon(screen, _INK, pts, o)
+        eyes(0, h * 0.9, h * 0.06, (20, 20, 20) if family == "undead" else (250, 236, 150))
+    else:                                                 # beast and dragon: a body on four legs, head to the left
+        for x in (-0.3, -0.16, 0.16, 0.3):
+            box(x * h, h * 0.15, h * 0.1, h * 0.3, dark)
+        if family == "dragon":
+            pts = [(cx, base - h * 0.6), (cx + h * 0.5, base - h * 1.15), (cx + h * 0.42, base - h * 0.55)]
+            pygame.draw.polygon(screen, dark, pts)
+            pygame.draw.polygon(screen, _INK, pts, o)
+        pts = [(cx + h * 0.4, base - h * 0.5), (cx + h * 0.72, base - h * 0.62), (cx + h * 0.42, base - h * 0.36)]
+        pygame.draw.polygon(screen, dark, pts)
+        pygame.draw.polygon(screen, _INK, pts, o)
+        ellipse(0, h * 0.46, h * 0.9, h * 0.44)
+        ellipse(-h * 0.46, h * 0.68, h * 0.38, h * 0.32)
+        eyes(-h * 0.5, h * 0.72, h * 0.07)
+
+
+class BattleView:
+    """The fight seen from the party: the monster groups stand where the map was."""
+
+    def __init__(self, game: Game):
+        self.game = game
+        self.group_rects: list[tuple[pygame.Rect, int]] = []
+
+    def draw(self, screen: pygame.Surface, rect: pygame.Rect, highlight: bool, floor: int | None = None) -> None:
+        """``floor`` is the lowest y the figures may stand on (the group list covers what is below)."""
+        game, battle = self.game, self.game.battle
+        tx, ty = game.tile_xy
+        ground = _BIOME_COLOUR.get(Biome(int(game.world.fields["biome"][ty, tx])), (110, 120, 80))
+        clip = screen.get_clip()
+        screen.set_clip(rect)
+        horizon = rect.y + int(rect.h * 0.42)
+        night = not 6 * 60 <= game.minutes % 1440 < 20 * 60
+        for k in range(8):                                  # sky in bands, ground darker towards the horizon
+            y0 = rect.y + (horizon - rect.y) * k // 8
+            sky = (20 + 3 * k, 24 + 4 * k, 48 + 6 * k) if night else (96 + 12 * k, 140 + 9 * k, 196 + 5 * k)
+            screen.fill(sky, (rect.x, y0, rect.w, (horizon - rect.y) // 8 + 1))
+        for k in range(8):
+            y0 = horizon + (rect.bottom - horizon) * k // 8
+            f = (0.45 + 0.07 * k) * (0.6 if night else 1.0)
+            screen.fill(tuple(int(v * f) for v in ground), (rect.x, y0, rect.w, (rect.bottom - horizon) // 8 + 1))
+        floor = rect.bottom if floor is None else floor
+        self.group_rects = []
+        groups = [(i, g) for i, g in enumerate(battle.groups) if g.alive]
+        n = len(groups)
+        mouse = pygame.mouse.get_pos()
+        for rank, (i, g) in reversed(list(enumerate(groups))):        # back ranks first, the front group last and largest
+            depth = rank / max(1, n - 1) if n > 1 else 0.0
+            alive = g.alive
+            h = int(rect.h * (0.27 - 0.13 * depth))
+            h = min(h, int((rect.w * 0.8) / (len(alive) * 1.5)))       # a large pack still fits side by side
+            front = floor - 22
+            base = int(front - (front - horizon - rect.h * 0.04) * depth)
+            step = int(h * 1.5)
+            shift = int(rect.w * 0.1) * (0 if n == 1 else (-1 if rank % 2 == 0 else 1))
+            x0 = rect.centerx - step * (len(alive) - 1) // 2 + shift
+            box = pygame.Rect(x0 - step // 2, base - int(h * 1.3), step * len(alive), int(h * 1.3) + 26)
+            if highlight and box.collidepoint(mouse):
+                pygame.draw.rect(screen, (250, 240, 200), box.inflate(8, 8), 2, border_radius=6)
+            colour = species_colour(g.species, g.kind)
+            for k, m in enumerate(alive):
+                cx = x0 + k * step
+                pygame.draw.ellipse(screen, (0, 0, 0), (cx - h * 0.45, base - h * 0.06, h * 0.9, h * 0.14))
+                draw_figure(screen, g.kind, colour, cx, base, h, g.flying)
+                bar = pygame.Rect(cx - h // 4, base + 8, h // 2, 5)
+                pygame.draw.rect(screen, _INK, bar)
+                pygame.draw.rect(screen, (190, 60, 50), (bar.x, bar.y, max(1, bar.w * m.hp // max(1, m.hp_max)), bar.h))
+            self.group_rects.append((box, i))
+        screen.set_clip(clip)
