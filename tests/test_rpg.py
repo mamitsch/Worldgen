@@ -272,6 +272,8 @@ def test_rows_and_reach():
     assert fight.options(kara)["attack_groups"] == [0, 1]         # spear
     assert fight.options(miu)["attack_groups"] == []              # dagger from the back row
     miu.equip("short_bow")
+    assert fight.options(miu)["attack_groups"] == []              # a bow without arrows is no use
+    miu.give("arrow", 20)
     assert fight.options(miu)["attack_groups"] == [0, 1]
     ev = fight.round({m: Defend() for m in party} | {odo: Attack(0)})
     assert any(e.kind == "wait" and e.actor is odo for e in ev)   # mace cannot reach from the back

@@ -34,6 +34,7 @@ class AttackProfile:
     area: bool = False              # hits a whole group, no to-hit roll (breath)
     stamina: int = 1                # stamina per swing
     offhand: bool = False
+    uses: str | None = None         # key of the stack one piece of which each swing uses up
 
 
 class Actor:
@@ -189,6 +190,10 @@ class Actor:
         before = self.stamina
         self.stamina = min(self.max_stamina, self.stamina + max(0, int(amount)))
         return self.stamina - before
+
+    def regen(self) -> int:
+        """Hit points regained (or lost, if negative) at the end of each round."""
+        return 1 + self.level // 6 if "regeneration" in self.abilities else 0
 
     def tick_conditions(self) -> list[str]:
         """End of round: count durations down, return the conditions that ended."""

@@ -237,6 +237,8 @@ def cast(caster: Actor, spell: Spell, power: int, targets: list[Actor], rng, rul
 
     else:   # utility
         ev.append(Event("utility", caster, None, power, p.get("what", ""), spell.key))
+        if spell.key == "remove_curse":
+            ev += lift_curses(caster, targets)
     return ev
 
 
@@ -263,7 +265,7 @@ def cast_outside_combat(caster, spell: Spell, power: int = 1, target: Actor | No
 
 def use_item_outside_combat(user, item, target: Actor | None = None, party=None, rng=None,
                             rules: Rules = DEFAULT_RULES) -> list[Event]:
-    """Drink a potion, read a scroll or play an instrument in camp. Costs no spell points.
+    """Drink a potion, read a scroll, wave a wand or play an instrument in camp. Costs no spell points.
 
     ``item``: an ``Item`` from the user's inventory, or its key. Consumables are used up.
     A scroll can be misread (Scribe) and an instrument misplayed (Music), as in a fight.
@@ -275,10 +277,10 @@ def use_item_outside_combat(user, item, target: Actor | None = None, party=None,
     it = next((i for i in inv if i.key == item), None) if isinstance(item, str) else item
     if it is None or it not in inv:
         raise ValueError(f"{user.name} does not carry that item")
-    if not it.spell:
+    if not it.usable:
         raise ValueError(f"{it.name} cannot be used")
-    sp = get_spell(it.spell)
-    if sp.hostile:
+    sp = get_spell(it.spell) if it.spell else None
+    if sp is not None and sp.hostile:
         raise ValueError(f"{it.name} can only be used in battle")
     if not user.can_act:
         raise ValueError(f"{user.name} is in no state to use anything")
@@ -291,13 +293,49 @@ def use_item_outside_combat(user, item, target: Actor | None = None, party=None,
         user.use_skill("music", rng, rules)
         if not ok:
             return [Event("fizzle", user, None, text=f"{user.name} plays a sour note.", detail=it.key)]
-    elif it.kind == "scroll":
+    elif it.kind == "scroll" and sp is not None:
         if rng.randint(1, 100) > clamp(50 + user.skill("scribe") + user.level * 3 - sp.level * 5, 5, 97):
             inv.remove(it)
             return [Event("fizzle", user, None, text=f"{user.name} misreads the {it.name}.", detail=it.key)]
     ev.append(Event("use", user, target, text=f"{user.name} uses {it.name}.", detail=it.key))
-    if it.consumable:
-        inv.remove(it)
+    wear_out(user, it, rng, ev)
+    if sp is None:
+        return ev + item_effect(user, it, [target or user])
     members = list(party.members if hasattr(party, "members") else party or [user])
     targets = members if sp.target == "party" else [target or user] if sp.target == "ally" else [user]
     return ev + cast(user, sp, it.power, targets, rng, rules, free=True)
+
+
+use_item = use_item_outside_combat
+
+
+def wear_out(user, it, rng, ev: list) -> None:
+    """Take a used item out of the pack: consumables always, wands with their ``breaks`` chance."""
+    if it.consumable:
+        user.inventory.remove(it)
+    elif it.breaks and rng.randint(1, 100) <= it.breaks:
+        user.inventory.remove(it)
+        ev.append(Event("item_broke", user, None, text=f"The {it.name} crumbles to dust.", detail=it.key))
+
+
+def item_effect(user, it, targets: list[Actor]) -> list[Event]:
+    """Use effects that are not spells. ``mana``: 4 spell points per power level in every realm."""
+    ev: list[Event] = []
+    if it.effect == "mana":
+        for t in targets:
+            n = t.restore_spell_points(4 * it.power) if t.alive and hasattr(t, "restore_spell_points") else 0
+            ev.append(Event("mana", user, t, n, f"{t.name} recovers {n} spell points." if n
+                            else f"{it.name} does nothing for {t.name}.", it.key))
+    else:
+        raise ValueError(f"unknown item effect {it.effect!r}")
+    return ev
+
+
+def lift_curses(caster, targets: list[Actor]) -> list[Event]:
+    """Remove Curse: cursed things the targets wear crumble and are gone."""
+    ev: list[Event] = []
+    for t in targets:
+        for it in (t.remove_curse() if hasattr(t, "remove_curse") else []):
+            ev.append(Event("curse_lifted", caster, t, text=f"The {it.name} falls from {t.name} and crumbles.",
+                            detail=it.key))
+    return ev
