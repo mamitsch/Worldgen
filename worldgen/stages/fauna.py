@@ -211,7 +211,7 @@ def populate(world: World, area) -> list[Creature]:
         elif stream == "air":
             chance = np.full(len(ax), 0.10)
         elif stream == "water":
-            chance = np.full(len(ax), 0.55)
+            chance = np.full(len(ax), 0.22)
         else:
             chance = np.full(len(ax), 0.30)
         spawn = inside & (_lattice(hx, ccy, zero + 3, seed) < chance * density)
