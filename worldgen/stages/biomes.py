@@ -1,12 +1,17 @@
 """Stage 5 - biomes and named regions.
 
 The classification follows Dwarf Fortress: elevation decides ocean and
-mountain, freezing temperatures give tundra or glacier, everything else is
-looked up from rainfall and drainage, with temperature picking tropical and
-boreal variants. Rainfall is first corrected for evaporation (cold air needs
-less rain to stay wet) and then mapped onto DF's 0-100 scale so that DF's
-thresholds line up with real ones: 10 = 250 mm (desert line), 33 = 600 mm,
-66 = 1100 mm (closed forest), 100 = 2500 mm.
+mountain, cold gives tundra or glacier, everything else is looked up from
+rainfall and drainage, with temperature picking tropical and boreal variants.
+Rainfall is first corrected for evaporation (cold air needs less rain to stay
+wet) and then mapped onto DF's 0-100 scale so that DF's thresholds line up
+with real ones: 10 = 250 mm (desert line), 33 = 600 mm, 66 = 1100 mm (closed
+forest), 100 = 2500 mm.
+
+The temperature limits are the ones climate science uses (Koeppen), read from
+the seasons rather than the annual mean: no month above freezing is permanent
+ice, a warmest season below 10 degrees C grows no trees (tundra), a coldest
+season of 18 degrees C or more is tropical. Mangroves are tropical wet coasts.
 """
 from __future__ import annotations
 
@@ -14,7 +19,7 @@ from enum import IntEnum
 
 import numpy as np
 
-from ..core import components, py_rng
+from ..core import components, pad_grid, py_rng
 from ..model import ALIGNMENT_NAMES, Region, World, WATER_LAKE
 from ..names import make_name
 
@@ -55,6 +60,7 @@ CATEGORIES = sorted(set(CATEGORY.values()))
 _REGION_NOUN = {"ocean": "Sea", "lake": "Waters", "glacier": "Ice", "tundra": "Barrens", "mountain": "Peaks",
                 "desert": "Wastes", "grassland": "Plains", "hills": "Hills", "wetland": "Fens", "forest": "Woods"}
 MOUNTAIN_LINE_M = 2000.0
+HILL_SLOPE_M = 130.0           # metres of relief per world tile
 
 
 def run(world: World) -> None:
@@ -62,30 +68,38 @@ def run(world: World) -> None:
     H, W = world.shape
     f = world.fields
     elev, temp, drain = f["elevation"], f["temperature"], f["drainage"]
-    moisture = f["rainfall"] * np.clip(1 + (15 - temp) / 40.0, 0.6, 1.6)
+    # evaporation roughly doubles every 15 degrees: the same rain keeps a cold land wet and leaves a hot one dry
+    moisture = f["rainfall"] * np.clip(1.6 ** ((15 - temp) / 10.0), 0.6, 2.6)
     rain = np.interp(moisture, [0, 250, 600, 1100, 2500], [0, 10, 33, 66, 100])
     f["moisture"] = rain
     ocean, lake = f["ocean"], f["water"] == WATER_LAKE
-    frozen, tropical, boreal = temp <= -5, temp >= 21, temp < 4
+    summer, winter = f["temp_summer"], f["temp_winter"]
+    icebound, treeless = summer < 0, summer < 10          # permanent ice / too cold for trees
+    tropical, boreal = winter >= 18, (temp < 4) | (winter < -10)
+    rugged = (f["slope"] >= HILL_SLOPE_M) & (elev >= 150)   # hills are relief, not a kind of soil
+    po = pad_grid(ocean, 1, cfg.wrap_x, fill=False)
+    coastal = po[:-2, 1:-1] | po[2:, 1:-1] | po[1:-1, :-2] | po[1:-1, 2:]
     B = Biome
     conds = [
         ocean & (temp <= -2), ocean & tropical, ocean, lake,
-        (elev >= MOUNTAIN_LINE_M) & frozen & (rain >= 20), elev >= MOUNTAIN_LINE_M,
-        frozen & (drain >= 75), frozen,
+        (elev >= MOUNTAIN_LINE_M) & icebound, elev >= MOUNTAIN_LINE_M,
+        icebound, treeless,
+        tropical & coastal & (rain >= 33) & (drain < 50) & (elev < 60),
         (rain < 10) & (drain < 33), (rain < 10) & (drain < 66), rain < 10,
-        (rain < 20) & (drain < 50), (rain < 33) & (drain < 50), rain < 33,
-        (rain < 66) & (drain < 33), (rain < 66) & (drain < 50), rain < 66,
-        (drain < 33) & tropical & (drain < 10), drain < 33,
+        (rain < 33) & rugged, (rain < 20) | ((rain < 33) & (temp < 16)), rain < 33,
+        (rain < 66) & rugged, (rain < 66) & (drain < 33), (rain < 66) & boreal, rain < 66,
+        drain < 33,
         boreal, tropical, drain < 66,
     ]
     picks = [
         B.OCEAN_ARCTIC, B.OCEAN_TROPICAL, B.OCEAN_TEMPERATE, B.LAKE,
         B.GLACIER, B.MOUNTAIN,
         B.GLACIER, B.TUNDRA,
+        B.MANGROVE,
         B.DESERT_SAND, B.DESERT_ROCK, B.BADLANDS,
-        B.GRASSLAND, B.SAVANNA, B.HILLS,
-        B.MARSH, B.SHRUBLAND, B.HILLS,
-        B.MANGROVE, B.SWAMP,
+        B.HILLS, B.GRASSLAND, B.SAVANNA,
+        B.HILLS, B.MARSH, B.TAIGA, B.SHRUBLAND,
+        B.SWAMP,
         B.TAIGA, B.JUNGLE, B.FOREST_CONIFER,
     ]
     biome = np.select(conds, [int(p) for p in picks], default=int(B.FOREST_BROADLEAF)).astype(np.int8)
