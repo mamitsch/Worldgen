@@ -345,12 +345,12 @@ class BattleView:
             screen.fill(tuple(int(v * f) for v in ground), (rect.x, y0, rect.w, (rect.bottom - horizon) // 8 + 1))
         floor = rect.bottom if floor is None else floor
         self.group_rects = []
-        groups = [(i, g) for i, g in enumerate(battle.groups) if g.alive]
+        groups = [(g.index, g) for g in battle.groups]
         n = len(groups)
         mouse = pygame.mouse.get_pos()
         for rank, (i, g) in reversed(list(enumerate(groups))):        # back ranks first, the front group last and largest
             depth = rank / max(1, n - 1) if n > 1 else 0.0
-            alive = g.alive
+            alive = g.members
             h = int(rect.h * (0.27 - 0.13 * depth))
             h = min(h, int((rect.w * 0.8) / (len(alive) * 1.5)))       # a large pack still fits side by side
             front = floor - 22
@@ -368,6 +368,6 @@ class BattleView:
                 draw_figure(screen, g.kind, colour, cx, base, h, g.flying)
                 bar = pygame.Rect(cx - h // 4, base + 8, h // 2, 5)
                 pygame.draw.rect(screen, _INK, bar)
-                pygame.draw.rect(screen, (190, 60, 50), (bar.x, bar.y, max(1, bar.w * m.hp // max(1, m.hp_max)), bar.h))
+                pygame.draw.rect(screen, (190, 60, 50), (bar.x, bar.y, max(1, bar.w * m.hp // max(1, m.max_hp)), bar.h))
             self.group_rects.append((box, i))
         screen.set_clip(clip)

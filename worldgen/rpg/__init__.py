@@ -14,7 +14,7 @@ from .classes import CLASS_BY_KEY, CLASSES, CharacterClass
 from .combat import (Attack, Breathe, Cast, Defend, Dispel, Encounter, Flee, Hide, Result, UseItem,
                      encounter_from_creatures)
 from .items import ITEM_BY_KEY, ITEMS, Item
-from .magic import Event, cast, cast_outside_combat
+from .magic import Event, cast, cast_outside_combat, use_item_outside_combat
 from .monsters import SAMPLE_MONSTERS, Monster, MonsterTemplate
 from .races import PLAYABLE, PROFILE_BY_KEY, RaceProfile
 from .rules import ATTRIBUTES, DEFAULT_RULES, REALMS, Dice, Rules

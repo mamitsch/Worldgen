@@ -12,7 +12,10 @@ from worldgen.data import materials as M
 from worldgen.stages.biomes import Biome
 
 from . import combat
-from .party import Character, Item, demo_party
+from worldgen import rpg
+
+from .creation import Creation
+from .party import Character, Item, default_party, view
 
 _WATER, _ICE = M.mid("water"), M.mid("ice")
 _RESOURCE_CLASSES = (M.ORE, M.GEM, M.MINERAL, M.ARCANE)
@@ -48,10 +51,16 @@ class Action:
 
 
 class Game:
-    def __init__(self, world: World, party: list[Character] | None = None, start_tile: tuple[int, int] | None = None):
+    def __init__(self, world: World, party: "rpg.Party | None" = None, start_tile: tuple[int, int] | None = None,
+                 create: bool = False):
+        """``party``: the rules party to play. ``create``: start on the character creation screen instead."""
         self.world = world
         self.cfg = world.config
-        self.party = party if party is not None else demo_party()
+        self.rpg = party if party is not None else (rpg.Party([]) if create else default_party(world.config.seed))
+        self.creation: Creation | None = Creation(world.config.seed) if create and party is None else None
+        self.levelup: tuple[int, object] | None = None    # (member, what the new level brought) while that screen is open
+        self.forage: dict[str, int] = {}                  # plants gathered, carried by the party as a whole
+        self.party: list[Character] = []                  # what the sheets show; rebuilt by refresh()
         self.active = 0                                   # index of the character whose sheet is open
         self.selected_item = 0
         self.selected_spell = 0
@@ -72,13 +81,50 @@ class Game:
         self.x, self.y = 0, 0
         self.place_in_tile(tx, ty)
         self.cell_levels[self.cell_of(self.x, self.y)] = self.cfg.start_level     # the home cell is the tame one
-        self.say("Placeholder party: the rules engine is not connected yet.")
-        self.say(f"The party sets out in {self.place_name()}.")
+        self.refresh()
+        if self.creation is None:
+            self.say(f"The party sets out in {self.place_name()}.")
+        else:
+            self.say("Create your party: up to six characters.")
 
     # ------------------------------------------------------------ world ----
+    def refresh(self) -> None:
+        """Rebuild what the sheets show from the rules objects. Called after everything that changes them."""
+        members = self.creation.members if self.creation is not None else self.rpg.members
+        self.active = max(0, min(self.active, len(members) - 1))
+        self.party = [view(m, self._forage_items() if i == self.active else None) for i, m in enumerate(members)]
+
+    def _forage_items(self) -> list[Item]:
+        return [Item(name, "plant", qty=n, weight=0.2, description="Gathered on the way. Nobody knows a use for it yet.")
+                for name, n in self.forage.items()]
+
     @property
-    def character(self) -> Character:
-        return self.party[self.active]
+    def character(self) -> Character | None:
+        return self.party[self.active] if self.party else None
+
+    @property
+    def member(self) -> "rpg.Character | None":
+        members = self.creation.members if self.creation is not None else self.rpg.members
+        return members[self.active] if members else None
+
+    @property
+    def busy(self) -> bool:
+        """A screen has taken the place of the map: no walking, no map actions."""
+        return self.battle is not None or self.creation is not None or self.levelup is not None
+
+    def begin_adventure(self) -> bool:
+        """Leave the creation screen with the party made there."""
+        c = self.creation
+        if c is None or not c.members:
+            if c is not None:
+                c.message = "Create at least one character first."
+            return False
+        self.rpg = rpg.Party(c.members)
+        self.creation = None
+        self.active = 0
+        self.refresh()
+        self.say(f"The party sets out in {self.place_name()}.")
+        return True
 
     @property
     def tile_xy(self) -> tuple[int, int]:
@@ -196,60 +242,99 @@ class Game:
         near = self.creatures_near(8)
         foes = [c for d, _dx, _dy, c in near
                 if c is creature or c.group == creature.group or (d <= 3 and self.hostile(c))]
-        groups = combat.group_creatures(foes)
+        foes.sort(key=lambda c: c is not creature)
         self.encounters += 1
-        encounter = combat.PlaceholderEncounter(self.party, groups, seed=hash((self.cfg.seed, self.x, self.y, self.encounters)))
-        self.battle = combat.Battle(self.party, encounter)
-        self.active = self.battle.current if self.battle.current is not None else self.active
-        self.say("An encounter! " + ", ".join(g.name for g in groups) + ".")
+        self.battle = combat.Battle(self.rpg, foes, seed=hash((self.cfg.seed, self.x, self.y, self.encounters)) & 0x7FFFFFFF)
+        self.say("An encounter! " + ", ".join(g.name for g in self.battle.groups) + ".")
+        self.battle_events([])
 
     def battle_events(self, events: list[str]) -> None:
-        """Log a round and settle the fight once it is over."""
+        """Log what a battle call returned and settle the fight once it is over."""
         b = self.battle
         for e in events:
             self.say(e)
         if b is None:
             return
-        if events:
-            self.minutes += 1
         if b.state == combat.ONGOING:
-            if b.current is not None:
-                self.active = b.current
+            if b.current is None:                         # nobody can take an order: the round plays itself
+                events = b.play()
+                self.refresh()
+                return self.battle_events(events)
+            self.active = b.current
+            self.refresh()
             return
         if getattr(b, "settled", False):
             return
         b.settled = True
+        self.minutes += b.round
         for c in b.slain():
             self.slain.add((c.x, c.y, c.z))
             for cell in self._cells.values():
                 if cell.get((c.x, c.y)) is c:
                     del cell[(c.x, c.y)]
         if b.state == combat.WON:
-            alive = [c for c in self.party if c.alive]
-            share = b.encounter.xp // max(1, len(alive))
-            for c in alive:
-                c.xp += share
-            self.say(f"Victory! Each survivor gains {share} experience.")
-        elif b.state == combat.FLED:
-            self.say("The party escapes.")
-        else:
-            self.say("The party is beaten and left for dead. Hours later it comes to.")
-            for c in self.party:
-                c.hp = max(c.hp, 1)
+            for m in self.rpg.members:
+                if m.alive:
+                    m.gain_xp(b.enc.result.xp_each, auto=False)      # the level itself is taken on the level-up screen
+                    if m.can_level_up:
+                        self.say(f"{m.name} can reach level {m.level + 1}. Open Level up.")
+        elif b.state == combat.LOST:
+            self.say("Hours later the fallen come to, weaker than before.")
+            for m in self.rpg.members:
+                if not m.alive:
+                    m.revive(1)
             self.minutes += 6 * 60
+        self.refresh()
 
     def end_battle(self) -> None:
         """Leave the combat screen once the fight is decided."""
         if self.battle is not None and self.battle.state != combat.ONGOING:
-            fled = self.battle.state != combat.WON
+            away = self.battle.state != combat.WON
             self.battle = None
-            if fled:                                   # step away so the same pack does not pounce at once
-                for dx, dy in ((0, 4), (4, 0), (0, -4), (-4, 0), (3, 3), (-3, -3), (3, -3), (-3, 3)):
-                    if self.walkable(self.x + dx, self.y + dy) and not self._hostile_near(self.x + dx, self.y + dy):
-                        self.x, self.y = self.wrap(self.x + dx), self.y + dy
-                        break
-                else:
-                    self.grace = 3
+            self.grace = 6 if away else 0                 # a few steps before the same pack can pounce again
+            self.refresh()
+
+    # ----------------------------------------------------------- level up ----
+    def open_levelup(self) -> None:
+        """Take the waiting level of the active character, or go back to spending what is left of the last."""
+        if self.busy:
+            return
+        m = self.member
+        if m is None or not m.alive:
+            return
+        if m.can_level_up:
+            gained = m.level_up(auto_train=False, auto_spells=False)
+            self.say(f"{m.name} reaches level {gained.level}: {gained.hp:+d} hit points.")
+        elif m.skill_points > 0 or m.spell_picks > 0:
+            gained = None
+        else:
+            self.say(f"{m.name} needs {max(0, m.xp_next - m.xp)} more experience for level {m.level + 1}.")
+            return
+        self.levelup = (self.active, gained)
+        self.refresh()
+
+    def train(self, skill: str) -> None:
+        m = self.member
+        if self.levelup is not None and m.skill_points > 0:
+            try:
+                m.train(skill, 1)
+            except ValueError as err:
+                self.say(str(err).capitalize() + ".")
+            self.refresh()
+
+    def learn(self, spell: str) -> None:
+        m = self.member
+        if self.levelup is not None and m.spell_picks > 0:
+            try:
+                learned = m.learn_spell(spell)
+                self.say(f"{m.name} learns {learned.name}.")
+            except ValueError as err:
+                self.say(str(err).capitalize() + ".")
+            self.refresh()
+
+    def close_levelup(self) -> None:
+        self.levelup = None
+        self.refresh()
 
     def _hostile_near(self, gx: int, gy: int):
         for dy in (-1, 0, 1):
@@ -284,9 +369,11 @@ class Game:
         return int(x), int(y)
 
     def place_in_tile(self, tx: int, ty: int) -> bool:
-        """Put the party on dry ground near the centre of a world tile."""
+        """Put the party on dry ground in the middle of a cell near the centre of a world tile."""
         v = self.cfg.voxels_per_tile
+        side = self.cfg.embark_size * self.cfg.chunk_size
         cx, cy = tx * v + v // 2, ty * v + v // 2
+        cx, cy = cx // side * side + side // 2, cy // side * side + side // 2     # the middle of a cell, where it is tamest
         for r in range(0, v // 2, 3):
             for dx, dy in ((0, 0), (r, 0), (-r, 0), (0, r), (0, -r), (r, r), (-r, -r), (r, -r), (-r, r)):
                 if self.walkable(cx + dx, cy + dy):
@@ -317,7 +404,7 @@ class Game:
 
     # ---------------------------------------------------------- actions ----
     def move(self, dx: int, dy: int) -> bool:
-        if self.mode != "local" or self.battle is not None:
+        if self.mode != "local" or self.busy:
             return False
         nx, ny = self.x + dx, self.y + dy
         col = self.column(nx, ny)
@@ -378,7 +465,7 @@ class Game:
                  f"{t.rainfall_mm:.0f} mm rain, {t.alignment}.")
 
     def search(self, radius: int = 10) -> None:
-        if self.battle is not None:
+        if self.busy:
             return
         self.minutes += 10
         found: dict[str, tuple[float, int, int]] = {}
@@ -408,7 +495,7 @@ class Game:
             self.say(f"Found {nice(key)} {where}.")
 
     def gather(self) -> None:
-        if self.battle is not None:
+        if self.busy:
             return
         plant = self.plant_at(self.x, self.y)
         if plant is None:
@@ -419,27 +506,27 @@ class Game:
             self.gathered.add((self.x, self.y))
             self.revision += 1
             self.minutes += 5
-            self.character.add_item(Item(nice(plant.species).title(), "plant", weight=0.2,
-                                         description=f"A {nice(plant.kind)} gathered in {self.place_name()}."))
+            name = nice(plant.species).title()
+            self.forage[name] = self.forage.get(name, 0) + 1
+            self.refresh()
             self.say(f"{self.character.name} gathers {nice(plant.species)}.")
 
     def rest(self) -> None:
-        if self.battle is not None:
+        if self.busy:
             return
-        for c in self.party:
-            if c.alive:
-                c.rest()
+        self.rpg.rest()
         self.minutes += 8 * 60
+        self.refresh()
         self.say("The party makes camp and rests for eight hours.")
 
     def wait(self) -> None:
-        if self.battle is not None:
+        if self.busy:
             return
         self.minutes += 10
         self.say("The party waits a while.")
 
     def attack(self) -> None:
-        if self.battle is not None or self.mode != "local":
+        if self.busy or self.mode != "local":
             return
         near = [t for t in self.creatures_near(1) if t[0] > 0] or self.creatures_near(0)
         if not near:
@@ -448,55 +535,72 @@ class Game:
         self.start_battle(near[0][3])
 
     def cast(self) -> None:
-        if self.battle is not None:
+        """Cast the spell picked in the Spellbook tab, outside a fight."""
+        if self.busy:
             return
-        c = self.character
+        c, m = self.character, self.member
         if not c.spells:
             self.say(f"{c.name} knows no spells.")
             return
-        spell = c.spells[min(self.selected_spell, len(c.spells) - 1)]
-        pool = c.spell_points.get(spell.realm, [0, 0])
-        if pool[0] < spell.cost:
-            self.say(f"{c.name} lacks the {spell.realm} points for {spell.name} ({pool[0]} of {spell.cost}).")
+        chosen = c.spells[min(self.selected_spell, len(c.spells) - 1)]
+        spell = rpg.SPELL_BY_KEY[chosen.key]
+        if spell.hostile:
+            self.say(f"{spell.name} can only be cast in battle.")
             return
-        pool[0] -= spell.cost
+        if m.spell_points(spell.realm) < spell.cost:
+            self.say(f"{c.name} lacks the {spell.realm} points for {spell.name}.")
+            return
+        hurt = min((p for p in self.rpg.members if p.alive), key=lambda p: p.hp / max(1, p.max_hp), default=m)
+        try:
+            events = rpg.cast_outside_combat(m, spell, 1, target=hurt, party=self.rpg)
+        except ValueError as err:
+            self.say(str(err).capitalize() + ".")
+            return
         self.minutes += 1
-        if spell.heal:
-            target = min((p for p in self.party if p.alive), key=lambda p: p.hp / p.hp_max)
-            healed = min(spell.heal, target.hp_max - target.hp)
-            target.hp += healed
-            self.say(f"{c.name} casts {spell.name}: {target.name} regains {healed} hit points.")
-        else:
-            self.say(f"{c.name} casts {spell.name}. Without a target it fades away.")
+        for e in events:
+            if e.kind == "utility":
+                self.say(f"{c.name} casts {spell.name}. {chosen.description.capitalize()}.")
+            elif e.text:
+                self.say(e.text)
+        self.refresh()
 
     def use(self) -> None:
-        if self.battle is not None:
+        """Equip or put away the item picked in the Inventory tab, or use it up (potions, scrolls)."""
+        if self.busy:
             return
-        c = self.character
+        c, m = self.character, self.member
         if not c.inventory:
             self.say(f"{c.name} carries nothing.")
             return
         item = c.inventory[min(self.selected_item, len(c.inventory) - 1)]
-        if item.slot:
-            if not item.equipped:
-                for other in c.inventory:
-                    if other.slot == item.slot:
-                        other.equipped = False
-            item.equipped = not item.equipped
-            self.say(f"{c.name} {'equips' if item.equipped else 'puts away'} the {item.name}.")
-        elif item.heal:
-            healed = min(item.heal, c.hp_max - c.hp)
-            c.hp += healed
-            item.qty -= 1
-            if item.qty <= 0:
-                c.inventory.remove(item)
-                self.selected_item = max(0, min(self.selected_item, len(c.inventory) - 1))
-            self.say(f"{c.name} uses a {item.name} and regains {healed} hit points.")
-        else:
+        if not item.key:
             self.say(f"{c.name} turns the {item.name} over. Nothing happens.")
+        elif item.equipped:
+            m.unequip(item.slot.lower())
+            self.say(f"{c.name} puts away the {item.name}.")
+        elif item.slot:
+            try:
+                m.equip(next(i for i in m.inventory if i.key == item.key))
+                self.say(f"{c.name} equips the {item.name}.")
+            except ValueError as err:
+                self.say(str(err).capitalize() + ".")
+        else:
+            hurt = min((p for p in self.rpg.members if p.alive), key=lambda p: p.hp / max(1, p.max_hp), default=m)
+            try:
+                events = rpg.use_item_outside_combat(m, item.key, target=hurt, party=self.rpg)
+            except ValueError as err:
+                self.say(str(err).capitalize() + ".")
+            else:
+                self.minutes += 1
+                self.say(f"{c.name} uses the {item.name}.")
+                for e in events:
+                    if e.text:
+                        self.say(e.text)
+                self.selected_item = max(0, min(self.selected_item, len(c.inventory) - 2))
+        self.refresh()
 
     def toggle_map(self) -> None:
-        if self.battle is not None:
+        if self.busy:
             return
         self.mode = "world" if self.mode == "local" else "local"
         if self.mode == "world":
@@ -504,7 +608,7 @@ class Game:
             self.say("World map. Click a tile to inspect it, then Travel to go there.")
 
     def travel(self) -> None:
-        if self.battle is not None:
+        if self.busy:
             return
         if self.mode != "world" or self.world_cursor is None:
             self.say("Open the world map and pick a destination first.")
@@ -534,4 +638,5 @@ def default_actions() -> list[Action]:
             A("gather", "Gather", "g", Game.gather), A("rest", "Rest", "r", Game.rest),
             A("attack", "Attack", "k", Game.attack), A("cast", "Cast", "c", Game.cast),
             A("use", "Use", "u", Game.use), A("wait", "Wait", ".", Game.wait),
-            A("map", "World", "m", Game.toggle_map), A("travel", "Travel", "t", Game.travel)]
+            A("map", "World", "m", Game.toggle_map), A("travel", "Travel", "t", Game.travel),
+            A("level", "Level", "v", Game.open_levelup)]
