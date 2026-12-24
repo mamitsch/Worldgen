@@ -1,0 +1,344 @@
+"""Object model of a generated world.
+
+The World holds
+  * ``fields``  - 2D numpy arrays on the tile grid, indexed [y, x]
+  * objects     - plates, volcanoes, rivers, lakes, regions, ley lines,
+                  geological provinces, cavern layers, civilisations, sites, events
+  * lazy views  - tile(x, y), column(x, y), chunk(cx, cy), voxel(gx, gy, z)
+
+Voxels are never stored for the whole world. A chunk is a pure function of
+(config, chunk coordinates) and is regenerated on demand.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field, asdict
+from functools import lru_cache
+
+import numpy as np
+
+from .config import WorldConfig
+
+WATER_NONE, WATER_OCEAN, WATER_LAKE, WATER_RIVER = 0, 1, 2, 3
+ALIGNMENT_NAMES = {-1: "evil", 0: "neutral", 1: "good"}
+
+
+@dataclass
+class Plate:
+    id: int
+    kind: str                       # "continental" | "oceanic"
+    velocity: tuple[float, float]   # drift direction * speed (dx, dy)
+    base_elevation: float
+    area: int = 0
+
+
+@dataclass
+class Volcano:
+    id: int
+    x: int
+    y: int
+    name: str
+    kind: str                       # "arc" | "rift" | "hotspot"
+
+
+@dataclass
+class River:
+    id: int
+    name: str
+    path: list[tuple[int, int]]     # tiles from source to mouth
+    discharge: float                # at the mouth
+    tributary_of: int | None
+    mouth: str                      # "ocean" | "lake" | "river" | "map_edge"
+
+
+@dataclass
+class Lake:
+    id: int
+    name: str
+    tiles: list[tuple[int, int]]
+    level_m: float
+
+
+@dataclass
+class Region:
+    id: int
+    name: str
+    category: str
+    tiles: int
+    alignment: str
+    savagery: float
+    centroid: tuple[float, float]
+
+
+@dataclass
+class LeyNode:
+    id: int
+    x: int
+    y: int
+    name: str
+    strength: float
+
+
+@dataclass
+class LeyLine:
+    a: int
+    b: int
+    strength: float
+
+
+@dataclass
+class Layer:
+    kind: str           # material class of the layer
+    material: str
+    fraction: float     # share of the rock column between soil and magma sea
+
+
+@dataclass
+class ResolvedLayer:
+    z_top: int
+    z_bottom: int
+    kind: str
+    material: str
+
+
+@dataclass
+class StrataColumn:
+    x: int
+    y: int
+    province_id: int
+    soil_material: str
+    soil_thickness: int
+    layers: list[Layer]         # top to bottom, fractions sum to 1
+
+    def resolve(self, surface_z: int, z_bottom: int) -> list[ResolvedLayer]:
+        """Concrete z-ranges for a given surface height (top to bottom)."""
+        out = []
+        rock_top = surface_z - self.soil_thickness
+        if self.soil_thickness > 0:
+            out.append(ResolvedLayer(surface_z, rock_top + 1, "soil", self.soil_material))
+        span, acc = rock_top - z_bottom, 0.0
+        top = rock_top
+        for i, layer in enumerate(self.layers):
+            acc += layer.fraction
+            bottom = z_bottom + 1 if i == len(self.layers) - 1 else rock_top - int(round(acc * span)) + 1
+            if bottom <= top:
+                out.append(ResolvedLayer(top, bottom, layer.kind, layer.material))
+                top = bottom - 1
+        return out
+
+
+@dataclass
+class GeoProvince:
+    id: int
+    x: int
+    y: int
+    crust: str                      # "continental" | "oceanic"
+    sedimentary: list[str]
+    extrusive: str
+    metamorphic: list[str]
+    intrusive: str
+
+
+@dataclass
+class CavernLayer:
+    id: int
+    depth_below_sea: int            # nominal z-levels below sea level
+    thickness: int
+    openness: float                 # 0..1, share of the band that is open
+    passage_scale: float            # horizontal feature size in voxels
+    water: bool
+    magma: bool = False
+
+
+@dataclass
+class Deposit:
+    id: str
+    mineral: str
+    form: str
+    host: str
+    center: tuple[int, int, int]                 # global voxel coordinates
+    points: list[tuple[float, float, float]]     # polyline (vein/spire) or [center]
+    radii: tuple[float, float, float]            # ellipsoid radii or (r, r, r) tube radius
+
+
+@dataclass
+class Site:
+    id: int
+    name: str
+    kind: str                       # "capital" | "town" | "fortress" | "ruin" | "precursor_vault" ...
+    x: int
+    y: int
+    civ_id: int | None
+    founded: int
+    ruined: int | None = None
+    population: int = 0
+    notes: str = ""
+
+
+@dataclass
+class Civilization:
+    id: int
+    name: str
+    race: str
+    founded: int
+    capital: int | None = None
+    sites: list[int] = field(default_factory=list)
+    population: int = 0
+    fallen: int | None = None       # year of collapse
+
+
+@dataclass
+class HistoricalEvent:
+    year: int
+    kind: str
+    text: str
+    civ_id: int | None = None
+    site_id: int | None = None
+
+
+@dataclass
+class Tile:
+    """Snapshot of everything known about one world tile."""
+    x: int
+    y: int
+    elevation_m: float
+    plate: int
+    tectonic_stress: float
+    volcanism: float
+    temperature_c: float
+    rainfall_mm: float
+    drainage: float
+    savagery: float
+    arcane_flux: float
+    alignment: str
+    biome: str
+    region: int
+    water: str
+    discharge: float
+    province: int
+
+
+@dataclass
+class Voxel:
+    x: int
+    y: int
+    z: int
+    material: str
+    cls: str
+
+
+class World:
+    def __init__(self, config: WorldConfig):
+        self.config = config
+        self.fields: dict[str, np.ndarray] = {}
+        self.plates: list[Plate] = []
+        self.volcanoes: list[Volcano] = []
+        self.rivers: list[River] = []
+        self.lakes: list[Lake] = []
+        self.regions: list[Region] = []
+        self.ley_nodes: list[LeyNode] = []
+        self.ley_lines: list[LeyLine] = []
+        self.provinces: list[GeoProvince] = []
+        self.caverns: list[CavernLayer] = []
+        self.civilizations: list[Civilization] = []
+        self.sites: list[Site] = []
+        self.events: list[HistoricalEvent] = []
+        self.river_segments: dict[tuple[int, int], list[tuple[float, float, float, float, float]]] = {}
+        self._columns: dict[tuple[int, int], StrataColumn] = {}
+        self._chunks: dict[tuple[int, int], "object"] = {}
+        self._deposit_cells: dict[tuple, list[Deposit]] = {}
+
+    # ------------------------------------------------------------ views ----
+    @property
+    def shape(self) -> tuple[int, int]:
+        return self.config.height, self.config.width
+
+    def tile(self, x: int, y: int) -> Tile:
+        from .stages.biomes import Biome
+        f = self.fields
+        return Tile(
+            x=x, y=y,
+            elevation_m=round(float(f["elevation"][y, x]), 1),
+            plate=int(f["plate"][y, x]),
+            tectonic_stress=round(float(f["stress"][y, x]), 3),
+            volcanism=round(float(f["volcanism"][y, x]), 1),
+            temperature_c=round(float(f["temperature"][y, x]), 1),
+            rainfall_mm=round(float(f["rainfall"][y, x]), 0),
+            drainage=round(float(f["drainage"][y, x]), 1),
+            savagery=round(float(f["savagery"][y, x]), 1),
+            arcane_flux=round(float(f["arcane_flux"][y, x]), 1),
+            alignment=ALIGNMENT_NAMES[int(f["alignment"][y, x])],
+            biome=Biome(int(f["biome"][y, x])).name.lower(),
+            region=int(f["region"][y, x]),
+            water=("none", "ocean", "lake", "river")[int(f["water"][y, x])],
+            discharge=round(float(f["discharge"][y, x]), 1),
+            province=int(f["province"][y, x]),
+        )
+
+    def column(self, x: int, y: int) -> StrataColumn:
+        key = (x, y)
+        if key not in self._columns:
+            from .stages.geology import build_column
+            self._columns[key] = build_column(self, x, y)
+        return self._columns[key]
+
+    def chunk(self, cx: int, cy: int):
+        if self.config.wrap_x:
+            cx %= self.config.region_width
+        key = (cx, cy)
+        if key not in self._chunks:
+            from .voxel import generate_chunk
+            if len(self._chunks) > 96:
+                self._chunks.pop(next(iter(self._chunks)))
+            self._chunks[key] = generate_chunk(self, cx, cy)
+        return self._chunks[key]
+
+    def area(self, rx: int, ry: int, width: int | None = None, height: int | None = None):
+        """Start area of ``width x height`` region tiles with its north-west corner at (rx, ry)."""
+        from .voxel import generate_area
+        return generate_area(self, rx, ry, width, height)
+
+    def area_of_tile(self, x: int, y: int, width: int | None = None, height: int | None = None):
+        """Start area centred in a world tile."""
+        c = self.config
+        width = width or c.embark_size
+        height = height or width
+        n = c.region_tiles_per_world_tile
+        rx = x * n + (n - width) // 2
+        if not c.wrap_x:
+            rx = min(max(0, rx), c.region_width - width)
+        ry = min(max(0, y * n + (n - height) // 2), c.region_height - height)
+        return self.area(rx, ry, width, height)
+
+    def chunk_of_tile(self, x: int, y: int):
+        """Chunk at the centre of a world tile."""
+        c = self.config
+        g = (x * c.voxels_per_tile + c.voxels_per_tile // 2, y * c.voxels_per_tile + c.voxels_per_tile // 2)
+        return self.chunk(g[0] // c.chunk_size, g[1] // c.chunk_size)
+
+    def voxel(self, gx: int, gy: int, z: int) -> Voxel:
+        s = self.config.chunk_size
+        if self.config.wrap_x:
+            gx %= self.config.world_voxels_x
+        return self.chunk(gx // s, gy // s).voxel(gx % s, gy % s, z)
+
+    # ---------------------------------------------------------- summary ----
+    def summary(self) -> dict:
+        from .stages.biomes import Biome
+        f = self.fields
+        land = ~f["ocean"]
+        biomes, counts = np.unique(f["biome"], return_counts=True)
+        return {
+            "seed": self.config.seed,
+            "size": [self.config.width, self.config.height],
+            "land_fraction": round(float(land.mean()), 3),
+            "highest_m": round(float(f["elevation"].max())),
+            "deepest_m": round(float(f["elevation"].min())),
+            "plates": len(self.plates), "volcanoes": len(self.volcanoes),
+            "rivers": len(self.rivers), "lakes": len(self.lakes), "regions": len(self.regions),
+            "ley_nodes": len(self.ley_nodes), "provinces": len(self.provinces),
+            "civilizations": len(self.civilizations),
+            "fallen_civilizations": sum(1 for c in self.civilizations if c.fallen is not None),
+            "sites": len(self.sites), "ruins": sum(1 for s in self.sites if s.ruined is not None),
+            "events": len(self.events),
+            "biomes": {Biome(int(b)).name.lower(): int(n) for b, n in zip(biomes, counts)},
+        }

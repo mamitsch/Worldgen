@@ -1,0 +1,103 @@
+"""World generation parameters. One seed + one config = one world."""
+from __future__ import annotations
+
+from dataclasses import dataclass, asdict, replace
+
+# Dwarf Fortress world sizes (world tiles per side) and how the feature counts scale with them
+WORLD_SIZES = {"pocket": 17, "smaller": 33, "small": 65, "medium": 129, "large": 257}
+
+
+@dataclass(frozen=True)
+class WorldConfig:
+    seed: int = 1
+    # --- world map (tiles) ---
+    width: int = 129
+    height: int = 129
+    # --- tectonics ---
+    n_plates: int = 14
+    continental_fraction: float = 0.45   # share of plates' area that is continental crust
+    ocean_fraction: float = 0.58         # share of tiles below sea level
+    wrap_x: bool = True                  # planet: the east edge continues at the west edge (cylindrical map)
+    ocean_edges: bool = True             # push the open map borders (the polar rows on a planet) below sea level
+    max_height_m: float = 6000.0
+    max_depth_m: float = 4000.0
+    n_hotspots: int = 4
+    erosion_iterations: int = 10
+    # --- climate ---
+    lat_north: float = 75.0              # latitude of the top map row (degrees); the poles lie beyond the map
+    lat_south: float = -75.0             # latitude of the bottom map row
+    equator_temp_c: float = 28.0
+    pole_temp_c: float = -20.0
+    lapse_rate_c_per_km: float = 6.5
+    # --- hydrology ---
+    river_threshold: float = 12.0        # accumulated rainfall (tile-metres/yr) to count as a river
+    lake_min_depth_m: float = 10.0
+    # --- magic ---
+    n_ley_nodes: int = 9
+    # --- geology ---
+    province_area: int = 140             # average tiles per geological province
+    mineral_scarcity: float = 1.0        # >1 = rarer deposits, <1 = richer
+    # --- voxel scale ---
+    # Dwarf Fortress scale: world tile -> 16 x 16 region tiles -> 48 x 48 voxel columns each.
+    region_tiles_per_world_tile: int = 16
+    region_tile_voxels: int = 48         # one region tile is one chunk
+    embark_size: int = 4                 # default start area: 4 x 4 region tiles (DF default embark)
+    max_area_size: int = 16              # largest start area, in region tiles per side (DF maximum)
+    world_z: int = 352                   # total z-levels
+    z_sea: int = 160                     # z-level of the sea surface
+    meters_per_z: float = 40.0           # vertical compression of the macro relief
+    z_magma: int = 12                    # nominal top of the magma sea
+    # --- history (preliminary stage) ---
+    history_years: int = 250
+    n_civilizations: int = 8
+    n_precursor_sites: int = 10
+
+    @property
+    def chunk_size(self) -> int:
+        return self.region_tile_voxels
+
+    @property
+    def voxels_per_tile(self) -> int:
+        return self.region_tiles_per_world_tile * self.region_tile_voxels
+
+    @property
+    def world_voxels_x(self) -> int:
+        return self.width * self.voxels_per_tile
+
+    @property
+    def region_width(self) -> int:
+        """World width in region tiles."""
+        return self.width * self.region_tiles_per_world_tile
+
+    @property
+    def region_height(self) -> int:
+        return self.height * self.region_tiles_per_world_tile
+
+    @classmethod
+    def preset(cls, size: str | int = "medium", seed: int = 1, **overrides) -> "WorldConfig":
+        """Config for a Dwarf Fortress world size ("pocket" ... "large") or any side length.
+
+        Counts of plates, hotspots, ley nodes and peoples grow with the map so that a
+        pocket world is not shredded into 14 plates and a large one is not empty.
+        """
+        side = WORLD_SIZES[size] if isinstance(size, str) else int(size)
+        k = side / 129.0
+        scaled = dict(
+            width=side, height=side,
+            n_plates=max(4, round(14 * k ** 0.75)),
+            n_hotspots=max(1, round(4 * k)),
+            n_ley_nodes=max(3, round(9 * k ** 0.75)),
+            n_civilizations=max(2, round(8 * k ** 0.75)),
+            n_precursor_sites=max(2, round(10 * k ** 0.75)),
+            river_threshold=round(12.0 * min(1.0, max(0.3, k ** 0.5)), 1),   # small maps have short catchments
+        )
+        scaled.update(overrides)
+        return cls(seed=seed, **scaled)
+
+    def with_(self, **changes) -> "WorldConfig":
+        return replace(self, **changes)
+
+    def to_dict(self) -> dict:
+        d = asdict(self)
+        d.update(voxels_per_tile=self.voxels_per_tile, chunk_size=self.chunk_size)
+        return d

@@ -1,0 +1,64 @@
+"""Plain-data export (JSON) and a text map for debugging. No graphics."""
+from __future__ import annotations
+
+import json
+from dataclasses import asdict
+from pathlib import Path
+
+import numpy as np
+
+from .model import World
+from .stages.biomes import Biome
+
+_GLYPH = {Biome.OCEAN_ARCTIC: "~", Biome.OCEAN_TEMPERATE: "~", Biome.OCEAN_TROPICAL: "~", Biome.LAKE: "o",
+          Biome.GLACIER: "*", Biome.TUNDRA: ":", Biome.MOUNTAIN: "^", Biome.DESERT_SAND: ".", Biome.DESERT_ROCK: ",",
+          Biome.BADLANDS: ";", Biome.GRASSLAND: '"', Biome.SAVANNA: "'", Biome.SHRUBLAND: "`", Biome.HILLS: "n",
+          Biome.MARSH: "m", Biome.SWAMP: "s", Biome.MANGROVE: "M", Biome.FOREST_CONIFER: "t", Biome.FOREST_BROADLEAF: "T",
+          Biome.TAIGA: "i", Biome.JUNGLE: "J"}
+LEGEND = ("~ ocean  o lake  = river  ^ mountain  * glacier  : tundra  . , ; deserts  \" ' ` grass/savanna/shrub  "
+          "n hills  m s M wetlands  t T i J forests  V volcano  @ capital  # town/fortress  % ruin  & precursor vault")
+
+
+def ascii_map(world: World, step: int = 1) -> str:
+    H, W = world.shape
+    grid = [[_GLYPH[Biome(int(b))] for b in row] for row in world.fields["biome"]]
+    for y in range(H):
+        for x in range(W):
+            if world.fields["water"][y, x] == 3:
+                grid[y][x] = "="
+    for v in world.volcanoes:
+        grid[v.y][v.x] = "V"
+    for s in world.sites:
+        grid[s.y][s.x] = {"capital": "@", "ruin": "%", "precursor_vault": "&"}.get(s.kind, "#")
+    return "\n".join("".join(row[::step]) for row in grid[::step])
+
+
+def world_to_dict(world: World, include_fields: bool = False) -> dict:
+    d = {
+        "config": world.config.to_dict(),
+        "summary": world.summary(),
+        "plates": [asdict(p) for p in world.plates],
+        "volcanoes": [asdict(v) for v in world.volcanoes],
+        "rivers": [asdict(r) for r in world.rivers],
+        "lakes": [{**asdict(l), "tiles": len(l.tiles)} for l in world.lakes],
+        "regions": [asdict(r) for r in world.regions],
+        "ley_nodes": [asdict(n) for n in world.ley_nodes],
+        "ley_lines": [asdict(l) for l in world.ley_lines],
+        "provinces": [asdict(p) for p in world.provinces],
+        "caverns": [asdict(c) for c in world.caverns],
+        "civilizations": [asdict(c) for c in world.civilizations],
+        "sites": [asdict(s) for s in world.sites],
+        "events": [asdict(e) for e in world.events],
+    }
+    if include_fields:
+        d["fields"] = {k: np.round(v.astype(float), 2).tolist() for k, v in world.fields.items()}
+    return d
+
+
+def save_world(world: World, out_dir: str | Path) -> Path:
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "world.json").write_text(json.dumps(world_to_dict(world), indent=1))
+    np.savez_compressed(out / "fields.npz", **world.fields)
+    (out / "map.txt").write_text(ascii_map(world) + "\n\n" + LEGEND + "\n")
+    return out
