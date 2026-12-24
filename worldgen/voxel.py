@@ -16,7 +16,7 @@ import numpy as np
 from .core import _lattice, fbm, mix, noise3, py_rng
 from .data import flora as F
 from .data import materials as M
-from .model import Deposit, Plant, Voxel, World, WATER_RIVER
+from .model import Creature, Deposit, Plant, Voxel, World, WATER_RIVER
 
 DEPOSIT_CELL = (64, 64, 32)      # voxels; every deposit fits inside one cell's 3x3x3 neighbourhood
 SURFACE_CELL = 64                # voxels; one candidate surface lens per horizontal cell
@@ -582,6 +582,37 @@ class Area(VoxelBlock):
     aquifer: np.ndarray = None
     river_level: np.ndarray = None
     plants: list[Plant] = None
+    level: float = 0.0                  # monster level given to this cell (0 = the wild level of the land)
+    level_map: np.ndarray = None        # level of every column: the cell's level, rising or falling to the wild
+    #                                     level at the border; cavern layers lie cavern_level_step higher each
+    creatures: list[Creature] = None    # animals and monsters, in packs
+
+    def fauna_counts(self) -> dict[str, int]:
+        out: dict[str, int] = {}
+        for c in self.creatures:
+            out[c.species] = out.get(c.species, 0) + 1
+        return dict(sorted(out.items(), key=lambda t: (-t[1], t[0])))
+
+    def packs(self) -> dict[str, list[Creature]]:
+        """Creatures by pack. A pack at the border can continue in the neighbouring cell."""
+        out: dict[str, list[Creature]] = {}
+        for c in self.creatures:
+            out.setdefault(c.group, []).append(c)
+        return out
+
+    def fauna_summary(self) -> dict:
+        cs = self.creatures
+        by_level: dict[int, int] = {}
+        for c in cs:
+            by_level[c.level] = by_level.get(c.level, 0) + 1
+        return {"cell_level": self.level,
+                "level_middle": round(float(self.level_map[self.level_map.shape[0] // 2, self.level_map.shape[1] // 2]), 1),
+                "level_border": [round(float(v), 1) for v in (self.level_map[0].min(), self.level_map[0].max())],
+                "creatures": len(cs), "packs": len({c.group for c in cs}),
+                "by_layer": {k: sum(1 for c in cs if c.layer == k) for k in range(4)},
+                "by_level": dict(sorted(by_level.items())),
+                "wizardry": sum(1 for c in cs if "Wizardry" in c.source),
+                "species": self.fauna_counts()}
 
     def world_tiles(self, cfg) -> list[tuple[int, int]]:
         n = cfg.region_tiles_per_world_tile
@@ -599,13 +630,17 @@ class Area(VoxelBlock):
                 "water_table_z": [int(self.water_table.min()), int(self.water_table.max())],
                 "aquifer": self.aquifer_summary(), "river": self.river_summary(),
                 "plants": len(self.plants), "flora": self.plant_counts(),
+                "fauna": self.fauna_summary(),
                 "surface_resources": self.surface_resources(),
                 "deposits": [{"id": d.id, "mineral": d.mineral, "form": d.form, "host": d.host, "center": list(d.center)}
                              for d in self.deposits]}
 
 
-def generate_area(world: World, rx: int, ry: int, width: int | None = None, height: int | None = None) -> Area:
+def generate_area(world: World, rx: int, ry: int, width: int | None = None, height: int | None = None,
+                  level: float | None = None) -> Area:
+    from .stages import fauna
     cfg = world.config
+    level = fauna.resolve_level(cfg, level)
     width = width or cfg.embark_size
     height = height or width
     if not (1 <= width <= cfg.max_area_size and 1 <= height <= cfg.max_area_size):
@@ -628,8 +663,13 @@ def generate_area(world: World, rx: int, ry: int, width: int | None = None, heig
             plants.extend(c.plants)
             for d in c.deposits:
                 deposits[d.id] = d
-    return Area(rx, ry, width, height, (rx * S, ry * S), mat, surf, [deposits[k] for k in sorted(deposits)],
-                wt, aq, riv, plants)
+    area = Area(rx, ry, width, height, (rx * S, ry * S), mat, surf, [deposits[k] for k in sorted(deposits)],
+                wt, aq, riv, plants, level)
+    gx, gy = np.meshgrid(np.arange(rx * S, (rx + width) * S), np.arange(ry * S, (ry + height) * S), indexing="ij")
+    area.level_map = fauna.level_at(world, gx, gy, (rx * S, ry * S, (rx + width) * S, (ry + height) * S),
+                                    level).astype(np.float32)
+    area.creatures = fauna.populate(world, area)
+    return area
 
 
 def generate_chunk(world: World, cx: int, cy: int) -> Chunk:

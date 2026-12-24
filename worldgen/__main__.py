@@ -13,6 +13,7 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--size", default="medium", help="pocket, smaller, small, medium, large or a side length in world tiles")
     ap.add_argument("--area", nargs="+", type=int, metavar="N", help="start area: RX RY [WIDTH [HEIGHT]] in region tiles")
+    ap.add_argument("--level", type=float, help="monster level of the start area, 1..20 (0 = wild level of the land)")
     ap.add_argument("--out", help="directory for world.json, fields.npz and map.txt")
     ap.add_argument("--map", action="store_true", help="print the text map")
     ap.add_argument("--tile", nargs=2, type=int, metavar=("X", "Y"), help="describe one tile, its strata and a voxel chunk")
@@ -35,7 +36,7 @@ def main() -> None:
         print("chunk materials:", json.dumps(chunk.material_counts()))
         print("deposits:", [(d.mineral, d.form, d.center) for d in chunk.deposits])
     if args.area:
-        area = world.area(*args.area)
+        area = world.area(*args.area, level=args.level)
         info = area.summary(world)
         info["world_tiles"] = [(t["x"], t["y"], t["biome"]) for t in info["world_tiles"]]
         print(json.dumps(info, indent=1))
