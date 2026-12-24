@@ -46,6 +46,7 @@ def world_to_dict(world: World, include_fields: bool = False) -> dict:
         "ley_lines": [asdict(l) for l in world.ley_lines],
         "provinces": [asdict(p) for p in world.provinces],
         "caverns": [asdict(c) for c in world.caverns],
+        "aquifers": [asdict(a) for a in world.aquifers],
         "civilizations": [asdict(c) for c in world.civilizations],
         "sites": [asdict(s) for s in world.sites],
         "events": [asdict(e) for e in world.events],
