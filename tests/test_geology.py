@@ -339,6 +339,9 @@ def test_surface_lenses_and_placers():
     for area, d in lenses:
         assert d.mineral in lens_minerals and M.BY_KEY[d.host].cls == M.SOIL
         mid = M.mid(d.mineral)
+        if any(o.mineral == d.mineral and o.id != d.id and abs(o.center[0] - d.center[0]) <= 40
+               and abs(o.center[1] - d.center[1]) <= 40 for o in area.deposits):
+            continue        # an ordinary deposit of the same mineral lies right below; its voxels are not the lens
         xs, ys, zs = np.nonzero(area.materials == mid)
         near = (np.abs(xs + area.origin[0] - d.center[0]) <= 14) & (np.abs(ys + area.origin[1] - d.center[1]) <= 14)
         # a lens is a thin sheet at the surface (rivers may have cut into it, never buried it deep)

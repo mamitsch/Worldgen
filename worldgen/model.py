@@ -294,6 +294,8 @@ class Tile:
     aquifer: str
     discharge: float
     province: int
+    temp_summer_c: float = 0.0      # mean of the warm season
+    temp_winter_c: float = 0.0      # mean of the cold season
 
 
 @dataclass
@@ -371,6 +373,8 @@ class World:
             aquifer=("none", "light", "heavy")[int(f["aquifer"][y, x])],
             discharge=round(float(f["discharge"][y, x]), 1),
             province=int(f["province"][y, x]),
+            temp_summer_c=round(float(f["temp_summer"][y, x]), 1),
+            temp_winter_c=round(float(f["temp_winter"][y, x]), 1),
         )
 
     def column(self, x: int, y: int) -> StrataColumn:

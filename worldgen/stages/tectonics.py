@@ -53,9 +53,22 @@ def run(world: World) -> None:
     areas = np.bincount(plate.ravel(), minlength=cfg.n_plates)
     order = list(range(cfg.n_plates))
     rng.shuffle(order)
-    continental, acc = set(), 0
-    for pid in order:
-        if acc < cfg.continental_fraction * H * W:
+    # Continents drift apart as often as they collide: plates that do not touch a continent
+    # already chosen are preferred, so a world gets several landmasses instead of one.
+    pw = pad_grid(plate, 1, wrap)
+    touching: dict[int, set[int]] = {pid: set() for pid in range(cfg.n_plates)}
+    for dy, dx in ((0, 1), (1, 0)):
+        a, b = pw[1:1 + H, 1:1 + W], pw[1 + dy:1 + dy + H, 1 + dx:1 + dx + W]
+        for p, q in set(zip(a[a != b].tolist(), b[a != b].tolist())):
+            touching[p].add(q)
+            touching[q].add(p)
+    continental, acc, target = set(), 0, cfg.continental_fraction * H * W
+    for apart in (True, False):
+        for pid in order:
+            if acc >= target or pid in continental:
+                continue
+            if apart and (touching[pid] & continental or acc + int(areas[pid]) > 1.15 * target):
+                continue
             continental.add(pid)
             acc += int(areas[pid])
     plates = []
@@ -108,11 +121,17 @@ def run(world: World) -> None:
 
     # --- sea level and metres ---------------------------------------------
     sea = float(np.quantile(raw, cfg.ocean_fraction))
-    hi, lo = float(np.quantile(raw, 0.997)), float(raw.min())    # the top 0.3 % are capped as the highest summits
+    hi = float(np.quantile(raw, 0.997))                          # the top 0.3 % are capped as the highest summits
     land = raw > sea
-    elev = np.where(land,
-                    np.clip((raw - sea) / (hi - sea), 0, 1) ** 1.2 * cfg.max_height_m + 1.0,
-                    -np.clip((sea - raw) / (sea - lo), 0, 1) ** 1.1 * cfg.max_depth_m - 1.0)
+    # Oceans are not bowls: a shallow shelf fringes the land, a steep continental slope drops
+    # to the abyssal plain, and only trenches go deeper. Mid-ocean ridges stand above the plain.
+    lo = float(np.quantile(raw[~land], 0.08)) if (~land).any() else sea - 1.0
+    t = np.clip((sea - raw) / max(sea - lo, 1e-9), 0, 1)
+    s = np.clip((t - 0.1) / 0.22, 0, 1)
+    depth = np.where(t < 0.1, 180.0 * t / 0.1,
+                     180.0 + (0.72 * cfg.max_depth_m - 180.0) * s * s * (3 - 2 * s)
+                     + 0.28 * cfg.max_depth_m * np.clip((t - 0.32) / 0.68, 0, 1) ** 1.5)
+    elev = np.where(land, np.clip((raw - sea) / (hi - sea), 0, 1) ** 1.2 * cfg.max_height_m + 1.0, -depth - 1.0)
 
     # water bodies below sea level that are cut off from the main ocean become land basins (future lakes)
     labels, comps = components(elev < 0, wrap_x=wrap)
@@ -135,7 +154,8 @@ def run(world: World) -> None:
     hot = normalize(blur(hot, 3)) if cfg.n_hotspots else hot
     volcanism = np.clip(100 * np.maximum(volc ** 0.7, hot) * (0.6 + 0.8 * grid_fbm(H, W, mix(cfg.seed, "volc"), 12, 3)), 0, 100)
     # hotspots raise seamounts / shield volcanoes
-    elev = elev + hot * 0.25 * cfg.max_height_m * np.where(ocean, 1.6, 1.0)
+    # a hotspot under the sea has to build up from the abyssal plain before it breaks the surface
+    elev = elev + hot * np.where(ocean, 1.15 * cfg.max_depth_m, 0.25 * cfg.max_height_m)
     ocean &= elev < 0
 
     world.fields.update(plate=plate, elevation=elev, stress=stress, volcanism=volcanism, ocean=ocean)
