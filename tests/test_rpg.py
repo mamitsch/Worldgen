@@ -9,6 +9,7 @@ from worldgen.data.races import RACES
 from worldgen.rpg import (CLASSES, ITEM_BY_KEY, ITEMS, PLAYABLE, PROFILE_BY_KEY, SAMPLE_MONSTERS, SKILL_BY_KEY,
                           SPELL_BY_KEY, SPELLS, Attack, Breathe, Cast, Defend, Dice, Dispel, Encounter, Flee, Hide,
                           Monster, MonsterTemplate, Party, UseItem, cast_outside_combat, create_character,
+                          use_item_outside_combat,
                           create_party, eligible_classes, encounter_from_creatures, points_needed)
 from worldgen.rpg import rules as R
 from worldgen.rpg.character import _FIRST_SPELLS
@@ -450,6 +451,31 @@ def test_fight_against_placed_creatures():
     assert [len(g) for g in fight.monsters.groups] == [3, 2]
     assert fight.monsters.groups[0][0].name == "Wolf 1"
     assert fight.run().winner in ("party", "monsters")
+    # a hand-placed individual may be stronger than its species
+    elder = encounter_from_creatures(party_at(1), [Placed("wolf", wolf.level + 4)], seed=3).monsters.groups[0][0]
+    assert elder.level == wolf.level + 4 and elder.max_hp > fight.monsters.groups[0][0].max_hp
+    assert MonsterTemplate.from_creature(wolf, level=9).level == 9
+
+
+def test_items_outside_combat():
+    party = party_at(2)
+    brenna, sil = party.members[0], party.members[3]
+    potion, bomb = brenna.give("heal_potion"), brenna.give("fire_bomb")
+    brenna.hp = 1
+    sp = {r: list(v) for r, v in sil.sp.items()}
+    ev = use_item_outside_combat(brenna, potion)
+    assert brenna.hp > 1 and potion not in brenna.inventory and [e.kind for e in ev][:2] == ["use", "cast"]
+    with pytest.raises(ValueError):
+        use_item_outside_combat(brenna, bomb)               # bombs are for battle
+    assert bomb in brenna.inventory
+    with pytest.raises(ValueError):
+        use_item_outside_combat(brenna, "heal_potion")      # none left
+    sil.skills["scribe"] = 100
+    scroll = sil.give("scroll_armor_shield")
+    use_item_outside_combat(sil, "scroll_armor_shield", target=brenna)
+    assert brenna.has("armored") and scroll not in sil.inventory and sil.sp == sp   # no spell points spent
+    with pytest.raises(ValueError):
+        use_item_outside_combat(brenna, brenna.give("lute"))   # hostile song, and no bard
 
 
 @pytest.mark.parametrize("level", [1, 4, 8, 12, 16])

@@ -259,3 +259,45 @@ def cast_outside_combat(caster, spell: Spell, power: int = 1, target: Actor | No
     else:
         targets = [caster]
     return cast(caster, spell, power, targets, rng, rules, check=False)
+
+
+def use_item_outside_combat(user, item, target: Actor | None = None, party=None, rng=None,
+                            rules: Rules = DEFAULT_RULES) -> list[Event]:
+    """Drink a potion, read a scroll or play an instrument in camp. Costs no spell points.
+
+    ``item``: an ``Item`` from the user's inventory, or its key. Consumables are used up.
+    A scroll can be misread (Scribe) and an instrument misplayed (Music), as in a fight.
+    Items that only work in battle (bombs, attack scrolls) raise ValueError and are kept.
+    """
+    from ..core import py_rng
+    from .spells import spell as get_spell
+    inv = user.inventory
+    it = next((i for i in inv if i.key == item), None) if isinstance(item, str) else item
+    if it is None or it not in inv:
+        raise ValueError(f"{user.name} does not carry that item")
+    if not it.spell:
+        raise ValueError(f"{it.name} cannot be used")
+    sp = get_spell(it.spell)
+    if sp.hostile:
+        raise ValueError(f"{it.name} can only be used in battle")
+    if not user.can_act:
+        raise ValueError(f"{user.name} is in no state to use anything")
+    rng = rng or py_rng("use", user.name, it.key, len(inv), user.hp, user.stamina)
+    ev: list[Event] = []
+    if it.kind == "instrument":
+        if "songs" not in user.abilities:
+            raise ValueError(f"{user.name} cannot play the {it.name}")
+        ok = rng.randint(1, 100) <= clamp(40 + user.skill("music") + user.level * 2, 5, 97)
+        user.use_skill("music", rng, rules)
+        if not ok:
+            return [Event("fizzle", user, None, text=f"{user.name} plays a sour note.", detail=it.key)]
+    elif it.kind == "scroll":
+        if rng.randint(1, 100) > clamp(50 + user.skill("scribe") + user.level * 3 - sp.level * 5, 5, 97):
+            inv.remove(it)
+            return [Event("fizzle", user, None, text=f"{user.name} misreads the {it.name}.", detail=it.key)]
+    ev.append(Event("use", user, target, text=f"{user.name} uses {it.name}.", detail=it.key))
+    if it.consumable:
+        inv.remove(it)
+    members = list(party.members if hasattr(party, "members") else party or [user])
+    targets = members if sp.target == "party" else [target or user] if sp.target == "ally" else [user]
+    return ev + cast(user, sp, it.power, targets, rng, rules, free=True)
