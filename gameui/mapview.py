@@ -1,6 +1,8 @@
 """Top-down drawing of the world: the ground around the party and the whole planet."""
 from __future__ import annotations
 
+import math
+
 import numpy as np
 import pygame
 
@@ -33,7 +35,11 @@ _BIOME_COLOUR = {
     Biome.SWAMP: (66, 100, 80), Biome.MANGROVE: (58, 112, 96), Biome.FOREST_CONIFER: (48, 100, 66),
     Biome.FOREST_BROADLEAF: (58, 122, 56), Biome.TAIGA: (72, 104, 88), Biome.JUNGLE: (34, 98, 44)}
 _SITE_COLOUR = {"capital": (250, 214, 90), "town": (240, 240, 240), "fortress": (240, 240, 240),
-                "ruin": (150, 60, 50), "precursor_vault": (190, 120, 240), "farm": (214, 196, 120), "mine": (176, 170, 178)}
+                "ruin": (150, 60, 50), "precursor_vault": (190, 120, 240), "farm": (214, 196, 120), "mine": (176, 170, 178),
+                "lair": (40, 26, 36)}
+# danger tiers 1 to 9: from meadow green over amber and red to near black
+TIER_COLOUR = ((104, 158, 92), (166, 184, 88), (222, 204, 92), (234, 164, 62), (226, 112, 46), (200, 54, 44), (152, 30, 62),
+               (104, 28, 104), (44, 14, 58))
 _RANK_DOT = {"city": 1.0, "town": 0.8, "village": 0.6, "hamlet": 0.4}      # share of the usual dot
 _FIELD_COLOUR = {"grain": (206, 184, 96), "pasture": (134, 170, 92), "orchard": (96, 146, 70), "vegetables": (120, 156, 76),
                  "fruit": (96, 146, 70), "honey": (188, 176, 110), "livestock": (150, 164, 104), "fallow": (150, 132, 98)}
@@ -256,6 +262,13 @@ def creature_colour(c) -> tuple[int, int, int]:
     return (236, 142, 54) if c.level <= 8 else (222, 58, 48)
 
 
+def draw_star(screen: pygame.Surface, c: tuple[int, int], r: int, colour) -> None:
+    pts = [(c[0] + (r if k % 2 == 0 else r * 0.45) * math.sin(k * math.pi / 5), c[1] - (r if k % 2 == 0 else r * 0.45) * math.cos(k * math.pi / 5))
+           for k in range(10)]
+    pygame.draw.polygon(screen, colour, pts)
+    pygame.draw.polygon(screen, (24, 18, 10), pts, max(1, r // 6))
+
+
 class WorldMap:
     """The whole planet, one square per world tile."""
 
@@ -268,8 +281,16 @@ class WorldMap:
         rgb[(f["water"] == 3) & ~f["ocean"]] = (70, 130, 200)
         land = np.where(f["ocean"], 0.0, f["elevation"] / 250.0)
         rgb = _shade(rgb, land, 0.06)
-        self._base = pygame.surfarray.make_surface(np.ascontiguousarray(rgb.transpose(1, 0, 2)))
+        surface = lambda a: pygame.surfarray.make_surface(np.ascontiguousarray(a.transpose(1, 0, 2)))
+        self._land = surface(rgb)
+        grey = rgb.astype(np.float32).mean(axis=2, keepdims=True)          # the relief stays visible under the zones
+        tint = np.array(TIER_COLOUR, np.float32)[f["danger"].astype(int) - 1] * (0.72 + 0.28 * grey / max(1.0, grey.max()))
+        wet = f["ocean"] | (f["water"] == 2)
+        self._zones = surface(np.where(wet[:, :, None], (rgb * 0.55).astype(np.uint8), tint.astype(np.uint8)))
+        self.danger = True                                # show the danger zones instead of the biomes
         self._scaled: pygame.Surface | None = None
+        self._shown = None
+        self._font, self._font_size = None, 0
         self._rect = pygame.Rect(0, 0, 1, 1)
 
     def _fit(self, rect: pygame.Rect) -> pygame.Rect:
@@ -289,14 +310,17 @@ class WorldMap:
         game = self.game
         H, W = game.world.shape
         r = self._rect = self._fit(rect)
-        if self._scaled is None or self._scaled.get_size() != r.size:
-            self._scaled = pygame.transform.scale(self._base, r.size)
+        if self._scaled is None or self._shown != (r.size, self.danger):
+            self._scaled = pygame.transform.scale(self._zones if self.danger else self._land, r.size)
+            self._shown = (r.size, self.danger)
         screen.fill((10, 10, 14), rect)
         screen.blit(self._scaled, r)
         tw, th = r.w / W, r.h / H
         centre = lambda tx, ty: (int(r.x + (tx + 0.5) * tw), int(r.y + (ty + 0.5) * th))
         dot = max(2, int(tw * 0.45))
         for s in sorted(game.world.sites, key=lambda s: _RANK_DOT.get(getattr(s, "rank", ""), 0.7)):
+            if self.danger and s.ruined is None and s.kind in ("farm", "mine", "lair"):
+                continue                                  # the hearts are drawn below, the farms would only hide the zones
             c = centre(s.x, s.y)
             colour = _SITE_COLOUR.get(s.kind, (240, 240, 240)) if s.ruined is None or s.kind == "precursor_vault" \
                 else _SITE_COLOUR["ruin"]
@@ -307,12 +331,33 @@ class WorldMap:
                 continue
             pygame.draw.circle(screen, (20, 16, 12), c, size + 1)
             pygame.draw.circle(screen, colour, c, size)
+        if self.danger:
+            self._draw_hearts(screen, centre, tw)
+        if game.choosing:
+            for tx, ty in game.world.starts:
+                draw_star(screen, centre(tx, ty), max(6, int(tw * 0.62)), (255, 222, 96))
         if game.world_cursor is not None:
             tx, ty = game.world_cursor
             pygame.draw.rect(screen, (250, 240, 200), (int(r.x + tx * tw) - 1, int(r.y + ty * th) - 1, int(tw) + 3, int(th) + 3), 2)
+        if game.choosing:                                 # nobody is anywhere yet
+            return
         c = centre(*game.tile_xy)
         pygame.draw.circle(screen, (20, 16, 12), c, dot + 4, 2)
         pygame.draw.circle(screen, (244, 200, 72), c, dot + 3, 2)
+
+    def _draw_hearts(self, screen: pygame.Surface, centre, tw: float) -> None:
+        """The peaks of danger with their tier; each has a dungeon of full depth."""
+        size = int(max(10, min(20, tw * 0.85)))
+        if self._font is None or self._font_size != size:
+            self._font, self._font_size = pygame.font.SysFont("dejavusans,arial", size, bold=True), size
+        for x, y, tier in self.game.world.hearts:
+            if tw < 9 and tier < 7:
+                continue                                  # a large world: only the great ones fit
+            c, r = centre(x, y), max(6, int(size * 0.72))
+            pygame.draw.polygon(screen, (250, 240, 214), [(c[0], c[1] - r - 2), (c[0] + r + 2, c[1]), (c[0], c[1] + r + 2), (c[0] - r - 2, c[1])])
+            pygame.draw.polygon(screen, (24, 14, 20), [(c[0], c[1] - r), (c[0] + r, c[1]), (c[0], c[1] + r), (c[0] - r, c[1])])
+            mark = self._font.render(str(tier), True, (250, 240, 214))
+            screen.blit(mark, mark.get_rect(center=c))
 
 
 # ------------------------------------------------------------- combat ----

@@ -7,7 +7,7 @@ see ``delve.py``.
 
 The rules of depth (Marcus, 2026-12-25):
 
-* A dungeon has 3, 6, 9 ... floors, always a multiple of three.
+* A dungeon has 3, 6, 9 ... floors, always a multiple of three, and at most three per danger tier of its land.
 * With surface level S the monsters of floor d have level S + d (the *tier*).
 * Every encounter is one of three kinds: monsters of the floor's tier
   (``standard``), more monsters of a lower level (``horde``), or a single
@@ -36,6 +36,7 @@ BOSS_LEVELS_ABOVE = 2                   # a boss stands this many levels above t
 TITAN_LEVELS_ABOVE = 3                  # and more, where it fights alone
 TITAN_FADES_FROM, TITAN_FADE = 17, 0.008        # its level alone outgrows a party: from this tier it loses this share per tier
 LIEUTENANT_LEVELS, GUARD_LEVELS = 2, 1  # levels of the followers against the tier, one less down to EARLY
+DEEP_FROM, DEEP_FADE = 32, 0.015         # far down every boss loses this share per tier: the party has found its best gear by then
 EARLY = 8                               # up to this tier parties have few answers: bosses are gentler
 EARLY_MIGHT = 0.8                       # share of a boss's strength at tier 1, rising to all of it
 SWARM_LEVEL = 0.75                      # level of a swarm as a share of the tier: many grow dangerous faster than one
@@ -244,8 +245,9 @@ class Dungeon:
         Measured with parties in starting gear that clear a whole floor on autopilot: the first floor
         with its small packs is fine at the level of its monsters, the others need a level more, and a
         floor with a boss three."""
+        from ..rpg.rules import DEFAULT_RULES
         f = self.floor(depth)
-        return f.tier + (0 if depth == 1 else 3 if f.boss is not None else 1)
+        return min(DEFAULT_RULES.max_level, f.tier + (0 if depth == 1 else 3 if f.boss is not None else 1))
 
     @property
     def bosses(self) -> list[Pack]:
@@ -313,7 +315,8 @@ def make_boss(rng, pid: int, room: int, tier: int, theme: str, variant: str | No
     s = _species(rng, tier - 1, tier + BOSS_LEVELS_ABOVE, theme, solo=True)
     name = unique_name(rng, s.key)
     early = tier <= EARLY
-    might = round(t.might * min(1.0, EARLY_MIGHT + (1 - EARLY_MIGHT) * (tier - 1) / EARLY), 2)
+    might = round(t.might * min(1.0, EARLY_MIGHT + (1 - EARLY_MIGHT) * (tier - 1) / EARLY)
+                  * (1 - DEEP_FADE * max(0, tier - DEEP_FROM)), 2)
     if variant == TITAN:
         return Pack(pid, room, BOSS, [(s.key, tier + TITAN_LEVELS_ABOVE, 1)], name, variant,
                     might=round(might * (1 - TITAN_FADE * min(20, max(0, tier - TITAN_FADES_FROM))), 2))
@@ -539,8 +542,33 @@ def build_floor(seed, depth: int, tier: int, theme: str, last: bool, size: int =
 
 
 # ------------------------------------------------------------------ dungeon ----
+def zone_level(world, site) -> int:
+    """Monster level of the land a dungeon lies in, after its danger zone."""
+    return max(1, round(float(world.fields["wild_level"][site.y, site.x])))
+
+
+def site_floors(world, site) -> int:
+    """How deep the dungeon of a site goes: a multiple of three, and at most three floors per danger tier.
+
+    The heart of a danger zone has them all. Other ruins and lairs reach at least half as deep, vaults come
+    close to the limit. Catacombs under the living have at most nine floors. Worlds without zones go by ``floors_for``."""
+    from ..stages.danger import FLOORS_PER_TIER
+    living = site.ruined is None and site.kind not in ("precursor_vault", "lair")
+    if not world.config.danger_zones:
+        return BOSS_EVERY if living else floors_for(site.kind if site.kind == "precursor_vault" else
+                                                    site.original_kind or site.kind, site.peak_population)
+    tier = int(world.fields["danger"][site.y, site.x])
+    if any((x, y) == (site.x, site.y) for x, y, _ in world.hearts):
+        return FLOORS_PER_TIER * tier
+    rng = py_rng(mix(world.config.seed, "dungeon-depth", site.id))
+    if living:
+        return FLOORS_PER_TIER * rng.randint(1, min(tier, 3))
+    least = max(1, tier - 1) if site.kind == "precursor_vault" else (tier + 1) // 2
+    return FLOORS_PER_TIER * rng.randint(least, tier)
+
+
 def floors_for(kind: str, peak_population: int = 0) -> int:
-    """How deep a place goes: always a multiple of three."""
+    """How deep a place goes in a world without danger zones: always a multiple of three."""
     if kind == "precursor_vault" or (kind == "capital" and peak_population >= 1000):
         return 9
     if kind in ("capital", "fortress", "temple", "town", "city", "mine") or peak_population >= 500:
@@ -558,11 +586,14 @@ def generate_dungeon(seed, surface_level: int = 1, floors: int = 3, theme: str =
 
 
 def has_dungeon(site) -> bool:
-    """Ruins and vaults have one; cities, towns and villages have catacombs."""
-    return site.ruined is not None or site.kind in ("ruin", "precursor_vault") or site.rank in CATACOMBS
+    """Ruins, vaults and the lairs of danger zones have one; cities, towns and villages have catacombs."""
+    return site.ruined is not None or site.kind in ("ruin", "precursor_vault", "lair") or site.rank in CATACOMBS
 
 
 def _centre(world, site) -> tuple[int, int]:
+    if site.kind == "lair":                               # nothing was ever built there: the middle of the tile
+        n = world.config.voxels_per_tile
+        return site.x * n + n // 2, site.y * n + n // 2
     plan = world.site_plan(site.id)
     v = world.config.region_tile_voxels
     return plan.region_tile[0] * v + plan.size // 2, plan.region_tile[1] * v + plan.size // 2
@@ -583,11 +614,11 @@ def _dry(world, gx: int, gy: int) -> bool:
 
 
 def entrance_of(world, site) -> tuple[int, int]:
-    """Voxel column of the stair down: in the middle of a ruin, on open ground beside a living place's
+    """Voxel column of the stair down: in the middle of a ruin or lair, on open ground beside a living place's
     buildings. Always on dry land where there is any near by."""
     if site.id not in world._entrances:
         cx, cy = _centre(world, site)
-        living = site.ruined is None and site.kind != "precursor_vault"
+        living = site.ruined is None and site.kind not in ("precursor_vault", "lair")
         blocks = [s for s in world.structures(site.id) if s.level == 0 and s.kind != "yard"] if living else []
         found = (cx, cy)
         for r in range(0, ENTRANCE_SEARCH, 3):
@@ -607,14 +638,14 @@ def site_dungeon(world, site, surface_level: int | None = None) -> Dungeon:
     wild level of the tile counts (a game passes the level of its cell, see ``book.py``)."""
     cfg = world.config
     if surface_level is None:
-        surface_level = round(float(world.fields["wild_level"][site.y, site.x]))
-    theme = theme_of(world, site)
-    if site.kind == "precursor_vault":
-        floors, name = floors_for("precursor_vault"), f"Depths of {site.name}"
-    elif site.ruined is not None:
-        floors, name = floors_for(site.original_kind or site.kind, site.peak_population), f"Depths of {site.name}"
+        surface_level = zone_level(world, site)
+    theme, floors = theme_of(world, site), site_floors(world, site)
+    if site.kind == "lair":
+        name = f"The {site.name}"
+    elif site.kind == "precursor_vault" or site.ruined is not None:
+        name = f"Depths of {site.name}"
     else:
-        floors, name = BOSS_EVERY, f"Catacombs of {site.name}"
+        name = f"Catacombs of {site.name}"
     d = generate_dungeon(mix(cfg.seed, "dungeon", site.id), surface_level, floors, theme, name)
     d.site_id = site.id
     from .trials import trials

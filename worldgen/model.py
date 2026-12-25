@@ -204,7 +204,7 @@ class Deposit:
 class Site:
     id: int
     name: str
-    kind: str                       # capital | city | town | village | fortress | temple | farm | mine | ruin | precursor_vault
+    kind: str                       # capital | city | town | village | fortress | temple | farm | mine | ruin | precursor_vault | lair
     x: int
     y: int
     civ_id: int | None
@@ -334,6 +334,8 @@ class World:
         self.aquifers: list[Aquifer] = []
         self.civilizations: list[Civilization] = []
         self.sites: list[Site] = []
+        self.hearts: list[tuple[int, int, int]] = []         # danger stage: (x, y, tier) of every peak of danger
+        self.starts: list[tuple[int, int]] = []              # and the tiles a new party can begin in, best first
         self.events: list[HistoricalEvent] = []
         # history stage, see history/records.py
         self.figures: list = []

@@ -336,7 +336,19 @@ def test_creation_follows_the_rules(world):
     assert c.create() is None                           # the name is taken
     c.fill()
     assert c.full and len({m.name for m in c.members}) == 6
-    assert game.begin_adventure() and game.creation is None and len(game.party) == 6 and not game.busy
+    assert game.begin_adventure() and game.creation is None and len(game.party) == 6
+    # next the party picks its starting place on the world map
+    assert game.choosing and game.busy and not game.can_save and game.mode == "world"
+    sea = next((x, y) for y, x in np.argwhere(world.fields["ocean"]).tolist())
+    game.look_world(*sea)
+    assert not game.settle() and game.choosing
+    game.look_world(*world.starts[-1])
+    assert game.settle() and not game.busy and game.tile_xy == world.starts[-1] and game.mode == "local"
+    assert game.danger_level() == game.cfg.start_level and len(game.frontier.explored) == 1
+    assert game.world.sites[game.book.last_visit] is game.site_here(*world.starts[-1]) and game.can_save
+    given = Game(world, create=True, start_tile=world.starts[0])
+    given.creation.fill()
+    assert given.begin_adventure() and not given.choosing and not given.busy
 
 
 def test_level_up_is_taken_on_its_own_screen(game):
@@ -538,7 +550,16 @@ def test_creation_and_level_up_screens(world):
         _key(pygame, app, pygame.K_F3)
         app.draw()
         _key(pygame, app, pygame.K_F5)
-        assert game.creation is None and len(game.party) == 6
+        assert game.creation is None and len(game.party) == 6 and game.choosing
+        app.draw()
+        _key(pygame, app, pygame.K_o)                    # the land instead of the danger zones, and back
+        assert not app.worldmap.danger
+        app.draw()
+        _key(pygame, app, pygame.K_o)
+        _key(pygame, app, pygame.K_TAB)
+        assert game.world_cursor == world.starts[1]
+        _key(pygame, app, pygame.K_RETURN)
+        assert not game.choosing and game.tile_xy == world.starts[1]
         app.draw()
         m = game.rpg.members[0]
         m.gain_xp(m.xp_next, auto=False)
@@ -655,7 +676,7 @@ def test_walking_into_a_new_cell_calculates_it(game):
     cell = game.frontier.cell_of(game.x, game.y)
     assert cell != home and any(r.cell == cell for r in game.frontier.explored)
     assert any("unexplored" in line or "enters" in line for line in game.log[-3:])
-    assert game.cell_levels[cell] >= game.cfg.start_level and game.danger_level() > 0
+    assert game.cell_levels[cell] == 0 and game.danger_level() >= game.cfg.start_level      # it follows its zone
 
 
 def test_portal_lists_destinations_and_jumps(world):

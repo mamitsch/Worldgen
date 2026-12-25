@@ -75,7 +75,7 @@ def test_level_weight_keeps_strong_monsters_out_of_weak_places():
 
 # ------------------------------------------------------------- world map ----
 def test_wild_level_follows_savagery_evil_and_magic():
-    w = world()
+    w = generate_world(WorldConfig.preset(SIZE, seed=3), until="history")       # before the danger zones are laid out
     f = w.fields
     wild = f["wild_level"]
     assert wild.min() >= w.config.wild_level_min - 1.5 and wild.max() <= A.MAX_LEVEL
@@ -187,7 +187,8 @@ def test_creatures_stand_swim_and_fly_in_the_right_voxels():
         for c in area.creatures:
             sp = A.BY_KEY[c.species]
             lx, ly = c.x - area.origin[0], c.y - area.origin[1]
-            assert (c.kind, c.level, c.source) == (sp.kind, sp.level, sp.source)
+            assert (c.kind, c.source) == (sp.kind, sp.source)
+            assert c.level == sp.level or c.level > sp.level and not sp.benign       # an elder of a dangerous place
             assert (lx, ly, c.z) not in spots
             spots.add((lx, ly, c.z))
             layers[c.layer] += 1

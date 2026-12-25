@@ -17,8 +17,8 @@ _GLYPH = {Biome.OCEAN_ARCTIC: "~", Biome.OCEAN_TEMPERATE: "~", Biome.OCEAN_TROPI
           Biome.TAIGA: "i", Biome.JUNGLE: "J"}
 LEGEND = ("~ ocean  o lake  = river  ^ mountain  * glacier  : tundra  . , ; deserts  \" ' ` grass/savanna/shrub  "
           "n hills  m s M wetlands  t T i J forests  V volcano  @ capital  # city/town/fortress/temple  + village  "
-          "f farm  x mine  % ruin  & precursor vault")
-_SITE_GLYPH = {"capital": "@", "ruin": "%", "precursor_vault": "&", "village": "+", "farm": "f", "mine": "x"}
+          "f farm  x mine  % ruin  & precursor vault  ! lair")
+_SITE_GLYPH = {"capital": "@", "ruin": "%", "precursor_vault": "&", "village": "+", "farm": "f", "mine": "x", "lair": "!"}
 
 
 def ascii_map(world: World, step: int = 1) -> str:
@@ -33,6 +33,13 @@ def ascii_map(world: World, step: int = 1) -> str:
     for s in world.sites:
         grid[s.y][s.x] = _SITE_GLYPH.get(s.kind, "#")
     return "\n".join("".join(row[::step]) for row in grid[::step])
+
+
+def danger_map(world: World, step: int = 1) -> str:
+    """The danger tiers 1 to 9, sea as "." and the places a party can start in as "*"."""
+    f, starts = world.fields, set(world.starts)
+    return "\n".join("".join("." if f["ocean"][y, x] else "*" if (x, y) in starts else str(int(f["danger"][y, x]))
+                             for x in range(0, world.config.width, step)) for y in range(0, world.config.height, step))
 
 
 def world_to_dict(world: World, include_fields: bool = False) -> dict:
@@ -51,6 +58,7 @@ def world_to_dict(world: World, include_fields: bool = False) -> dict:
         "aquifers": [asdict(a) for a in world.aquifers],
         "civilizations": [asdict(c) for c in world.civilizations],
         "sites": [asdict(s) for s in world.sites],
+        "danger_hearts": [list(h) for h in world.hearts], "starts": [list(t) for t in world.starts],
         "events": [asdict(e) for e in world.events],
         # history stage
         "languages": {k: v.name for k, v in world.languages.items()},
@@ -78,6 +86,7 @@ def save_world(world: World, out_dir: str | Path) -> Path:
     (out / "structures.json").write_text(json.dumps(
         {s.id: [asdict(st) for st in site_structures(world, s)] for s in world.sites if s.ruined is None}))
     (out / "map.txt").write_text(ascii_map(world) + "\n\n" + LEGEND + "\n")
+    (out / "danger.txt").write_text(danger_map(world) + "\n")
     from .history.legends import overview
     (out / "legends.txt").write_text(overview(world) + "\n")
     return out

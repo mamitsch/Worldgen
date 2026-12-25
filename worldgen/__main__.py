@@ -5,7 +5,7 @@ import argparse
 import json
 
 from . import WorldConfig, generate_world
-from .export import LEGEND, ascii_map, save_world
+from .export import LEGEND, ascii_map, danger_map, save_world
 
 
 def main() -> None:
@@ -16,6 +16,7 @@ def main() -> None:
     ap.add_argument("--level", type=float, help="monster level of the start area, 1..20 (0 = wild level of the land)")
     ap.add_argument("--out", help="directory for world.json, fields.npz and map.txt")
     ap.add_argument("--map", action="store_true", help="print the text map")
+    ap.add_argument("--danger", action="store_true", help="print the map of danger tiers and what the world offers per tier")
     ap.add_argument("--tile", nargs=2, type=int, metavar=("X", "Y"), help="describe one tile, its strata and a voxel chunk")
     ap.add_argument("--legends", action="store_true", help="print peoples, wars, ruins, artifacts and lost books")
     ap.add_argument("--settlements", action="store_true", help="print the living places of every realm")
@@ -30,6 +31,10 @@ def main() -> None:
     if args.map:
         print(ascii_map(world, step=max(1, args.size // 129)))
         print(LEGEND)
+    if args.danger:
+        from .stages.danger import check
+        print(danger_map(world, step=max(1, args.size // 129)))
+        print(json.dumps(check(world)))
     if args.tile:
         x, y = args.tile
         print(json.dumps(world.tile(x, y).__dict__, indent=1))

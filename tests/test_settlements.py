@@ -23,6 +23,11 @@ SEEDS = (3, 5, 7, 11)
 _cache = {}
 
 
+def _built(w):
+    """The sites somebody built; the lairs of the danger zones are only holes in the ground."""
+    return [s for s in w.sites if s.kind != "lair"]
+
+
 def world(seed=3):
     if seed not in _cache:
         _cache[seed] = generate_world(WorldConfig.preset(SIZE, seed=seed))
@@ -63,7 +68,7 @@ def test_every_realm_has_towns_villages_and_farms():
             kinds |= have
             assert "capital" in have and "farm" in have, (c.name, have)
             assert c.population == sum(s.population for s in sites)
-        for s in w.sites:
+        for s in _built(w):
             if s.ruined is not None or s.civ_id is None:
                 assert not s.rank and not s.residents
                 continue
@@ -87,7 +92,7 @@ def test_every_realm_has_towns_villages_and_farms():
 def test_one_site_per_tile_on_land_of_its_realm():
     for w in worlds():
         seen = set()
-        for s in w.sites:
+        for s in _built(w):
             assert (s.x, s.y) not in seen
             seen.add((s.x, s.y))
             assert CATEGORY[Biome(int(w.fields["biome"][s.y, s.x]))] not in ("ocean", "lake", "glacier")
@@ -102,7 +107,7 @@ def test_farms_and_mines_suit_people_and_land():
     races = {r.key: r for r in RACES}
     subtypes = set()
     for w in worlds():
-        for s in w.sites:
+        for s in _built(w):
             if s.kind not in ("farm", "mine"):
                 continue
             subtypes.add(s.subtype)
@@ -143,7 +148,7 @@ def test_mixed_towns_only_among_compatible_peoples():
     mixed = 0
     for seed in range(1, 13):
         w = world(seed)
-        for s in w.sites:
+        for s in _built(w):
             if not s.residents:
                 continue
             own = w.civilizations[s.civ_id].race
@@ -167,10 +172,10 @@ def test_ground_and_structures():
     for w in worlds():
         cfg = w.config
         n, S = cfg.region_tiles_per_world_tile, cfg.region_tile_voxels
-        for s in w.sites:
+        for s in _built(w):
             assert s.x * n <= s.rx and s.rx + s.extent <= (s.x + 1) * n
             assert s.y * n <= s.ry and s.ry + s.extent <= (s.y + 1) * n
-        for s in [t for t in w.sites if t.id % 7 == 0]:
+        for s in [t for t in _built(w) if t.id % 7 == 0]:
             sts = w.structures(s.id)
             assert sts == w.structures(s.id) and any(st.kind == "building" for st in sts)
             for st in sts:
@@ -185,7 +190,7 @@ def test_ground_and_structures():
 def test_places_for_inn_shops_and_portal():
     from worldgen.layout import ROLES, service_buildings
     for w in worlds():
-        for s in w.sites:
+        for s in _built(w):
             if s.ruined is not None or s.civ_id is None or s.id % 3:
                 assert s.ruined is None or not service_buildings(w, s.id)
                 continue
@@ -202,7 +207,7 @@ def test_places_for_inn_shops_and_portal():
 def test_settlement_stands_on_dry_ground():
     w = world(7)
     S = w.config.chunk_size
-    for s in [t for t in w.sites if t.ruined is None][::9]:
+    for s in [t for t in _built(w) if t.ruined is None][::9]:
         k = s.extent
         c = w.chunk(s.rx + k // 2, s.ry + k // 2)
         lx = 0 if k % 2 == 0 else S // 2

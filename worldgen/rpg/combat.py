@@ -157,6 +157,7 @@ class Result:
     events: list = field(default_factory=list)
     level_ups: dict = field(default_factory=dict)
     loot: list = field(default_factory=list)   # (Item, count, receiver) found on the fallen, already handed out
+    shares: dict = field(default_factory=dict)  # member uid -> experience; ``xp_each`` is their mean, see ``rules.xp_share``
 
     @property
     def log(self) -> str:
@@ -369,14 +370,17 @@ class Encounter:
             for c in (R.HIDDEN, R.DEFENDING, R.BLINKING, "berserk", "cheated_death", R.CHARMED):
                 m.conditions.pop(c, None)
         xp = each = gold = 0
+        shares = {}
         ups = {}
         found = []
         if self.winner == "party":
             fallen = [m for m in self.monsters.actors if isinstance(m, Monster) and not m.alive and not m.summoned]
             xp = sum(m.xp for m in fallen)
             alive = [m for m in self.members if m.alive]
-            each = xp // max(1, len(alive))
-            self._say("victory", text=f"The party is victorious and gains {each} experience each.", amount=each)
+            shares = {m.uid: int(sum(f.xp * R.xp_share(m.level, f.level, self.rules) for f in fallen) / len(alive) + 1e-6)
+                      for m in alive}
+            each = round(sum(shares.values()) / max(1, len(shares)))
+            self._say("victory", text=f"The party is victorious and gains {'about ' if len(set(shares.values())) > 1 else ''}{each} experience each.", amount=each)
             drop = roll_loot(fallen, self.rng, items=self.loot)
             gold = drop.gold
             if gold and alive:
@@ -389,14 +393,14 @@ class Encounter:
                 self._say("loot", None, who, n, f"{who.name} picks up {stack_name(it, n)}.", it.key)
             if self.award_xp:
                 for m in alive:
-                    got = m.gain_xp(each, self.rng)
+                    got = m.gain_xp(shares[m.uid], self.rng)
                     if got:
                         ups[m.name] = got
                         for u in got:
                             self._say("level_up", m, text=f"{m.name} reaches {u.text()}.", amount=u.level)
         elif self.winner == "monsters":
             self._say("defeat", text="The party has fallen.")
-        self.result = Result(self.winner, self.round_no, xp, each, gold, self.events, ups, found)
+        self.result = Result(self.winner, self.round_no, xp, each, gold, self.events, ups, found, shares)
 
     # ------------------------------------------------------------ one action
     def _act(self, actor: Actor, action) -> None:

@@ -72,6 +72,8 @@ def chronicle(world, cid: int | None = None) -> list[str]:
 
 def describe_site(world, sid: int, levels: bool = True) -> str:
     s = world.sites[sid]
+    if s.kind == "lair":                                 # a hole in the ground: no plan, no history
+        return f"{s.name}, lair, {s.notes}"
     plan = world.site_plan(sid)
     head = f"{s.name}" + (f" (\"{s.meaning}\")" if s.meaning else "") + f", {plan.kind}, {plan.style} of {plan.material}"
     out = [head + f", founded {s.founded}" + (f", ruined {s.ruined}: {s.notes}" if s.ruined is not None else f", {s.population} people")]

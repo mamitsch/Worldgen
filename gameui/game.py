@@ -11,6 +11,7 @@ import numpy as np
 from worldgen import World
 from worldgen.data import fauna as fauna_data
 from worldgen.data import materials as M
+from worldgen.stages import danger
 from worldgen.stages.biomes import Biome
 
 from . import combat
@@ -75,6 +76,8 @@ class Game:
         self.cfg = world.config
         self.rpg = party if party is not None else (rpg.Party([]) if create else default_party(world.config.seed))
         self.creation: Creation | None = Creation(world.config.seed) if create and party is None else None
+        self.choosing = False                             # the party is made and picks on the world map where to begin
+        self._fixed_start = start_tile is not None        # the start was given: nothing to choose
         self.levelup: tuple[int, object] | None = None    # (member, what the new level brought) while that screen is open
         self.forage: dict[str, int] = {}                  # plants gathered, carried by the party as a whole
         self.party: list[Character] = []                  # what the sheets show; rebuilt by refresh()
@@ -95,11 +98,8 @@ class Game:
         self._ground: dict[tuple[int, int], Ground] = {}
         self._structures: dict[tuple[int, int], list] = {}
         self.inside = None                               # the service building the party stands in
-        self.sim = LifeSim(world)                         # where the creatures are now; the generator only says who lives here
+        self._new_land()
         self.clock.subscribe(lambda c, m: self.sim.advance(m, night=c.is_night, max_ticks=MAX_SIM_MINUTES))
-        self.frontier = Frontier(world, self.sim, self.clock)     # which cells are calculated, awake, and how dangerous
-        self.portals = PortalNetwork(world, self.clock, self.frontier)
-        self.dungeons = DungeonBook(world, self.frontier, self.clock)
         self.delve = None                                 # the dungeon the party is in; the surface waits meanwhile
         self._delve_site = None
         self.journey: Journey | None = None               # on the road between two world tiles; no local map then
@@ -125,6 +125,22 @@ class Game:
         if not place:
             return
         tx, ty = start_tile if start_tile is not None else self.pick_start_tile()
+        self._set_out(tx, ty)
+        self.refresh()
+        if self.creation is None:
+            self.say(f"The party sets out in {self.place_name()}.")
+        else:
+            self.say("Create your party: up to six characters.")
+
+    def _new_land(self) -> None:
+        """Nobody has been anywhere yet: no cell calculated, no portal touched, no dungeon entered."""
+        self.sim = LifeSim(self.world)                    # where the creatures are now; the generator only says who lives here
+        self.frontier = Frontier(self.world, self.sim, self.clock)     # which cells are calculated, awake, and how dangerous
+        self.portals = PortalNetwork(self.world, self.clock, self.frontier)
+        self.dungeons = DungeonBook(self.world, self.frontier, self.clock)
+
+    def _set_out(self, tx: int, ty: int) -> None:
+        """Begin the game in a world tile."""
         self.place_in_tile(tx, ty)
         self.frontier.start(self.x, self.y)                    # the home cell is the tame one
         home = self.portals.in_tile(*self.tile_xy)
@@ -133,11 +149,6 @@ class Game:
             self.book.visit(town)                              # a beaten party is carried back here
         if home is not None:
             self.portals.attune(home)                          # the portal of the start city is known
-        self.refresh()
-        if self.creation is None:
-            self.say(f"The party sets out in {self.place_name()}.")
-        else:
-            self.say("Create your party: up to six characters.")
 
     # ------------------------------------------------------------ world ----
     def refresh(self) -> None:
@@ -162,7 +173,7 @@ class Game:
     @property
     def busy(self) -> bool:
         """No walking and no map actions: a screen has taken the place of the map, or the party is on the road."""
-        return self.occupied or self.journey is not None
+        return self.occupied or self.journey is not None or self.choosing
 
     @property
     def occupied(self) -> bool:
@@ -171,7 +182,8 @@ class Game:
 
     @property
     def can_save(self) -> bool:
-        return self.battle is None and self.creation is None and self.journey is None and bool(self.rpg.members)
+        return self.battle is None and self.creation is None and self.journey is None and not self.choosing \
+            and bool(self.rpg.members)
 
     def autosave(self) -> None:
         """Save after a rest; if the rest ended in a fight, once that is over."""
@@ -180,7 +192,7 @@ class Game:
             self.saver(self)
 
     def begin_adventure(self) -> bool:
-        """Leave the creation screen with the party made there."""
+        """Leave the creation screen with the party made there. Next it picks its starting place, see ``settle``."""
         c = self.creation
         if c is None or not c.members:
             if c is not None:
@@ -189,6 +201,40 @@ class Game:
         self.rpg = rpg.Party(c.members)
         self.creation = None
         self.active = 0
+        self.refresh()
+        if self.world.starts and not self._fixed_start:
+            self.choosing, self.mode, self.world_cursor = True, "world", self.tile_xy
+            self.say("Where does the story begin? Every starred town lies in a peaceful zone.")
+        else:
+            self.say(f"The party sets out in {self.place_name()}.")
+        return True
+
+    def can_start_in(self, tile: tuple[int, int] | None) -> bool:
+        return tile is not None and tuple(tile) in self.world.starts
+
+    def next_start(self, step: int = 1) -> None:
+        """Move the choice to the next starting place, best first."""
+        starts = self.world.starts
+        if self.choosing and starts:
+            i = starts.index(self.world_cursor) + step if self.world_cursor in starts else 0
+            self.look_world(*starts[i % len(starts)])
+
+    def settle(self) -> bool:
+        """Begin the game in the starting place picked on the world map."""
+        if not self.choosing:
+            return False
+        if not self.can_start_in(self.world_cursor):
+            self.say("No party of beginners would live long there. Pick one of the starred towns.")
+            return False
+        if self.world_cursor != self.tile_xy:
+            if self.on_wait is not None:
+                self.on_wait("The land takes shape ...")
+            self._new_land()
+            self._set_out(*self.world_cursor)
+            self._by_cell, self._prepared = None, None
+            self._awake = []
+            self.revision += 1
+        self.choosing, self.mode, self.world_cursor = False, "local", None
         self.refresh()
         self.say(f"The party sets out in {self.place_name()}.")
         return True
@@ -596,7 +642,7 @@ class Game:
         if b.state == combat.WON:
             for m in self.rpg.members:
                 if m.alive:
-                    m.gain_xp(b.enc.result.xp_each, auto=False)      # the level itself is taken on the level-up screen
+                    m.gain_xp(b.enc.result.shares.get(m.uid, 0), auto=False)      # the level itself is taken on the level-up screen
                     if m.can_level_up:
                         self.say(f"{m.name} can reach level {m.level + 1}. Open Level up.")
         elif b.state == combat.LOST and not b.indoors:
@@ -705,7 +751,10 @@ class Game:
         return float(self.frontier.danger_at(self.x, self.y))
 
     def pick_start_tile(self) -> tuple[int, int]:
-        """A living settlement in a mild biome if there is one, otherwise the most temperate piece of land."""
+        """The best starting place of the world; in a world without danger zones a living settlement in a mild
+        biome if there is one, otherwise the most temperate piece of land."""
+        if self.world.starts:
+            return self.world.starts[0]
         ocean = self.world.fields["ocean"]
         biome = self.world.fields["biome"]
         harsh = (int(Biome.MOUNTAIN), int(Biome.GLACIER), int(Biome.TUNDRA))
@@ -871,7 +920,26 @@ class Game:
         self.world_cursor = (tx, ty)
         t = self.world.tile(tx, ty)
         self.say(f"{self.place_name((tx, ty))}: {nice(t.biome)}, {t.elevation_m:.0f} m, {t.temperature_c:.0f} °C, "
-                 f"{t.rainfall_mm:.0f} mm rain, {t.alignment}.")
+                 f"{t.rainfall_mm:.0f} mm rain, {t.alignment}. {self.zone_note((tx, ty))[0]}")
+
+    def party_level(self) -> float:
+        """Mean level of the living."""
+        levels = [m.level for m in self.rpg.members if m.alive]
+        return sum(levels) / len(levels) if levels else 1.0
+
+    def zone_note(self, tile: tuple[int, int]) -> tuple[str, bool]:
+        """What the danger zone of a world tile means, and whether the party is up to it."""
+        x, y = tile
+        if self.world.fields["ocean"][y, x]:
+            return "Open sea.", True
+        tier, level = int(self.world.fields["danger"][y, x]), float(self.world.fields["wild_level"][y, x])
+        text = f"Danger {tier} of {danger.TIERS}, {danger.WORDS[tier - 1]}: monsters around level {level:.0f}"
+        text += f", dungeons up to {danger.max_floors(tier)} floors." if self.cfg.danger_zones else "."
+        here = [s for s in dungeon_sites(self.world) if (s.x, s.y) == (x, y)]
+        if here:
+            sign = self.dungeons.sign(here[0])
+            text += f" {sign['name']}: {sign['floors']} floors, levels {sign['levels'][0]} to {sign['levels'][-1]}."
+        return text, level <= self.party_level() + 2
 
     def search(self, radius: int = 10) -> None:
         if self.busy:
@@ -1281,7 +1349,7 @@ class Game:
             self.say("Open the world map and pick a destination first.")
             return
         try:
-            route = plan_route(self.world, self.tile_xy, self.world_cursor)
+            route = plan_route(self.world, self.tile_xy, self.world_cursor, level=self.party_level())
         except TravelError as err:
             self.say(str(err))
             return
@@ -1337,10 +1405,13 @@ class Game:
             return f"On the road: {math.ceil(self.journey.remaining)} hours to go.", True
         if self.world_cursor is None or self.world_cursor == self.tile_xy:
             return None
-        key = (self.tile_xy, self.world_cursor)
+        key = (self.tile_xy, self.world_cursor, round(self.party_level()))
         if self._route_note[0] != key:
             try:
-                note = plan_route(self.world, *key).text.capitalize() + ".", True
+                route = plan_route(self.world, *key[:2], level=self.party_level())
+                worst = max(route.path[1:], key=lambda t: self.world.fields["wild_level"][t[1], t[0]], default=self.tile_xy)
+                tier, fine = int(self.world.fields["danger"][worst[1], worst[0]]), self.zone_note(worst)[1]
+                note = route.text.capitalize() + f", through danger {tier} at worst.", fine
             except TravelError as err:
                 note = str(err), False
             self._route_note = key, note

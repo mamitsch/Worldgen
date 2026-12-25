@@ -7,8 +7,9 @@ import pygame
 
 from .game import Action, Game, default_actions, delve_actions, direction, nice, road_actions
 from . import combat, save
-from .mapview import BattleView, DelveView, LocalMap, WorldMap, creature_colour
-from worldgen import rpg
+from .mapview import TIER_COLOUR, BattleView, DelveView, LocalMap, WorldMap, creature_colour
+from worldgen import generate_world, rpg
+from worldgen.stages.danger import LEVELS
 
 from .creation import ALLOCATABLE, PARTY_SIZE
 from .party import ATTRIBUTE_NAMES, ATTRIBUTES, EQUIP_SLOTS, REALMS, SKILL_CATEGORIES
@@ -240,7 +241,11 @@ class App:
 
     def load_save(self) -> bool:
         try:
-            game = save.load(save.path_for(self.game.cfg), self.game.world)
+            data, world = save.read(save.path_for(self.game.cfg)), self.game.world
+            if save.config_of(data) != world.config:      # made before the danger zones: it keeps the land it had
+                self.draw_wait("The world of the save takes shape ...")
+                world = generate_world(save.config_of(data))
+            game = save.restore(data, world)
         except save.SaveError as err:
             self.game.say(str(err))
             return False
@@ -293,7 +298,10 @@ class App:
             where = g.place_name()
             biome = g.biome_name()
         else:
-            self.worldmap.draw(self.screen, area)
+            top, low = 44, 24 + 3 * self.fonts["body"].get_linesize()      # room for the legend and the note
+            self.screen.fill((10, 10, 14), area)
+            self.worldmap.draw(self.screen, pygame.Rect(area.x, area.y + top, area.w, area.h - top - low))
+            self.draw_legend(area)
             tile = g.world_cursor or g.tile_xy
             where = "World map: " + g.place_name(tile)
             biome = g.biome_name(tile)
@@ -301,13 +309,38 @@ class App:
         used = self.text(where, (rect.x + 10, rect.y + 5), "bold", ACCENT, max_width=rect.w - clock_w - 40)
         self.text(biome, (rect.x + 22 + used, rect.y + 6), "body", DIM, max_width=max(0, rect.w - clock_w - used - 50))
         self.hits.append((area, self.click_map))
+        if g.mode == "world":
+            self.button(pygame.Rect(area.x + 8, area.y + 8, 112, 26), "Land (O)" if self.worldmap.danger else "Danger (O)",
+                        lambda _pos: self.toggle_zones())
         if g.mode == "local":
             sign = g.entrance_sign()
             note = sign and (sign["text"], sign["ready"])
         else:
-            note = g.route_note()
+            note = g.route_note() if not g.choosing else None
+            if g.world_cursor is not None and g.journey is None:
+                zone = g.zone_note(g.world_cursor)
+                note = (f"{zone[0]} {note[0]}", zone[1] and note[1]) if note is not None else zone
         if note is not None:
             self.map_note(area, *note)
+
+    def toggle_zones(self) -> None:
+        self.worldmap.danger = not self.worldmap.danger
+
+    def draw_legend(self, area: pygame.Rect) -> None:
+        """The nine danger tiers with the monster level of their land."""
+        if not self.worldmap.danger:
+            return
+        w = min(34, (area.w - 210) // 9)
+        x, y = area.right - 9 * w - 8, area.y + 8
+        box = pygame.Rect(x - 66, y - 3, 9 * w + 70, 36)
+        pygame.draw.rect(self.screen, PANEL, box, border_radius=4)
+        self.text("Danger", (x - 60, y - 1), "small", TEXT)
+        self.text("level", (x - 60, y + 15), "small", DIM)
+        for k, colour in enumerate(TIER_COLOUR):
+            cell = pygame.Rect(x + k * w, y, w - 1, 15)
+            self.screen.fill(colour, cell)
+            self.text(str(k + 1), (cell.centerx, cell.y - 1), "small", (20, 16, 12) if k < 5 else (250, 244, 226), "center")
+            self.text(f"{LEVELS[k]:.0f}", (cell.centerx, y + 15), "small", DIM, "center")
 
     def map_note(self, area: pygame.Rect, words: str, fine: bool) -> None:
         """Text along the lower edge of the map, red when it is a warning."""
@@ -673,7 +706,8 @@ class App:
                 ("Position", f"{g.x}, {g.y}"), ("Elevation", f"{t.elevation_m:.0f} m"),
                 ("Climate", f"{t.temperature_c:.0f} °C, {t.rainfall_mm:.0f} mm rain"),
                 ("Surroundings", f"{t.alignment}, savagery {t.savagery:.0f}, arcane flux {t.arcane_flux:.0f}"),
-                ("Monster level", f"{g.danger_level():.1f} here, {float(g.world.fields['wild_level'][ty, tx]):.1f} in the wilds"))
+                ("Danger", f"tier {int(g.world.fields['danger'][ty, tx])} of 9, monster level {g.danger_level():.1f} here, "
+                           f"{float(g.world.fields['wild_level'][ty, tx]):.0f} in the wilds"))
         near = g.nearest_dungeon()
         if near is not None:
             site, dx, dy = near
@@ -746,6 +780,18 @@ class App:
         g = self.game
         if g.creation is not None:
             self.draw_creation_actions(rect)
+            return
+        if g.choosing:
+            self.panel(rect)
+            inner = rect.inflate(-20, -20)
+            fine = g.can_start_in(g.world_cursor)
+            self.text("Choose where to begin", (inner.x, inner.y), "title", ACCENT, max_width=inner.w)
+            self.button(pygame.Rect(inner.x, inner.y + 36, 180, 48), "Start here", lambda _pos: g.settle(), hint="ENTER", dim=not fine)
+            self.button(pygame.Rect(inner.x + 188, inner.y + 36, 180, 48), "Next place", lambda _pos: g.next_start(), hint="TAB")
+            self.text(f"{g.place_name(g.world_cursor)}, {g.biome_name(g.world_cursor)}." if fine else "This is no place for beginners. Pick a star.",
+                      (inner.x, inner.y + 96), "body", TEXT, max_width=inner.w)
+            self.text("Numbers in dark diamonds are the hearts of danger, each with a dungeon three floors deep per tier.",
+                      (inner.x, inner.y + 118), "small", DIM, max_width=inner.w)
             return
         if g.levelup is not None:
             self.panel(rect)
@@ -888,6 +934,17 @@ class App:
                     self.tab = (self.tab + 1) % len(TABS)
             elif g.creation is not None:
                 self.creation_key(event)
+            elif g.choosing:
+                if event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
+                    g.settle()
+                elif event.key in (pygame.K_TAB, pygame.K_RIGHT, pygame.K_DOWN):
+                    g.next_start(-1 if event.mod & pygame.KMOD_SHIFT else 1)
+                elif event.key in (pygame.K_LEFT, pygame.K_UP):
+                    g.next_start(-1)
+                elif event.key == pygame.K_o:
+                    self.toggle_zones()
+            elif event.key == pygame.K_o and g.mode == "world" and g.delve is None and not g.occupied:
+                self.toggle_zones()
             elif g.levelup is not None:
                 if event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
                     g.close_levelup()

@@ -5,7 +5,7 @@ import time
 
 from .config import WorldConfig
 from .model import World
-from .stages import biomes, climate, geology, history, hydrology, settlements, tectonics
+from .stages import biomes, climate, danger, geology, history, hydrology, settlements, tectonics
 
 STAGES = [
     ("tectonics", tectonics.run),
@@ -17,6 +17,7 @@ STAGES = [
     ("geology", geology.run),
     ("history", history.run),
     ("settlements", settlements.run),
+    ("danger", danger.run),
 ]
 
 

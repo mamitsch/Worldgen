@@ -23,6 +23,11 @@ SEEDS = (3, 5, 7, 11)
 _cache = {}
 
 
+def _built(w):
+    """The sites somebody built; the lairs of the danger zones are only holes in the ground."""
+    return [s for s in w.sites if s.kind != "lair"]
+
+
 def world(seed=3):
     if seed not in _cache:
         _cache[seed] = generate_world(WorldConfig.preset(SIZE, seed=seed))
@@ -97,7 +102,7 @@ def test_fallen_and_living_realms_are_consistent():
             assert c.language and c.meaning and c.domains
             for s in c.sites:
                 assert w.sites[s].civ_id == c.id and w.sites[s].ruined is None
-        for s in w.sites:
+        for s in _built(w):
             assert s.meaning and s.style and s.race
             if s.ruined is not None:
                 assert s.ruin_cause and s.notes and s.population == 0
@@ -219,7 +224,7 @@ def _overlap(a, b):
 
 def test_site_plans_are_sound():
     for w in worlds():
-        for s in w.sites:
+        for s in _built(w):
             p = w.site_plan(s.id)
             assert p.to_dict() == w.site_plan(s.id).to_dict()
             assert p.style == s.style and len(p.rooms) >= 6
@@ -241,7 +246,7 @@ def test_site_plans_are_sound():
 
 def test_ruins_hold_what_the_chronicle_lost_there():
     for w in worlds():
-        for s in w.sites:
+        for s in _built(w):
             p = w.site_plan(s.id)
             lying = sorted(a.id for a in w.artifacts if a.site_id == s.id)
             assert sorted(i for r in p.rooms for i in r.artifacts) == lying
@@ -253,7 +258,7 @@ def test_plan_follows_culture_and_cause():
     styles, causes = {}, {}
     for seed in range(1, 9):
         w = world(seed)
-        for s in w.sites:
+        for s in _built(w):
             assert s.style == CULTURE_BY_RACE[s.race].architecture
             p = w.site_plan(s.id)
             styles.setdefault(s.style, p)

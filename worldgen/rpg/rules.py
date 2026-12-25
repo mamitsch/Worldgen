@@ -151,6 +151,12 @@ class Rules:
     cast_stamina: int = 2
     # experience: needed XP doubles up to this level, then grows linearly
     xp_double_until: int = 11
+    # below that level a weaker monster already brings half as much per level it is behind. Above it, where every
+    # monster would be worth the same, the gap to the member's own level decides instead (see ``xp_share``)
+    xp_gap_free: int = 2                    # levels a monster may be behind and still bring all of its experience
+    xp_gap_halves: float = 2.0              # each further so many levels behind halve it
+    xp_daring: float = 0.10                 # more for every level a monster is ahead, for at most ...
+    xp_daring_max: int = 5                  # ... this many levels
     valkyrie_female_only: bool = False      # Wizardry rule; off by choice: every class is open to everyone
     # conditions
     poison_tick: str = "1d3"
@@ -164,6 +170,17 @@ class Rules:
     wound_damage: int = 3                   # the blow counts this many times
     wound_share: float = 0.2                # share of its full hit points a deadly spell takes instead
     wound_turns: int = 2                    # how long the wound hampers it, plus one per 25 Kirijutsu
+
+
+def xp_share(level: int, foe: int, rules: "Rules | None" = None) -> float:
+    """What part of a monster's experience a character of ``level`` gets: danger pays, bullying does not."""
+    r = rules or DEFAULT_RULES
+    k = r.xp_double_until
+    gap = level - foe
+    if gap > 0:
+        built_in = max(0, min(level, k) - min(foe, k))       # halvings the monster's own value already holds
+        return 0.5 ** max(0.0, (gap - r.xp_gap_free) / r.xp_gap_halves - built_in) if gap > r.xp_gap_free else 1.0
+    return 1.0 + r.xp_daring * min(r.xp_daring_max, max(0, foe - max(level, k)))
 
 
 DEFAULT_RULES = Rules()

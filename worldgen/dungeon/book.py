@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from .delve import Delve, party_level
-from .gen import entrance_of, entrance_site_at, has_dungeon, nearest_entrance
+from .gen import entrance_of, entrance_site_at, has_dungeon, nearest_entrance, zone_level
 from .themes import THEMES
 
 
@@ -17,7 +17,8 @@ class DungeonBook:
         ...                                    # until delve.over is "left" or "defeat"
 
     The surface level is the level of the cell the entrance lies in (``frontier``), so the catacombs of
-    the start town begin one level above the start cell. It is fixed when the dungeon is first entered.
+    the start town begin one level above the start cell. In a world with danger zones every other
+    dungeon has the level of its zone, wherever in the tile it lies. It is fixed when the dungeon is first entered.
     """
 
     def __init__(self, world, frontier=None, clock=None):
@@ -42,7 +43,10 @@ class DungeonBook:
         if site.id in self.levels:
             return self.levels[site.id]
         if self.frontier is None:
-            return max(1, round(float(self.world.fields["wild_level"][site.y, site.x])))
+            return zone_level(self.world, site)
+        if self.world.config.danger_zones:
+            home = self.frontier.home is not None and self.frontier.tile(self.frontier.home) == (site.x, site.y)
+            return max(1, round(self.world.config.start_level)) if home else zone_level(self.world, site)
         # look only: writing a cell record here would mark land as calculated that nobody has seen
         cell = self.frontier.cell_of(*self.entrance(site))
         rec = self.frontier.records.get(cell)
