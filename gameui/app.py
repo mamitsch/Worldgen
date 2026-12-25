@@ -288,6 +288,13 @@ class App:
         used = self.text(where, (rect.x + 10, rect.y + 5), "bold", ACCENT, max_width=rect.w - clock_w - 40)
         self.text(biome, (rect.x + 22 + used, rect.y + 6), "body", DIM, max_width=max(0, rect.w - clock_w - used - 50))
         self.hits.append((area, self.click_map))
+        sign = g.entrance_sign() if g.mode == "local" else None
+        if sign is not None:
+            strip = pygame.Rect(area.x + 8, area.bottom - 34, area.w - 16, 26)
+            pygame.draw.rect(self.screen, PANEL, strip, border_radius=4)
+            pygame.draw.rect(self.screen, ACCENT if sign["ready"] else C_HP, strip, 1, border_radius=4)
+            self.text(sign["text"], strip.move(0, 4).midtop, "body", TEXT if sign["ready"] else (240, 130, 110), "center",
+                      max_width=strip.w - 12)
 
     def draw_battle(self, rect: pygame.Rect, area: pygame.Rect) -> None:
         g, b = self.game, self.game.battle
@@ -783,11 +790,13 @@ class App:
         bw, bh = (inner.right - x0 - 6 * (cols - 1)) // cols, min(56, (inner.h - 6 * (rows - 1)) // rows)
         for i, a in enumerate(actions):
             b = pygame.Rect(x0 + (i % cols) * (bw + 6), inner.y + (i // cols) * (bh + 6), bw, bh)
-            self.button(b, a.label, lambda _pos, a=a: self.run_action(a), hint=a.hotkey.upper(),
+            self.button(b, a.label, lambda _pos, a=a: self.run_action(a), hint=a.hint or a.hotkey.upper(),
                         dim=a.id == "level" and not (g.character and g.character.owes_choices))
         y = inner.y + rows * (bh + 6) + 2
         if y + 16 <= inner.bottom:
-            self.text("Click a known tile to walk there. The best at a task does it.",
+            floating = g.delve.view()["floating"]
+            self.text("Who should try? The best comes first, Enter picks them." if g.delve_ask is not None else
+                      f"The party floats for {floating} more steps." if floating else "Click a known tile to walk there.",
                       (x0, y), "small", DIM, max_width=inner.right - x0)
 
     def run_action(self, action: Action) -> None:
@@ -833,7 +842,7 @@ class App:
                 g.leave_town()
             elif event.key == pygame.K_ESCAPE and g.levelup is not None:
                 g.close_levelup()
-            elif event.key == pygame.K_ESCAPE:
+            elif event.key == pygame.K_ESCAPE and g.delve_ask is None:
                 self.ask_quit()
             elif g.town is not None:
                 if pygame.K_1 <= event.key <= pygame.K_9:
@@ -849,6 +858,13 @@ class App:
                     self.tab = (self.tab + 1) % len(TABS)
             elif g.battle is not None:
                 self.battle_key(event)
+            elif g.delve_ask is not None and (pygame.K_1 <= event.key <= pygame.K_9 or event.key in (
+                    pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_BACKSPACE, pygame.K_ESCAPE)):
+                choices = delve_actions(g)                # the last one is Back
+                k = event.key - pygame.K_1 if pygame.K_1 <= event.key <= pygame.K_9 else \
+                    0 if event.key in (pygame.K_RETURN, pygame.K_KP_ENTER) else len(choices) - 1
+                if k < len(choices):
+                    self.run_action(choices[k])
             elif event.key in _MOVES:
                 g.move(*_MOVES[event.key])
                 self.log_scroll = 0

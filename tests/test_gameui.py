@@ -886,3 +886,48 @@ def test_all_trophies_are_sold_at_once(game):
     assert game.has_trophies
     game.sell_trophies()
     assert not game.has_trophies and game.party_gold() > gold
+
+
+def test_dungeon_asks_who_should_try_and_offers_its_spells(game):
+    pygame = pytest.importorskip("pygame")
+    os.environ["SDL_VIDEODRIVER"] = "dummy"
+    from gameui.app import App
+    from gameui.game import delve_actions
+
+    app = App(game, (1280, 800))
+    try:
+        game.x, game.y = game.dungeons.entrance(game.nearest_dungeon()[0])
+        sign = game.entrance_sign()
+        assert "recommended" in sign["text"]
+        app.draw()
+        game.enter_dungeon()
+        d = game.delve
+        d.here.cleared.update(d.floor.packs)
+        at, chest = next(iter(d.floor.chests.items()))
+        d.pos = d.prev = at
+        d._look()
+        _key(pygame, app, pygame.K_i)
+        assert game.delve_ask == "inspect chest"
+        app.draw()
+        rows = d.odds("inspect chest")
+        shown = delve_actions(game)
+        assert [a.label for a in shown] == [r["who"] for r in rows] + ["Back"]
+        _key(pygame, app, pygame.K_ESCAPE)
+        assert game.delve_ask is None and app.dialog is None and game.delve is d
+        _key(pygame, app, pygame.K_i)
+        lines = len(game.log)
+        _key(pygame, app, pygame.K_RETURN)
+        assert game.delve_ask is None and len(game.log) > lines
+        caster = next(m for m in game.rpg.members if m.spells)
+        from worldgen import rpg
+        spell = rpg.SPELL_BY_KEY["detect_secret"]
+        caster.spells.add(spell.key)
+        caster.sp[spell.realm] = [50, 50]
+        row = next((r for r in d.spells() if r["spell"] == spell.key and r["who"] == caster.name), None)
+        if row is not None and game.delve is d:
+            assert any(a.label == spell.name for a in delve_actions(game))
+            game.delve_spell(row)
+            assert caster.sp[spell.realm][0] < 50
+        app.draw()
+    finally:
+        pygame.quit()

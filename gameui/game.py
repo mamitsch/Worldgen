@@ -56,6 +56,7 @@ class Action:
     label: str
     hotkey: str                     # pygame key name, shown on the button
     run: Callable[["Game"], None]
+    hint: str = ""                   # shown under the label instead of the hotkey
 
 
 def _sentence(err) -> str:
@@ -99,6 +100,7 @@ class Game:
         self.dungeons = DungeonBook(world, self.frontier, self.clock)
         self.delve = None                                 # the dungeon the party is in; the surface waits meanwhile
         self._delve_site = None
+        self.delve_ask: str | None = None                 # a dungeon action that waits for who is to try it
         self._entrance: tuple = (None, None)              # (position, site) of the last look for an entrance
         self._nearest: tuple = (None, None)
         self._dungeon_tiles: dict | None = None
@@ -398,6 +400,11 @@ class Game:
                 self._dungeon_tiles.setdefault((s.x, s.y), []).append(s)
         return [self.dungeons.entrance(s) for t in tiles for s in self._dungeon_tiles.get(t, ())]
 
+    def entrance_sign(self) -> dict | None:
+        """What is known of the dungeon whose entrance the party stands at: text, ready, recommended level."""
+        site = self.entrance_here()
+        return self.dungeons.sign(site, self.rpg) if site is not None else None
+
     def enter_dungeon(self) -> None:
         if self.busy or self.delve is not None or self.mode != "local":
             return
@@ -415,6 +422,7 @@ class Game:
 
     def delve_notes(self, notes: list) -> None:
         """Log what happened below, and follow it: into a fight, or back to the surface."""
+        self.delve_ask = None
         for n in notes:
             if n.text and n.kind != "wall":
                 self.say(n.text)
@@ -438,18 +446,42 @@ class Game:
         self.refresh()
 
     def delve_do(self, action: str) -> None:
-        """An action of the dungeon. The best at it steps forward; only a drink is for the chosen character."""
+        """An action of the dungeon. If it takes skill, the player is asked who should try it."""
         if self.busy or self.delve is None or action not in self.delve.actions():
+            return
+        if len(self.delve.odds(action)) > 1:
+            self.delve_ask = action
             return
         m = self.member
         self.delve_notes(self.delve.do(action, m if action == "drink" and m is not None and m.alive else None))
         if action == "camp":
             self.autosave()
 
+    def delve_try(self, name: str) -> None:
+        """The member picked for the waiting action tries it."""
+        action, self.delve_ask = self.delve_ask, None
+        who = next((m for m in self.rpg.members if m.name == name and m.alive), None)
+        if action is not None and self.delve is not None and not self.busy:
+            self.delve_notes(self.delve.do(action, who))
+
+    def delve_spell(self, row: dict) -> None:
+        """Cast one of the spells made for dungeons; ``row`` as in ``Delve.spells``."""
+        who = next((m for m in self.rpg.members if m.name == row["who"] and m.alive), None)
+        if who is None or self.busy or self.delve is None:
+            return
+        try:
+            notes = self.delve.cast(who, row["spell"])
+        except ValueError as err:
+            self.say(_sentence(err))
+            return
+        self.say(f"{who.name} casts {row['name']}.")
+        self.delve_notes(notes)
+
     def delve_walk(self, x: int, y: int) -> None:
         """Walk to a known tile, and stop as soon as something happens."""
         if self.busy or self.delve is None:
             return
+        self.delve_ask = None
         d = self.delve
         st = d.here
         for dx, dy in d.path_to((x, y)):
@@ -688,7 +720,10 @@ class Game:
             self.inside = None
         site = self.entrance_here()
         if site is not None and site.id != self._announced:
-            self.say(f"A stair leads down into the dark below {site.name}. Enter (E) goes in.")
+            sign = self.entrance_sign()
+            self.say(f"{sign['text']} Enter (E) goes in.")
+            if not sign["ready"]:
+                self.say("The party is not that far yet. It will be hard down there.")
         self._announced = site.id if site is not None else None
         foe = None if self.grace else self._hostile_near(self.x, self.y)
         if foe is not None:
@@ -1016,6 +1051,15 @@ class Game:
             self.say(f"{c.name} lacks the {spell.realm} points for {spell.name}.")
             return
         hurt = min((p for p in self.rpg.members if p.alive), key=lambda p: p.hp / max(1, p.max_hp), default=m)
+        if self.delve is not None:                        # below, some spells act on the dungeon itself
+            try:
+                notes = self.delve.cast(m, spell.key, 1, hurt)
+            except ValueError as err:
+                self.say(_sentence(err))
+                return
+            self.say(f"{c.name} casts {spell.name}.")
+            self.delve_notes(notes)
+            return
         try:
             events = rpg.cast_outside_combat(m, spell, 1, target=hurt, party=self.rpg)
         except ValueError as err:
@@ -1069,6 +1113,16 @@ class Game:
                 to = m if m in casters else min(casters, key=lambda p: pool[id(p)][0] / pool[id(p)][1], default=m)
             else:
                 to = min(alive, key=lambda p: p.hp / max(1, p.max_hp), default=m)
+            if self.delve is not None:
+                try:
+                    notes = self.delve.use_item(m, item.key, to)
+                except ValueError as err:
+                    self.say(_sentence(err))
+                    return
+                self.say(f"{c.name} uses the {item.name}.")
+                self.selected_item = max(0, min(self.selected_item, len(c.inventory) - 2))
+                self.delve_notes(notes)
+                return
             try:
                 events = rpg.use_item(m, item.key, target=to, party=self.rpg)
             except ValueError as err:
@@ -1124,10 +1178,19 @@ DELVE_ACTIONS = {"search": ("Search", "f"), "camp": ("Camp", "r"), "inspect ches
 
 def delve_actions(game: Game) -> list[Action]:
     """The buttons in a dungeon: what can be done on this spot, then what the characters can always do."""
+    if game.delve_ask is not None:                        # who should try? best first
+        rows = game.delve.odds(game.delve_ask)
+        return [Action("who", r["who"], str(k + 1), lambda g, n=r["who"]: g.delve_try(n), f"{k + 1}: {r['chance']} %")
+                for k, r in enumerate(rows)] + [Action("back", "Back", "backspace", lambda g: setattr(g, "delve_ask", None), "BKSP")]
     out = []
     for key in game.delve.actions():
         label, hotkey = DELVE_ACTIONS.get(key, (key.capitalize(), ""))
         out.append(Action(key, label, hotkey, lambda g, key=key: g.delve_do(key)))
+    best: dict[str, dict] = {}                            # the spells that help here, each by its strongest caster
+    for row in game.delve.spells():
+        if row["useful"] and row["power"] > best.get(row["spell"], {"power": 0})["power"]:
+            best[row["spell"]] = row
+    out += [Action("spell", r["name"], "", lambda g, r=r: g.delve_spell(r), r["who"]) for r in best.values()]
     return out + [Action("cast", "Cast", "c", Game.cast), Action("use", "Use", "u", Game.use),
                   Action("level", "Level", "v", Game.open_levelup)]
 
