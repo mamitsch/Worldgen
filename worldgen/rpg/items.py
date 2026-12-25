@@ -1,8 +1,22 @@
-"""Weapons, armour and usable items.
+"""Weapons, armour, ammunition and usable items.
 
-A starter catalogue in the style of Wizardry VII. Whether a class may wield a
-weapon follows from its skill list: who cannot learn Sword cannot use a sword.
+A catalogue in the style of Wizardry VII. Whether a class may wield a weapon
+follows from its skill list: who cannot learn Sword cannot use a sword.
 Armour comes in four weights; ``ARMOR_USERS`` says who may wear what.
+
+Every item has a ``kind`` (see ``KINDS``) to filter on, a ``value`` in gold
+(the price of one piece) and a ``level`` from 1 to 20 that says how deep into
+the game it belongs: loot tables and shop shelves pick by it.
+
+Ammunition and thrown weapons are *stackable*: a character holds a count of
+them (``Character.ammo``) instead of single pieces, and shops sell them in
+bundles of ``bundle`` pieces. Bows, crossbows, slings and muskets name the
+family of ammunition they shoot in ``ammo``; each shot uses one piece up.
+
+Enchanted gear carries a ``bonus`` (+1 to +3: to-hit and damage for weapons,
+armour class for armour) and ``mods`` such as ``("str", 2)``,
+``("resist_fire", 20)`` or ``("regen", 1)``. Cursed items cannot be taken off
+until the curse is lifted.
 """
 from __future__ import annotations
 
@@ -11,7 +25,12 @@ from dataclasses import dataclass
 from . import rules as R
 from .rules import Dice
 
-SLOTS = ("weapon", "offhand", "head", "torso", "legs", "hands", "feet", "cloak", "accessory")
+SLOTS = ("weapon", "offhand", "head", "torso", "legs", "hands", "feet", "cloak", "accessory", "accessory2")
+KINDS = ("weapon", "armor", "shield", "ammo", "accessory", "potion", "bomb", "scroll", "wand", "instrument", "misc")
+AMMO_FAMILIES = ("arrow", "bolt", "stone", "shot")
+# item level by price, for items that do not state one
+_LEVEL_BY_VALUE = ((40, 1), (100, 2), (200, 3), (350, 4), (600, 6), (1000, 8), (1800, 10), (3500, 12),
+                   (7000, 15), (15000, 18))
 _CASTERS = {"mage", "alchemist", "psionic", "bishop"}
 _ALL = {"fighter", "mage", "priest", "thief", "ranger", "alchemist", "bard", "psionic", "valkyrie",
         "bishop", "lord", "samurai", "monk", "ninja"}
@@ -28,7 +47,7 @@ SHIELD_USERS = {"fighter", "priest", "thief", "ranger", "bard", "valkyrie", "lor
 class Item:
     key: str
     name: str
-    kind: str                       # weapon | armor | shield | potion | scroll | instrument | misc
+    kind: str                       # one of KINDS
     slot: str | None = None
     weight: float = 1.0             # pounds
     value: int = 0                  # gold
@@ -51,6 +70,50 @@ class Item:
     consumable: bool = False
     classes: frozenset | None = None  # None: decided by skill and armour weight
     description: str = ""
+    # ammunition
+    ammo: str | None = None         # launcher: the family it shoots; ammunition: its family (AMMO_FAMILIES)
+    bundle: int = 1                 # pieces a shop sells at once; ``value`` is the price of one piece
+    # magic
+    bonus: int = 0                  # enchantment: +5 % to hit and +1 damage, or +1 armour class, per point
+    mods: tuple = ()                # (("str", 1), ("resist_fire", 20), ("resist_all", 5), ("regen", 1)) while worn
+    cursed: bool = False            # cannot be taken off until the curse is lifted
+    effect: str | None = None       # use effect that is not a spell: "mana" restores 4 * power points per realm
+    breaks: int = 0                 # percent chance that a reusable item crumbles when used
+    level: int = 0                  # 1..20: how deep into the game it belongs; 0 = from the price
+
+    def __post_init__(self):
+        if self.level <= 0:
+            lvl = next((l for v, l in _LEVEL_BY_VALUE if self.value * (self.bundle if self.kind == "ammo" else 1) <= v), 20)
+            object.__setattr__(self, "level", lvl)
+
+    @property
+    def stackable(self) -> bool:
+        """Held as a count, not as single pieces: ammunition and thrown weapons."""
+        return self.kind == "ammo" or self.skill == "throwing"
+
+    @property
+    def magical(self) -> bool:
+        return bool(self.bonus or self.mods or self.cursed)
+
+    @property
+    def usable(self) -> bool:
+        """Can be used from the pack (potion, bomb, scroll, wand, instrument)."""
+        return bool(self.spell or self.effect)
+
+    @property
+    def use_target(self) -> str:
+        """Whom a use falls on: a spell target word ("ally", "group", ...), "" if not usable."""
+        if self.spell:
+            from .spells import spell
+            return spell(self.spell).target
+        return "ally" if self.effect else ""
+
+    @property
+    def bundle_value(self) -> int:
+        return self.value * self.bundle
+
+    def mod(self, key: str) -> int:
+        return sum(v for k, v in self.mods if k == key)
 
     def usable_by(self, cls, race_profile=None) -> bool:
         if self.classes is not None and cls.key not in self.classes:
@@ -68,6 +131,8 @@ class Item:
             return cls.key in ARMOR_USERS[self.armor or "cloth"]
         if self.kind == "instrument":
             return "songs" in cls.abilities
+        if self.kind == "ammo":
+            return cls.may_learn({"arrow": "bow", "bolt": "bow", "stone": "sling", "shot": "firearms"}[self.ammo])
         return True
 
 
@@ -82,6 +147,17 @@ def _a(key, name, slot, armor, ac, weight, value, **kw) -> Item:
 
 def _u(key, name, kind, spell, power, value, weight=0.5, consumable=True, **kw) -> Item:
     return Item(key, name, kind, None, weight, value, spell=spell, power=power, consumable=consumable, **kw)
+
+
+def _m(key, name, family, value, dmg="0", to_hit=0, bundle=20, weight=0.1, **kw) -> Item:
+    """Ammunition: ``dmg`` is added to the launcher's damage, ``value`` is per piece."""
+    return Item(key, name, "ammo", None, weight, value, damage=Dice.parse(dmg), to_hit=to_hit, ammo=family,
+                bundle=bundle, **kw)
+
+
+def _j(key, name, value, mods=(), ac=0, weight=0.1, **kw) -> Item:
+    """Jewellery for the accessory slots."""
+    return Item(key, name, "accessory", "accessory", weight, value, ac=ac, mods=tuple(mods), **kw)
 
 
 ITEMS: list[Item] = [
@@ -115,16 +191,40 @@ ITEMS: list[Item] = [
     _w("halberd", "Halberd", "pole_staff", "1d10+2", "swing thrust", 12, 400, reach="extended", hands=2),
     _w("naginata", "Naginata", "pole_staff", "1d9+2", "swing thrust", 8, 550, to_hit=5, reach="extended", hands=2),
     # --- ranged
-    _w("sling", "Sling", "sling", "1d4+1", "shoot", 0.5, 20, reach="long"),
-    _w("short_bow", "Short Bow", "bow", "1d6", "shoot", 2, 70, reach="long", hands=2),
-    _w("long_bow", "Long Bow", "bow", "1d8+1", "shoot", 3, 240, reach="long", hands=2),
-    _w("crossbow", "Light Crossbow", "bow", "1d9+1", "shoot", 6, 320, to_hit=5, reach="long", hands=2),
-    _w("musket", "Musket", "firearms", "3d6", "shoot", 10, 1500, to_hit=-10, reach="long", hands=2,
+    # --- ranged: launchers need ammunition of their family
+    _w("sling", "Sling", "sling", "1d4+1", "shoot", 0.5, 20, reach="long", ammo="stone"),
+    _w("short_bow", "Short Bow", "bow", "1d6", "shoot", 2, 70, reach="long", hands=2, ammo="arrow"),
+    _w("long_bow", "Long Bow", "bow", "1d8+1", "shoot", 3, 240, reach="long", hands=2, ammo="arrow"),
+    _w("great_bow", "Great Bow", "bow", "2d6+1", "shoot", 4, 900, reach="long", hands=2, ammo="arrow"),
+    _w("crossbow", "Light Crossbow", "bow", "1d9+1", "shoot", 6, 320, to_hit=5, reach="long", hands=2, ammo="bolt"),
+    _w("arbalest", "Arbalest", "bow", "2d8+1", "shoot", 11, 1400, to_hit=5, reach="long", hands=2, ammo="bolt"),
+    _w("musket", "Musket", "firearms", "3d6", "shoot", 10, 1500, to_hit=-10, reach="long", hands=2, ammo="shot",
        description="Umpani and T'Rang magitech"),
-    _w("shuriken", "Shuriken", "throwing", "1d5+1", "throw", 0.2, 35, to_hit=5, reach="long"),
-    _w("throwing_knife", "Throwing Knife", "throwing", "1d4+1", "throw", 0.5, 20, reach="long"),
-    _w("poison_dart", "Poison Dart", "throwing", "1d3", "throw", 0.1, 60, reach="long",
-       condition=R.POISONED, chance=40),
+    _w("blunderbuss", "Blunderbuss", "firearms", "4d6+2", "shoot", 12, 4000, to_hit=-15, reach="long", hands=2,
+       ammo="shot", description="Umpani and T'Rang magitech"),
+    # --- thrown: carried as a stack, one piece is gone with each throw
+    _w("throwing_knife", "Throwing Knife", "throwing", "1d4+1", "throw", 0.5, 4, reach="long", bundle=5),
+    _w("shuriken", "Shuriken", "throwing", "1d5+1", "throw", 0.2, 6, to_hit=5, reach="long", bundle=10),
+    _w("poison_dart", "Poison Dart", "throwing", "1d3", "throw", 0.1, 10, reach="long",
+       condition=R.POISONED, chance=40, bundle=10),
+    _w("javelin", "Javelin", "throwing", "1d8+1", "throw", 2, 12, reach="long", bundle=3),
+    _w("death_star", "Death Star", "throwing", "2d5+2", "throw", 0.2, 60, to_hit=10, reach="long", bundle=5, crit=3,
+       classes=frozenset({"ninja"})),
+    # --- ammunition (price per piece, sold in bundles)
+    _m("arrow", "Willow Arrow", "arrow", 1),
+    _m("barbed_arrow", "Barbed Arrow", "arrow", 4, "2"),
+    _m("elven_arrow", "Elven Arrow", "arrow", 10, "1", to_hit=10),
+    _m("poison_arrow", "Poison Arrow", "arrow", 14, "1", condition=R.POISONED, chance=50, bundle=10),
+    _m("peacemaker", "Peacemaker Arrow", "arrow", 30, "4", to_hit=5, bundle=10),
+    _m("mystic_arrow", "Mystic Arrow", "arrow", 80, "6", to_hit=15, bundle=10, bonus=2),
+    _m("medusa_arrow", "Medusa Arrow", "arrow", 150, "2", condition=R.STONED, chance=15, bundle=5),
+    _m("quarrel", "Quarrel", "bolt", 2),
+    _m("hunter_quarrel", "Hunter Quarrel", "bolt", 6, "2", to_hit=5),
+    _m("lightning_bolt", "Lightning Bolt", "bolt", 40, "5", to_hit=10, bundle=10, bonus=1),
+    _m("stone", "Bullet Stone", "stone", 1, weight=0.2),
+    _m("barbed_stone", "Shrike Stone", "stone", 4, "2", weight=0.2),
+    _m("powder_shot", "Powder & Shot", "shot", 8, bundle=10, weight=0.2),
+    _m("thunder_shot", "Thunder Shot", "shot", 30, "4", bundle=10, weight=0.2),
     # --- armour
     _a("robes", "Robes", "torso", "cloth", 1, 3, 20),
     _a("cloth_shirt", "Cloth Shirt", "torso", "cloth", 1, 1, 8),
@@ -149,19 +249,137 @@ ITEMS: list[Item] = [
     Item("heater_shield", "Heater Shield", "shield", "offhand", 8, 200, ac=2),
     Item("tower_shield", "Tower Shield", "shield", "offhand", 16, 600, ac=4),
     # --- potions, scrolls, bombs, instruments
+    # --- potions: healing, mana, cures
     _u("heal_potion", "Light Heal Potion", "potion", "heal_wounds", 2, 60),
+    _u("moderate_heal_potion", "Moderate Heal Potion", "potion", "heal_wounds", 4, 180),
+    _u("heavy_heal_potion", "Heavy Heal Potion", "potion", "heal_wounds", 7, 450),
+    Item("mana_potion", "Mana Potion", "potion", None, 0.5, 120, effect="mana", power=2, consumable=True,
+         description="restores 8 spell points in every realm"),
+    Item("greater_mana_potion", "Greater Mana Potion", "potion", None, 0.5, 400, effect="mana", power=5,
+         consumable=True, description="restores 20 spell points in every realm"),
+    Item("magic_nectar", "Magic Nectar", "potion", None, 0.5, 1500, effect="mana", power=15, consumable=True,
+         description="restores 60 spell points in every realm"),
     _u("stamina_potion", "Stamina Potion", "potion", "stamina", 2, 40),
     _u("cure_poison_potion", "Cure Poison Potion", "potion", "cure_poison", 1, 120),
-    _u("fire_bomb", "Fire Bomb", "potion", "fire_bomb", 1, 250),
-    _u("stink_bomb", "Stink Bomb", "potion", "stink_bomb", 1, 150),
+    _u("cure_lesser_potion", "Cure Lesser Condition Potion", "potion", "cure_lesser_cnd", 2, 90),
+    _u("cure_paralysis_potion", "Cure Paralysis Potion", "potion", "cure_paralysis", 2, 200),
+    _u("cure_disease_potion", "Cure Disease Potion", "potion", "cure_disease", 3, 600),
+    _u("cure_stone_potion", "Cure Stone Potion", "potion", "cure_stone", 3, 800),
+    _u("sane_mind_potion", "Potion of Sane Mind", "potion", "sane_mind", 2, 300),
+    _u("haste_potion", "Potion of Haste", "potion", "haste", 2, 350),
+    _u("resurrection_powder", "Resurrection Powder", "potion", "resurrection", 3, 2500),
+    # --- bombs and powders
+    _u("fire_bomb", "Fire Bomb", "bomb", "fire_bomb", 1, 250),
+    _u("stink_bomb", "Stink Bomb", "bomb", "stink_bomb", 1, 150),
+    _u("acid_bomb", "Acid Bomb", "bomb", "acid_bomb", 2, 400),
+    _u("ice_bomb", "Ice Bomb", "bomb", "iceball", 2, 450),
+    _u("sneeze_powder", "Sneeze Powder", "bomb", "itching_skin", 2, 70),
+    _u("holy_water", "Holy Water", "bomb", "dispel_undead", 2, 220),
+    # --- scrolls
     _u("scroll_fireball", "Scroll of Fireball", "scroll", "fireball", 2, 300, weight=0.1),
     _u("scroll_sleep", "Scroll of Sleep", "scroll", "sleep", 2, 90, weight=0.1),
     _u("scroll_armor_shield", "Scroll of Armor Shield", "scroll", "armor_shield", 2, 60, weight=0.1),
+    _u("scroll_energy_blast", "Scroll of Energy Blast", "scroll", "energy_blast", 3, 70, weight=0.1),
+    _u("scroll_bless", "Scroll of Bless", "scroll", "bless", 2, 100, weight=0.1),
+    _u("scroll_missile_shield", "Scroll of Missile Shield", "scroll", "missile_shield", 2, 110, weight=0.1),
+    _u("scroll_web", "Scroll of Web", "scroll", "web", 3, 260, weight=0.1),
+    _u("scroll_magic_screen", "Scroll of Magic Screen", "scroll", "magic_screen", 2, 550, weight=0.1),
+    _u("scroll_healfull", "Scroll of Healfull", "scroll", "healfull", 2, 900, weight=0.1),
+    _u("scroll_nuclear_blast", "Scroll of Nuclear Blast", "scroll", "nuclear_blast", 2, 2400, weight=0.1),
+    # --- wands and other charged things: reusable, but each use may be the last
+    _u("fire_stix", "Fire Stix", "wand", "energy_blast", 3, 500, weight=1, consumable=False, breaks=12),
+    _u("icicle_stix", "Icicle Stix", "wand", "chilling_touch", 3, 500, weight=1, consumable=False, breaks=12),
+    _u("wand_of_charming", "Wand of Charming", "wand", "charm", 3, 900, weight=1, consumable=False, breaks=15),
+    _u("rod_of_sprites", "Rod of Sprites", "wand", "magic_missile", 3, 1400, weight=2, consumable=False, breaks=10),
+    _u("rod_of_fire", "Rod of Fire", "wand", "fireball", 3, 3200, weight=2, consumable=False, breaks=10),
+    _u("staff_of_healing", "Staff of Healing", "wand", "heal_wounds", 4, 2800, weight=3, consumable=False, breaks=8),
+    _u("amulet_of_healing", "Amulet of Healing", "wand", "heal_wounds", 2, 700, weight=0.2, consumable=False, breaks=15),
     _u("lute", "Lute", "instrument", "sleep", 1, 200, weight=2, consumable=False),
     _u("poets_lute", "Poet's Lute", "instrument", "bless", 2, 800, weight=2, consumable=False),
     _u("angels_tongue", "Angel's Tongue", "instrument", "heal_wounds", 2, 1500, weight=1, consumable=False),
 ]
+
+# --- named weapons and armour (magic; found, rarely sold)
+ITEMS += [
+    _w("fang", "Fang", "wand_dagger", "1d6+3", "thrust", 1, 1200, to_hit=10, bonus=1, condition=R.POISONED, chance=35),
+    _w("thieves_dagger", "Thieves' Dagger", "wand_dagger", "1d5+2", "thrust throw", 1, 700, to_hit=15, crit=4, bonus=1),
+    _w("estoc_de_olivia", "Estoc de Olivia", "sword", "1d8+4", "thrust", 3, 2600, to_hit=15, bonus=2, crit=2),
+    _w("the_avenger", "The Avenger", "sword", "2d8+4", "swing thrust", 8, 9000, to_hit=10, bonus=3,
+       mods=(("resist_all", 10),)),
+    _w("muramasa_blade", "Muramasa Blade", "sword", "3d6+5", "swing thrust", 5, 16000, to_hit=15, bonus=3, crit=6,
+       classes=frozenset({"samurai"})),
+    _w("bushido_blade", "Bushido Blade", "sword", "2d6+3", "swing thrust", 5, 3800, to_hit=10, bonus=2, crit=4,
+       classes=frozenset({"samurai", "ninja"})),
+    _w("vulcan_hammer", "Vulcan Hammer", "mace_flail", "2d8+3", "bash", 12, 5200, bonus=2,
+       mods=(("resist_fire", 30),)),
+    _w("diamond_eyes", "Diamond Eyes", "mace_flail", "1d10+4", "bash", 6, 3000, to_hit=5, bonus=2,
+       condition=R.BLINDED, chance=25),
+    _w("axe_of_the_north", "Axe of the North", "axe", "2d7+4", "swing", 9, 3400, bonus=2, mods=(("resist_water", 30),)),
+    _w("staff_of_doom", "Staff of Doom", "pole_staff", "2d6+3", "swing bash", 4, 4800, to_hit=5, hands=2, bonus=2,
+       condition=R.AFRAID, chance=30, mods=(("int", 1),)),
+    _w("maenads_lance", "Maenad's Lance", "pole_staff", "2d7+4", "thrust throw", 6, 6500, to_hit=10, reach="extended",
+       hands=2, bonus=3, classes=frozenset({"valkyrie"})),
+    _w("elven_bow", "Elven Bow", "bow", "1d10+3", "shoot", 2, 3000, to_hit=15, reach="long", hands=2, ammo="arrow",
+       bonus=2),
+    _w("doubleshot_crossbow", "Doubleshot Crossbow", "bow", "2d6+3", "shoot", 7, 3600, to_hit=10, reach="long",
+       hands=2, ammo="bolt", bonus=1),
+    _w("sling_of_david", "Giant's Bane Sling", "sling", "1d8+3", "shoot", 0.5, 1600, to_hit=10, reach="long",
+       ammo="stone", bonus=2),
+    _a("robe_of_enchantment", "Robe of Enchantment", "torso", "cloth", 3, 3, 2400, bonus=1,
+       mods=(("resist_all", 15),)),
+    _a("elven_chain", "Elven Chain", "torso", "leather", 5, 10, 4200, bonus=2),
+    _a("ebony_plate", "Ebony Plate", "torso", "plate", 8, 38, 9500, bonus=2, mods=(("resist_mental", 20),)),
+    _a("helm_of_the_mind", "Helm of the Mind", "head", "leather", 2, 2, 1800, bonus=1, mods=(("resist_mental", 30),)),
+    _a("mantis_boots", "Mantis Boots", "feet", "cloth", 2, 1, 2200, bonus=1, mods=(("spd", 1),)),
+    _a("mantis_gloves", "Mantis Gloves", "hands", "cloth", 2, 0.5, 2200, bonus=1, mods=(("dex", 1),)),
+    _a("gauntlets_of_power", "Gauntlets of Power", "hands", "mail", 3, 3, 3000, bonus=1, mods=(("str", 2),)),
+    _a("cloak_of_many_colors", "Cloak of Many Colors", "cloak", "cloth", 2, 2, 2000, bonus=1,
+       mods=(("resist_fire", 15), ("resist_water", 15), ("resist_air", 15), ("resist_earth", 15))),
+    _a("displacer_cloak", "Displacer Cloak", "cloak", "cloth", 4, 2, 3600, bonus=2),
+    Item("mirrored_shield", "Mirrored Shield", "shield", "offhand", 7, 2800, ac=4, bonus=1,
+         mods=(("resist_fire", 20), ("resist_mental", 20))),
+    # --- rings and amulets
+    _j("ring_of_protection", "Ring of Protection", 900, ac=1),
+    _j("ring_of_warding", "Ring of Warding", 2600, ac=2, mods=(("resist_all", 5),)),
+    _j("ring_of_regeneration", "Ring of Regeneration", 3500, (("regen", 1),)),
+    _j("ring_of_stars", "Ring of Stars", 7000, (("regen", 2), ("resist_all", 10)), ac=1),
+    _j("amulet_of_life", "Amulet of Life", 2400, (("vit", 2),)),
+    _j("amulet_of_night", "Amulet of Night", 1500, (("resist_mental", 25),)),
+    _j("fire_opal", "Fire Opal", 1300, (("resist_fire", 35),)),
+    _j("sea_pearl", "Sea Pearl", 1300, (("resist_water", 35),)),
+    _j("storm_feather", "Storm Feather", 1300, (("resist_air", 35),)),
+    _j("earth_stone", "Earth Stone", 1300, (("resist_earth", 35),)),
+    _j("sages_circlet", "Sage's Circlet", 2000, (("int", 2),)),
+    _j("holy_talisman", "Holy Talisman", 2000, (("pie", 2), ("resist_divine", 15))),
+    _j("lucky_charm", "Lucky Charm", 600, (("kar", 2),)),
+    # --- cursed: tempting numbers, a price to pay, and they will not come off
+    _w("blade_of_frenzy", "Blade of Frenzy", "sword", "2d8+2", "swing", 6, 400, to_hit=10, bonus=2, cursed=True,
+       mods=(("ac", 4), ("resist_mental", -30)), level=7),
+    _a("armor_of_burden", "Armor of Burden", "torso", "mail", 7, 60, 300, bonus=1, cursed=True,
+       mods=(("spd", -3),), level=6),
+    _a("helm_of_dullness", "Helm of Dullness", "head", "mail", 3, 6, 150, cursed=True,
+       mods=(("int", -3), ("pie", -3)), level=4),
+    _j("ring_of_leeches", "Ring of Leeches", 200, (("regen", -1), ("str", 1)), cursed=True, level=5),
+    _j("jinx_stone", "Jinx Stone", 100, (("kar", -4), ("resist_all", -10)), cursed=True, level=3),
+]
+
+
+def _enchanted(base: Item, plus: int) -> Item:
+    from dataclasses import replace
+    return replace(base, key=f"{base.key}_plus{plus}", name=f"{base.name} +{plus}", bonus=plus,
+                   value=base.value * (2 + 2 * plus) + 150 * plus * plus, level=0,
+                   description=f"enchanted, +{plus}")
+
+
+# plain weapons, armour and shields also exist enchanted: long_sword_plus1 ... tower_shield_plus3
+ITEMS += [_enchanted(b, n) for b in list(ITEMS) for n in (1, 2, 3)
+          if b.kind in ("weapon", "armor", "shield") and not b.magical and not b.stackable]
 ITEM_BY_KEY = {i.key: i for i in ITEMS}
+assert len(ITEM_BY_KEY) == len(ITEMS), "duplicate item key"
+
+# stacks handed out with the starting kit (and a sensible first purchase)
+STARTING_STACKS = {"arrow": 60, "quarrel": 30, "stone": 40, "powder_shot": 20, "throwing_knife": 8,
+                   "shuriken": 15, "poison_dart": 8, "javelin": 4}
 
 # what a new character of each class carries
 STARTING_KIT = {
@@ -169,7 +387,7 @@ STARTING_KIT = {
     "mage": ("quarterstaff", "robes", "sandals", "scroll_sleep"),
     "priest": ("mace", "buckler", "robes", "leather_boots", "heal_potion"),
     "thief": ("dagger", "leather_cuirass", "cloth_pants", "leather_boots", "throwing_knife"),
-    "ranger": ("short_bow", "leather_cuirass", "leather_leggings", "leather_boots"),
+    "ranger": ("short_bow", "arrow", "dagger", "leather_cuirass", "leather_leggings", "leather_boots"),
     "alchemist": ("dagger", "robes", "sandals", "stink_bomb", "heal_potion"),
     "bard": ("short_sword", "leather_cuirass", "cloth_pants", "leather_boots", "lute"),
     "psionic": ("dagger", "robes", "sandals"),
@@ -187,3 +405,12 @@ def item(key: str) -> Item:
         return ITEM_BY_KEY[key]
     except KeyError:
         raise KeyError(f"unknown item {key!r}") from None
+
+
+def items_of(kind: str | None = None, max_level: int = 20, min_level: int = 1, magical: bool | None = None,
+             cursed: bool = False) -> list[Item]:
+    """The catalogue filtered: by ``kind`` (one of KINDS or a tuple of them), by level range and
+    by whether the item is magical. Cursed items are left out unless asked for (shops do not sell them)."""
+    kinds = None if kind is None else (kind,) if isinstance(kind, str) else tuple(kind)
+    return [i for i in ITEMS if (kinds is None or i.kind in kinds) and min_level <= i.level <= max_level
+            and (magical is None or i.magical == magical) and (cursed or not i.cursed)]

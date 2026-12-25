@@ -139,6 +139,9 @@ class App:
         if g.battle is not None:
             self.draw_battle(rect, area)
             return
+        if g.town is not None:
+            self.draw_town(rect, area)
+            return
         if g.mode == "local":
             self.local.draw(self.screen, area)
             where = g.place_name()
@@ -148,7 +151,7 @@ class App:
             tile = g.world_cursor or g.tile_xy
             where = "World map: " + g.place_name(tile)
             biome = g.biome_name(tile)
-        clock_w = self.text(g.clock(), (rect.right - 10, rect.y + 6), "body", DIM, "right")
+        clock_w = self.text(g.clock_label(), (rect.right - 10, rect.y + 6), "body", DIM, "right")
         used = self.text(where, (rect.x + 10, rect.y + 5), "bold", ACCENT, max_width=rect.w - clock_w - 40)
         self.text(biome, (rect.x + 22 + used, rect.y + 6), "body", DIM, max_width=max(0, rect.w - clock_w - used - 50))
         self.hits.append((area, self.click_map))
@@ -158,7 +161,7 @@ class App:
         live = b.groups
         asking = b.pending is not None and b.pending.ask == "group"
         self.battleview.draw(self.screen, area, highlight=asking, floor=area.bottom - 14 - 22 * len(live))
-        clock_w = self.text(g.clock(), (rect.right - 10, rect.y + 6), "body", DIM, "right")
+        clock_w = self.text(g.clock_label(), (rect.right - 10, rect.y + 6), "body", DIM, "right")
         title = {combat.ONGOING: f"Combat, round {b.round + 1}", combat.WON: "Victory",
                  combat.LOST: "Defeat", combat.FLED: "Escaped"}[b.state]
         used = self.text(title, (rect.x + 10, rect.y + 5), "bold", ACCENT)
@@ -477,7 +480,7 @@ class App:
         tx, ty = g.tile_xy
         t = g.world.tile(tx, ty)
         self.text("Journal", (r.x, r.y), "title", ACCENT)
-        self.text(g.clock(), (r.right, r.y + 3), "body", TEXT, "right")
+        self.text(g.clock_label(), (r.right, r.y + 3), "body", TEXT, "right")
         y = r.y + 32
         rows = (("Place", g.place_name()), ("Biome", nice(t.biome)), ("World tile", f"{tx}, {ty}"),
                 ("Position", f"{g.x}, {g.y}"), ("Elevation", f"{t.elevation_m:.0f} m"),
@@ -565,6 +568,16 @@ class App:
         if g.battle is not None:
             self.draw_orders(rect)
             return
+        if g.town is not None:
+            self.panel(rect)
+            inner = rect.inflate(-20, -20)
+            c = g.character
+            self.text(f"{c.name} trades: {c.gold} gold, party {g.party_gold()} gold.", (inner.x, inner.y), "title", ACCENT,
+                      max_width=inner.w)
+            self.button(pygame.Rect(inner.x, inner.y + 36, 180, 48), "Leave town", lambda _pos: g.leave_town(), hint="ESC")
+            self.text("Click a row to rent, buy or sell. 1 to 6 picks who pays and carries.", (inner.x, inner.y + 96),
+                      "small", DIM, max_width=inner.w)
+            return
         self.panel(rect)
         pad = 10
         inner = rect.inflate(-pad * 2, -pad * 2)
@@ -621,11 +634,20 @@ class App:
             pos = pygame.mouse.get_pos()
             if self.rects["log"].collidepoint(pos):
                 self.log_scroll += event.y * 2
+            elif g.town is not None:
+                self.shop_scroll = max(0, getattr(self, "shop_scroll", 0) - event.y * 3)
             elif self.rects["map"].collidepoint(pos) and g.mode == "local":
                 self.local.change_zoom(1 if event.y > 0 else -1)
         elif event.type == pygame.KEYDOWN:
-            if event.key == pygame.K_ESCAPE:
+            if event.key == pygame.K_ESCAPE and g.town is not None:
+                g.leave_town()
+            elif event.key == pygame.K_ESCAPE:
                 self.running = False
+            elif g.town is not None:
+                if pygame.K_1 <= event.key <= pygame.K_9:
+                    self.select_character(event.key - pygame.K_1)
+                elif event.key == pygame.K_TAB:
+                    self.tab = (self.tab + 1) % len(TABS)
             elif g.creation is not None:
                 self.creation_key(event)
             elif g.levelup is not None:
@@ -745,6 +767,70 @@ class App:
             c.name = c.name[:-1]
         elif getattr(event, "unicode", "") and event.unicode.isprintable() and len(c.name) < 16:
             c.name += event.unicode
+
+    def draw_town(self, rect: pygame.Rect, area: pygame.Rect) -> None:
+        g, town = self.game, self.game.town
+        clock_w = self.text(g.clock_label(), (rect.right - 10, rect.y + 6), "body", DIM, "right")
+        self.text(town.name, (rect.x + 10, rect.y + 5), "bold", ACCENT, max_width=rect.w - clock_w - 40)
+        x, y = area.x + 12, area.y + 10
+        side = 190
+        self.text("In town", (x, y), "bold", ACCENT)
+        yy = y + 24
+        places = [("inn", town.inn.name, "Inn")] + [(sh.id, sh.name, sh.kind_name) for sh in town.shops]
+        for key, name, what in places:
+            row = pygame.Rect(x, yy, side, 38)
+            self.list_row(row, key == g.town_service, lambda _pos, key=key: setattr(g, "town_service", key))
+            self.text(name, (row.x + 6, row.y + 2), "body", TEXT, max_width=side - 10)
+            self.text(what, (row.x + 6, row.y + 20), "small", DIM)
+            yy += 40
+        if town.portal:
+            self.text("Portal", (x + 6, yy + 4), "body", DIM)
+            self.text("closed for now", (x + 6, yy + 22), "small", (100, 92, 80))
+        x2, w2 = x + side + 16, area.right - 12 - (x + side + 16)
+        if g.town_service == "inn":
+            self.text(town.inn.name, (x2, y), "bold", ACCENT)
+            self.text(f"Host: {town.inn.keeper}", (x2 + w2, y), "body", DIM, "right")
+            yy = y + 28
+            for room in town.inn.listing(g.rpg):
+                row = pygame.Rect(x2, yy, w2, 62)
+                self.list_row(row, False, lambda _pos, key=room["key"]: g.stay(key))
+                self.text(room["name"], (row.x + 6, row.y + 3), "bold", TEXT if room["affordable"] else DIM)
+                self.text(f"{room['price']} gold" if room["price"] else "free", (row.right - 6, row.y + 3), "body",
+                          ACCENT if room["affordable"] else (150, 70, 60), "right")
+                self.paragraph(room["description"], row.x + 6, row.y + 22, w2 - 12, "small", DIM)
+                yy += 66
+            self.paragraph("A night here is safe. Outside, Camp (R) costs nothing, heals little and may be ambushed.",
+                           x2, yy + 6, w2, "small", DIM)
+            return
+        shop = g.town_shop()
+        self.text(shop.name, (x2, y), "bold", ACCENT, max_width=w2 - 170)
+        for k, label in enumerate(("Buy", "Sell")):
+            self.button(pygame.Rect(x2 + w2 - 164 + k * 84, y - 4, 80, 26), label,
+                        lambda _pos, k=k: setattr(g, "town_selling", bool(k)), active=g.town_selling == bool(k))
+        yy = y + 30
+        rows = shop.buying(g.member) if g.town_selling else shop.listing(g.member)
+        if not rows:
+            self.text(f"{g.character.name} carries nothing this shop wants." if g.town_selling else "The shelves are empty.",
+                      (x2, yy), "body", DIM)
+        rh = 22
+        fit = max(1, (area.bottom - yy - 8) // rh)
+        self.shop_scroll = max(0, min(getattr(self, "shop_scroll", 0), len(rows) - fit))
+        for r in rows[self.shop_scroll:self.shop_scroll + fit]:
+            row = pygame.Rect(x2, yy, w2, rh - 1)
+            self.list_row(row, False, lambda _pos, key=r["key"]: g.trade(key))
+            if g.town_selling:
+                self.text(r["name"], (row.x + 6, row.y + 2), "body", TEXT, max_width=w2 - 150)
+                self.text(f"x{r['held']}", (row.right - 90, row.y + 2), "body", DIM, "right")
+                self.text(f"{r['offer']} g", (row.right - 6, row.y + 2), "body", ACCENT, "right")
+            else:
+                ok = r["affordable"] and r["usable"]
+                name = r["name"] + (f" x{r['pieces']}" if r["pieces"] > 1 else "") + (" (used)" if r["second_hand"] else "")
+                self.text(name, (row.x + 6, row.y + 2), "body", TEXT if ok else DIM, max_width=w2 - 190)
+                self.text(r["kind"] if r["usable"] else "cannot use", (row.right - 110, row.y + 2), "small", DIM, "right")
+                self.text(f"{r['stock']} left", (row.right - 60, row.y + 4), "small", DIM, "right")
+                self.text(f"{r['price']} g", (row.right - 6, row.y + 2), "body", ACCENT if r["affordable"] else (150, 70, 60),
+                          "right")
+            yy += rh
 
     def draw_levelup(self, rect: pygame.Rect, area: pygame.Rect) -> None:
         g = self.game

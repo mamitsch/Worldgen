@@ -22,8 +22,9 @@ from dataclasses import dataclass, field
 from ..core import py_rng
 from . import rules as R
 from .actor import Actor, AttackProfile, Condition
-from .items import Item
-from .magic import Event, apply_damage, cast, inflict
+from .items import ITEM_BY_KEY, Item
+from .loot import hand_out, roll_loot, stack_name
+from .magic import Event, apply_damage, cast, inflict, item_effect, wear_out
 from .monsters import Monster, MonsterTemplate
 from .rules import DEFAULT_RULES, Dice, Rules, clamp
 from .spells import Spell, spell as get_spell
@@ -50,6 +51,13 @@ class Cast:
 class UseItem:
     item: "Item | str"
     target: "Actor | int | None" = None
+
+
+@dataclass
+class Equip:
+    """Change weapons in the middle of a fight (costs the round), e.g. when the arrows run out."""
+    item: "Item | str"
+    slot: str | None = None
 
 
 @dataclass
@@ -124,6 +132,7 @@ class Result:
     gold: int = 0                   # coins found on the fallen, already shared out among the living
     events: list = field(default_factory=list)
     level_ups: dict = field(default_factory=dict)
+    loot: list = field(default_factory=list)   # (Item, count, receiver) found on the fallen, already handed out
 
     @property
     def log(self) -> str:
@@ -132,7 +141,7 @@ class Result:
 
 class Encounter:
     def __init__(self, party, monsters: "list[list[Monster]] | list[Monster]", seed=0, rng: random.Random | None = None,
-                 rules: Rules | None = None, award_xp: bool = True):
+                 rules: Rules | None = None, award_xp: bool = True, loot: bool = True):
         members = list(party.members if hasattr(party, "members") else party)
         self.rules = rules or getattr(party, "rules", DEFAULT_RULES)
         self.rng = rng or py_rng("encounter", seed, len(members))
@@ -146,6 +155,7 @@ class Encounter:
         self.events: list[Event] = []
         self.winner: str | None = None
         self.award_xp = award_xp
+        self.loot = loot                    # False: gold only, as before items could be found
         self.result: Result | None = None
         self._ev: list[Event] = []
 
@@ -199,7 +209,12 @@ class Encounter:
             "spells": [] if actor.has(R.SILENCED) else
                       [{"key": s.key, "name": s.name, "max_power": actor.max_power(s), "target": s.target,
                         "cost": s.cost} for s in actor.castable() if s.combat and actor.max_power(s) > 0],
-            "items": [it.key for it in getattr(actor, "inventory", []) if it.spell],
+            "items": [it.key for it in getattr(actor, "inventory", []) if it.usable],
+            "use": [{"key": it.key, "name": it.name, "kind": it.kind, "target": it.use_target,
+                     "count": actor.count(it.key)}
+                    for it in dict.fromkeys(getattr(actor, "inventory", [])) if it.usable],
+            "ammo": actor.ammo_status() if actor.is_character else None,
+            "equip": [it.key for it in self._spare_weapons(actor)] if actor.is_character else [],
             "hide": "hide" in actor.abilities and not actor.has(R.HIDDEN),
             "breathe": "breath_acid" in actor.abilities and actor.stamina > 8,
             "dispel": "dispel" in actor.abilities,
@@ -287,18 +302,23 @@ class Encounter:
                 m.conditions.pop(c, None)
         xp = each = gold = 0
         ups = {}
+        found = []
         if self.winner == "party":
-            xp = sum(m.xp for m in self.monsters.actors if isinstance(m, Monster) and not m.alive and not m.summoned)
+            fallen = [m for m in self.monsters.actors if isinstance(m, Monster) and not m.alive and not m.summoned]
+            xp = sum(m.xp for m in fallen)
             alive = [m for m in self.members if m.alive]
             each = xp // max(1, len(alive))
             self._say("victory", text=f"The party is victorious and gains {each} experience each.", amount=each)
-            for m in self.monsters.actors:
-                if isinstance(m, Monster) and not m.alive and not m.summoned and m.kinds & _CARRIES_GOLD:
-                    gold += m.level * self.rng.randint(2, 12) * (10 if "dragon" in m.kinds else 1)
+            drop = roll_loot(fallen, self.rng, items=self.loot)
+            gold = drop.gold
             if gold and alive:
                 for i, m in enumerate(alive):
                     m.gold += gold // len(alive) + (i < gold % len(alive))
                 self._say("loot", text=f"The party finds {gold} gold.", amount=gold)
+            for it, n in drop.items if alive else ():
+                who = hand_out(alive, it, n)
+                found.append((it, n, who))
+                self._say("loot", None, who, n, f"{who.name} picks up {stack_name(it, n)}.", it.key)
             if self.award_xp:
                 for m in alive:
                     got = m.gain_xp(each, self.rng)
@@ -308,7 +328,7 @@ class Encounter:
                             self._say("level_up", m, text=f"{m.name} reaches {u.text()}.", amount=u.level)
         elif self.winner == "monsters":
             self._say("defeat", text="The party has fallen.")
-        self.result = Result(self.winner, self.round_no, xp, each, gold, self.events, ups)
+        self.result = Result(self.winner, self.round_no, xp, each, gold, self.events, ups, found)
 
     # ------------------------------------------------------------ one action
     def _act(self, actor: Actor, action) -> None:
@@ -343,6 +363,8 @@ class Encounter:
             self._cast(actor, action)
         elif isinstance(action, UseItem):
             self._use(actor, action)
+        elif isinstance(action, Equip):
+            self._equip(actor, action)
         elif isinstance(action, Defend):
             self._say("defend", actor, text=f"{actor.name} parries.")
         elif isinstance(action, Hide):
@@ -403,6 +425,9 @@ class Encounter:
             actor.add_condition("berserk", 1)
         backstab = actor.has(R.HIDDEN)
         struck = False
+        if actor.is_character and actor.shots_left() == 0 and actor.equipment["weapon"] is not None:
+            self._say("no_ammo", actor, text=f"{actor.name} has nothing left to shoot with the "
+                                             f"{actor.equipment['weapon'].name}.")
         for prof in profiles:
             if prof.area:
                 self._area_attack(actor, prof, action.target)
@@ -416,8 +441,9 @@ class Encounter:
                 attacks += 1
                 self._say("lightning", actor, text=f"{actor.name} strikes like lightning!")
             target = None
+            spent = False
             for _ in range(attacks):
-                if not actor.can_act:
+                if not actor.can_act or spent:
                     break
                 if target is None or not target.in_fight:
                     target = action.target if friendly_fire else self._pick_target(actor, action.target, prof.reach)
@@ -432,6 +458,13 @@ class Encounter:
                     if actor.spend_stamina(prof.stamina * rules.swing_stamina):
                         self._say("exhausted", actor, text=f"{actor.name} collapses from exhaustion.")
                         break
+                    if prof.uses:
+                        if not actor.spend_shot(prof.uses):
+                            spent = True
+                            break
+                        if not actor.count(prof.uses):
+                            self._say("no_ammo", actor, text=f"{actor.name} has used the last {ITEM_BY_KEY[prof.uses].name}.",
+                                      detail=prof.uses)
                     chance = self.to_hit_chance(actor, target, prof, mode)
                     helpless = target.helpless
                     if not helpless and rng.randint(1, 100) > chance:
@@ -601,8 +634,14 @@ class Encounter:
         it = action.item
         if isinstance(it, str):
             it = next((i for i in inv if i.key == it), None)
-        if it is None or it not in inv or not it.spell:
+        if it is None or it not in inv or not it.usable:
             return self._say("lost", actor, text=f"{actor.name} fumbles with the pack.")
+        if not it.spell:
+            target = action.target if isinstance(action.target, Actor) else actor
+            self._say("use", actor, target, text=f"{actor.name} uses {it.name}.", detail=it.key)
+            wear_out(actor, it, self.rng, self._ev)
+            self._ev += item_effect(actor, it, [target])
+            return
         sp = get_spell(it.spell)
         if it.kind == "instrument":
             if "songs" not in actor.abilities:
@@ -618,9 +657,35 @@ class Encounter:
                 inv.remove(it)
                 return self._say("fizzle", actor, text=f"{actor.name} misreads the {it.name}.")
         self._say("use", actor, text=f"{actor.name} uses {it.name}.", detail=it.key)
-        if it.consumable:
-            inv.remove(it)
+        wear_out(actor, it, self.rng, self._ev)
         self._cast(actor, Cast(sp, it.power, action.target), free=True)
+
+    def _spare_weapons(self, actor: Actor) -> list[Item]:
+        """Weapons in the pack the character could draw now, best first."""
+        if not actor.is_character:
+            return []
+        pool = [it for it in dict.fromkeys(actor.inventory) if it.kind == "weapon" and actor.can_use(it)
+                and (not it.ammo or actor.shots_left(it))]
+        pool += [it for it, n in actor.stacks() if it.kind == "weapon" and actor.can_use(it)
+                 and it is not actor.equipment["weapon"]]
+        foes = self.foes_of(actor).standing
+        near = min((self.distance(actor, t) for t in foes), default=R.SHORT)
+        return sorted(pool, key=lambda it: (it.reach < near, -(it.damage.mean + it.bonus)))
+
+    def _equip(self, actor: Actor, action: Equip) -> None:
+        it = action.item
+        if isinstance(it, str):
+            it = next((i for i in list(actor.inventory) + [s for s, _ in actor.stacks()] if i.key == it), None)
+        try:
+            if it is None or not (it in actor.inventory or actor.count(it.key)):
+                raise ValueError
+            if it.kind == "ammo":
+                actor.load_ammo(it.key)
+            else:
+                actor.equip(it, action.slot)
+        except ValueError as err:
+            return self._say("lost", actor, text=str(err) or f"{actor.name} fumbles with the pack.")
+        self._say("equip", actor, text=f"{actor.name} readies the {it.name}.", detail=it.key)
 
     # ---------------------------------------------------------- other actions
     def _hide(self, actor: Actor) -> None:
@@ -691,8 +756,12 @@ class Encounter:
                 dmg = Dice.parse(self.rules.poison_tick).roll(rng) + a.strength(R.POISONED) - 1
                 self._say("poison", None, a, dmg, f"{a.name} suffers {dmg} from poison.")
                 apply_damage(a, dmg, None, self._ev, rng)
-            if a.alive and "regeneration" in a.abilities and a.hp < a.max_hp:
-                a.heal(1 + a.level // 6)
+            n = a.regen() if a.alive else 0
+            if n > 0 and a.hp < a.max_hp:
+                a.heal(n)
+            elif n < 0:
+                self._say("drain", None, a, -n, f"{a.name} is drained of {-n} by a curse.")
+                apply_damage(a, -n, None, self._ev, rng)
             if a.alive and a.summoned and "illusion" in a.kinds and rng.random() < 0.15:
                 a.fled = True
                 self._say("vanish", a, text=f"{a.name} fades away.")
@@ -722,9 +791,12 @@ class Encounter:
                 s = (many or [h for h in heals if h.target == "ally"] or heals)[0]
                 return Cast(s, min(actor.max_power(s), 1 + (worst.max_hp - worst.hp) // 8), worst)
             if actor.is_character and actor.hp <= actor.max_hp * 0.4:
-                potion = next((i for i in actor.inventory if i.spell == "heal_wounds" and i.kind == "potion"), None)
-                if potion:
-                    return UseItem(potion, actor)
+                potions = [i for i in actor.inventory if i.spell == "heal_wounds" and i.kind == "potion"]
+                if potions:     # the smallest that closes the wound, else the strongest
+                    need = actor.max_hp - actor.hp
+                    enough = [i for i in potions if i.power * 4.5 >= need]
+                    return UseItem(min(enough, key=lambda i: i.power) if enough
+                                   else max(potions, key=lambda i: i.power), actor)
         if actor.is_character:
             for cond, name in ((R.PARALYZED, "cure_paralysis"), (R.STONED, "cure_stone"), (R.POISONED, "cure_poison")):
                 sick = [a for a in allies if a.has(cond)]
@@ -757,10 +829,23 @@ class Encounter:
                              and not any(a.has(s.params.get("condition", "ward:" + s.params.get("against", ""))) for a in allies)), None)
                 if buff:
                     return Cast(buff, 1)
+        if actor.is_character:
+            w = actor.equipment["weapon"]
+            dry = (w is not None and actor.shots_left(w) == 0) or (w is None and "unarmed" not in actor.abilities)
+            if dry or not can_hit:
+                spare = [it for it in self._spare_weapons(actor)
+                         if any(self.distance(actor, t) <= it.reach for t in foes.standing)]
+                if spare and (dry or spare[0].reach > (w.reach if w else R.SHORT)):
+                    return Equip(spare[0])
+            if caster_type and not spells and actor.spells:
+                nectar = next((i for i in actor.inventory if i.effect == "mana"), None)
+                if nectar and sum(p[1] - p[0] for p in actor.sp.values()) >= 4 * nectar.power:
+                    return UseItem(nectar, actor)
         if can_hit:
             return Attack()
         if actor.is_character:
-            bomb = next((i for i in actor.inventory if i.spell and get_spell(i.spell).hostile and i.kind == "potion"), None)
+            bomb = next((i for i in actor.inventory if i.spell and get_spell(i.spell).hostile
+                         and i.kind in ("bomb", "wand")), None)
             if bomb:
                 return UseItem(bomb, 0)
             if "breath_acid" in actor.abilities and actor.stamina > actor.max_stamina // 2:
@@ -769,9 +854,6 @@ class Encounter:
             s = rng.choice(spells)
             return Cast(s, 1, 0)
         return Defend()
-
-
-_CARRIES_GOLD = frozenset({"humanoid", "outlaw", "animal_person", "giant", "undead", "demon", "dragon"})
 
 
 def PERMANENT_OR(cond: str, rng) -> int:
