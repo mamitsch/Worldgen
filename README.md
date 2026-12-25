@@ -310,8 +310,15 @@ book.to_dict(); book.load(data, party)      # Spielstand
 - **Begegnungen.** Entweder Monster der Ebenenstufe, eine größere Horde niedrigerer Stufe oder ein einzelnes
   Unikat mit Namen, eine Stufe höher (höchstens eins je Ebene). Dazu selten umherziehende Monster in den Gängen.
   Auf der ersten Ebene sind die Rudel auf 60 % verkleinert (`FIRST_FLOOR_PACKS`), die Stufen bleiben.
-- **Nachschub.** Sieben Tage nach einem Sieg haben neue Monster den Raum bezogen (`REFILL_DAYS`), geprüft beim Betreten der
-  Ebene. Bosse kommen nicht wieder, Truhen bleiben leer.
+- **Portale.** Ist ein Boss besiegt, öffnet sich am Fuß der Treppe hinter seiner Halle ein Portal, auf der letzten Ebene in der Halle
+  selbst beim Hort. Es führt hinaus (Aktion `portal`) und bleibt offen. Beim nächsten Betreten beginnt die Gruppe dort
+  (`delve.beaten`), die Ebenen darüber sind für sie geschlossen, der besiegte Boss auch. In einem ganz bezwungenen Dungeon bleibt nur
+  die letzte Halle, dort meditiert man für Legendär und Göttlich.
+- **Neuer Anlauf.** Wer den Dungeon ohne Sieg über den nächsten Boss verlässt oder darin fällt, beginnt wieder oben an diesen drei
+  Ebenen, und ihre Monster sind zurück. Karte, geöffnete Truhen und entschärfte Fallen bleiben.
+- **Rückkehr.** Ein Boss kommt mit seinem Hort nach einer Woche je Gefahrenstufe wieder (`BOSS_RETURN_DAYS`), aber nur für Gruppen, die ihn
+  nicht besiegt haben. Mit einer einzigen Gruppe spielt das keine Rolle. Mehrere Gruppen unterscheidet `party.key`.
+  Wer lange unten bleibt, findet geräumte Räume nach sieben Tagen wieder besetzt (`REFILL_DAYS`).
 - **Themen.** Jeder Dungeon hat eines (`THEMES` in `themes.py`): Insekten, Untote, Goblins und Trolle, Kobolde und Drachen,
   Magma, Frost, Stein, Sturm, Maschinen, Dämonen, Gesetzlose oder wilde Bestien. Es legt fest, welche Arten dort leben, von schwach
   nach stark: Magma beginnt mit Glutkäfern und Magmaechsen und endet über Magmabasilisken und Magmaelementare beim

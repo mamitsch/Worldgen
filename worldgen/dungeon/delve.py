@@ -35,7 +35,7 @@ from ..rpg.rules import Dice, clamp
 from ..rpg.legends import FINDER_BONUS, FINDER_FLOOR
 from ..rpg.skills import SKILL_BY_KEY
 from ..rpg.spells import spell as get_spell
-from .gen import (BOSS, BOSS_LEVELS_ABOVE, CHEST_TRAPS, DOOR, FLOOR, FLOOR_TRAPS, FOUNTAINS, HORDE, LOCKED, PASSABLE, SECRET, STANDARD,
+from .gen import (BOSS, BOSS_EVERY, BOSS_LEVELS_ABOVE, CHEST_TRAPS, DOOR, FLOOR, FLOOR_TRAPS, FOUNTAINS, HORDE, LOCKED, PASSABLE, SECRET, STANDARD,
                   UNIQUE, WALL, Chest, Dungeon, Floor, Pack, Trap)
 from .themes import QUEEN, TITAN, WARLORD
 from .trials import ECHOES, SPIRIT_LEVELS_ABOVE, SPIRIT_MIGHT
@@ -50,7 +50,8 @@ TITAN_ACTIONS = (0, 8)            # a titan acts twice a round, and a third time
 TITAN_AIM = 1.5                   # percent per level that its blows hit more often: armour alone does not stop it
 TITAN_RESOLVE, LEADER_RESOLVE = 60, 25      # percent per round to throw off sleep, paralysis and fear
 BOSS_RETREAT = 25                 # percent added to the chance to run: a boss does not leave its hall
-REFILL_DAYS = 7                   # so long after its monsters were slain a room has new ones, but never a boss
+REFILL_DAYS = 7                   # so long after its monsters were slain a room has new ones
+BOSS_RETURN_DAYS = 7              # a boss is back after this many days per danger tier of its land, for those who have not beaten it
 CONTENTS = 2                      # raise it when a seed fills its floors differently, see ``Delve._restock``
 POISON_STEPS = 40                 # poison of traps and fountains wears off after this many steps or rounds
 POISON_BITE = 5                   # ... and costs a hit point every so many steps, but never the last one
@@ -205,6 +206,8 @@ class Delve:
         self.fight: Encounter | None = None
         self.fight_pack: Pack | None = None
         self.over: str | None = None          # "left" or "defeat"
+        self.passages: dict[str, int] = {}    # party -> depth of the last boss it has beaten, see ``enter``
+        self.closed = 0                       # the floors down to this one stay behind on this visit
         self.steps = 0
         self.floating = 0                     # steps left of a Levitate spell
         self.trial: list = []                 # (member, insight) at stake in the fight with a spirit
@@ -257,7 +260,10 @@ class Delve:
             if (x, y) not in f.traps:
                 continue
             feats.append({"kind": "trap", "x": x, "y": y, "name": FLOOR_TRAPS[f.traps[(x, y)].kind][0]})
-        for at, kind in ((f.up, "stair_up"), (f.down, "stair_down")):
+        up = "stair_up" if self.depth - 1 > self.closed or self.depth == 1 else None
+        for at, kind in ((f.up, up), (f.down, "stair_down"), (self.portal, "portal")):
+            if kind is None:
+                continue
             if at and at in st.seen:
                 feats.append({"kind": kind, "x": at[0], "y": at[1]})
                 if kind == "stair_down":
@@ -266,7 +272,40 @@ class Delve:
                 "position": self.pos, "size": f.size,
                 "map": ["".join(self.tile_shown(x, y) for x in range(f.size)) for y in range(f.size)],
                 "features": feats, "actions": self.actions(), "spells": self.spells(), "stair_sign": self.stair_sign(), "floating": self.floating, "in_fight": self.fight is not None,
-                "boss_slain": f.boss is not None and f.boss in st.cleared}
+                "boss_slain": f.boss is not None and f.boss in st.cleared, "closed": self.closed}
+
+    # --------------------------------------------------------------- portals
+    @property
+    def _who(self) -> str:
+        """Whose passage counts: a party with a ``key`` of its own has its own way through the dungeon."""
+        return getattr(self.party, "key", None) or "party"
+
+    @property
+    def beaten(self) -> int:
+        """Depth of the last boss this party has slain here, 0 for none."""
+        return self.passages.get(self._who, 0)
+
+    @property
+    def portal(self) -> tuple[int, int] | None:
+        """Where on this floor the portal of a slain boss stands: at the foot of the stair behind its hall, and on
+        the last floor in the hall itself, beside the hoard."""
+        if self.beaten < 1:
+            return None
+        if self.depth == self.beaten == self.dungeon.depth:
+            return self.floor.rooms[self.floor.boss].center
+        return self.floor.up if self.depth <= self.beaten + 1 and self.depth % BOSS_EVERY == 1 and self.depth > 1 else None
+
+    def leave(self) -> list[Note]:
+        """Step through the portal, out into the open."""
+        b = self._blocked()
+        if b:
+            return b
+        if self.pos != self.portal:
+            return [Note("nothing", "There is no portal here.")]
+        self._tick(STEP_MINUTES)
+        self.over = "left"
+        return [Note("exit", f"The portal lets the party out of {self.dungeon.name}. It stays open.",
+                     {"entrance": self.dungeon.entrance, "portal": True})]
 
     def stair_sign(self) -> dict | None:
         """The sign of the stair down the party stands on; None anywhere else. See ``_sign_below``."""
@@ -288,7 +327,7 @@ class Delve:
     def text(self) -> list[str]:
         v = self.view()
         g = [list(r) for r in v["map"]]
-        glyph = {"chest": "C", "fountain": "F", "trap": "^", "stair_up": "<", "stair_down": ">"}
+        glyph = {"chest": "C", "fountain": "F", "trap": "^", "stair_up": "<", "stair_down": ">", "portal": "O"}
         for ft in v["features"]:
             g[ft["y"]][ft["x"]] = glyph[ft["kind"]]
         g[self.pos[1]][self.pos[0]] = "@"
@@ -314,7 +353,9 @@ class Delve:
             out += ["pick door", "force door"]
         if self._seekers():
             out.append("meditate")
-        if self.pos == f.up:
+        if self.pos == self.portal:
+            out.append("portal")
+        if self.pos == f.up and (self.depth == 1 or self.depth - 1 > self.closed):
             out.append("ascend")
         if self.pos == f.down:
             out.append("descend")
@@ -326,7 +367,7 @@ class Delve:
                  "open chest": self.open_chest, "disarm chest": self.disarm_chest, "pick lock": self.pick_lock,
                  "force lock": self.force_lock, "drink": self.drink, "disarm trap": self.disarm_trap,
                  "pick door": self.pick_door, "force door": self.force_door, "ascend": self.ascend,
-                 "descend": self.descend, "meditate": self.meditate}
+                 "descend": self.descend, "portal": self.leave, "meditate": self.meditate}
         if action in DIRECTIONS:
             return self.move(*DIRECTIONS[action])
         if action in ("drink", "inspect chest", "disarm chest", "pick lock", "force lock", "disarm trap",
@@ -457,6 +498,8 @@ class Delve:
             return [Note("locked", "The door is locked.", {"at": to})]
         if not self.passable(*to):
             return [Note("wall", "A wall.")]
+        if self.depth <= self.closed and not f.rooms[f.boss].inside(*to):
+            return [Note("sealed", "The way back has closed behind the party. Only the portal leads out.", {"at": to})]
         notes: list[Note] = []
         trap = f.traps.get(to)
         armed = trap is not None and to not in st.spent_traps
@@ -563,9 +606,16 @@ class Delve:
                     self.here.slain_at[pack.room] = self.clock.minutes
             if pack.kind == BOSS:
                 last = self.depth == self.dungeon.depth
+                new = self.depth > self.beaten
+                self.passages[self._who] = max(self.beaten, self.depth)
                 notes.append(Note("boss_slain", f"{pack.name.split(',')[0]} is dead. "
                                   + ("Its hoard is yours." if last else "The stair down lies open."),
                                   {"depth": self.depth, "last": last}))
+                if new:
+                    notes.append(Note("portal", ("A portal opens in the hall and leads out." if last else
+                                                 "At the foot of the stair a portal opens and leads out.")
+                                      + " Whoever leaves comes back in there, and the floors above are closed for good.",
+                                      {"depth": self.depth if last else self.depth + 1}))
                 skills = sorted({SKILL_BY_KEY[s].name for held in self.dungeon.trials.values() for s in held}) if last else []
                 if skills:
                     notes.append(Note("trial", f"The hall is full of old mastery. Here legends are made in {', '.join(skills)}."))
@@ -580,7 +630,8 @@ class Delve:
     def _seekers(self) -> list:
         """(member, tier, skill) of everybody whom this hall can raise above Grandmaster, see ``trials``."""
         f = self.floor
-        if not self.dungeon.trials or self.depth != self.dungeon.depth or f.boss is None or f.boss not in self.here.cleared:
+        if not self.dungeon.trials or self.depth != self.dungeon.depth or f.boss is None \
+                or (f.boss not in self.here.cleared and self.beaten < self.depth):
             return []
         room = f.room_at(*self.pos)
         if room is None or room.id != f.boss:
@@ -1019,6 +1070,8 @@ class Delve:
             return b
         if self.pos != self.floor.up:
             return [Note("nothing", "There are no stairs up here.")]
+        if self.depth > 1 and self.depth - 1 <= self.closed:
+            return [Note("sealed", "The stair up has closed. Only the portal leads out.")]
         self._tick(STEP_MINUTES)
         if self.depth == 1:
             self.over = "left"
@@ -1029,19 +1082,62 @@ class Delve:
         return [Note("ascend", f"Back up to floor {self.depth}.", {"depth": self.depth})] + self._refill()
 
     def enter(self, depth: int | None = None) -> list[Note]:
-        """Come back into the dungeon after leaving it. Everything found stays as it was, and the slain stay
-        slain until others have moved in, see ``_refill``."""
+        """Come into the dungeon, or back into it. Behind every third floor waits a boss: a party that has beaten
+        one starts at the portal behind it, and the floors above are closed to it. The floors down to the next boss
+        have to be fought through again from the start (``_restart``). What was found and opened stays so.
+
+        ``depth`` puts the party on the first stair of a floor instead and leaves the monsters as they are."""
         self.over = None
-        self.depth = depth or 1
-        self.prev = self.pos = self.floor.up
+        self.closed = 0 if depth else self.beaten
+        done = self.closed == self.dungeon.depth
+        self.depth = depth or min(self.closed + 1, self.dungeon.depth)
+        self.prev = self.pos = self.portal if done else self.floor.up
         self._look()
-        return [Note("enter", f"The party enters {self.dungeon.name}.", {"depth": self.depth})] + self._refill()
+        text = f"The party enters {self.dungeon.name}."
+        if done:
+            text = f"The portal takes the party to the last hall of {self.dungeon.name}. Nothing is left to fight here."
+        elif self.closed:
+            text = f"The portal takes the party to floor {self.depth} of {self.dungeon.name}."
+        return [Note("enter", text, {"depth": self.depth, "portal": self.closed > 0})] \
+            + (self._refill() if depth else self._restart())
+
+    def _restart(self) -> list[Note]:
+        """The monsters of the floors between the party and its next boss are back in their rooms."""
+        back = False
+        for depth in range(self.closed + 1, min(self.closed + BOSS_EVERY, self.dungeon.depth) + 1):
+            f, st = self.dungeon.floor(depth), self.state[depth]
+            st.warned.clear()
+            slain = {r for r in st.cleared if r in f.packs and r != f.boss}
+            st.cleared -= slain
+            for r in slain:
+                st.slain_at.pop(r, None)
+            back = back or bool(slain)
+            self._boss_returns(depth)
+        return [Note("refilled", "The dark has filled again: new monsters have moved in.", {"rooms": []})] if back else []
+
+    def _boss_returns(self, depth: int) -> None:
+        """A boss others have slain is back after ``BOSS_RETURN_DAYS`` for every danger tier of the land, and its
+        hoard with it. The party that has beaten it never meets it again."""
+        f, st = self.dungeon.floor(depth), self.state[depth]
+        if self.clock is None or f.boss is None or f.boss not in st.cleared or self.beaten >= depth:
+            return
+        since = st.slain_at.setdefault(f.boss, self.clock.minutes)
+        if self.clock.minutes - since < BOSS_RETURN_DAYS * self.dungeon.danger * MINUTES_PER_DAY:
+            return
+        st.cleared.discard(f.boss)
+        del st.slain_at[f.boss]
+        hall = f.rooms[f.boss]
+        for c in (c.id for at, c in f.chests.items() if hall.inside(*at)):
+            for known in (st.opened, st.safe_chests, st.open_locks, st.divined):
+                known.discard(c)
+            st.inspected.pop(c, None)
 
     def _refill(self) -> list[Note]:
-        """On arrival at a floor: rooms whose monsters died ``REFILL_DAYS`` ago have new ones. Bosses stay
-        dead and chests stay empty. Without a clock nothing changes."""
+        """On arrival at a floor: rooms whose monsters died ``REFILL_DAYS`` ago have new ones. For bosses see
+        ``_boss_returns``. Chests stay empty. Without a clock nothing changes."""
         if self.clock is None:
             return []
+        self._boss_returns(self.depth)
         f, st, now = self.floor, self.here, self.clock.minutes
         here = f.room_at(*self.pos)
         back = []
@@ -1078,6 +1174,7 @@ class Delve:
     def to_dict(self) -> dict:
         return {"contents": CONTENTS, "site_id": self.dungeon.site_id, "seed": self.dungeon.seed, "depth": self.depth, "pos": list(self.pos),
                 "prev": list(self.prev), "over": self.over, "steps": self.steps, "floating": self.floating,
+                "passages": dict(self.passages), "closed": self.closed,
                 "floors": {str(d): s.to_dict() for d, s in self.state.items()}}
 
     def load(self, data: dict) -> "Delve":
@@ -1088,6 +1185,11 @@ class Delve:
         self.state = {int(d): _FloorState.from_dict(s) for d, s in data["floors"].items()}
         if data.get("contents", 1) != CONTENTS:
             self._restock()
+        self.closed = data.get("closed", 0)
+        if "passages" in data:
+            self.passages = {k: int(v) for k, v in data["passages"].items()}
+        else:                                   # a save from before the portals: the bosses it has slain count
+            self.passages = {"party": max((d for d, s in self.state.items() if self.dungeon.floor(d).boss in s.cleared), default=0)}
         self.fight = self.fight_pack = None
         self.rng = py_rng("delve", self.dungeon.seed, "loaded", self.steps)
         return self

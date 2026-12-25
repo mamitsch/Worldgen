@@ -302,7 +302,7 @@ def test_leave_come_back_and_save(world):
     assert copy.view() == delve.view() and copy.to_dict() == delve.to_dict()
     again, notes = other.enter(town, party)
     assert again is copy and again.pos == again.dungeon.floor(1).up and again.over is None
-    assert again.state[1].cleared == delve.state[1].cleared
+    assert again.state[1].seen >= delve.state[1].seen and not again.state[1].cleared       # the map stays, the monsters are back
 
 
 def test_camping_below(quiet):
@@ -760,3 +760,150 @@ def test_a_party_can_withdraw_from_a_boss():
             assert [n.kind for n in delve.after_fight()] == ["fled"]
             assert delve.pos == door and delve.floor.boss not in delve.here.cleared
     assert away >= 17
+
+
+# ------------------------------------------------------- portals, restarts, bosses that return
+def slay(delve, depth):
+    """The boss of a floor falls, as after a won fight."""
+    delve.depth = depth
+    delve.fight_pack = delve.floor.packs[delve.floor.boss]
+    delve.fight = Encounter(delve.party, spawn_pack(delve.fight_pack, delve.rng), rng=random.Random(1))
+    delve.fight.winner = "party"
+    delve.pos = delve.prev = delve.floor.rooms[delve.floor.boss].center
+    return delve.after_fight()
+
+
+def deep_delve(floors=9, party=None):
+    delve = Delve(generate_dungeon(5, 1, floors), party or party_at(8), clock=GameClock(), seed=2)
+    delve.enter()
+    return delve
+
+
+def test_a_portal_opens_behind_a_slain_boss_and_the_party_comes_back_there():
+    delve = deep_delve()
+    assert delve.portal is None and "portal" in [n.kind for n in slay(delve, 3)]
+    assert "descend" in delve.actions() and delve.do("descend")
+    assert delve.depth == 4 and delve.pos == delve.portal == delve.floor.up
+    assert {"portal", "ascend"} <= set(delve.actions())             # on this visit the way up is still open
+    assert delve.do("portal")[0].kind == "exit" and delve.over == "left"
+    delve.enter()
+    assert (delve.depth, delve.pos) == (4, delve.floor.up) and "ascend" not in delve.actions()
+    assert delve.ascend()[0].kind == "sealed" and delve.depth == 4
+    assert [f["kind"] for f in delve.view()["features"] if (f["x"], f["y"]) == delve.pos] == ["portal"]
+    slay(delve, 6)
+    delve.do("descend")
+    assert delve.depth == 7 and delve.do("portal") and delve.enter() and delve.depth == 7
+
+
+def test_without_the_boss_the_three_floors_start_again():
+    delve = deep_delve()
+    slay(delve, 3)
+    for depth in (4, 5, 6):
+        f = delve.dungeon.floor(depth)
+        delve.state[depth].cleared |= set(f.packs) - {f.boss}
+        delve.state[depth].opened |= {c.id for c in f.chests.values()}
+        delve.state[depth].warned.add(f.boss)
+    delve.depth, delve.over = 6, "defeat"
+    notes = delve.enter()
+    assert delve.depth == 4 and "refilled" in [n.kind for n in notes]
+    for depth in (4, 5, 6):
+        st = delve.state[depth]
+        assert not st.cleared and not st.warned
+        assert st.opened == {c.id for c in delve.dungeon.floor(depth).chests.values()}      # no chest twice
+    delve = deep_delve()
+    delve.state[1].cleared |= set(delve.floor.packs)
+    delve.over = "left"
+    delve.enter()
+    assert delve.depth == 1 and not delve.here.cleared
+
+
+def test_a_beaten_dungeon_leads_to_its_last_hall_and_no_further():
+    delve = deep_delve(3)
+    slay(delve, 3)
+    assert delve.pos == delve.portal and "portal" in delve.actions()
+    delve.do("portal")
+    delve.enter()
+    hall = delve.floor.rooms[delve.floor.boss]
+    assert delve.depth == 3 and hall.inside(*delve.pos) and delve.view() and delve.text()
+    for _ in range(12):
+        delve.move(1, 0)
+    assert hall.inside(*delve.pos) and delve.fight is None
+    x, y = next((x, y) for x, y in hall.tiles() if delve.passable(x + 1, y) and not hall.inside(x + 1, y)
+                or delve.passable(x - 1, y) and not hall.inside(x - 1, y) or delve.passable(x, y + 1) and not hall.inside(x, y + 1)
+                or delve.passable(x, y - 1) and not hall.inside(x, y - 1))
+    out = [(dx, dy) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)) if delve.passable(x + dx, y + dy) and not hall.inside(x + dx, y + dy)]
+    delve.pos = (x, y)
+    assert delve.move(*out[0])[0].kind == "sealed" and delve.pos == (x, y)
+
+
+def test_a_boss_returns_after_its_tier_in_weeks_but_not_for_those_who_beat_it():
+    winners, others = party_at(8), party_at(8, seed=1)
+    winners.key, others.key = "winners", "others"
+    delve = deep_delve(6, winners)
+    delve.dungeon.danger = 3
+    boss = delve.dungeon.floor(3).boss
+    slay(delve, 3)
+    delve.over, delve.party = "left", others
+    delve.clock.advance(20 * 24 * 60)
+    delve.enter()
+    assert delve.depth == 1 and delve.beaten == 0 and boss in delve.state[3].cleared        # still dead: a free way for others
+    delve.clock.advance(2 * 24 * 60)
+    delve.party = winners
+    delve.enter()
+    assert delve.depth == 4 and boss in delve.state[3].cleared
+    delve.party = others
+    delve.enter()
+    assert delve.depth == 1 and boss not in delve.state[3].cleared
+    f = delve.dungeon.floor(3)
+    assert not delve.state[3].opened & {c.id for at, c in f.chests.items() if f.rooms[boss].inside(*at)}
+    slay(delve, 3)
+    assert delve.passages == {"winners": 3, "others": 3}
+
+
+def test_trials_stay_in_reach_through_the_portal():
+    party, m = seeker(20)
+    delve, f = in_the_last_hall(party)
+    slay(delve, 3)
+    delve.over = "left"
+    delve.clock.advance(400 * 24 * 60)
+    delve.enter()
+    assert "meditate" in delve.actions()
+    assert [n.kind for n in delve.do("meditate")] == ["insight"]
+    from worldgen.rpg import LEGENDARY
+    party, m = seeker(30)
+    m.tiers["sword"] = LEGENDARY
+    delve, f = in_the_last_hall(party)
+    slay(delve, 3)
+    delve.over = "left"
+    delve.enter()
+    assert "meditate" in delve.actions() and delve.do("meditate")[0].kind == "trial" and delve.fight is not None
+    delve.fight.winner = "fled"
+    delve.after_fight()
+    assert "meditate" in delve.actions() and "portal" in delve.actions()
+
+
+def test_passages_are_saved_and_older_saves_count_their_slain_bosses():
+    delve = deep_delve()
+    slay(delve, 3)
+    delve.over = "left"
+    delve.enter()
+    data = json.loads(json.dumps(delve.to_dict()))
+    new = Delve(delve.dungeon, delve.party, clock=delve.clock).load(data)
+    assert new.beaten == new.closed == 3 and "ascend" not in new.actions()
+    del data["passages"], data["closed"]
+    old = Delve(delve.dungeon, delve.party, clock=delve.clock).load(data)
+    assert old.beaten == 3 and old.closed == 0 and "ascend" in old.actions()        # this visit goes on as it began
+    old.over = "left"
+    old.enter()
+    assert old.depth == 4 and old.closed == 3
+
+
+def test_the_sign_at_the_entrance_knows_how_far_the_party_is(world):
+    book = DungeonBook(world, clock=GameClock())
+    site = next(s for s in dungeon_sites(world) if world.dungeon(s.id).depth == 3)
+    party = party_at(8)
+    delve, _ = book.enter(site, party)
+    assert book.sign(site, party)["beaten"] == 0
+    slay(delve, 3)
+    sign = book.sign(site, party)
+    assert sign["done"] and sign["ready"] and sign["bosses_slain"] == 1 and "portal" in sign["text"]

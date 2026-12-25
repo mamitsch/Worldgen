@@ -1423,7 +1423,7 @@ DELVE_ACTIONS = {"search": ("Search", "f"), "camp": ("Camp", "r"), "inspect ches
                  "disarm chest": ("Disarm", "x"), "pick lock": ("Pick lock", "p"), "force lock": ("Force lock", "b"),
                  "drink": ("Drink", "q"), "disarm trap": ("Clear trap", "z"), "pick door": ("Pick door", "j"),
                  "force door": ("Force door", "h"), "meditate": ("Meditate", "m"),
-                 "ascend": ("Stairs up", "e"), "descend": ("Go down", "e")}
+                 "portal": ("Portal out", "g"), "ascend": ("Stairs up", "e"), "descend": ("Go down", "e")}
 
 
 # spell made for dungeons -> (button, hotkey)

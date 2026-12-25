@@ -42,6 +42,9 @@ def autoplay(delve: Delve, max_steps: int = 4000, floors: int | None = None, res
             tries["camp"] = tries.get("camp", 0) + 1
             act(delve.camp())
             continue
+        if "portal" in acts and (leaving or delve.beaten == delve.dungeon.depth):
+            act(delve.leave())
+            continue
         if "drink" in acts and (_hurt(delve) > 0.2 or f.fountains[pos].id not in st.tasted) \
                 and not (f.fountains[pos].id in st.tasted and f.fountains[pos].kind in ("poison", "stupor")) \
                 and tries.get(("drink", key), 0) < 2:
@@ -72,7 +75,7 @@ def autoplay(delve: Delve, max_steps: int = 4000, floors: int | None = None, res
                 continue
             known = [p for p in st.seen if delve.passable(*p) and p not in seen_here]
             boss_open = f.boss is None or f.boss in st.cleared
-            lost = leaving and pos != f.up and not delve.path_to(f.up)     # a teleporter took them off the map
+            lost = leaving and pos != f.up and pos != delve.portal and not delve.path_to(f.up)     # a teleporter took them off the map
             if known and (lost or not leaving):
                 if heading.get(delve.depth) not in known:   # keep a goal until it is reached, or two would pull in turns
                     heading[delve.depth] = min(known, key=lambda p: (abs(p[0] - pos[0]) + abs(p[1] - pos[1]), p))
@@ -88,7 +91,8 @@ def autoplay(delve: Delve, max_steps: int = 4000, floors: int | None = None, res
                 path = delve.path_to(f.down)
             else:
                 leaving = True
-                path = delve.path_to(f.up)
+                way = delve.portal if delve.portal and delve.path_to(delve.portal) else f.up
+                path = delve.path_to(way)
                 if not path:
                     if pos != f.up:
                         break

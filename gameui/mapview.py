@@ -512,6 +512,10 @@ class DelveView:
         t = box.w
         if f["kind"] in ("stair_up", "stair_down"):
             draw_stair(screen, box, f["kind"] == "stair_down")
+        elif f["kind"] == "portal":
+            pygame.draw.ellipse(screen, (44, 26, 84), box.inflate(-max(2, t // 5), 0))
+            pygame.draw.ellipse(screen, (150, 110, 240), box.inflate(-max(2, t // 5), 0), max(1, t // 8))
+            pygame.draw.ellipse(screen, (214, 196, 255), box.inflate(-t // 2, -t // 3), max(1, t // 10))
         elif f["kind"] == "chest":
             body = box.inflate(-t // 4, -t // 3)
             screen.fill((30, 20, 12), body.inflate(2, 2))
