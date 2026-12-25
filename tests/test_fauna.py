@@ -148,6 +148,7 @@ def test_start_area_is_tame_in_the_middle_and_wilder_towards_the_edge():
     assert max(c.level for c in inner) <= 2
     assert np.mean([c.level for c in outer]) > np.mean([c.level for c in inner]) + 0.8
     assert max(c.level for c in outer) >= 3
+    inner = [c for c in inner if not c.group.startswith("starter:")]               # these are set there on purpose
     share = lambda cs: sum(1 for c in cs if "Wizardry" in c.source) / len(cs)      # noqa: E731
     assert share(outer) > share(inner) + 0.2
     assert share(inner) < 0.25
@@ -270,3 +271,54 @@ def test_fauna_closes_across_the_date_line():
     assert key(west.creatures + east.creatures) == key(across.creatures)
     assert all(0 <= c.x < cfg.world_voxels_x for c in across.creatures)
     assert np.abs(west.level_map[-1] - east.level_map[0]).max() < 0.05
+
+
+# ------------------------------------------------------------- starter packs ----
+def weak_packs(area):
+    packs = {}
+    for c in area.creatures:
+        if fauna.is_starter(c):
+            packs.setdefault(c.group, []).append(c)
+    return packs
+
+
+def test_start_cell_always_has_enough_weak_packs():
+    w = world()
+    f = w.fields
+    places = [[Biome.FOREST_BROADLEAF, Biome.FOREST_CONIFER], [Biome.DESERT_SAND, Biome.DESERT_ROCK, Biome.BADLANDS],
+              [Biome.TUNDRA, Biome.TAIGA]]
+    tried = 0
+    for biomes in places:
+        if not (np.isin(f["biome"], [int(b) for b in biomes]) & (f["water"] == 0)).any():
+            continue
+        a = w.area_of_tile(*tile_of(w, biomes), 4, level=1)
+        land = float((a.materials[np.arange(192)[:, None], np.arange(192)[None, :], a.surface + 1] == AIR).mean())
+        if land < 0.5:
+            continue
+        tried += 1
+        packs = weak_packs(a)
+        assert len(packs) >= 8, (biomes, len(packs))
+        for group, cs in packs.items():
+            if group.startswith("starter:"):
+                assert len(cs) >= A.BY_KEY[cs[0].species].group[0]
+                assert all(edge_distance(a, c) >= fauna.EDGE_STRIP for c in cs)      # the seams stay as they are
+        columns = [(c.x, c.y, c.z) for c in a.creatures]
+        assert len(columns) == len(set(columns))
+    assert tried
+
+
+def test_starter_packs_only_in_tame_cells_and_switchable():
+    w = world()
+    for level in (0, 6):
+        assert not any(c.group.startswith("starter:") for c in start_area(level).creatures)
+    a = start_area(1)
+    before = [c for c in a.creatures if not c.group.startswith("starter:")]
+    again = w.area(a.rx, a.ry, a.width, a.height, level=1)
+    assert [c.__dict__ for c in again.creatures] == [c.__dict__ for c in a.creatures]
+    cfg = w.config
+    try:
+        w.config = cfg.with_(starter_packs=0)
+        none = w.area(a.rx, a.ry, a.width, a.height, level=1)
+    finally:
+        w.config = cfg
+    assert [c.__dict__ for c in none.creatures] == [c.__dict__ for c in before]      # they come on top, nothing moves

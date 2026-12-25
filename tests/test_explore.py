@@ -35,7 +35,7 @@ def _home(world):
 def walked(world):
     """A game that started in a city and walked two cells east, with two cells kept awake."""
     clock, sim = GameClock(), LifeSim(world)
-    clock.subscribe(lambda c, m: sim.advance(min(m, 15), night=c.is_night))
+    clock.subscribe(lambda c, m: sim.advance(m, night=c.is_night, max_ticks=15))
     f = Frontier(world, sim, clock, ExploreRules(active_cells=2))
     x, y = _home(world)
     start = f.start(x, y)
@@ -292,6 +292,7 @@ def _start_town(world):
 
 @pytest.mark.parametrize("seed", [2, 5, 7, 13, 19, 20, 23])
 def test_the_start_and_every_shop_door_have_the_start_level(seed):
+    from worldgen.stages import fauna
     from worldgen.layout import service_buildings
     w = generate_world(WorldConfig.preset("smaller", seed=seed))
     site, (x, y) = _start_town(w)
@@ -302,6 +303,7 @@ def test_the_start_and_every_shop_door_have_the_start_level(seed):
     for st in service_buildings(w, site.id).values():
         for gx, gy in ((st.x, st.y), (st.x + st.w, st.y), (st.x, st.y + st.h), (st.x + st.w, st.y + st.h)):
             assert f.danger_at(gx, gy) == w.config.start_level
+    assert len({c.group for c in f.area(f.home).creatures if fauna.is_starter(c)}) >= 8      # enough to fight nearby
     h = f.haven                                                    # beyond its rim the land is what it was
     far = (h.x + int(h.radius + h.fade) + 2, h.y)
     with_haven = f.danger_at(*far)
@@ -339,6 +341,10 @@ def test_the_haven_is_saved(world):
     g.load(json.loads(json.dumps(f.to_dict())))
     assert g.haven == f.haven is not None and g.danger_at(x, y) == 1
     assert all(c.haven == f.haven for c in g.sim.cells.values())
+    slept = LifeSim.restore(world, json.loads(json.dumps(f.sim.state())), awake=())
+    key = next(iter(slept.dormant))
+    slept.activate(*key)                                            # a cell that slept in the save game
+    assert slept.cells[key].haven == f.haven
     f.depart()                                                      # a long journey: everything sleeps
     assert not f.awake and not f.sim.cells and f.here is None
     f.sim.advance(5)

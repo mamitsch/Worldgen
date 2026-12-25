@@ -695,6 +695,7 @@ def generate_area(world: World, rx: int, ry: int, width: int | None = None, heig
         wv = cfg.world_voxels_x
         area.creatures = [c for c in area.creatures
                           if c.layer != 0 or not settled[(c.x - x0) % wv if cfg.wrap_x else c.x - x0, c.y - y0]]
+    fauna.starter_packs(world, area, settled)
     return area
 
 

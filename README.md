@@ -160,6 +160,15 @@ wird die nächste Zelle berechnet und im Protokoll angesagt, ihre Monsterstufe s
 Heimat. In Großstädten öffnet die Portalhalle (O) oder die Zeile `Portal` im Stadtbildschirm die Liste der
 Ziele mit Zoll (`play.PortalNetwork`); ein Klick springt dorthin. Das Portal der Startstadt gilt als berührt.
 
+**Speichern.** Je Welt ein Spielstand unter `~/.worldgen/saves/` (Umgebungsvariable `WORLDGEN_SAVES` ändert den Ort),
+geschrieben nach jeder Rast, mit `F5` und beim Beenden; `F9` lädt. `Esc` fragt nach, bevor es beendet. Im Kampf wird nicht
+gespeichert. Beim Start bietet die UI den Spielstand der Welt an, `python -m gameui --continue` setzt den neuesten fort.
+Eine neue Gruppe schiebt den alten Stand einmal nach `-old`. Gespeichert wird nur, was das Spiel verändert hat
+(`gameui/save.py`); ändert sich der Generator, passt der Stand nicht mehr und wird mit Hinweis abgelehnt.
+
+**Stadt und Preise.** `Town` (Taste `N`) wirkt nur bis 30 Schritte vom nächsten Gebäude, sonst nennt es Richtung und
+Entfernung. Läden rechnen mit dem Gold der ganzen Gruppe und nennen, wer mitbezahlt hat.
+
 **Dungeons.** Eine Treppe auf der Karte markiert den Eingang, das Journal nennt den nächsten. `Enter` (Taste `E`)
 führt hinein, statt der Karte erscheint die bekannte Ebene mit Türen, Truhen, Brunnen, entdeckten Fallen und
 Treppen (`dungeon.DungeonBook`, `Delve.view`). Die Knöpfe folgen `Delve.actions()`; ein Klick auf ein bekanntes
@@ -191,8 +200,10 @@ if night.ambush:                            # Überfall: night.ambush.creatures,
 
 - **Uhr.** Minuten seit Mitternacht von Tag 1. Dämmerung 5 bis 7 Uhr, Tag bis 19, Abend bis 21, dann Nacht. Wer auf Zeit reagiert, meldet sich mit `subscribe` an.
 - **Schlaf.** Wie in Wizardry kommt Ausdauer schnell zurück (4 Stunden), Zauberpunkte je Stunde und Reich nach der Startklasse (Magier 3,3,2,2,2,3 für Feuer, Wasser, Luft, Erde, Geist, Göttlich; Priester 2,2,3,3,2,3; Alchemist 3,2,3,3,2,2; Psioniker 2,2,2,2,4,2; Bischof 1,1,1,1,3,3; alle anderen 1; Faerie +1, Lizardman -1, Vitalität ab 16 +1), im Zimmer und in der Suite alle über Nacht. Trefferpunkte kommen langsam: im Lager etwa ein Viertel pro Nacht, im Gemeinschaftsraum die Hälfte, im Zimmer alles. Gift und Krankheit verhindern die Heilung; die Suite der Städte kuriert beides. Wer abends einkehrt, schläft bis 7 Uhr.
-- **Überfall.** Draußen wird jede Stunde gewürfelt: 2 % plus 1 % je Monsterstufe des Orts (höchstens 12 %), nachts das Anderthalbfache, plus 10 %, wenn feindliche Kreaturen in der Nähe wach sind. Dann greift deren Rudel an, sonst ein Rudel aus der Fauna der Kachel (nachts eher Untote). Die Größe des Trupps richtet sich nach Monsterstufe und Gruppengröße (Summe der Monsterstufen höchstens 0,6 je Schläfer und Stufe), in der Startzelle also ein bis drei schwache Gegner. Wer nicht rechtzeitig aufwacht, beginnt den Kampf schlafend. Alle Zahlen stehen in `RestRules`.
+- **Überfall.** Draußen wird jede Stunde gewürfelt: 2 % plus 1 % je Monsterstufe des Orts (höchstens 12 %), nachts das Anderthalbfache, plus 10 %, wenn feindliche Kreaturen in der Nähe wach sind. Dann greift deren Rudel an, sonst ein Rudel aus der Fauna der Kachel (nachts eher Untote). Die Größe des Trupps richtet sich nach Monsterstufe und Gruppengröße (Summe der Monsterstufen höchstens 0,6 je Schläfer und Stufe), in der Startzelle also ein bis drei schwache Gegner. Wer nicht rechtzeitig aufwacht, beginnt den Kampf schlafend. Über eine ganze Nacht liegt das Risiko nie über 50 %, und nach einem Überfall bleibt die Gruppe zwölf Stunden ungestört (`clock.quiet_until`): Einfach noch einmal `camp` mit `night.remaining_hours` aufrufen. Alle Zahlen stehen in `RestRules`.
 - **Läden.** Das Sortiment kommt zur Laufzeit aus `worldgen.rpg.items`: Dorf (Gemischtwaren mit Grundausstattung, Heiltränken und Munition), Stadt (dazu Waffen, Rüstungen, Alchemist), Großstadt (dazu Bogner und Magieladen, alle Stufen). Preis = `Item.value` mal Aufschlag (Dorf 1,25, Stadt 1,1, Großstadt 1,0), Ankauf zur Hälfte, beides um bis zu 8 % je nach Persönlichkeit der Figur. Läden haben eine eigene Kasse, füllen Verbrauchsware täglich auf und bekommen wöchentlich neue Ware. Verfluchtes wird weder verkauft noch angekauft.
+- **Tod und Niederlage.** Kleinstädte und Städte haben einen Tempel: `town.temple.listing(party)` nennt die Toten mit Preis (100 Gold je Stufe), `town.temple.raise_dead(party, figur)` erweckt sie mit halben Trefferpunkten. Fällt die ganze Gruppe, bringt `defeat(party, book, tile=(tx, ty))` sie in die zuletzt besuchte Siedlung (`book.visit(town)` bei jedem Betreten aufrufen, sonst die nächstgelegene) und nimmt die Hälfte des Goldes; `result.tile` sagt, wohin. Danach bleibt ein Lager 24 Stunden ungestört, und der Stall ist gratis. Jede Rückkehr aus dem Tod kostet wie in Wizardry einen Punkt Vitalität. Zahlen in `TempleRules`.
+- **Gemeinsames Gold.** `shop.listing(figur, party)` rechnet `affordable` mit dem Gold der ganzen Gruppe; `needs_pool` heißt, dass andere mitzahlen müssen. Der Beleg nennt in `shares` und im Text, wer wie viel gegeben hat.
 - **Siedlungen.** `services_for` richtet sich nach `Site.rank` und setzt Gasthaus und Läden in die Gebäude aus `worldgen.layout.service_buildings`. Großstädte haben ein Portal, siehe nächster Abschnitt.
 
 ## Neue Zellen erkunden und Portale
@@ -410,6 +421,11 @@ Plan und Architektur stehen im Dokument "Weltgenerator: Plan und Architektur".
   `wizardry_share` stellen das ein.
 
 
+- **Schwache Rudel am Start.** Eine Zelle mit eigener Stufe bis 2 (die Startzelle) hat mindestens
+  `starter_packs` (10) feindliche Rudel der Stufen 1 und 2, auch in der Wüste. Sie stehen auf dem zahmsten
+  freien Boden, mindestens 32 Voxel vom Startpunkt und nie am Zellrand, die Nähte bleiben also gleich.
+  Besteht die Zelle fast nur aus Wasser oder Stadt, können es weniger sein.
+
 ## Lebenssimulation: wandernde Tiere und Monster
 
 Der Generator sagt, wer in einer Zelle lebt. `worldgen/sim` sagt, wo sie jetzt sind. Die Simulation
@@ -439,7 +455,7 @@ Ansehen im Terminal: `python -m worldgen.sim --seed 7 --ticks 400 --every 100 --
 - **Kreaturen.** Jede bewertet pro Tick die neun Voxelsäulen um sich und nimmt die beste. Pflanzenfresser
   gehen dem Futter nach und der Gefahr aus dem Weg, Jäger folgen der Beutewitterung und reißen Beute bis
   zu ihrer eigenen Stufe, Rudel halten zusammen. Satte Pflanzenfresser füllen ihr Rudel wieder auf, aber
-  nie über die erzeugte Größe; ein ganz ausgelöschtes Rudel kommt nicht zurück. Futter und Jagd gibt es
+  nie über die erzeugte Größe. Futter und Jagd gibt es
   bisher nur an der Oberfläche, in Wasser, Luft und Höhlen streifen die Kreaturen nur.
 - **Wie weit sie streifen** steht je Art in `data/behavior.py` (`roam`, in Voxeln um den erzeugten
   Standort): Konstrukte bewachen ihren Platz (3), Rehe ziehen durch ihren Wald (20), ein Drache
@@ -447,6 +463,10 @@ Ansehen im Terminal: `python -m worldgen.sim --seed 7 --ticks 400 --every 100 --
   der Gruppe: scheue fliehen, feindliche kommen bis `chase` Voxel über ihren Streifradius hinaus nach,
   niemand tritt auf das Feld der Gruppe. Zur Laufzeit stellen `SimConfig.roam_scale`,
   `monster_roam_scale`, `pace_scale` und `overrides` (Art oder Kreaturentyp) das um.
+- **Rückkehr.** Drei Spieltage nach dem letzten Verlust (`respawn_days`, 0 = nie) stehen die fehlenden
+  Mitglieder eines Rudels wieder an ihrem alten Standort, sobald die Gruppe mehr als 30 Voxel entfernt ist.
+  Herden gleichen kleine Verluste weiter durch Geburten aus und kommen nur zurück, wenn keines mehr lebt.
+  `advance(minutes, night, max_ticks=15)` kürzt lange Zeitspannen ab, zählt die Zeit dafür aber voll.
 - **Tag und Nacht.** Jede Art hat `active` (`day`, `night`, `any`): Pflanzenfresser sind tagsüber
   unterwegs, Untote, Wölfe, Eulen, Werwesen und Spinnen nachts. Außerhalb ihrer Zeit bewegen sie sich
   nur ein Viertel so oft und bemerken die Gruppe erst auf halbe Entfernung. Die Simulation hat keine

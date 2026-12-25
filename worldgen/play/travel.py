@@ -52,7 +52,7 @@ class TravelRules:
     meet_per_level: float = 0.5        # per monster level of the land
     meet_max: float = 6.0
     meet_settled: float = 0.25         # multiplier in a tile with a village, town or city
-    quiet_hours: int = 6               # hours of peace after a fight
+    quiet_hours: int = 6               # hours of peace after such a fight (``clock.keep_quiet`` counts as well)
 
 
 TRAVEL_RULES = TravelRules()
@@ -278,7 +278,7 @@ class Journey:
         if self.rules.hours_per_day - self.since_camp > 0.01:       # stop on time in the evening
             step = min(step, self.rules.hours_per_day - self.since_camp)
         tile = self.tile
-        met = self.quiet <= 0 and self.rng.random() * 100 < self.chance(tile) * step
+        met = self.quiet <= 0 and not self.clock.is_quiet and self.rng.random() * 100 < self.chance(tile) * step
         self.clock.advance(max(1, round(step * MINUTES_PER_HOUR)))
         self.walked += step
         self.since_camp += step

@@ -286,3 +286,63 @@ def test_advance_follows_a_clock_and_hostiles_near():
     near = sim.hostiles_near(c.x + 2, c.y, 10)
     assert c.uid in [k.uid for k in near] and all(k.temper == B.HOSTILE and k.layer == 0 for k in near)
     assert sim.hostiles_near(c.x + 2, c.y, 0.5) == [] or sim.hostiles_near(c.x + 2, c.y, 0.5)[0].uid != c.uid
+
+
+def wipe(sim, group):
+    for c in [c for c in sim.creatures() if c.group == group]:
+        assert sim.remove(c.uid)
+
+
+def test_beaten_pack_returns_after_three_days_out_of_sight():
+    sim, _ = new_sim(predation=False, breeding=False)
+    group = next(c.group for c in sim.creatures(layer=0) if c.temper == B.HOSTILE)
+    pack = [c for c in sim.creatures() if c.group == group]
+    home = pack[0].home
+    wipe(sim, group)
+    n = len(sim)
+    assert sim.advance(2.9 * 24 * 60, max_ticks=5) == [] and len(sim) == n
+    sim.set_actors([(*home, 0)])                                     # the party stands on the spot: nothing appears
+    assert sim.advance(24 * 60, max_ticks=5) == [] and len(sim) == n
+    sim.set_actors([])
+    back = sim.advance(60, max_ticks=5)
+    assert [(e["type"], e["pack"], e["count"]) for e in back] == [("return", group, len(pack))]
+    now = [c for c in sim.creatures() if c.group == group]
+    assert sorted(c.home for c in now) == sorted(c.home for c in pack)
+    assert not {c.uid for c in now} & {c.uid for c in pack}
+    assert sim.advance(5 * 24 * 60, max_ticks=5) == []               # once is enough
+    wipe(sim, group)                                                 # and it can be beaten again
+    assert [e["type"] for e in sim.advance(3.1 * 24 * 60, max_ticks=0)] == ["return"]
+
+
+def test_lost_members_return_but_never_when_switched_off():
+    sim, _ = new_sim(predation=False, breeding=False)
+    group = next(g for g, cs in area().packs().items()
+                 if len(cs) > 1 and B.behavior_of(cs[0].species).temper == B.HOSTILE)
+    size = len(area().packs()[group])
+    sim.remove(next(c.uid for c in sim.creatures() if c.group == group))
+    sim.advance(3.1 * 24 * 60, max_ticks=0)
+    assert sum(c.group == group for c in sim.creatures()) == size
+    never, _ = new_sim(predation=False, breeding=False, respawn_days=0)
+    wipe(never, group)
+    never.advance(30 * 24 * 60, max_ticks=0)
+    assert not any(c.group == group for c in never.creatures())
+
+
+def test_losses_survive_sleep_and_saving():
+    sim, (ka, kb) = new_sim((0, 1), predation=False, breeding=False)
+    inside = {c.group for c in area(1).creatures} - {c.group for c in area(0).creatures}
+    group = next(c.group for c in sim.creatures(kb) if c.group in inside)
+    size = sum(c.group == group for c in sim.creatures())
+    wipe(sim, group)
+    sim.deactivate(kb)
+    sim.advance(4 * 24 * 60, max_ticks=0)
+    assert not any(c.group == group for c in sim.creatures())        # its cell sleeps
+    twin = LifeSim.restore(world(), json.loads(json.dumps(sim.state())), sim.config)
+    twin.advance(60, max_ticks=0)                                    # nobody knows yet who lived in the sleeping cell
+    sim.advance(60, max_ticks=0)
+    assert twin._losses == sim._losses != {}
+    for s in (sim, twin):
+        s.activate(*kb)
+        s.advance(60, max_ticks=0)
+        assert sum(c.group == group for c in s.creatures()) == size
+    assert [(c.uid, c.x, c.y) for c in sim.creatures()] == [(c.uid, c.x, c.y) for c in twin.creatures()]

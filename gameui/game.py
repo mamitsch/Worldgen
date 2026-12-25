@@ -4,6 +4,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Callable
 
+import uuid
+
 import numpy as np
 
 from worldgen import World
@@ -23,6 +25,7 @@ from .party import Character, Item, default_party, view
 _WATER, _ICE = M.mid("water"), M.mid("ice")
 _RESOURCE_CLASSES = (M.ORE, M.GEM, M.MINERAL, M.ARCANE)
 _COMPASS = ("east", "south-east", "south", "south-west", "west", "north-west", "north", "north-east")
+TOWN_REACH = 30                          # steps from the nearest building within which the town screen opens
 MINUTES_PER_STEP = 1
 ACTIVE_CELLS = 9                        # cells the simulation keeps running around the party
 MAX_SIM_MINUTES = 15                    # of each stretch of time the creatures live through at most this much
@@ -62,8 +65,9 @@ def _sentence(err) -> str:
 
 class Game:
     def __init__(self, world: World, party: "rpg.Party | None" = None, start_tile: tuple[int, int] | None = None,
-                 create: bool = False):
-        """``party``: the rules party to play. ``create``: start on the character creation screen instead."""
+                 create: bool = False, place: bool = True):
+        """``party``: the rules party to play. ``create``: start on the character creation screen instead.
+        ``place``: False for a loaded game, which says itself where the party is."""
         self.world = world
         self.cfg = world.config
         self.rpg = party if party is not None else (rpg.Party([]) if create else default_party(world.config.seed))
@@ -89,7 +93,7 @@ class Game:
         self._structures: dict[tuple[int, int], list] = {}
         self.inside = None                               # the service building the party stands in
         self.sim = LifeSim(world)                         # where the creatures are now; the generator only says who lives here
-        self.clock.subscribe(lambda c, m: self.sim.advance(min(m, MAX_SIM_MINUTES), night=c.is_night))
+        self.clock.subscribe(lambda c, m: self.sim.advance(m, night=c.is_night, max_ticks=MAX_SIM_MINUTES))
         self.frontier = Frontier(world, self.sim, self.clock)     # which cells are calculated, awake, and how dangerous
         self.portals = PortalNetwork(world, self.clock, self.frontier)
         self.dungeons = DungeonBook(world, self.frontier, self.clock)
@@ -99,12 +103,20 @@ class Game:
         self._nearest: tuple = (None, None)
         self._dungeon_tiles: dict | None = None
         self._announced: int | None = None
+        self._town_gap: tuple = (None, None)
         self._awake: list = []
         self._by_cell: dict[tuple[int, int], dict] | None = None   # surface creatures by cell and column; None = stale
         self.battle: combat.Battle | None = None          # set while a fight is on; the map gives way to it
         self.encounters = 0
-        tx, ty = start_tile if start_tile is not None else self.pick_start_tile()
+        self.grace = 0                                    # steps during which nothing pounces
+        self.game_id = uuid.uuid4().hex                   # tells the saves of different parties apart
+        self.owns_save = False                            # the save on disk is known to be this game's
+        self.saver = None                                 # called to save by itself, after a rest; set by the window
+        self._save_due = False
         self.x, self.y = 0, 0
+        if not place:
+            return
+        tx, ty = start_tile if start_tile is not None else self.pick_start_tile()
         self.place_in_tile(tx, ty)
         self.frontier.start(self.x, self.y)                    # the home cell is the tame one
         home = self.portals.in_tile(*self.tile_xy)
@@ -140,6 +152,16 @@ class Game:
     def busy(self) -> bool:
         """A screen has taken the place of the map: no walking, no map actions."""
         return self.battle is not None or self.creation is not None or self.levelup is not None or self.town is not None
+
+    @property
+    def can_save(self) -> bool:
+        return self.battle is None and self.creation is None and bool(self.rpg.members)
+
+    def autosave(self) -> None:
+        """Save after a rest; if the rest ended in a fight, once that is over."""
+        self._save_due = not self.can_save
+        if self.can_save and self.saver is not None:
+            self.saver(self)
 
     def begin_adventure(self) -> bool:
         """Leave the creation screen with the party made there."""
@@ -416,6 +438,8 @@ class Game:
             return
         m = self.member
         self.delve_notes(self.delve.do(action, m if action == "drink" and m is not None and m.alive else None))
+        if action == "camp":
+            self.autosave()
 
     def delve_walk(self, x: int, y: int) -> None:
         """Walk to a known tile, and stop as soon as something happens."""
@@ -490,6 +514,8 @@ class Game:
             self.battle = None
             self.grace = 6 if away else 0                 # a few steps before the same pack can pounce again
             self.refresh()
+            if self._save_due:
+                self.autosave()
 
     # ----------------------------------------------------------- level up ----
     def open_levelup(self) -> None:
@@ -641,7 +667,7 @@ class Game:
         self.crossed()
         if self.tile_xy != before and self.place_name() != self.place_name(before):
             self.say(f"The party enters {self.place_name()}.")
-        self.grace = max(0, getattr(self, "grace", 0) - 1)
+        self.grace = max(0, self.grace - 1)
         door = self.service_at(self.x, self.y)
         if door is not None and door[1] != self.inside:
             self.inside = door[1]
@@ -779,8 +805,39 @@ class Game:
             self.fight(list(night.ambush.creatures), "Ambush in the night!")
 
     # --------------------------------------------------------------- town ----
+        self.autosave()
+
     def town_here(self):
         return self.book.in_tile(*self.tile_xy)
+
+    def town_distance(self) -> tuple[int, int, int] | None:
+        """(steps, dx, dy) to the nearest building of the settlement in this world tile, or None without one."""
+        town = self.town_here()
+        if town is None:
+            return None
+        key = (self.x, self.y)
+        if self._town_gap[0] != key:
+            w = self.cfg.world_voxels_x
+            best = (0, 0, 0)                              # a settlement without a layout is reached from anywhere
+            all_ = [s for s in self.world.structures(town.settlement) if s.kind == "building"]
+            for i, st in enumerate([s for s in all_ if s.level == 0] or all_):
+                x = self.x + (st.x - self.x + w // 2) % w - w // 2 if self.cfg.wrap_x else st.x
+                dx = max(x - self.x, 0) + min(x + st.w - 1 - self.x, 0)
+                dy = max(st.y - self.y, 0) + min(st.y + st.h - 1 - self.y, 0)
+                gap = (max(abs(dx), abs(dy)), dx, dy)
+                best = gap if i == 0 else min(best, gap)
+            self._town_gap = (key, best)
+        return self._town_gap[1]
+
+    @property
+    def town_in_reach(self) -> bool:
+        gap = self.town_distance()
+        return gap is not None and gap[0] <= TOWN_REACH
+
+    def shelf(self) -> list[dict]:
+        """What the open shop sells. The party pools its gold, so that is what counts as affordable."""
+        shop, gold = self.town_shop(), self.party_gold()
+        return [dict(r, affordable=r["price"] <= gold) for r in shop.listing(self.member)] if shop is not None else []
 
     def open_town(self) -> None:
         if self.busy or self.delve is not None:
@@ -788,6 +845,10 @@ class Game:
         town = self.town_here()
         if town is None:
             self.say("There is no settlement here. The Journal lists the nearest.")
+            return
+        steps, dx, dy = self.town_distance()
+        if steps > TOWN_REACH:
+            self.say(f"{town.name} is too far away: {steps} steps {direction(dx, dy)}.")
             return
         self.town, self.town_service, self.town_selling = town, "inn" if town.inn else town.shops[0].id, False
         self.say(f"The party enters {town.name}.")
@@ -859,6 +920,7 @@ class Game:
         for line in night.log:
             self.say(line)
         self.refresh()
+        self.autosave()
 
     def trade(self, key: str) -> None:
         """Buy from the open shop, or sell to it, for the active character."""
@@ -867,7 +929,12 @@ class Game:
             return
         try:
             deal = shop.sell if self.town_selling else shop.buy
+            before = [m.gold for m in self.rpg.members]
             self.say(deal(self.rpg, self.member, key).text)
+            gave = [f"{m.name} {had - m.gold}" for m, had in zip(self.rpg.members, before)
+                    if m is not self.member and m.gold < had]
+            if gave:
+                self.say("Gold from the others: " + ", ".join(gave) + ".")
         except ShopError as err:
             self.say(str(err))
         self.refresh()

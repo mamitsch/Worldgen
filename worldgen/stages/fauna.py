@@ -18,6 +18,10 @@ divided into spawn cells; a hash of the cell decides whether a pack lives
 there, which species it is and where its members stand. A pack whose anchor
 lies in the pure wild strip looks the same from both sides of a border, so
 packs are never cut in half by it.
+
+A tame cell gets one thing more: ``starter_packs`` tops up the weak hostile
+packs around its tame middle, so that a new party always finds enough fights
+it can win, in a desert as well as in a forest.
 """
 from __future__ import annotations
 
@@ -27,6 +31,7 @@ import numpy as np
 
 from ..core import blur, grid_fbm, mix
 from ..data import fauna as A
+from ..data.behavior import HOSTILE, behavior_of
 from ..model import Creature, World, WATER_LAKE, WATER_OCEAN, WATER_RIVER
 from .biomes import Biome
 
@@ -34,6 +39,11 @@ SPAWN_CELL = 16                  # voxels; at most one pack per spawn cell and s
 PACK_RADIUS = 6                  # voxels; how far pack members stand from their anchor
 EDGE_STRIP = PACK_RADIUS + 2     # voxels; the outermost strip of a cell has the pure wild level
 WILD = 0                         # level argument: the cell has no level of its own
+STARTER_CELL_LEVEL = 2.0         # cells of their own level up to this are start cells and get the starter packs
+STARTER_MONSTER_LEVEL = 2        # strongest species of a starter pack
+STARTER_CLEAR = 32               # voxels around the tamest spot of the cell (inn, party) that stay free of them
+STARTER_SPACING = 20             # voxels between two starter packs, less where the ground is short
+STARTER_ANYWHERE = ("rogue", "bushwacker", "giant_rat", "orc", "kobold")   # follow people into any country
 STREAMS = ("land", "air", "water", "cavern1", "cavern2", "cavern3")
 _LAYER = {"land": 0, "air": 0, "water": 0, "cavern1": 1, "cavern2": 2, "cavern3": 3}
 _MEDIUM = {"land": A.LAND, "air": A.AIR, "water": A.WATER}
@@ -292,3 +302,104 @@ def populate(world: World, area) -> list[Creature]:
                 creatures.append(Creature(sp.key, sp.kind, sp.level, gx, y0 + ly, z, layer, group, sp.source))
     creatures.sort(key=lambda c: (c.x, c.y, c.z))
     return creatures
+
+
+def is_starter(c: Creature) -> bool:
+    """A hostile creature of the surface that a party of level 1 can take on."""
+    return (c.layer == 0 and c.level <= STARTER_MONSTER_LEVEL and A.BY_KEY[c.species].medium == A.LAND
+            and behavior_of(c.species).temper == HOSTILE)
+
+
+def _starter_species(world: World, x: int, y: int) -> list[tuple[str, float]]:
+    """Weak hostile species for a tile: those at home there, and where they are few also the ones that go anywhere."""
+    f = world.fields
+    flux, align, savagery = float(f["arcane_flux"][y, x]), int(f["alignment"][y, x]), float(f["savagery"][y, x])
+    habitat, temp = _habitat(world, x, y, "land"), float(f["temperature"][y, x])
+    share = lambda c: world.config.wizardry_share if c.wizardry else 1.0        # noqa: E731
+    out = [(c.key, c.weight * share(c)) for c in A.FAUNA
+           if c.level <= STARTER_MONSTER_LEVEL and c.medium == A.LAND and habitat in c.habitats
+           and c.temp[0] <= temp <= c.temp[1] and A.eligible(c, flux, align, savagery)
+           and behavior_of(c.key).temper == HOSTILE]
+    out = [t for t in out if t[1] > 0]
+    if len(out) < 3:
+        known = {k for k, _ in out}
+        out += [(k, share(A.BY_KEY[k])) for k in STARTER_ANYWHERE if k not in known and share(A.BY_KEY[k]) > 0]
+    return out
+
+
+def starter_packs(world: World, area, settled: np.ndarray | None = None) -> int:
+    """Top up a start cell to ``config.starter_packs`` weak hostile packs. Returns how many were added.
+
+    They stand on the tamest free ground of the cell, wherever ``area.level_map`` has it,
+    but not within ``STARTER_CLEAR`` of its middle and never where they could reach the
+    border strip, so the seams to the neighbours stay as they are. ``settled`` marks the
+    columns of living places. A cell that is mostly water or town may hold fewer.
+    """
+    from ..voxel import _AIR, _FLUIDS, _lattice, owning_tile
+    cfg = world.config
+    if area.level == WILD or area.level > STARTER_CELL_LEVEL:
+        return 0
+    have = len({c.group for c in area.creatures if is_starter(c)})
+    want = round(cfg.starter_packs * min(1.0, cfg.fauna_density)) - have
+    mat, surf = area.materials, area.surface
+    nx, ny, Z = mat.shape
+    margin = EDGE_STRIP + PACK_RADIUS
+    if want <= 0 or min(nx, ny) <= 2 * margin:
+        return 0
+    x0, y0 = area.origin
+    ix, iy = np.arange(nx)[:, None], np.arange(ny)[None, :]
+    free = ((mat[ix, iy, np.minimum(surf + 1, Z - 1)] == _AIR) & ~np.isin(mat[ix, iy, surf], _FLUIDS)
+            & (area.river_level < 0))
+    if settled is not None:
+        free &= ~settled
+    for c in area.creatures:
+        if c.layer == 0:
+            free[(c.x - x0) % cfg.world_voxels_x, c.y - y0] = False
+
+    lvl = area.level_map
+    haven = getattr(area, "haven", None)                   # the tame ground around the inn, where the party starts
+    mid = (((haven.x - x0) % cfg.world_voxels_x if cfg.wrap_x else haven.x - x0, haven.y - y0) if haven is not None
+           else np.argwhere(lvl <= lvl.min() + 0.05).mean(axis=0))
+    ax, ay = np.nonzero(free[margin:nx - margin, margin:ny - margin])
+    ax, ay = ax + margin, ay + margin
+    far = np.hypot(ax - mid[0], ay - mid[1]) >= STARTER_CLEAR
+    ax, ay = ax[far], ay[far]
+    seed = mix(cfg.seed, "starter_packs")
+    hx = (x0 + ax) % cfg.world_voxels_x if cfg.wrap_x else x0 + ax
+    zero = np.zeros_like(hx)
+    # tamest ground first, in steps of half a level; within a step the hash decides
+    order = np.argsort(np.floor(lvl[ax, ay] * 2) + _lattice(hx, y0 + ay, zero, seed), kind="stable")
+    around = [(dx, dy) for dx in range(-PACK_RADIUS, PACK_RADIUS + 1) for dy in range(-PACK_RADIUS, PACK_RADIUS + 1)]
+    anchors: list[tuple[int, int]] = []
+    added = 0
+    for spacing in (STARTER_SPACING, STARTER_SPACING // 2, PACK_RADIUS):
+        open_ = np.ones(len(order), dtype=bool)
+        ox, oy = ax[order], ay[order]
+        for px, py in anchors:
+            open_ &= np.hypot(ox - px, oy - py) >= spacing
+        while added < want and open_.any():
+            i = int(open_.argmax())
+            px, py = int(ox[i]), int(oy[i])
+            open_[i] = False
+            gx, gy = int(x0 + px) % cfg.world_voxels_x if cfg.wrap_x else x0 + px, y0 + py
+            key = np.full(len(around) + 2, gx), np.full(len(around) + 2, gy), np.arange(len(around) + 2) + 1
+            u = _lattice(*key, seed)
+            tx, ty = owning_tile(world, np.array([gx]), np.array([gy]))
+            sp = A.BY_KEY[_pick(_starter_species(world, int(tx[0]), int(ty[0])), float(u[0]))]
+            size = sp.group[0] + int(u[1] * (sp.group[1] - sp.group[0] + 1))
+            spots = [around[k] for k in np.argsort(u[2:]) if free[px + around[k][0], py + around[k][1]]][:size]
+            if len(spots) < size:
+                continue                                  # a cliff, a shore, a gap between two houses
+            for dx, dy in spots:
+                lx, ly = px + dx, py + dy
+                free[lx, ly] = False
+                cx = int(x0 + lx) % cfg.world_voxels_x if cfg.wrap_x else x0 + lx
+                area.creatures.append(Creature(sp.key, sp.kind, sp.level, cx, y0 + ly, int(surf[lx, ly]) + 1, 0,
+                                               f"starter:{gx}:{gy}", sp.source))
+            anchors.append((px, py))
+            added += 1
+            open_ &= np.hypot(ox - px, oy - py) >= spacing
+        if added >= want:
+            break
+    area.creatures.sort(key=lambda c: (c.x, c.y, c.z))
+    return added
