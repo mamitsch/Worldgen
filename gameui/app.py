@@ -731,7 +731,7 @@ class App:
             self.text(f"{c.name} trades: {c.gold} gold, party {g.party_gold()} gold.", (inner.x, inner.y), "title", ACCENT,
                       max_width=inner.w)
             self.button(pygame.Rect(inner.x, inner.y + 36, 180, 48), "Leave town", lambda _pos: g.leave_town(), hint="ESC")
-            self.text("Click a row to rent, buy, sell or travel. 1 to 6 picks who buys. If that purse is short, the others chip in.", (inner.x, inner.y + 96),
+            self.text("Click a row to choose it. 1 to 6 picks who buys; the others chip in if needed.", (inner.x, inner.y + 96),
                       "small", DIM, max_width=inner.w)
             return
         self.panel(rect)
@@ -966,6 +966,8 @@ class App:
         self.text("In town", (x, y), "bold", ACCENT)
         yy = y + 24
         places = [("inn", town.inn.name, "Inn")] + [(sh.id, sh.name, sh.kind_name) for sh in town.shops]
+        if town.temple:
+            places.append(("temple", town.temple.name[:1].upper() + town.temple.name[1:], "Temple"))
         for key, name, what in places:
             row = pygame.Rect(x, yy, side, 38)
             self.list_row(row, key == g.town_service, lambda _pos, key=key: setattr(g, "town_service", key))
@@ -991,6 +993,23 @@ class App:
                 self.paragraph(room["description"], row.x + 6, row.y + 22, w2 - 12, "small", DIM)
                 yy += 66
             self.paragraph("A night here is safe. Outside, Camp (R) costs nothing, heals little and may be ambushed.",
+                           x2, yy + 6, w2, "small", DIM)
+            return
+        if g.town_service == "temple":
+            self.text("Raising the dead", (x2, y), "bold", ACCENT)
+            self.text(f"Party: {g.party_gold()} gold", (x2 + w2, y), "body", DIM, "right")
+            yy = y + 28
+            rows = town.temple.listing(g.rpg)
+            for r in rows:
+                row = pygame.Rect(x2, yy, w2, 42)
+                self.list_row(row, False, lambda _pos, i=r["index"]: g.raise_dead(i))
+                self.text(r["name"], (row.x + 6, row.y + 3), "bold", TEXT if r["affordable"] else DIM, max_width=w2 - 110)
+                self.text(f"{r['price']} gold", (row.right - 6, row.y + 3), "body",
+                          ACCENT if r["affordable"] else (150, 70, 60), "right")
+                self.text(f"level {r['level']}, fallen", (row.x + 6, row.y + 22), "small", DIM)
+                yy += 44
+            self.paragraph("The whole party pays. The raised wake with half their hit points." if rows else
+                           "Nobody in the party has fallen. The priests raise the dead for 100 gold a level.",
                            x2, yy + 6, w2, "small", DIM)
             return
         if g.town_service == "portal":

@@ -15,7 +15,7 @@ from worldgen.stages.biomes import Biome
 
 from . import combat
 from worldgen import rpg
-from worldgen.play import Frontier, GameClock, PortalNetwork, ServiceBook, ShopError, camp, total_gold
+from worldgen.play import Frontier, GameClock, PortalNetwork, ServiceBook, ShopError, camp, defeat, total_gold
 from worldgen.sim import LifeSim
 from worldgen.dungeon import DungeonBook, dungeon_sites
 
@@ -120,6 +120,9 @@ class Game:
         self.place_in_tile(tx, ty)
         self.frontier.start(self.x, self.y)                    # the home cell is the tame one
         home = self.portals.in_tile(*self.tile_xy)
+        town = self.town_here()
+        if town is not None:
+            self.book.visit(town)                              # a beaten party is carried back here
         if home is not None:
             self.portals.attune(home)                          # the portal of the start city is known
         self.refresh()
@@ -249,6 +252,8 @@ class Game:
         town = self.book.at(st.site_id)
         if st.role == "portal":
             return (town, "portal") if town.portal else None
+        if st.role == "temple":
+            return (town, "temple") if town.temple else None
         hit = town.at(gx, gy)
         return (town, "inn" if hit is town.inn else hit.id) if hit is not None else None
 
@@ -427,9 +432,9 @@ class Game:
             self._by_cell = None
             self.grace = 6                                # a few steps to look around in the daylight
             if beaten:
-                self.say("Someone drags the party up into the open.")
                 self.come_to()
-            self.crossed()
+            else:
+                self.crossed()
         self.refresh()
 
     def delve_do(self, action: str) -> None:
@@ -459,12 +464,18 @@ class Game:
         self.refresh()
 
     def come_to(self) -> None:
-        """After a defeat: the fallen wake with a single hit point, hours later."""
-        self.say("Hours later the fallen come to, weaker than before.")
-        for m in self.rpg.members:
-            if not m.alive:
-                m.revive(1)
-        self.pass_time(6 * 60)
+        """After a defeat the party wakes in the last town it saw, for half its gold."""
+        self.sim.set_actors([])                           # nothing gathers around the place of the fight
+        lost = defeat(self.rpg, self.book, tile=self.tile_xy)
+        for line in lost.log:
+            self.say(line)
+        if lost.tile is not None:
+            self.place_in_tile(*lost.tile)
+            self.cursor, self.mode = None, "local"
+        self.inside = None
+        self._by_cell = None
+        self.crossed()
+        self.refresh()
 
     def fight(self, foes: list, intro: str = "An encounter!") -> None:
         self.encounters += 1
@@ -707,7 +718,7 @@ class Game:
             door = self.service_at(gx, gy)
             if door is not None and door[1] != "portal":
                 town, sid = door
-                text += f" {town.inn.name if sid == 'inn' else next(sh.name for sh in town.shops if sh.id == sid)} stands here."
+                text += f" {(lambda n: n[:1].upper() + n[1:])(self.service_name(town, sid))} stands here."
             elif st.kind == "building":
                 text += f" A {'ruined ' if st.ruined else ''}{'portal hall' if st.role == 'portal' else nice(st.label)} of {self.world.sites[st.site_id].name}."
             elif st.kind == "yard":
@@ -804,9 +815,9 @@ class Game:
         if night.ambush:
             self.fight(list(night.ambush.creatures), "Ambush in the night!")
 
-    # --------------------------------------------------------------- town ----
         self.autosave()
 
+    # --------------------------------------------------------------- town ----
     def town_here(self):
         return self.book.in_tile(*self.tile_xy)
 
@@ -836,8 +847,8 @@ class Game:
 
     def shelf(self) -> list[dict]:
         """What the open shop sells. The party pools its gold, so that is what counts as affordable."""
-        shop, gold = self.town_shop(), self.party_gold()
-        return [dict(r, affordable=r["price"] <= gold) for r in shop.listing(self.member)] if shop is not None else []
+        shop = self.town_shop()
+        return shop.listing(self.member, self.rpg) if shop is not None else []
 
     def open_town(self) -> None:
         if self.busy or self.delve is not None:
@@ -851,16 +862,33 @@ class Game:
             self.say(f"{town.name} is too far away: {steps} steps {direction(dx, dy)}.")
             return
         self.town, self.town_service, self.town_selling = town, "inn" if town.inn else town.shops[0].id, False
+        self.book.visit(town)
         self.say(f"The party enters {town.name}.")
 
     def enter(self, town, service: str) -> None:
         """Walk into an inn, a shop or the portal hall: the town screen opens on that service."""
         self.town, self.town_service, self.town_selling = town, service, False
+        self.book.visit(town)
         if service == "portal":
             self.open_portal()
             return
-        name = town.inn.name if service == "inn" else next(sh.name for sh in town.shops if sh.id == service)
-        self.say(f"The party enters {name}.")
+        self.say(f"The party enters {self.service_name(town, service)}.")
+
+    @staticmethod
+    def service_name(town, service: str) -> str:
+        if service in ("inn", "temple"):
+            return getattr(town, service).name
+        return next(sh.name for sh in town.shops if sh.id == service)
+
+    def raise_dead(self, index: int) -> None:
+        """Have the priests of the open town call a fallen member back to life."""
+        if self.town is None or self.town.temple is None:
+            return
+        try:
+            self.say(self.town.temple.raise_dead(self.rpg, self.rpg.members[index]).text)
+        except ShopError as err:
+            self.say(str(err))
+        self.refresh()
 
     def portal_here(self):
         return self.portals.at(self.town.settlement) if self.town is not None and self.town.portal else None
@@ -892,6 +920,9 @@ class Game:
             return
         self.x, self.y = jump.position
         self.town, self.inside, self.cursor, self.mode = None, "portal", None, "local"
+        town = self.town_here()
+        if town is not None:
+            self.book.visit(town)
         self._by_cell = None
         self.grace = 6
         for line in jump.log:
@@ -929,12 +960,7 @@ class Game:
             return
         try:
             deal = shop.sell if self.town_selling else shop.buy
-            before = [m.gold for m in self.rpg.members]
             self.say(deal(self.rpg, self.member, key).text)
-            gave = [f"{m.name} {had - m.gold}" for m, had in zip(self.rpg.members, before)
-                    if m is not self.member and m.gold < had]
-            if gave:
-                self.say("Gold from the others: " + ", ".join(gave) + ".")
         except ShopError as err:
             self.say(str(err))
         self.refresh()

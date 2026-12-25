@@ -649,6 +649,7 @@ def test_dungeon_fight_victory_leaves_the_levels_to_the_player(game):
 def test_dungeon_defeat_wakes_the_party_outside(game):
     from gameui import combat
 
+    home, gold = game.town_here(), game.party_gold()
     d = _dungeon_fight(game)
     site = game._delve_site
     for m in game.rpg.members:
@@ -663,7 +664,9 @@ def test_dungeon_defeat_wakes_the_party_outside(game):
     assert game.battle.state == combat.LOST and d.over == "defeat"
     assert game.delve is None and all(m.alive for m in game.rpg.members)
     game.end_battle()
-    assert (game.x, game.y) == game.dungeons.entrance(site) and not game.busy
+    assert not game.busy and site is not None
+    assert game.town_here().settlement == home.settlement and game.town_in_reach       # carried back to the town
+    assert game.party_gold() <= gold // 2 + 6 and any("Half of its gold" in line for line in game.log)
 
 
 def test_dungeon_screen_draws_and_takes_keys_and_clicks(game):
@@ -807,7 +810,7 @@ def test_shop_counts_the_gold_of_the_whole_party(game):
     game.rpg.members[2].gold = 10_000
     assert all(r["affordable"] for r in game.shelf())
     game.trade(row["key"])
-    assert game.rpg.members[2].name in game.log[-1] and "Gold from the others" in game.log[-1]
+    assert game.rpg.members[2].name in game.log[-1] and "chips in" in game.log[-1]
 
 
 def test_town_opens_only_near_its_buildings(game):
@@ -825,3 +828,46 @@ def test_town_opens_only_near_its_buildings(game):
     game.x, game.y = home
     game.open_town()
     assert game.town is not None
+
+
+def test_temple_raises_the_fallen(game):
+    game.open_town()
+    temple = game.town.temple
+    if temple is None:
+        pytest.skip("no temple in the start town")
+    fallen = game.rpg.members[3]
+    fallen.hp = 0
+    fallen.add_condition("dead", 9999)
+    for m in game.rpg.members:
+        m.gold = 0
+    game.town_service = "temple"
+    game.raise_dead(3)
+    assert not fallen.alive and "gold" in game.log[-1]            # cannot be paid
+    game.rpg.members[0].gold = 1000
+    price = temple.listing(game.rpg)[0]["price"]
+    game.raise_dead(3)
+    assert fallen.alive and game.party_gold() == 1000 - price
+    gx, gy = temple.position[:2]
+    if temple.position[2] == 0:
+        assert game.service_at(gx, gy) == (game.town, "temple") and "Temple" in game.describe(gx, gy)
+
+
+def test_defeat_on_the_surface_leads_back_to_the_last_town(game):
+    from gameui import combat
+
+    town = game.town_here()
+    game.x = game.wrap(game.x + 40)
+    for m in game.rpg.members:
+        m.hp, m.gold = 1, 100
+    game.fight(_foes("wolf", "giant_spider"))
+    for g in game.battle.enc.monsters.groups:
+        for monster in g:
+            monster.hp = monster.max_hp = 5000
+    for _ in range(300):
+        if game.battle.state != combat.ONGOING:
+            break
+        game.battle_events(game.battle.play())
+    assert game.battle.state == combat.LOST
+    game.end_battle()
+    assert game.party_gold() == 300 and all(m.alive and m.hp > 1 or m.max_hp < 3 for m in game.rpg.members)
+    assert game.town_here().settlement == town.settlement and game.town_in_reach

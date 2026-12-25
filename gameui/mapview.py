@@ -37,9 +37,9 @@ _SITE_COLOUR = {"capital": (250, 214, 90), "town": (240, 240, 240), "fortress": 
 _RANK_DOT = {"city": 1.0, "town": 0.8, "village": 0.6, "hamlet": 0.4}      # share of the usual dot
 _FIELD_COLOUR = {"grain": (206, 184, 96), "pasture": (134, 170, 92), "orchard": (96, 146, 70), "vegetables": (120, 156, 76),
                  "fruit": (96, 146, 70), "honey": (188, 176, 110), "livestock": (150, 164, 104), "fallow": (150, 132, 98)}
-ROLE_COLOUR = {"inn": (190, 120, 52), "shop": (72, 112, 150), "portal": (146, 88, 190)}
+ROLE_COLOUR = {"inn": (190, 120, 52), "shop": (72, 112, 150), "portal": (146, 88, 190), "temple": (206, 196, 150)}
 ROLE_SIGN = {"inn": "I", "shop_general": "G", "shop_weapons": "W", "shop_armor": "A", "shop_alchemist": "P",
-             "shop_fletcher": "F", "shop_magic": "M", "portal": "O"}
+             "shop_fletcher": "F", "shop_magic": "M", "portal": "O", "temple": "T"}
 
 
 def _palette() -> np.ndarray:
