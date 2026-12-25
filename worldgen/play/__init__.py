@@ -27,6 +27,7 @@ from .services import CITY_ROOMS, ROOMS, Inn, Room, ServiceBook, Services, servi
 from .shops import (SHOP_KINDS, Receipt, Shop, ShopError, ShopKind, pay, pool_gold, share_gold, shop_kind_of,
                     total_gold)
 from .temple import TEMPLE_RULES, Defeat, Temple, TempleRules, defeat
+from .trainers import School, teachers_of, trainers
 from .travel import TRAVEL_RULES, Journey, Route, Stop, TravelError, TravelRules, plan_route
 
 __all__ = [n for n in dir() if not n.startswith("_")]

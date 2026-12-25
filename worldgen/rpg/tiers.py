@@ -15,13 +15,14 @@ class Tier:
     cap: int                # the skill cannot rise above this
     price: int              # level-up points to open the tier
     level: int              # lowest character level (the highest ever reached counts)
+    trainer: bool = False   # only a master can open it, see ``worldgen.play.trainers``
 
 
 TIERS: tuple[Tier, ...] = (
     Tier("basic", "Basic", 25, 0, 1),
     Tier("expert", "Expert", 50, 5, 3),
     Tier("master", "Master", 75, 10, 6),
-    Tier("grandmaster", "Grandmaster", 100, 20, 12),
+    Tier("grandmaster", "Grandmaster", 100, 20, 12, True),
 )
 BASIC, EXPERT, MASTER, GRANDMASTER = range(4)
 

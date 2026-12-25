@@ -15,7 +15,7 @@ from worldgen.stages.biomes import Biome
 
 from . import combat
 from worldgen import rpg
-from worldgen.play import (Frontier, GameClock, Journey, PortalNetwork, ServiceBook, ShopError, TravelError, camp, defeat,
+from worldgen.play import (Frontier, GameClock, Journey, PortalNetwork, ServiceBook, ShopError, TravelError, teachers_of, camp, defeat,
                            plan_route, total_gold)
 from worldgen.sim import LifeSim
 from worldgen.dungeon import DungeonBook, dungeon_sites
@@ -982,7 +982,7 @@ class Game:
 
     @staticmethod
     def service_name(town, service: str) -> str:
-        if service in ("inn", "temple"):
+        if service in ("inn", "temple", "school"):
             return getattr(town, service).name
         return next(sh.name for sh in town.shops if sh.id == service)
 
@@ -995,6 +995,29 @@ class Game:
         except ShopError as err:
             self.say(str(err))
         self.refresh()
+
+    def lesson(self, skill: str) -> None:
+        """A master of the open town teaches the active member."""
+        if self.town is None or self.town.school is None or self.member is None:
+            return
+        try:
+            self.say(self.town.school.teach(self.rpg, self.member, skill).text)
+        except ShopError as err:
+            self.say(str(err))
+        self.refresh()
+
+    def trainer_hint(self, skill: str) -> str:
+        """Where the nearest master of a skill lives."""
+        tx, ty = self.tile_xy
+        found = teachers_of(self.world, skill, (tx, ty))
+        if not found:
+            return "nobody in this world teaches it"
+        s = found[0]
+        dx = s.x - tx
+        if self.cfg.wrap_x:
+            dx = (dx + self.cfg.width // 2) % self.cfg.width - self.cfg.width // 2
+        far = max(abs(dx), abs(s.y - ty))
+        return f"{s.name}, " + (f"{far} tiles {direction(dx, s.y - ty)}" if far else "right here")
 
     def portal_here(self):
         return self.portals.at(self.town.settlement) if self.town is not None and self.town.portal else None

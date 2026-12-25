@@ -1016,6 +1016,8 @@ class App:
         places = [("inn", town.inn.name, "Inn")] + [(sh.id, sh.name, sh.kind_name) for sh in town.shops]
         if town.temple:
             places.append(("temple", town.temple.name[:1].upper() + town.temple.name[1:], "Temple"))
+        if town.school:
+            places.append(("school", town.school.name[:1].upper() + town.school.name[1:], "Trainers"))
         for key, name, what in places:
             row = pygame.Rect(x, yy, side, 38)
             self.list_row(row, key == g.town_service, lambda _pos, key=key: setattr(g, "town_service", key))
@@ -1061,6 +1063,24 @@ class App:
             self.paragraph("The whole party pays. The raised wake with half their hit points." if rows else
                            f"Nobody in the party has fallen. {town.temple.terms}",
                            x2, yy + 6, w2, "small", DIM)
+            return
+        if g.town_service == "school":
+            self.text(f"Lessons for {g.character.name}", (x2, y), "bold", ACCENT)
+            self.text(f"Party: {g.party_gold()} gold", (x2 + w2, y), "body", DIM, "right")
+            yy = y + 28
+            rows = town.school.listing(g.rpg, g.member)
+            rh = min(42, max(36, (area.bottom - yy - 60) // max(1, len(rows))))
+            for r in rows:
+                row = pygame.Rect(x2, yy, w2, rh - 2)
+                ready = r["obstacle"] is None and r["affordable"]
+                self.list_row(row, False, lambda _pos, key=r["key"]: g.lesson(key))
+                self.text(r["name"], (row.x + 6, row.y + 1), "bold", TEXT if ready else DIM, max_width=w2 - 110)
+                self.text(f"{r['price']} gold", (row.right - 6, row.y + 1), "body",
+                          ACCENT if r["affordable"] else (150, 70, 60), "right")
+                self.text(r["obstacle"] or f"{r['tier']}, {r['points']} skill points", (row.x + 6, row.y + 18), "small", DIM)
+                yy += rh
+            self.paragraph("A master opens the Grandmaster tier of a full skill, from level 12 on. Keys 1 to 6 choose the pupil.",
+                           x2, yy + 4, w2, "small", DIM)
             return
         if g.town_service == "portal":
             self.text(f"Portal of {town.name}", (x2, y), "bold", ACCENT)
@@ -1159,6 +1179,10 @@ class App:
             self.text(f"{s.value} / {s.cap}", (row.right - 120, row.y + 1), font, TEXT, "right")
             self.text(note, (row.right - 6, row.y + 1), font if opens or studies else "small",
                       ACCENT if opens or studies else DIM, "right", max_width=110)
+        waiting = [s for s in skills if s.obstacle == "needs a trainer"]
+        yy = y + len(skills) * rh + 6
+        for s in waiting[:max(0, (area.bottom - yy) // 34)]:
+            yy = self.paragraph(f"{s.name}: a master lives in {g.trainer_hint(s.key)}.", x + 6, yy, half - 6, "small", ACCENT) + 2
         if choice is not None:
             return
         spells = m.learnable_spells()

@@ -438,8 +438,9 @@ class Character(Actor):
         i = self.skill_tier(skill) + 1
         return TIERS[i] if i < len(TIERS) else None
 
-    def tier_obstacle(self, skill: str) -> str | None:
-        """What still keeps the next tier shut, as a short text; None when it can be opened now."""
+    def tier_obstacle(self, skill: str, trainer: bool = False) -> str | None:
+        """What still keeps the next tier shut, as a short text; None when it can be opened now.
+        ``trainer``: a master of the skill is at hand."""
         t = self.next_tier(skill)
         if t is None:
             return "the highest tier is open"
@@ -451,11 +452,13 @@ class Character(Actor):
             return f"needs level {t.level}"
         if self.skill_points < t.price:
             return f"needs {t.price} points"
+        if t.trainer and not trainer:
+            return "needs a trainer"
         return None
 
-    def open_tier(self, skill: str) -> Tier:
-        """Pay for the next tier of a full skill."""
-        why = self.tier_obstacle(skill)
+    def open_tier(self, skill: str, trainer: bool = False) -> Tier:
+        """Pay the points for the next tier of a full skill. The master's gold is the trainer's business."""
+        why = self.tier_obstacle(skill, trainer)
         if why:
             raise ValueError(f"{SKILL_BY_KEY[skill].name}: {why}")
         t = self.next_tier(skill)
@@ -509,7 +512,7 @@ class Character(Actor):
             self.use_skill(skill, rng, lessons=self.rules.lessons_exploring)
         return ok
 
-    def _auto_train(self, rng) -> dict:
+    def _auto_train(self, rng, trainer: bool = False) -> dict:
         """Spend the points as a sensible player would: open tiers first, save for the next one, study the rest."""
         before = dict(self.skills)
         w = self.equipment["weapon"]
@@ -520,8 +523,8 @@ class Character(Actor):
         others = [s.key for s in SKILLS if s.by_study and self.may_learn(s.key) and s.key not in mine]
         while True:
             for s in mine:
-                while self.tier_obstacle(s) is None:
-                    self.open_tier(s)
+                while self.tier_obstacle(s, trainer) is None:
+                    self.open_tier(s, trainer)
                 if self.branch_options(s):
                     self.choose_branch(rng.choice(self.branch_options(s)).key)
             # keep the price of the gate the character will stand at soon
@@ -553,14 +556,14 @@ class Character(Actor):
                 self.use_skill(s, rng, lessons=_PRACTICE["other"])
 
     def rise_to(self, level: int, rng=None) -> list[LevelUp]:
-        """An experienced character: the levels up to ``level`` with the practice they usually bring.
+        """An experienced character: the levels up to ``level`` with the practice and lessons they usually bring.
         ``gain_xp`` alone gives the levels but no practice, since that comes from fighting."""
         rng = rng or py_rng("rise", self.name, self.race, self.cls_key, level)
         ups = []
         while self.level < min(level, self.rules.max_level):
             self._seasoned(rng)
             self.xp = max(self.xp, self.xp_next)
-            ups.append(self.level_up(rng))
+            ups.append(self.level_up(rng, trainer=True))
         return ups
 
     # ------------------------------------------------------------------ levels
@@ -595,7 +598,7 @@ class Character(Actor):
         return self.level < self.rules.max_level and self.xp >= self.xp_next
 
     def level_up(self, rng=None, spells: list[str] | None = None, auto_train: bool = True,
-                 auto_spells: bool = True) -> LevelUp:
+                 auto_spells: bool = True, trainer: bool = False) -> LevelUp:
         """One level: hit points, attributes, skill points, new spells, spell points.
 
         For a level-up screen pass ``auto_train=False, auto_spells=False``: the character
@@ -626,7 +629,7 @@ class Character(Actor):
             self.attributes[a] += v
         points = 4 + rng.randint(1, 6)
         self.skill_points += points
-        trained = self._auto_train(rng) if auto_train else {}
+        trained = self._auto_train(rng, trainer) if auto_train else {}
         learned = []
         picks = list(spells or [])
         options = self.learnable_spells()
