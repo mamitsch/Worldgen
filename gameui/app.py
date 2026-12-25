@@ -391,7 +391,7 @@ class App:
         for i, slot in enumerate(EQUIP_SLOTS):
             x = r.x if i % 2 == 0 else x2
             item = c.equipment.get(slot)
-            self.text(slot, (x, y), "body", DIM)
+            self.text({"Accessory": "Trinket", "Accessory2": "Trinket 2"}.get(slot, slot), (x, y), "body", DIM)
             self.text(item or "empty", (x + 84, y), "body", TEXT if item else (90, 84, 74), max_width=col - 84)
             if i % 2:
                 y += 20

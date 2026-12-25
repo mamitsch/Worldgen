@@ -33,7 +33,13 @@ _BIOME_COLOUR = {
     Biome.SWAMP: (66, 100, 80), Biome.MANGROVE: (58, 112, 96), Biome.FOREST_CONIFER: (48, 100, 66),
     Biome.FOREST_BROADLEAF: (58, 122, 56), Biome.TAIGA: (72, 104, 88), Biome.JUNGLE: (34, 98, 44)}
 _SITE_COLOUR = {"capital": (250, 214, 90), "town": (240, 240, 240), "fortress": (240, 240, 240),
-                "ruin": (150, 60, 50), "precursor_vault": (190, 120, 240)}
+                "ruin": (150, 60, 50), "precursor_vault": (190, 120, 240), "farm": (214, 196, 120), "mine": (176, 170, 178)}
+_RANK_DOT = {"city": 1.0, "town": 0.8, "village": 0.6, "hamlet": 0.4}      # share of the usual dot
+_FIELD_COLOUR = {"grain": (206, 184, 96), "pasture": (134, 170, 92), "orchard": (96, 146, 70), "vegetables": (120, 156, 76),
+                 "fruit": (96, 146, 70), "honey": (188, 176, 110), "livestock": (150, 164, 104), "fallow": (150, 132, 98)}
+ROLE_COLOUR = {"inn": (190, 120, 52), "shop": (72, 112, 150), "portal": (146, 88, 190)}
+ROLE_SIGN = {"inn": "I", "shop_general": "G", "shop_weapons": "W", "shop_armor": "A", "shop_alchemist": "P",
+             "shop_fletcher": "F", "shop_magic": "M", "portal": "O"}
 
 
 def _palette() -> np.ndarray:
@@ -63,6 +69,7 @@ class LocalMap:
         self._scaled: dict[tuple[int, int, int], pygame.Surface] = {}
         self._revision = game.revision
         self._origin = (0, 0)
+        self._font, self._font_zoom = None, 0
 
     def change_zoom(self, step: int) -> None:
         i = min(range(len(ZOOMS)), key=lambda k: abs(ZOOMS[k] - self.zoom))
@@ -93,6 +100,7 @@ class LocalMap:
         s = game.cfg.chunk_size
         surf = pygame.transform.scale(base, (s * z, s * z))
         ox, oy = cx * s, cy * s
+        self._draw_structures(surf, game.structures(cx, cy), ox, oy)
         for (lx, ly), p in g.plants.items():
             if (ox + lx, oy + ly) in game.gathered or g.water[lx, ly]:
                 continue
@@ -108,6 +116,54 @@ class LocalMap:
             self._scaled.pop(next(iter(self._scaled)))
         self._scaled[key] = surf
         return surf
+
+    def _draw_structures(self, surf: pygame.Surface, structures: list, ox: int, oy: int) -> None:
+        """Streets, fields and ponds first, then walls and roofs; service buildings get their own roof colour."""
+        z = self.zoom
+        layer = {"yard": 0, "field": 1, "pond": 1, "wall": 2, "building": 3}
+        for st in sorted(structures, key=lambda t: layer.get(t.kind, 1)):
+            x = (st.x - ox) % self.game.cfg.world_voxels_x if self.game.cfg.wrap_x else st.x - ox
+            if x > surf.get_width() // z:                # a structure reaching in from the chunk to the west
+                x -= self.game.cfg.world_voxels_x
+            box = pygame.Rect(x * z, (st.y - oy) * z, st.w * z, st.h * z)
+            if st.kind == "yard":
+                tint = pygame.Surface(box.size, pygame.SRCALPHA)
+                tint.fill((176, 160, 128, 150))
+                surf.blit(tint, box)
+            elif st.kind == "field":
+                colour = _FIELD_COLOUR.get(st.label, (150, 160, 80))
+                surf.fill(colour, box)
+                for row in range(box.top + z, box.bottom, 2 * z):       # furrows
+                    pygame.draw.line(surf, tuple(int(c * 0.82) for c in colour), (box.left, row), (box.right - 1, row), max(1, z // 6))
+            elif st.kind == "pond":
+                surf.fill(_WATER_COLOUR, box)
+            elif st.kind == "wall":
+                surf.fill((70, 66, 64) if st.ruined else (112, 108, 104), box)
+            else:
+                roof = (86, 76, 70) if st.ruined else ROLE_COLOUR.get(st.role.split("_")[0], (132, 92, 62))
+                surf.fill(tuple(int(c * 0.55) for c in roof), box)
+                surf.fill(roof, box.inflate(-max(2, z // 3), -max(2, z // 3)))
+
+    def _draw_signs(self, screen: pygame.Surface, rect: pygame.Rect, ox: int, oy: int) -> None:
+        """A letter on the roof of each inn, shop and portal hall in view."""
+        game, z, s = self.game, self.zoom, self.game.cfg.chunk_size
+        if z < 6:
+            return
+        if self._font is None or self._font_zoom != z:
+            self._font, self._font_zoom = pygame.font.SysFont("dejavusans,arial", max(11, min(30, z * 2)), bold=True), z
+        size, seen = s * z, set()
+        for cy in range((rect.top - oy) // size, (rect.bottom - 1 - oy) // size + 1):
+            for cx in range((rect.left - ox) // size, (rect.right - 1 - ox) // size + 1):
+                for st in game.structures(cx, cy):
+                    if not st.role or st.ruined or (st.site_id, st.room) in seen:
+                        continue
+                    seen.add((st.site_id, st.room))
+                    gx = st.x
+                    if game.cfg.wrap_x:
+                        w = game.cfg.world_voxels_x
+                        gx = game.x + (gx - game.x + w // 2) % w - w // 2
+                    mark = self._font.render(ROLE_SIGN.get(st.role, "?"), True, (250, 244, 226))
+                    screen.blit(mark, mark.get_rect(center=(ox + gx * z + st.w * z // 2, oy + st.y * z + st.h * z // 2)))
 
     def voxel_at(self, pos: tuple[int, int]) -> tuple[int, int]:
         return (pos[0] - self._origin[0]) // self.zoom, (pos[1] - self._origin[1]) // self.zoom
@@ -129,6 +185,7 @@ class LocalMap:
                 surf = self._chunk_surface(cx, cy)
                 if surf is not None:
                     screen.blit(surf, (ox + cx * size, oy + cy * size))
+        self._draw_signs(screen, rect, ox, oy)
         if game.cursor is not None:
             cx_, cy_ = game.cursor
             # the cursor is stored wrapped; draw it at the copy nearest to the party
@@ -222,11 +279,17 @@ class WorldMap:
         tw, th = r.w / W, r.h / H
         centre = lambda tx, ty: (int(r.x + (tx + 0.5) * tw), int(r.y + (ty + 0.5) * th))
         dot = max(2, int(tw * 0.45))
-        for s in game.world.sites:
+        for s in sorted(game.world.sites, key=lambda s: _RANK_DOT.get(getattr(s, "rank", ""), 0.7)):
             c = centre(s.x, s.y)
-            pygame.draw.circle(screen, (20, 16, 12), c, dot + 1)
-            pygame.draw.circle(screen, _SITE_COLOUR.get(s.kind, (240, 240, 240)) if s.ruined is None or s.kind == "precursor_vault"
-                               else _SITE_COLOUR["ruin"], c, dot)
+            colour = _SITE_COLOUR.get(s.kind, (240, 240, 240)) if s.ruined is None or s.kind == "precursor_vault" \
+                else _SITE_COLOUR["ruin"]
+            size = max(2, round(dot * _RANK_DOT.get(getattr(s, "rank", ""), 0.7)))
+            if s.kind in ("farm", "mine") and s.ruined is None:           # small square marks, so the map stays readable
+                pygame.draw.rect(screen, (20, 16, 12), (c[0] - size, c[1] - size, 2 * size + 1, 2 * size + 1))
+                pygame.draw.rect(screen, colour, (c[0] - size + 1, c[1] - size + 1, 2 * size - 1, 2 * size - 1))
+                continue
+            pygame.draw.circle(screen, (20, 16, 12), c, size + 1)
+            pygame.draw.circle(screen, colour, c, size)
         if game.world_cursor is not None:
             tx, ty = game.world_cursor
             pygame.draw.rect(screen, (250, 240, 200), (int(r.x + tx * tw) - 1, int(r.y + ty * th) - 1, int(tw) + 3, int(th) + 3), 2)
