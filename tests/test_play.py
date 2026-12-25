@@ -451,3 +451,26 @@ def test_new_party_can_afford_bed_and_supplies():
     potion = village.shop("general").price("heal_potion")
     assert week + 2 * potion <= gold                   # a week of beds and two potions from the starting purse
     assert village.inn.price("common", p) <= 12        # about what one easy fight pays
+
+
+def test_mana_returns_by_starting_class_outside_a_good_bed(party):
+    """Wizardry VI/VII: spell points per hour and realm depend on the class a character started in."""
+    from worldgen.play import mana_regen
+    fighter, mage, priest = party.members[0], party.members[1], party.members[2]
+    for m in party.members:
+        m.attributes["vit"] = 10
+    assert mana_regen(mage) == {"fire": 3, "water": 3, "air": 2, "earth": 2, "mental": 2, "divine": 3}
+    assert mana_regen(priest)["air"] == 3 and set(mana_regen(fighter).values()) == {1}
+    fighter.attributes["vit"] = 16
+    assert set(mana_regen(fighter).values()) == {2}
+    mage.past_classes = [("priest", 3)]                      # a priest who became a mage keeps a priest's rate
+    assert mana_regen(mage)["air"] == 3
+    mage.past_classes = []
+    for realm in mage.sp:
+        mage.sp[realm] = [0, 60]
+    sleep(party, GameClock(), safe=True, quality=1.0)        # camp or common room: 8 hours at the hourly rate
+    assert mage.sp["fire"][0] == 24 and mage.sp["air"][0] == 16
+    for realm in mage.sp:
+        mage.sp[realm] = [0, 60]
+    sleep(party, GameClock(), safe=True, quality=4.0)        # private room: everything is back by morning
+    assert all(cur == top for cur, top in mage.sp.values())

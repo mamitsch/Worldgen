@@ -33,7 +33,9 @@ class RestRules:
     """Every tunable number of resting."""
     hours: int = 8                      # a full rest
     stamina_hours: float = 4.0          # stamina is back after this many hours
-    spell_hours: float = 8.0            # spell points are back after this many hours
+    spell_hours: float = 8.0            # a good bed (quality >= ``full_mana_quality``): all spell points back
+    full_mana_quality: float = 4.0      # ... below that, mana returns per hour as in Wizardry VI/VII, see MANA_REGEN
+    mana_vitality: int = 16             # this much vitality adds a point of regeneration
     hp_share: float = 0.25              # of max hit points per full rest at quality 1 (camp) ...
     hp_vit_divisor: int = 3             # ... plus vitality / this
     slept_off_after: int = 6            # hours of unbroken sleep that clear the lesser conditions
@@ -53,7 +55,28 @@ class RestRules:
     wake_per_speed: int = 2             # ... plus this per point of speed
 
 
+# Spell points regained per hour of rest and realm (fire, water, air, earth, mental, divine), by the
+# class a character started in. Wizardry VI/VII; every other class regains 1 in each realm.
+MANA_REGEN = {
+    "mage": (3, 3, 2, 2, 2, 3), "priest": (2, 2, 3, 3, 2, 3), "alchemist": (3, 2, 3, 3, 2, 2),
+    "psionic": (2, 2, 2, 2, 4, 2), "bishop": (1, 1, 1, 1, 3, 3),
+}
+MANA_REGEN_RACE = {"faerie": 1, "lizardman": -1}
+_REGEN_REALMS = ("fire", "water", "air", "earth", "mental", "divine")
+
 REST_RULES = RestRules()
+
+
+def mana_regen(ch, rules: RestRules = REST_RULES) -> dict[str, int]:
+    """Spell points per hour of rest in each realm (at least 1)."""
+    past = getattr(ch, "past_classes", None)
+    first = past[0][0] if past else getattr(ch, "cls_key", "")
+    base = MANA_REGEN.get(first, (1,) * 6)
+    bonus = MANA_REGEN_RACE.get(getattr(ch, "race", ""), 0)
+    if hasattr(ch, "attributes") and ch.attributes.get("vit", 0) >= rules.mana_vitality:
+        bonus += 1
+    return {realm: max(1, base[_REGEN_REALMS.index(realm)] + bonus) if realm in _REGEN_REALMS else 1
+            for realm in REALMS}
 
 
 @dataclass
@@ -216,7 +239,11 @@ class _Sleeper:
         full = max(1.0, ch.max_hp * rules.hp_share + vit / rules.hp_vit_divisor) * quality
         self.hp_rate = full / rules.hours
         self.st_rate = ch.max_stamina / rules.stamina_hours
-        self.sp_rate = {r: ch.sp[r][1] / rules.spell_hours for r in self.sp0}
+        if quality >= rules.full_mana_quality:
+            self.sp_rate = {r: ch.sp[r][1] / rules.spell_hours for r in self.sp0}
+        else:
+            regen = mana_regen(ch, rules)
+            self.sp_rate = {r: float(regen[r]) for r in self.sp0}
 
     def hour(self, n: int) -> None:
         ch = self.ch
