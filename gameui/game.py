@@ -13,7 +13,7 @@ from worldgen.stages.biomes import Biome
 
 from . import combat
 from worldgen import rpg
-from worldgen.play import GameClock, ServiceBook, ShopError, camp, total_gold
+from worldgen.play import Frontier, GameClock, PortalNetwork, ServiceBook, ShopError, camp, total_gold
 from worldgen.sim import LifeSim
 
 from .creation import Creation
@@ -89,15 +89,19 @@ class Game:
         self.inside = None                               # the service building the party stands in
         self.sim = LifeSim(world)                         # where the creatures are now; the generator only says who lives here
         self.clock.subscribe(lambda c, m: self.sim.advance(min(m, MAX_SIM_MINUTES), night=c.is_night))
-        self._cells: dict[tuple[int, int], tuple] = {}    # our cell -> the simulation's key, in order of use
+        self.frontier = Frontier(world, self.sim, self.clock)     # which cells are calculated, awake, and how dangerous
+        self.portals = PortalNetwork(world, self.clock, self.frontier)
+        self._awake: list = []
         self._by_cell: dict[tuple[int, int], dict] | None = None   # surface creatures by cell and column; None = stale
-        self.cell_levels: dict[tuple[int, int], float] = {}   # cells with their own monster level, the rest is wild
         self.battle: combat.Battle | None = None          # set while a fight is on; the map gives way to it
         self.encounters = 0
         tx, ty = start_tile if start_tile is not None else self.pick_start_tile()
         self.x, self.y = 0, 0
         self.place_in_tile(tx, ty)
-        self.cell_levels[self.cell_of(self.x, self.y)] = self.cfg.start_level     # the home cell is the tame one
+        self.frontier.start(self.x, self.y)                    # the home cell is the tame one
+        home = self.portals.in_tile(*self.tile_xy)
+        if home is not None:
+            self.portals.attune(home)                          # the portal of the start city is known
         self.refresh()
         if self.creation is None:
             self.say(f"The party sets out in {self.place_name()}.")
@@ -244,24 +248,30 @@ class Game:
         return gx // side, gy // side
 
     def _wake_cell(self, cell: tuple[int, int]) -> tuple[int, int] | None:
-        """Have the simulation run a cell. Returns the cell with x wrapped, or None outside the world."""
-        cfg, e = self.cfg, self.cfg.embark_size
+        """Have the frontier calculate and run a cell. Returns the cell with x wrapped, or None outside the world."""
         cx, cy = cell
-        if cfg.wrap_x:
-            cx %= cfg.region_width // e
-        if not 0 <= cy < cfg.region_height // e or not 0 <= cx < cfg.region_width // e:
+        if self.cfg.wrap_x:
+            cx %= self.cfg.region_width // self.cfg.embark_size
+        if not self.frontier.inside((cx, cy)):
             return None
-        if (cx, cy) in self._cells:
-            self._cells[(cx, cy)] = self._cells.pop((cx, cy))          # most recently used last
-            return cx, cy
-        area = self.world.area(cx * e, cy * e, e, e, level=self.cell_levels.get((cx, cy), 0))
-        self._cells[(cx, cy)] = self.sim.activate(0, 0, area=area)
-        home = self.cell_of(self.x, self.y)
-        while len(self._cells) > ACTIVE_CELLS:                         # far cells go to sleep as they are
-            old = next(k for k in self._cells if k != home)
-            self.sim.deactivate(self._cells.pop(old))
-        self._by_cell = None
+        if self.frontier.wake((cx, cy)):
+            self._by_cell = None
+        elif self._awake != list(self.frontier.awake):
+            self._by_cell = None
+        self._awake = list(self.frontier.awake)
         return cx, cy
+
+    @property
+    def cell_levels(self) -> dict:
+        """Monster level of every cell calculated so far."""
+        return {r.cell: r.level for r in self.frontier.known}
+
+    def crossed(self, via: str = "walk") -> None:
+        """Tell the frontier where the party is now; a new cell is calculated and announced."""
+        crossing = self.frontier.move(self.x, self.y, via=via) if via != "portal" else None
+        self._by_cell = None if crossing else self._by_cell
+        if crossing is not None and crossing.text:
+            self.say(crossing.text)
 
     def creatures_in_cell(self, cell: tuple[int, int]) -> dict:
         """Animals and monsters on the surface of a cell right now, by voxel column."""
@@ -427,12 +437,7 @@ class Game:
 
     def danger_level(self) -> float:
         """Monster level of the ground the party stands on."""
-        from worldgen.stages import fauna
-        side = self.cfg.embark_size * self.cfg.chunk_size
-        cx, cy = self.cell_of(self.x, self.y)
-        level = self.cell_levels.get((cx, cy), 0)
-        rect = (cx * side, cy * side, (cx + 1) * side, (cy + 1) * side)
-        return float(fauna.level_at(self.world, np.array([self.x]), np.array([self.y]), rect, level)[0])
+        return float(self.frontier.danger_at(self.x, self.y))
 
     def pick_start_tile(self) -> tuple[int, int]:
         """A living settlement in a mild biome if there is one, otherwise the most temperate piece of land."""
@@ -523,6 +528,7 @@ class Game:
         before = self.tile_xy
         self.x, self.y = self.wrap(nx), ny
         self.pass_time(MINUTES_PER_STEP)
+        self.crossed()
         if self.tile_xy != before and self.place_name() != self.place_name(before):
             self.say(f"The party enters {self.place_name()}.")
         self.grace = max(0, getattr(self, "grace", 0) - 1)
@@ -665,12 +671,48 @@ class Game:
 
     def enter(self, town, service: str) -> None:
         """Walk into an inn, a shop or the portal hall: the town screen opens on that service."""
-        if service == "portal":
-            self.say(f"The portal of {town.name} stands silent. It is closed for now.")
-            return
         self.town, self.town_service, self.town_selling = town, service, False
+        if service == "portal":
+            self.open_portal()
+            return
         name = town.inn.name if service == "inn" else next(sh.name for sh in town.shops if sh.id == service)
         self.say(f"The party enters {name}.")
+
+    def portal_here(self):
+        return self.portals.at(self.town.settlement) if self.town is not None and self.town.portal else None
+
+    def open_portal(self) -> None:
+        """Step up to the portal of the town: touching it attunes it, from then on it can be reached from afar."""
+        here = self.portal_here()
+        if here is None:
+            return
+        self.town_service = "portal"
+        if self.portals.attune(here):
+            self.say(f"The party touches the portal of {self.town.name}. It will answer from afar now.")
+        else:
+            self.say(f"The party steps up to the portal of {self.town.name}.")
+
+    def portal_rows(self) -> list[dict]:
+        here = self.portal_here()
+        return self.portals.destinations(here, self.rpg) if here is not None else []
+
+    def jump(self, city: int) -> None:
+        """Pay the toll and step through to another city."""
+        here = self.portal_here()
+        if here is None:
+            return
+        try:
+            jump = self.portals.travel(self.rpg, here, city)
+        except ShopError as err:
+            self.say(str(err))
+            return
+        self.x, self.y = jump.position
+        self.town, self.inside, self.cursor, self.mode = None, "portal", None, "local"
+        self._by_cell = None
+        self.grace = 6
+        for line in jump.log:
+            self.say(line)
+        self.refresh()
 
     def leave_town(self) -> None:
         if self.town is not None:
@@ -835,6 +877,7 @@ class Game:
             self.say("There is no dry ground to stand on there.")
             return
         self.pass_time(int(dist * 6 * 60))
+        self.crossed("travel")
         self.mode = "local"
         self.cursor = None
         self.say(f"After {dist * 6:.0f} hours on the road the party reaches {self.place_name()}.")

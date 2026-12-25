@@ -155,6 +155,11 @@ Befehlen nennt die Munition in der Hand. Nach einem Sieg stehen Erfahrung, Gold 
 ein Zeichen auf dem Dach; wer hineinläuft, steht im Gasthaus oder Laden. Die Gruppe beginnt neben dem
 Gasthaus. Auf der Weltkarte richtet sich die Punktgröße nach dem Rang, Höfe und Minen sind kleine Quadrate.
 
+**Neue Zellen und Portale.** `play.Frontier` führt Buch über die Zellen: Tritt die Gruppe über den Rand,
+wird die nächste Zelle berechnet und im Protokoll angesagt, ihre Monsterstufe steigt mit dem Abstand zur
+Heimat. In Großstädten öffnet die Portalhalle (O) oder die Zeile `Portal` im Stadtbildschirm die Liste der
+Ziele mit Zoll (`play.PortalNetwork`); ein Klick springt dorthin. Das Portal der Startstadt gilt als berührt.
+
 Alle Regeln kommen aus `worldgen.rpg` und `worldgen.play`; die UI würfelt nichts selbst. `Use` legt Ausrüstung an oder ab und verbraucht Tränke und Schriftrollen, auch außerhalb des Kampfs. Gesammelte Pflanzen liegen vorerst nur im Gepäck der Gruppe. Neue Aktionen kommen in `default_actions()`.
 
 ## Zeit, Rasten, Gasthäuser und Läden
