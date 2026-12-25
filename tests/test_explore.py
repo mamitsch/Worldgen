@@ -203,7 +203,8 @@ def test_a_few_stones_stand_in_the_wild(world):
     net = Waystones(world)
     H, W = world.shape
     homes = {(s.x, s.y) for s in world.sites if settlement_tier(s) > 0}
-    wild = [(x, y) for y in range(H) for x in range(W) if net.has_stone(x, y) and (x, y) not in homes]
+    deep = {(x, y) for x, y, tier in world.hearts if tier >= net.rules.dungeon_danger}
+    wild = [(x, y) for y in range(H) for x in range(W) if net.has_stone(x, y) and (x, y) not in homes | deep]
     land = int((~world.fields["ocean"].astype(bool)).sum())
     assert 1 <= len(wild) <= 0.12 * land and not any(world.fields["ocean"][y, x] for x, y in wild)
     again = Waystones(world)
@@ -215,6 +216,22 @@ def test_a_few_stones_stand_in_the_wild(world):
         stone, steps, dx, dy = net.sense(p.position[0] - 20, p.position[1])
         assert stone is p and (steps, dx, dy) == (20, 20, 0)
         assert net.touch(p) and not net.touch(p) and net.sense(p.position[0] - 20, p.position[1]) is None
+
+
+@pytest.mark.parametrize("size, seed", [("pocket", 3), ("smaller", 7)])
+def test_dungeons_of_high_danger_have_a_stone_at_their_entrance(size, seed):
+    from worldgen.dungeon.gen import dungeon_sites, entrance_of, entrance_site_at
+    w = generate_world(WorldConfig.preset(size, seed=seed))
+    net = Waystones(w)
+    sites = {(s.x, s.y): s for s in dungeon_sites(w)}
+    high = [(x, y, tier) for x, y, tier in w.hearts if tier >= 4]
+    assert high
+    for x, y, tier in high:
+        p = net.in_tile(x, y)
+        assert p is not None and p.danger == tier and p.wild and net.by_id(p.id) is p and not net.touched
+        gap = max(abs(a - b) for a, b in zip(p.position, entrance_of(w, sites[x, y])))
+        assert 6 < gap <= 40                                                   # in sight, but one key press has one meaning
+        assert entrance_site_at(w, *p.position, 4) is None
 
 
 def _village(world, net):

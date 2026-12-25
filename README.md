@@ -169,8 +169,8 @@ Gasthaus. Auf der Weltkarte richtet sich die Punktgröße nach dem Rang, Höfe u
 **Neue Zellen.** `play.Frontier` führt Buch über die Zellen: Tritt die Gruppe über den Rand, wird die nächste
 Zelle berechnet und im Protokoll angesagt, mit der Monsterstufe ihres Landes.
 
-**Wegsteine.** In jedem Dorf, jeder Kleinstadt und Großstadt steht ein Wegstein in der Nähe des Gasthauses, einige
-weitere stehen in der Wildnis, nie in Dungeons (`play.Waystones`). Wer auf zwei Schritte herankommt, berührt ihn; danach
+**Wegsteine.** In jedem Dorf, jeder Kleinstadt und Großstadt steht ein Wegstein in der Nähe des Gasthauses, ebenso
+neben dem Eingang jedes Dungeons im Herzen einer Gefahrenzone ab Stufe 4. Einige weitere stehen in der Wildnis, nie in Dungeons (`play.Waystones`). Wer auf zwei Schritte herankommt, berührt ihn; danach
 führt von jedem Stein ein Weg gegen Gold dorthin zurück. Unberührte Steine der Wildnis summen: Das Protokoll und das
 Journal nennen ab 300 Schritten Richtung und Entfernung. `Enter` (Taste `E`) öffnet am Stein die Seite zum Speichern
 und Reisen, in einer Stadt auch die Zeile `Waystone`. Berührte Steine leuchten, auf der Weltkarte sind sie hellblaue
@@ -282,7 +282,8 @@ stones.to_dict(); stones.load(data)         # Spielstand: nur, was berührt ist
   Startstadt: Startstufe bis mindestens 48 Voxel und über den letzten Laden hinaus, danach steigt sie über 64 Voxel
   auf die Stufe des Landes. Die Zone hängt nur vom Ort ab und darf über die Zellgrenze reichen; alle Zellen
   werden mit derselben Zone berechnet (`world.area(..., haven=)`), deshalb bleibt die Naht geschlossen.
-- **Wegsteine.** Jede Siedlung ab Dorfgröße hat einen, dazu 5 % der übrigen Landkacheln; wo sie stehen, folgt aus dem
+- **Wegsteine.** Jede Siedlung ab Dorfgröße hat einen, ebenso jeder Dungeon im Herzen einer Gefahrenzone ab Stufe 4
+  (acht Schritte oder etwas mehr vom Eingang), dazu 5 % der übrigen Landkacheln; wo sie stehen, folgt aus dem
   Seed. Zwischen berührten Steinen kostet ein Sprung 10 Gold plus 1 Gold je Weltkachel für die ganze Gruppe und dauert
   10 Minuten. Der Stein einer Großstadt nennt zum doppelten Preis auch wenige unberührte: die Hauptstadt des eigenen
   Reichs, Handelspartner und die nächste Großstadt; verfeindete Reiche (Ansehen unter -50) verschweigen ihre. Von jeder
