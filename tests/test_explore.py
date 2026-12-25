@@ -35,7 +35,7 @@ def _home(world):
 def walked(world):
     """A game that started in a city and walked two cells east, with two cells kept awake."""
     clock, sim = GameClock(), LifeSim(world)
-    clock.subscribe(lambda c, m: sim.advance(min(m, 15), night=c.is_night))
+    clock.subscribe(lambda c, m: sim.advance(m, night=c.is_night, max_ticks=15))
     f = Frontier(world, sim, clock, ExploreRules(active_cells=2))
     x, y = _home(world)
     start = f.start(x, y)
