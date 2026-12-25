@@ -931,6 +931,8 @@ def test_temple_raises_the_fallen(game):
     for m in game.rpg.members:
         m.gold = 0
     game.town_service = "temple"
+    assert temple.listing(game.rpg)[0]["charity"]
+    game.clock.alms_after = game.clock.minutes + 1440             # the priests helped for less only lately
     game.raise_dead(3)
     assert not fallen.alive and "gold" in game.log[-1]            # cannot be paid
     game.rpg.members[0].gold = 1000
