@@ -479,7 +479,7 @@ def built_on(game: Game, cx: int, cy: int) -> np.ndarray:
 _BUILT: dict[tuple[int, int], tuple[list, np.ndarray]] = {}
 
 
-_HOME_ROOFS = ((150, 82, 58), (122, 92, 62), (112, 116, 132), (178, 148, 90), (108, 122, 92))       # tile, wood, slate, thatch, turf
+_HOME_ROOFS = ((158, 80, 56), (124, 86, 60), (132, 62, 56), (184, 152, 90), (116, 122, 80))       # tile, wood, dark tile, thatch, turf
 
 
 def roof_of(game: Game, st) -> tuple[int, int, int]:

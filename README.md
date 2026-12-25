@@ -137,7 +137,7 @@ steht, öffnen sich; ist die Gruppe sonst verdeckt, bleibt ihr goldener Umriss s
 
 **Dungeon in Ich-Sicht.** Im Dungeon sieht man durch die Augen der Gruppe, mit dem Plan der Umgebung in der Ecke. `Hoch` und
 `runter` gehen vor und zurück, `links` und `rechts` drehen, `7` und `9` auf dem Ziffernblock gehen seitwärts. Ein Klick auf
-den Plan läuft dorthin. `F8` wechselt zum Plan der ganzen Ebene. Wände, Boden und Licht richten sich nach dem Thema des
+den Plan läuft dorthin. `N` blendet den kleinen Plan aus und wieder ein, `F8` wechselt zum Plan der ganzen Ebene. Wände, Boden und Licht richten sich nach dem Thema des
 Dungeons (`LOOKS` in `crawl.py`), auch hinter einem Kampf. Die Ansicht zeigt nur, was die Gruppe kennt. Dafür reicht ihr Licht
 in Gängen jetzt vier Felder weit (`LIGHT` in `worldgen/dungeon/delve.py`) statt eines.
 

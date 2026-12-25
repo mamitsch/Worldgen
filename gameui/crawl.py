@@ -39,8 +39,7 @@ LOOKS = {
     "lair": (((130, 120, 106), "rock"), ((112, 98, 78), "earth"), ((86, 80, 74), "rock"), (255, 226, 180)),
 }
 _OTHER = LOOKS["crypt"]
-_THINGS = {"chest": ("thing/chest", 0.46), "fountain": ("thing/fountain", 0.66), "stair_up": ("thing/stair_up", 0.86),
-           "portal": ("thing/portal", 0.92), "trap": ("thing/trap", 0.42)}
+_THINGS = {"chest": ("thing/chest", 0.46), "fountain": ("thing/fountain", 0.66), "portal": ("thing/portal", 0.92), "trap": ("thing/trap", 0.42)}
 
 
 def look_of(theme: str) -> tuple:
@@ -108,10 +107,11 @@ def _weave(colour: tuple, style: str) -> np.ndarray:
 class CrawlView:
     """Draws the view, turns, and knows which way is forward. The plan of the floor sits in the corner."""
 
-    def __init__(self, game: Game):
+    def __init__(self, game: Game, show_plan: bool = True):
         self.game = game
         self.facing = 0
         self.plan = DelveView(game, True)
+        self.show_plan = show_plan
         self.plan_rect = pygame.Rect(0, 0, 0, 0)
         self._seen_at: tuple | None = None                 # (dungeon, floor, tile) when the view was last drawn
         self._kept: tuple | None = None
@@ -169,12 +169,15 @@ class CrawlView:
         if self._kept is None or self._kept[0] != key:
             self._kept = key, self._paint(rect.size, v, theme)
         screen.blit(self._kept[1], rect)
-        side = max(150, min(rect.w, rect.h) * 3 // 8) // 13 * 13
+        if not self.show_plan:
+            self.plan_rect = pygame.Rect(0, 0, 0, 0)
+            return
+        side = max(121, min(rect.w, rect.h) // 4) // 11 * 11
         self.plan_rect = pygame.Rect(rect.right - side - 10, rect.y + 10, side, side)
         frame = self.plan_rect.inflate(6, 6)
         pygame.draw.rect(screen, (24, 20, 18), frame)
         pygame.draw.rect(screen, (150, 124, 70), frame, 2)
-        self.plan.draw(screen, self.plan_rect, span=13, facing=FACES[self.facing])
+        self.plan.draw(screen, self.plan_rect, span=11, facing=FACES[self.facing])
         self._font = self._font or pygame.font.SysFont("dejavusans,arial", 14, bold=True)
         mark = self._font.render(f"Facing {FACE_NAMES[self.facing]}", True, (236, 214, 160))
         spot = mark.get_rect(topright=(frame.right, frame.bottom + 5))
@@ -187,18 +190,20 @@ class CrawlView:
         w, h = size[0] // GRAIN + 1, size[1] // GRAIN + 1
         wall, floor, ceiling, glow = look_of(theme)
         rgb, reach = self._walls(w, h, v, fabric(*wall), fabric(*floor), fabric(*ceiling))
-        light = self._light(reach["z"], w, h)
+        light = self._light(reach["z"], w, h, reach["dusk"])
         out = np.clip(rgb * light[..., None] * glow, 0, 255).astype(np.uint8)
         surf = pygame.surfarray.make_surface(out)
         self._things(surf, v, reach["wall"], glow)
         return pygame.transform.scale(surf, (w * GRAIN, h * GRAIN))
 
     @staticmethod
-    def _light(z: np.ndarray, w: int, h: int) -> np.ndarray:
+    def _light(z: np.ndarray, w: int, h: int, dusk: np.ndarray | None = None) -> np.ndarray:
         """The party's lantern: bright near by, dark after a few tiles, in few steps mixed by a grid."""
         bayer = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]) / 16 - 0.5
         grain = np.tile(bayer, (w // 4 + 1, h // 4 + 1))[:w, :h]
         bright = 1.16 / (1 + 0.075 * z * z) * np.clip((FAR - z) / 2.5, 0, 1)
+        if dusk is not None:                                # unknown places swallow the light before they begin
+            bright = bright * np.clip((dusk[:, None] - z) / np.minimum(2.0, dusk[:, None] * 0.6), 0, 1)
         return np.clip(np.round(bright * 12 + grain) / 12, 0, 1.1)
 
     def _walls(self, w: int, h: int, v: dict, wall: np.ndarray, floor: np.ndarray, ceiling: np.ndarray) -> tuple:
@@ -253,7 +258,9 @@ class CrawlView:
             strip = t[int(spot[i] * CELL) % len(t), (up[i, row] * CELL).astype(int) % len(t[0])]
             rgb[i, row] = strip * (0.78 if side[i] else 1.0)
             depth[i, row] = far[i]
-        return rgb, {"z": depth, "wall": far}
+        dark = np.where(np.array(kind) == " ", far, 99.0)
+        away = abs(np.arange(w)[:, None] - np.arange(w)[None, :]) * 0.045
+        return rgb, {"z": depth, "wall": far, "dusk": (dark[None, :] + away).min(1)}
 
     @staticmethod
     def _panel(tile: str, wall: np.ndarray) -> np.ndarray:
@@ -283,6 +290,9 @@ class CrawlView:
             if 0 <= forward < FAR - 1:
                 row.append((forward, right, f))
         for forward, right, f in sorted(row, key=lambda q: -q[0]):
+            if f["kind"] == "stair_up":
+                self._steps(surf, forward, right, wall)
+                continue
             if f["kind"] == "stair_down":
                 self._hole(surf, forward, right, wall)
                 continue
@@ -300,7 +310,7 @@ class CrawlView:
             foot = h / 2 + lens / z / 2 * (0.94 if f["kind"] != "portal" else 0.98)
             if not forward:                                  # what is on the party's own tile lies at its feet, small enough to look over
                 z, n, foot = 0.8, int(h * 0.42 * tall), h * 0.97
-            image = art.sprite(name, n)
+            image = self._fine(name, n)
             left = int(w / 2 + right * lens / z - n / 2)
             light = float(self._light(np.full((4, 4), z), 4, 4).mean())
             image = image.copy()
@@ -309,6 +319,51 @@ class CrawlView:
                 shade = art.shadow(n)
                 self._behind(surf, shade, left, int(foot - shade.get_height() * 0.7), z, wall)
             self._behind(surf, image, left, int(foot - n), z, wall)
+
+    @staticmethod
+    def _fine(name: str, n: int) -> pygame.Surface:
+        """A picture whose pixels are as fine as those of the walls, also close by."""
+        def make():
+            image = art.sprite(name)
+            while image.get_width() < n:
+                image = pygame.transform.scale2x(image)      # smooths the stairs of slanted lines while it doubles
+            return pygame.transform.scale(image, (n, n))
+        return art._keep(("fine", name, n), make)
+
+    def _steps(self, surf: pygame.Surface, forward: int, right: int, wall: np.ndarray) -> None:
+        """A stair up: blocks of stone that rise away from the viewer into an opening in the ceiling."""
+        w, h = surf.get_size()
+        lens, count = LENS * h, 6
+        near, far = (forward + EYE - 0.42, forward + EYE + 0.42) if forward else (0.95, 1.5)
+        def at(across, z, up):                               # up: 0 on the floor, 1 at the ceiling
+            return w / 2 + (right + across) * lens / z, h / 2 + lens / z * (0.5 - up)
+        across = 0.36
+        xs = [at(k * across, z, 0)[0] for k in (-1, 1) for z in (near, far)]
+        columns = [x for x in range(max(0, int(min(xs))), min(w, int(max(xs)) + 1)) if wall[x] > forward + EYE - 0.05 or not forward]
+        if not columns:
+            return
+        glow = look_of(self.game.delve.dungeon.theme)[3]
+        surf.set_clip(pygame.Rect(columns[0], 0, columns[-1] - columns[0] + 1, h))
+        def tone(v, z):
+            light = float(np.clip(1.16 / (1 + 0.075 * z * z), 0.1, 1.1))
+            return tuple(int(min(255, v * light * g)) for g in glow)
+        pygame.draw.polygon(surf, (6, 5, 8), [at(-across, near + 0.1, 1), at(across, near + 0.1, 1), at(across, far, 1), at(-across, far, 1)])
+        top = 1.0 if forward else 0.34                        # on the party's own tile only the lowest steps are in sight
+        for k in reversed(range(count)):
+            z0, z1 = near + (far - near) * k / count, near + (far - near) * (k + 1) / count
+            low, high = top * k / count, top * (k + 1) / count
+            for side in (-1, 1):                             # the cheek of the stair where it is seen from beside
+                if (right + side * across) * side < 0:
+                    pygame.draw.polygon(surf, tone(88, z0), [at(side * across, z0, 0), at(side * across, z1, 0), at(side * across, z1, high), at(side * across, z0, high)])
+            if high < 0.5:
+                pygame.draw.polygon(surf, tone(190, z0), [at(-across, z0, high), at(across, z0, high), at(across, z1, high), at(-across, z1, high)])
+            face = [at(-across, z0, high), at(across, z0, high), at(across, z0, low), at(-across, z0, low)]
+            pygame.draw.polygon(surf, tone(134, z0), face)
+            pygame.draw.line(surf, tone(205, z0), face[0], face[1])
+            pygame.draw.line(surf, tone(62, z0), face[3], face[2])
+            for x in (-0.12, 0.16) if k % 2 else (-0.22, 0.04, 0.26):      # joints between the stones
+                pygame.draw.line(surf, tone(96, z0), at(x, z0, high), at(x, z0, low))
+        surf.set_clip(None)
 
     @staticmethod
     def _hole(surf: pygame.Surface, forward: int, right: int, wall: np.ndarray) -> None:

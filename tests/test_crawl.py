@@ -107,6 +107,28 @@ def test_f8_shows_the_plan_and_the_choice_is_kept(app, world):
     assert app.game.delve.pos == (x + FACES[i][0], y + FACES[i][1])
 
 
+def test_n_hides_the_small_plan_and_the_choice_is_kept(app, world):
+    with_plan, corner = _pixels(app), app.crawl.plan_rect.copy()
+    assert corner.w and corner.w * 4 <= app.map_area().w
+    _key(app, pygame.K_n)
+    assert np.abs(_pixels(app).astype(int) - with_plan).mean() > 0.5 and not app.crawl.plan_rect.w
+    assert save.settings()["small_plan"] is False and not App(Game(world)).crawl.show_plan
+    _key(app, pygame.K_n)
+    assert np.array_equal(_pixels(app), with_plan)
+
+
+def test_a_stair_up_rises_to_the_ceiling(app):
+    floor = app.game.delve.floor
+    x, y = floor.up
+    i = next(i for i, (dx, dy) in enumerate(FACES) if floor.tile(x - dx, y - dy) == ".")
+    _stand(app, x - FACES[i][0], y - FACES[i][1], i)
+    view, size = app.game.delve.view(), app.map_area().size
+    seen = pygame.surfarray.array3d(app.crawl._paint(size, view, "crypt")).astype(int)
+    bare = pygame.surfarray.array3d(app.crawl._paint(size, {**view, "features": []}, "crypt"))
+    rows = np.flatnonzero(np.abs(seen - bare).sum(2).any(0))
+    assert rows[0] < seen.shape[1] * 0.4 and rows[-1] > seen.shape[1] * 0.6
+
+
 def test_clicks_turn_walk_and_use_the_plan(app):
     d = app.game.delve
     x, y, i = _passage(d.floor)

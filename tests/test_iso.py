@@ -82,7 +82,7 @@ def test_clicks_find_the_column_that_is_seen(app):
                 a, b = r + da, r + db
                 pos = rect.x + int(scene["sx"][a, b]) + width // 2, rect.y + int(scene["sy"][a, b]) + width // 4
                 in_front = [(a + i, b + j) for i in range(9) for j in range(9) if i + j and abs(i - j) <= 1]
-                if any(scene["high"][q] - scene["high"][a, b] > 0 for q in in_front):
+                if any(scene["high"][q] + scene["lift"][q] - scene["high"][a, b] > (q[0] + q[1] - a - b - 1) * width / 4 for q in in_front):
                     continue                               # something may stand before it
                 dx, dy = iso._to_map(da, db)
                 assert iso.voxel_at(pos) == (game.x + dx, game.y + dy)
@@ -154,3 +154,18 @@ def test_the_goal_of_a_quest_is_marked(world, monkeypatch):
         iso.draw(screen, screen.get_rect())
         changed = np.argwhere(np.abs(pygame.surfarray.array3d(screen).astype(int) - plain).sum(2) > 30)
         assert len(changed) > 60 and abs(changed.mean(0) - (320 - 7 * 16, 280 + 8 - 30)).max() < 40
+
+
+def test_roofs_rise_to_one_ridge(world):
+    iso = IsoMap(Game(world))
+    gable, hip = (0, 0, 8, 5, "along x", 10), (0, 0, 6, 6, "hip", 10)
+    assert [iso._rise(gable, 3, j) for j in range(6)] == [0, 10, 20, 20, 10, 0]
+    assert iso._rise(gable, 0, 2) == iso._rise(gable, 8, 2) == 20      # the ridge runs from end to end
+    assert iso._rise(hip, 0, 3) == 0 and iso._rise(hip, 3, 3) == 30
+
+
+def test_stones_of_a_mountain_differ():
+    from gameui import art
+    from worldgen.data import materials as M
+    tones = {art._STONE[m.key] for m in M.MATERIALS if m.key in art._STONE}
+    assert len(tones) == len(art._STONE)
