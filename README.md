@@ -127,7 +127,13 @@ aktiv, weiter entfernte schlafen. Feindliche Wesen kommen von selbst auf die Gru
 
 **Erschaffung.** Das Spiel beginnt mit der Charaktererschaffung wie in Wizardry: Volk wählen, Bonuspunkte
 würfeln, Klasse nach Mindestwerten, restliche Punkte auf die Attribute verteilen. Bis zu sechs Figuren,
-`Companions` füllt freie Plätze mit fertigen Gefährten. `--quick` überspringt die Erschaffung.
+`Companions` füllt freie Plätze mit fertigen Gefährten, `Dismiss` schickt die gewählte Figur wieder weg.
+`--quick` überspringt die Erschaffung.
+
+**Kleine Gruppen.** Losziehen darf man mit einer bis sechs Figuren. Die Erfahrung eines Kampfs teilen sich alle, die
+ihn überleben, eine kleine Gruppe steigt also schneller auf: zu zweit braucht sie auf Stufe 1 etwa ein Drittel der
+Kämpfe einer Sechsergruppe. Dafür kämpft sie härter. Rudel an der Oberfläche richten sich nicht nach der Gruppe; allein
+sind Rudel der eigenen Stufe ab Stufe 2 fast immer tödlich.
 
 **Startzelle.** Danach wählt der Spieler auf der Weltkarte, wo es losgeht: Sterne markieren die sicheren
 Startorte, `Tab` oder ein Klick wechselt, `Enter` beginnt. Die Weltkarte färbt das Land nach Gefahr und zeigt
@@ -329,6 +335,10 @@ book.to_dict(); book.load(data, party)      # Spielstand
   oder unterliegt, beginnt wieder oben an diesen drei Ebenen, findet bis dahin aber noch leere Räume. Karte, geöffnete Truhen und entschärfte Fallen bleiben.
 - **Rückkehr.** Ein Boss kommt mit seinem Hort nach einer Woche je Gefahrenstufe wieder (`BOSS_RETURN_DAYS`), aber nur für Gruppen, die ihn
   nicht besiegt haben. Mit einer einzigen Gruppe spielt das keine Rolle. Mehrere Gruppen unterscheidet `party.key`.
+- **Gruppengröße.** Kleine Gruppen treffen auf kleinere Rudel, aber nicht im gleichen Maß (`pack_scale`): zwei auf gut die Hälfte,
+  drei auf sieben Zehntel. So bekommt jede Figur mehr Erfahrung als in einer Sechsergruppe. Wer allein kommt, trifft auf ein Sechstel,
+  und Gefallene machen die Rudel im gleichen Maß kleiner. Bosse werden nicht schwächer: zu dritt
+  braucht es dafür etwa drei Stufen mehr als zu sechst.
 - **Themen.** Jeder Dungeon hat eines (`THEMES` in `themes.py`): Insekten, Untote, Goblins und Trolle, Kobolde und Drachen,
   Magma, Frost, Stein, Sturm, Maschinen, Dämonen, Gesetzlose oder wilde Bestien. Es legt fest, welche Arten dort leben, von schwach
   nach stark: Magma beginnt mit Glutkäfern und Magmaechsen und endet über Magmabasilisken und Magmaelementare beim

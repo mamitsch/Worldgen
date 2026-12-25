@@ -1109,18 +1109,23 @@ class App:
         inner = rect.inflate(-20, -20)
         self.text(c.message, (inner.x, inner.y), "body", TEXT, max_width=inner.w)
         buttons = (("Roll bonus", "F2", c.reroll, False), ("Create", "ENTER", self.creation_create, c.full),
-                   ("Companions", "F3", c.fill, c.full), ("Begin", "F5", g.begin_adventure, not c.members))
-        bw = (inner.w - 18) // 4
+                   ("Companions", "F3", c.fill, c.full), ("Dismiss", "F4", self.creation_dismiss, not c.members), ("Begin", "F5", g.begin_adventure, not c.members))
+        bw = (inner.w - 24) // 5
         for k, (label, key, run, dim) in enumerate(buttons):
             self.button(pygame.Rect(inner.x + k * (bw + 6), inner.y + 30, bw, 52), label, lambda _pos, run=run: run(),
                         hint=key, dim=dim)
-        self.text("Type to change the name. Companions fills the empty places with ready-made characters.",
-                  (inner.x, inner.y + 94), "small", DIM, max_width=inner.w)
+        self.text(c.advice, (inner.x, inner.y + 92), "small", TEXT, max_width=inner.w)
+        self.text("Type to change the name. Companions fills empty places, Dismiss removes one.",
+                  (inner.x, inner.y + 110), "small", DIM, max_width=inner.w)
 
     def creation_create(self) -> None:
         c = self.game.creation
         if c.create() is not None:
             self.game.active = len(c.members) - 1
+
+    def creation_dismiss(self) -> None:
+        self.game.creation.dismiss(self.game.active)
+        self.game.refresh()
 
     def creation_key(self, event: pygame.event.Event) -> None:
         c = self.game.creation
@@ -1130,6 +1135,8 @@ class App:
             c.reroll()
         elif event.key == pygame.K_F3:
             c.fill()
+        elif event.key == pygame.K_F4:
+            self.creation_dismiss()
         elif event.key == pygame.K_F5:
             self.game.begin_adventure()
         elif event.key == pygame.K_TAB:
