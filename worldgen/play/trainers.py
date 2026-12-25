@@ -104,7 +104,7 @@ class School:
             if why is None and t is not None and not t.trainer:
                 why = "needs no trainer yet"
             rows.append({"key": key, "name": SKILL_BY_KEY[key].name, "price": self.fee, "affordable": self.fee <= gold,
-                         "points": t.price if t else 0, "tier": t.name if t else TIERS[-1].name, "obstacle": why})
+                         "points": ch.tier_price(key), "tier": t.name if t else TIERS[-1].name, "obstacle": why})
         return rows
 
     def teach(self, party, ch, skill: str) -> Receipt:

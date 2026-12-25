@@ -104,6 +104,15 @@ class Actor:
         """Percent chance that a hit kills outright, before the target's level counts."""
         return 0
 
+    def dao_mod(self, key: str) -> int:
+        """Bonus of the elementary Dao, see ``dao``."""
+        return 0
+
+    @property
+    def wound(self) -> str:
+        """The harm this actor's killing blow leaves on a foe that survives it."""
+        return R.WEAKENED
+
     @property
     def deathless(self) -> bool:
         """Bosses and unique monsters: no single blow or spell kills them outright, it wounds them."""

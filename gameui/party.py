@@ -102,6 +102,11 @@ class Character:
     skill_points: int = 0
     spell_picks: int = 0
     can_level_up: bool = False
+    roots: tuple = ()               # names of the strong and the weak root
+    element: str | None = None      # the elementary Dao
+    path: str | None = None
+    element_waits: bool = False     # may be chosen now, on the level-up screen
+    path_waits: bool = False        # may be chosen now, in a temple
 
     @property
     def alive(self) -> bool:
@@ -110,7 +115,7 @@ class Character:
     @property
     def owes_choices(self) -> bool:
         """A level is waiting, a new skill tier can be opened or a spell chosen."""
-        return self.alive and (self.can_level_up or self.spell_picks > 0
+        return self.alive and (self.can_level_up or self.spell_picks > 0 or self.element_waits
                                or any(s.trainable and (s.obstacle is None or s.branch_options) for s in self.skills))
 
     @property
@@ -152,7 +157,8 @@ def view(ch: "rpg.Character", extra: list[Item] | None = None) -> Character:
         items + list(extra or []), worn, [nice(c) for c in s["conditions"]],
         [f"{a['name']} {a['damage']}, {a['to_hit']}% to hit" + (f", {a['attacks']} attacks" if a["attacks"] > 1 else "")
          for a in s["attacks"]],
-        ammo, s["skill_points"], s["spell_picks"], s["can_level_up"])
+        ammo, s["skill_points"], s["spell_picks"], s["can_level_up"], tuple(s["roots"]), s["element"], s["path"],
+        s["element_waits"], s["path_waits"])
 
 
 def describe_item(it) -> str:

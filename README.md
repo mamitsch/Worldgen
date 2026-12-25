@@ -553,6 +553,7 @@ use_item_outside_combat(vi, "heal_potion")           # Trank oder Schriftrolle i
 | `rpg/skills.py` | 34 Skills: Waffen, Körper, Wissen, persönliche Skills |
 | `rpg/tiers.py` | Skill-Stufen: Obergrenze, Preis, Mindeststufe |
 | `rpg/branches.py` | zwei Versionen je Skill auf Master |
+| `rpg/dao.py` | Wurzeln, Elemente und Pfade |
 | `rpg/spells.py` | 96 Zauber in 6 Reichen und 4 Zauberbüchern, Machtstufen 1 bis 7 |
 | `rpg/items.py` | Waffen, Rüstungen, Munition, Tränke, Bomben, Schriftrollen, Stäbe, Schmuck; Startausrüstung je Klasse |
 | `rpg/loot.py` | Beute der Besiegten und Schatztruhen nach Stufe |
@@ -629,6 +630,13 @@ Versteck, ab Master gegen jeden.
 **Verzweigungen** (`rpg/branches.py`). Auf Master wählt die Figur eine von zwei Versionen, die andere bleibt zu:
 Sword (Duelist, Cleaver), Ninjutsu (Assassin, Ghost), Kirijutsu (Headsman, Nerve Strike), Thaumaturgy (Blast,
 Lance), Theology (Mercy, Wrath), Alchemy (Lingering, Caustic), Theosophy (Dominion, Mindblade).
+
+**Dao** (`rpg/dao.py`). Jede Figur hat eine starke und eine schwache Wurzel, bei der Erschaffung gewürfelt nach Volk
+und Attributen. Ab Stufe 4 wählt sie eins von acht Elementen mit kleinem Bonus: Die starke Wurzel verdoppelt ihn, unter
+der schwachen wächst Übung nur halb so schnell. Das Element bestimmt auch, was die schwere Wunde eines Bosses
+hinterlässt. Ab Stufe 8 kommt im Tempel einer von neun Pfaden dazu: Seine Skills öffnen Stufen um ein Fünftel
+billiger und wachsen anderthalbmal so schnell. Wechseln kostet 10 Skillpunkte, geht beim Element nicht zum
+Gegenpol und beim Pfad nur zu einem verwandten; Shadow (Ninjutsu) und Severing Edge (Kirijutsu) sind es nie.
 
 **Automatischer Aufstieg.** Er öffnet zuerst Stufen und spart auf die nächste. Reine Zauberer lernen
 neben Kampfzaubern auch Knock-Knock, Divine Trap, Detect Secret und Levitate. Levitate ist wie im Original

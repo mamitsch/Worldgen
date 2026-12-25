@@ -61,8 +61,9 @@ def grievous_wound(target: Actor, amount: int, actor: Actor, ev: list, rng, rule
     """What a killing blow does to a foe too mighty to die of it: heavy damage and a harm that hampers it."""
     ev.append(Event("wound", actor, target, amount, f"{actor.name} wounds {target.name} grievously for {amount} more!"))
     apply_damage(target, amount, actor, ev, rng)
-    if target.alive and R.WEAKENED not in target.immune:
-        inflict(target, R.WEAKENED, rules.wound_turns + actor.skill("kirijutsu") // 25, 1 + actor.level // 5, actor, ev)
+    harm = next((c for c in (actor.wound, R.WEAKENED) if c not in target.immune), None)
+    if target.alive and harm:
+        inflict(target, harm, rules.wound_turns + actor.skill("kirijutsu") // 25, 1 + actor.level // 5, actor, ev)
 
 
 def apply_damage(target: Actor, amount: int, actor: Actor | None, ev: list, rng, what: str = "") -> int:

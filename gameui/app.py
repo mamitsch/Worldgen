@@ -533,6 +533,11 @@ class App:
             self.bar(pygame.Rect(r.x + 96, ya + 4, col - 96 - 34, 10), v, 20, ACCENT)
             self.text(str(v), (r.x + col, ya), "body", TEXT, "right")
             ya += 20
+        dao = "none yet" if not c.element else c.element + (f" and {c.path}" if c.path else "")
+        for label, value in (("Dao", dao), ("Roots", f"{c.roots[0]}, weak in {c.roots[1]}" if c.roots else "")):
+            self.text(label, (r.x, ya), "body", DIM)
+            self.text(value, (r.x + col, ya), "body", TEXT, "right", max_width=col - 50)
+            ya += 20
         for realm in REALMS:
             cur, top = c.spell_points.get(realm, [0, 0])
             self.text(realm, (x2, yb), "body", DIM if top else (90, 84, 74))
@@ -1063,6 +1068,7 @@ class App:
             self.paragraph("The whole party pays. The raised wake with half their hit points." if rows else
                            f"Nobody in the party has fallen. {town.temple.terms}",
                            x2, yy + 6, w2, "small", DIM)
+            self.draw_shrine(x2, yy + 66, w2, area.bottom)
             return
         if g.town_service == "school":
             self.text(f"Lessons for {g.character.name}", (x2, y), "bold", ACCENT)
@@ -1132,6 +1138,33 @@ class App:
                           "right")
             yy += rh
 
+    def draw_shrine(self, x: int, y: int, w: int, bottom: int) -> None:
+        """The part of a temple where the active member finds or changes the Dao."""
+        g, c, m = self.game, self.game.character, self.game.member
+        self.text(f"The Dao of {c.name}", (x, y), "bold", ACCENT)
+        y += 24
+        rows = [("path", p.key, f"Path of {p.name}", ", ".join(rpg.SKILL_BY_KEY[s].name for s in p.skills)) for p in m.path_options()]
+        if c.element is None or not rows:
+            self.paragraph("The shrine is silent. An element is chosen at level 4, on the level-up screen, and a path "
+                           "here from level 8 on.", x, y, w, "small", DIM)
+            return
+        if c.path is not None:
+            rows += [("element", e.key, f"Dao of {e.name}", e.text) for e in m.element_options()]
+            y = self.paragraph(f"{c.element} and {c.path}. Turning to another path or element costs {rpg.CHANGE_PRICE} skill "
+                               f"points; {c.name} has {c.skill_points}.", x, y, w, "small", DIM) + 4
+        else:
+            y = self.paragraph("The skills of a path cost a fifth less and grow half again as fast.", x, y, w, "small", DIM) + 4
+        rh = max(20, min(38, (bottom - y - 6) // len(rows)))
+        for kind, key, name, text in rows:
+            row = pygame.Rect(x, y, w, rh - 2)
+            self.list_row(row, False, lambda _pos, kind=kind, key=key: g.follow(kind, key))
+            self.text(name, (row.x + 6, row.y + 1), "body", TEXT if c.path is None or c.skill_points >= rpg.CHANGE_PRICE else DIM)
+            if rh >= 36:
+                self.text(text, (row.x + 6, row.y + 18), "small", DIM, max_width=w - 12)
+            else:
+                self.text(text, (row.x + 170, row.y + 3), "small", DIM, max_width=w - 176)
+            y += rh
+
     def draw_levelup(self, rect: pygame.Rect, area: pygame.Rect) -> None:
         g = self.game
         c, m = g.character, g.member
@@ -1158,6 +1191,18 @@ class App:
                 self.paragraph(b["text"].capitalize() + ".", row.x + 8, row.y + 22, half - 16, "small", TEXT)
                 y2 = row.bottom + 6
             self.text("The other version stays closed.", (x2, y2), "small", DIM)
+        elif c.element_waits:
+            self.text("Choose an elementary Dao", (x2, y), "bold", ACCENT)
+            y2 = y + 24
+            for e in m.element_options():
+                row = pygame.Rect(x2, y2, half, 38)
+                self.list_row(row, False, lambda _pos, key=e.key: g.follow("element", key))
+                self.text(e.name, (row.x + 8, row.y + 1), "body", ACCENT)
+                root = "strong root: double bonus" if e.key == m.roots[0] else "weak root: slow practice" if e.key == m.roots[1] else ""
+                self.text(root, (row.right - 6, row.y + 2), "small", ACCENT if e.key == m.roots[0] else DIM, "right")
+                self.text(e.text, (row.x + 8, row.y + 19), "small", TEXT, max_width=half - 12)
+                y2 += 40
+            self.paragraph("It can be joined with a path in a temple from level 8 on.", x2, y2 + 4, half, "small", DIM)
         else:
             self.text("New spells", (x2, y), "bold", ACCENT)
             self.text(f"{c.spell_picks} picks", (x2 + half, y), "body", ACCENT if c.spell_picks else DIM, "right")
@@ -1183,7 +1228,7 @@ class App:
         yy = y + len(skills) * rh + 6
         for s in waiting[:max(0, (area.bottom - yy) // 34)]:
             yy = self.paragraph(f"{s.name}: a master lives in {g.trainer_hint(s.key)}.", x + 6, yy, half - 6, "small", ACCENT) + 2
-        if choice is not None:
+        if choice is not None or c.element_waits:
             return
         spells = m.learnable_spells()
         if not spells:

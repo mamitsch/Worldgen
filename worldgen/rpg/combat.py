@@ -446,7 +446,7 @@ class Encounter:
         through armour or hide? The manual gives the modifiers of the attack modes, not the roll."""
         rules = self.rules
         step = R.ATTACK_MODES.get(mode or prof.mode, (0, 0, 0))[1] + actor.strength(R.ENCHANTED)
-        v = 100 - rules.penetrate_per_ac * (10 - target.armor_class()) + R.MODE_STEP * step
+        v = 100 - rules.penetrate_per_ac * (10 - target.armor_class()) + R.MODE_STEP * step + actor.dao_mod("pierce")
         return int(clamp(v, rules.penetrate_min, 100))
 
     def _attack(self, actor: Actor, action: Attack, friendly_fire: bool = False) -> None:
@@ -530,7 +530,7 @@ class Encounter:
                         mult *= rules.backstab_damage + (actor.branch("ninjutsu") == "assassin")
                     if berserk:
                         mult *= 2
-                    dmg *= mult
+                    dmg = max(1, dmg * mult - target.dao_mod("guard"))
                     self._say("hit", actor, target, dmg, f"{actor.name} {_verb(mode)} {target.name} for {dmg}.", mode)
                     if prof.skill and actor.is_worthy(target, rules) and actor.use_skill(prof.skill, rng, rules):
                         self._say("skill", actor, amount=1, text=f"{actor.name} improves in {prof.skill.replace('_', ' ')}.", detail=prof.skill)
@@ -569,7 +569,7 @@ class Encounter:
         if self.rng.randint(1, 100) > self.to_hit_chance(actor, target, prof) \
                 or self.rng.randint(1, 100) > self.penetrate_chance(actor, target, prof, prof.mode):
             return self._say("miss", actor, target, text=f"{actor.name} misses {target.name}.", detail=prof.mode)
-        dmg = max(1, prof.dice.roll(self.rng))
+        dmg = max(1, prof.dice.roll(self.rng) - target.dao_mod("guard"))
         self._say("hit", actor, target, dmg, f"{actor.name} {_verb(prof.mode)} {target.name} for {dmg}.", prof.mode)
         apply_damage(target, dmg, actor, self._ev, self.rng)
 
@@ -793,7 +793,8 @@ class Encounter:
         rung = getattr(actor, "stealth", -1)
         if not opening and rung < IN_COMBAT:
             return self._say("lost", actor, text=f"{actor.name} finds no cover.")
-        chance = 25 + actor.skill("ninjutsu") // 2 + actor.level * 2 + 2 * (actor.attr("spd") - 10)
+        chance = 25 + actor.skill("ninjutsu") // 2 + actor.level * 2 + 2 * (actor.attr("spd") - 10) \
+            + actor.dao_mod("hide")
         if not opening and rung >= HIDE_AND_STRIKE and self._pick_target(actor, None, R.SHORT):
             self._attack(actor, Attack())                # a grandmaster strikes and is gone in one move ...
             chance = min(chance, 95) - self.rules.vanish_penalty        # ... which is harder than hiding alone
