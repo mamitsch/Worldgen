@@ -448,7 +448,8 @@ class Delve:
 
     def _start_fight(self, pack: Pack, share: float = 1.0) -> list[Note]:
         groups = spawn_pack(pack, self.rng, len(self.alive), share)
-        self.fight = Encounter(self.party, groups, rng=random.Random(self.rng.getrandbits(48)))
+        self.fight = Encounter(self.party, groups, rng=random.Random(self.rng.getrandbits(48)),
+                               dark=pack.kind != BOSS)          # a boss's hall is lit
         self.fight_pack = pack
         count = sum(len(g) for g in groups)
         if pack.kind == BOSS:

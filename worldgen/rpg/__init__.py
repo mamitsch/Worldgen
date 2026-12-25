@@ -8,6 +8,7 @@
     fight.round({party.members[1]: Cast("sleep", 1, 0)})
     result = fight.run()
 """
+from .branches import BRANCH_BY_KEY, BRANCHES, Branch
 from .character import (Character, LevelUp, Party, create_character, create_party, eligible_classes,
                         points_needed, roll_bonus_points, starting_attributes)
 from .classes import CLASS_BY_KEY, CLASSES, CharacterClass

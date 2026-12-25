@@ -12,13 +12,14 @@ from dataclasses import dataclass, field
 from ..core import py_rng
 from . import rules as R
 from .actor import Actor, AttackProfile
+from .branches import BRANCH_BY_KEY, Branch, branches_of
 from .classes import CLASS_BY_KEY, CharacterClass, character_class
 from .items import ITEM_BY_KEY, SLOTS, STARTING_KIT, STARTING_STACKS, Item, item as get_item
 from .races import RaceProfile, profile as race_profile
 from .rules import ATTRIBUTES, DEFAULT_RULES, REALMS, Dice, Rules, clamp, stat_bonus
 from .skills import PERSONAL_SKILL_LEVEL, SKILL_BY_KEY, SKILLS
 from .spells import SPELL_BY_KEY, Spell, spell as get_spell, spells_of
-from .tiers import TIERS, Tier, tier_for
+from .tiers import EXPERT, IN_COMBAT, MASTER, STEALTH_START, TIERS, Tier, tier_for
 
 # realm that resists what a weapon or its ammunition inflicts
 _CONDITION_REALM = {R.POISONED: "air", R.STONED: "earth", R.PARALYZED: "water", R.BLINDED: "fire",
@@ -98,6 +99,7 @@ class Character(Actor):
         self.attributes = dict(race_profile(race).attributes, kar=10)
         self.skills: dict[str, int] = {}
         self.tiers: dict[str, int] = {}         # tier opened per skill, see ``tiers``; missing: the first
+        self.branches: dict[str, str] = {}      # version chosen per skill, see ``branches``
         self.spells: set[str] = set()
         self.sp: dict[str, list[int]] = {r: [0, 0] for r in REALMS}
         self.equipment: dict[str, Item | None] = {s: None for s in SLOTS}
@@ -217,11 +219,21 @@ class Character(Actor):
         swings = 1 + (reach >= 18) + (reach >= 26)
         return min(attacks, rules.max_attacks), min(swings, rules.max_swings)
 
-    def _crit(self) -> int:
-        """Kirijutsu: a fifth of a percent per point, 20 % at 100; the Ninja has 5 % more."""
-        if "critical" not in self.abilities:
+    def killing_blow(self, helpless: bool = False, hidden: bool = False) -> int:
+        """Kirijutsu: a fifth of a percent per point, 20 % at 100; the Ninja has 5 % more. Basic works
+        only on helpless foes, Expert also out of hiding, Master on everyone."""
+        tier = self.skill_tier("kirijutsu")
+        if "critical" not in self.abilities or not (helpless or tier >= MASTER or (hidden and tier >= EXPERT)):
             return 0
         return self.skill("kirijutsu") // 5 + (5 if "ninja_crit" in self.abilities else 0)
+
+    @property
+    def stealth(self) -> int:
+        """How far the character is on the Ninjutsu ladder (``tiers.IN_DARKNESS`` ...), -1 without it."""
+        if "hide" not in self.abilities:
+            return -1
+        tier = self.skill_tier("ninjutsu")
+        return max(tier, min(IN_COMBAT, tier + STEALTH_START.get(self.cls_key, 0)))
 
     def _weapon_profile(self, w: Item, rules: Rules, offhand=False) -> AttackProfile:
         skill = self.skill(w.skill)
@@ -232,7 +244,7 @@ class Character(Actor):
         to_hit = w.to_hit + 5 * w.bonus + skill // 3 - (10 if offhand else 0)
         if w.reach >= R.THROWN:
             to_hit += self.skill("eagle_eye") // 5
-        crit = w.crit + self._crit()
+        crit = w.crit
         plus = w.damage.bonus + w.bonus + self.damage_bonus()
         cond, chance, uses = w.condition, w.chance, None
         if w.ammo:
@@ -300,8 +312,7 @@ class Character(Actor):
             dice = Dice(1, 3, self.damage_bonus())
         if "natural_weapons" in self.abilities:
             dice = Dice(dice.n, dice.sides, dice.bonus + 2)
-        crit = self._crit()
-        return AttackProfile("Hands & Feet", dice, "punch", "hands_feet", skill // 3, R.SHORT, attacks, swings, crit)
+        return AttackProfile("Hands & Feet", dice, "punch", "hands_feet", skill // 3, R.SHORT, attacks, swings)
 
     def attack_profiles(self, rules: Rules | None = None) -> list[AttackProfile]:
         rules = rules or self.rules
@@ -452,6 +463,29 @@ class Character(Actor):
         self.tiers[skill] = self.skill_tier(skill) + 1
         return t
 
+    def branch_options(self, skill: str) -> tuple[Branch, ...]:
+        """The versions of a skill still to choose from: two at Master, none before or after the choice."""
+        if skill in self.branches or self.skill_tier(skill) < MASTER or not self.may_learn(skill):
+            return ()
+        return branches_of(skill)
+
+    def choose_branch(self, key: str) -> Branch:
+        b = BRANCH_BY_KEY[key]
+        if b not in self.branch_options(b.skill):
+            raise ValueError(f"{b.name} is not open to {self.name}")
+        self.branches[b.skill] = key
+        return b
+
+    def branch(self, skill: str) -> str | None:
+        return self.branches.get(skill)
+
+    def spell_mods(self, spell: Spell) -> dict:
+        mods = {}
+        for book in spell.books:
+            if book in self.branches:
+                mods.update(BRANCH_BY_KEY[self.branches[book]].mods)
+        return mods
+
     def use_skill(self, key: str, rng, rules: Rules | None = None, lessons: int = 1) -> bool:
         """Practice: skills that grow by use may improve by one per lesson. True if one did."""
         rules = rules or self.rules
@@ -488,6 +522,8 @@ class Character(Actor):
             for s in mine:
                 while self.tier_obstacle(s) is None:
                     self.open_tier(s)
+                if self.branch_options(s):
+                    self.choose_branch(rng.choice(self.branch_options(s)).key)
             # keep the price of the gate the character will stand at soon
             soon = [t.price for s in mine if (t := self.next_tier(s)) and self.highest_level >= t.level - 1
                     and self.skill(s) >= self.skill_ceiling(s) - 6]
@@ -805,7 +841,9 @@ class Character(Actor):
         t = self.next_tier(key)
         return {"tier": TIERS[self.skill_tier(key)].name, "cap": self.skill_ceiling(key),
                 "by_study": SKILL_BY_KEY[key].by_study, "next_tier": t.name if t else None,
-                "next_price": t.price if t else 0, "obstacle": self.tier_obstacle(key)}
+                "next_price": t.price if t else 0, "obstacle": self.tier_obstacle(key),
+                "branch": BRANCH_BY_KEY[self.branches[key]].name if key in self.branches else None,
+                "branch_options": [{"key": b.key, "name": b.name, "text": b.text} for b in self.branch_options(key)]}
 
     def sheet(self) -> dict:
         """The character as plain data, for a user interface or JSON."""

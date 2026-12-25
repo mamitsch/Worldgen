@@ -66,6 +66,8 @@ class Skill:
     next_tier: str | None = None
     next_price: int = 0
     obstacle: str | None = None     # what keeps the next tier shut; None: it can be opened now
+    branch: str | None = None       # the chosen version of the skill
+    branch_options: tuple = ()      # versions still to choose from: {"key", "name", "text"}
 
     @property
     def studied(self) -> bool:
@@ -109,7 +111,7 @@ class Character:
     def owes_choices(self) -> bool:
         """A level is waiting, a new skill tier can be opened or a spell chosen."""
         return self.alive and (self.can_level_up or self.spell_picks > 0
-                               or any(s.trainable and s.obstacle is None for s in self.skills))
+                               or any(s.trainable and (s.obstacle is None or s.branch_options) for s in self.skills))
 
     @property
     def has_choices(self) -> bool:
@@ -143,7 +145,8 @@ def view(ch: "rpg.Character", extra: list[Item] | None = None) -> Character:
         {ATTRIBUTE_NAMES[k]: v for k, v in s["attributes"].items()},
         {k.capitalize(): list(v) for k, v in s["spell_points"].items()},
         [Skill(k["name"], k["category"].capitalize(), k["value"], k["key"], ch.may_learn(k["key"]),
-               k["tier"], k["cap"], k["by_study"], k["next_tier"], k["next_price"], k["obstacle"]) for k in s["skills"]],
+               k["tier"], k["cap"], k["by_study"], k["next_tier"], k["next_price"], k["obstacle"],
+               k["branch"], tuple(k["branch_options"])) for k in s["skills"]],
         [Spell(p["name"], p["realm"].capitalize(), p["level"], p["cost"], p["description"], p["key"], p["max_power"],
                p["target"]) for p in s["spells"]],
         items + list(extra or []), worn, [nice(c) for c in s["conditions"]],

@@ -26,6 +26,12 @@ TIERS: tuple[Tier, ...] = (
 BASIC, EXPERT, MASTER, GRANDMASTER = range(4)
 
 
+# Ninjutsu ladder: what a tier lets a hider do. A class can start further up (``STEALTH_START``),
+# but only the tiers themselves lead beyond hiding in combat.
+IN_DARKNESS, BEFORE_COMBAT, IN_COMBAT, HIDE_AND_STRIKE = range(4)
+STEALTH_START = {"ninja": 2, "thief": 1}
+
+
 def tier_for(value: int) -> int:
     """The lowest tier that allows a skill of this value."""
     return next((i for i, t in enumerate(TIERS) if value <= t.cap), len(TIERS) - 1)

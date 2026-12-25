@@ -96,8 +96,9 @@ _COND_TEXT = {"armormelt": "left with softened armour", "antimagic": "wrapped in
 
 
 def cast(caster: Actor, spell: Spell, power: int, targets: list[Actor], rng, rules: Rules = DEFAULT_RULES,
-         free: bool = False, encounter=None, check: bool = True) -> list[Event]:
+         free: bool = False, encounter=None, check: bool = True, splash: tuple = ()) -> list[Event]:
     """Cast ``spell`` at ``power`` on ``targets``. ``free`` for items: no cost, no fizzle.
+    ``splash``: further foes a damage spell reaches when the caster knows how to spread it.
 
     Returns the events. Spell points are spent even when the spell fizzles.
     """
@@ -128,23 +129,26 @@ def cast(caster: Actor, spell: Spell, power: int, targets: list[Actor], rng, rul
             ev.append(Event("skill", caster, None, 1, f"{caster.name} improves in Oratory.", "oratory"))
     ev.append(Event("cast", caster, None, power, f"{caster.name} casts {spell.name}" + (f" (power {power})" if power > 1 else "") + ".", spell.key))
     kind = spell.kind
+    mods = caster.spell_mods(spell)
 
     if kind in ("damage", "drain"):
         dice = Dice.parse(p["dice"])
-        for t in targets:
+        strength = mods.get("damage", 1) * (mods.get("single", 1) if spell.target == "one" else 1)
+        pierce = mods.get("pierce", 1) if spell.target == "one" or "damage" in mods else 1
+        for t in list(targets) + list(splash):
             if not t.alive:
                 continue
             if p.get("kinds") and not (set(p["kinds"]) & t.kinds):
                 ev.append(Event("no_effect", caster, t, text=f"{spell.name} does nothing to {t.name}."))
                 continue
-            dmg = dice.roll(rng, power)
+            dmg = max(1, round(dice.roll(rng, power) * strength * (mods.get("splash", 1) if t in splash else 1)))
             r = t.resist(spell.realm)
             if r >= 100:
                 ev.append(Event("resist", caster, t, text=f"{t.name} is unharmed.", detail=spell.key))
                 continue
             if r < 0:
                 dmg = dmg * (100 - r) // 100
-            elif rng.randint(1, 100) <= resist_chance(t, caster, spell, power):
+            elif rng.randint(1, 100) <= resist_chance(t, caster, spell, power) * pierce:
                 dmg = (dmg + 1) // 2
             ev.append(Event("spell_damage", caster, t, dmg, f"{t.name} takes {dmg} {spell.realm} damage.", spell.key))
             apply_damage(t, dmg, caster, ev, rng)
@@ -153,7 +157,7 @@ def cast(caster: Actor, spell: Spell, power: int, targets: list[Actor], rng, rul
                 if healed:
                     ev.append(Event("heal", caster, caster, healed, f"{caster.name} drains {healed} hit points."))
             cond = p.get("condition")
-            if cond and t.alive and rng.randint(1, 100) <= p.get("chance", 100):
+            if cond and t.alive and rng.randint(1, 100) <= p.get("chance", 100) + mods.get("chance", 0):
                 if cond == "random":
                     cond = rng.choice(RANDOM_MALADIES)
                 if rng.randint(1, 100) > resist_chance(t, caster, spell, power, 15):
@@ -166,10 +170,10 @@ def cast(caster: Actor, spell: Spell, power: int, targets: list[Actor], rng, rul
             cond = p["condition"]
             if cond == "random":
                 cond = rng.choice(RANDOM_MALADIES)
-            if rng.randint(1, 100) <= resist_chance(t, caster, spell, power, 15):
+            if rng.randint(1, 100) <= resist_chance(t, caster, spell, power, 15 - mods.get("condition", 0)):
                 ev.append(Event("resist", caster, t, text=f"{t.name} resists.", detail=spell.key))
                 continue
-            inflict(t, cond, Dice.parse(p["turns"]).roll(rng) + power // 2, power, caster, ev)
+            inflict(t, cond, Dice.parse(p["turns"]).roll(rng) + power // 2 + mods.get("turns", 0), power, caster, ev)
 
     elif kind == "kill":
         for t in targets:
@@ -178,7 +182,7 @@ def cast(caster: Actor, spell: Spell, power: int, targets: list[Actor], rng, rul
             if p.get("kinds") and not (set(p["kinds"]) & t.kinds) or set(p.get("immune", ())) & t.kinds:
                 ev.append(Event("no_effect", caster, t, text=f"{spell.name} does nothing to {t.name}."))
                 continue
-            base = 45 + p.get("penalty", 0) - p.get("bonus", 0)
+            base = 45 + p.get("penalty", 0) - p.get("bonus", 0) - mods.get("kill", 0)
             if rng.randint(1, 100) <= resist_chance(t, caster, spell, power, base):
                 ev.append(Event("resist", caster, t, text=f"{t.name} resists.", detail=spell.key))
                 if p.get("otherwise"):
@@ -189,7 +193,7 @@ def cast(caster: Actor, spell: Spell, power: int, targets: list[Actor], rng, rul
     elif kind == "heal":
         dice = Dice.parse(p["dice"])
         for t in targets:
-            n = t.heal(dice.roll(rng, power))
+            n = t.heal(round(dice.roll(rng, power) * mods.get("heal", 1)))
             if t.alive:
                 ev.append(Event("heal", caster, t, n, f"{t.name} recovers {n} hit points.", spell.key))
 
