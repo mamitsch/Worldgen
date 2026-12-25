@@ -336,3 +336,128 @@ def test_an_experienced_party_can_finish_a_dungeon():
         assert delve.over in ("left", "defeat") and delve.fight is None
         done += any(n.kind == "boss_slain" for n in notes) and delve.over == "left"
     assert done >= 4
+
+
+# ------------------------------------------------------- skills, classes, spells
+def chest_here(delve, **kw):
+    x, y = delve.pos
+    delve.floor.chests = {(x, y): Chest(0, x, y, 3, **{"difficulty": 45, **kw})}
+    return delve.floor.chests[(x, y)]
+
+
+def member(delve, cls):
+    return next(m for m in delve.members if m.cls.key == cls)
+
+
+@pytest.mark.parametrize("action", ["inspect chest", "disarm chest", "pick lock"])
+def test_class_and_skill_decide_who_opens_a_chest(quiet, action):
+    chest_here(quiet, trap="blades", locked=True)
+    odds = {o["who"]: o["chance"] for o in quiet.odds(action)}
+    assert quiet.odds(action)[0]["who"] == "Pip" and quiet.odds(action)[0]["skill"] == "skulduggery"
+    assert odds["Pip"] >= odds["Brenna"] + 30                   # a thief against a fighter of the same level
+    thief = member(quiet, "thief")
+    before = odds["Pip"]
+    thief.skills["skulduggery"] -= 10
+    assert before - quiet.odds(action)[0]["chance"] == 10       # a point of skill is a percent
+
+
+def test_thief_and_ranger_notice_traps_before_they_go_off():
+    def noticed(specs, n=120):
+        hits = 0
+        for t in range(n):
+            d = generate_dungeon(11, 1, 3)
+            delve = Delve(d, create_party(specs, seed=1), seed=t)
+            f, (x, y) = delve.floor, delve.pos
+            f.packs, f.wandering, f.traps = {}, [], {(x + 1, y): Trap("dart", x + 1, y, 45)}
+            hits += delve.move(1, 0)[0].kind == "trap_found"
+        return hits / n
+    plain = noticed([("A", "dwarf", "fighter"), ("B", "dwarf", "fighter")])
+    assert noticed([("A", "dwarf", "fighter"), ("P", "hobbit", "thief")]) > plain + 0.15
+    assert noticed([("A", "dwarf", "fighter"), ("Y", "elf", "ranger")]) > plain + 0.15
+
+
+def test_only_a_clumsy_hand_sets_the_trap_off(quiet):
+    def fumbles(m, n=150):
+        out = 0
+        for _ in range(n):
+            quiet.here.safe_chests.clear()
+            chest_here(quiet, trap="blades")
+            out += quiet.disarm_chest(m)[0].kind == "fumble"
+            for o in quiet.members:
+                o.hp = o.max_hp
+        return out / n
+    thief = member(quiet, "thief")
+    thief.skills["skulduggery"] = 40
+    assert fumbles(member(quiet, "fighter")) > 0.25 and fumbles(thief) < 0.05
+
+
+def caster(quiet, cls, *spells):
+    m = member(quiet, cls)
+    for k in spells:
+        m.learn_spell(k, force=True)
+    for pool in m.sp.values():
+        pool[:] = [200, 200]
+    return m
+
+
+def test_knock_knock_opens_locks(quiet):
+    mage = caster(quiet, "mage", "knock_knock")
+    c = chest_here(quiet, locked=True, trap="needle")
+    assert next(s for s in quiet.spells() if s["spell"] == "knock_knock")["useful"]
+    for _ in range(20):
+        quiet.cast(mage, "knock_knock")
+        if c.id in quiet.here.open_locks:
+            break
+    assert c.id in quiet.here.open_locks and c.id not in quiet.here.safe_chests      # the trap is still there
+    x, y = quiet.pos
+    quiet.floor.chests = {}
+    row = quiet.floor.grid[y - 1]
+    quiet.floor.grid[y - 1] = row[:x] + LOCKED + row[x + 1:]
+    for _ in range(20):
+        quiet.cast(mage, "knock_knock")
+    assert quiet.passable(x, y - 1)
+
+
+def test_divine_trap_never_lies(quiet):
+    priest = caster(quiet, "priest", "divine_trap")
+    for trap in ("stunner", None):
+        quiet.here.divined.clear()
+        c = chest_here(quiet, trap=trap)
+        for _ in range(20):
+            notes = quiet.cast(priest, "divine_trap")
+            if notes[-1].kind == "inspected":
+                break
+        assert notes[-1].data["guess"] == trap and quiet.here.inspected[c.id] == trap
+        assert all(quiet.inspect_chest(member(quiet, "fighter"))[0].data["guess"] == trap for _ in range(20))
+
+
+def test_detect_secret_and_levitate(quiet):
+    mage = caster(quiet, "mage", "detect_secret", "levitate")
+    x, y = quiet.pos
+    quiet.floor.traps = {(x + 1, y): Trap("pit", x + 1, y, 1000)}
+    assert "trap_found" in [n.kind for n in quiet.cast(mage, "detect_secret")]
+    assert "floating" in [n.kind for n in quiet.cast(mage, "levitate")]
+    assert "floated" in [n.kind for n in quiet.move(1, 0)]
+    assert all(m.hp == m.max_hp for m in quiet.members) and (x + 1, y) not in quiet.here.spent_traps
+
+
+# ------------------------------------------------------- the first floor
+def test_first_floor_has_smaller_packs_of_the_same_level():
+    for kind in (STANDARD, HORDE):
+        full = [make_pack(py_rng("p", t), 0, 0, kind, 2, "lair") for t in range(200)]
+        small = [make_pack(py_rng("p", t), 0, 0, kind, 2, "lair", 0.6) for t in range(200)]
+        assert [p.level for p in full] == [p.level for p in small]
+        share = sum(p.groups[0][2] for p in small) / sum(p.groups[0][2] for p in full)
+        assert 0.5 <= share <= 0.8, (kind, share)
+
+
+def test_sign_at_the_entrance(world):
+    town = next(s for s in dungeon_sites(world) if s.ruined is None and s.kind == "capital")
+    frontier = Frontier(world, None, GameClock())
+    book = DungeonBook(world, frontier, frontier.clock)
+    frontier.start(*book.entrance(town))
+    sign = book.sign(town, party_at(1))
+    assert "recommended from level 2" in sign["text"] and not sign["ready"] and not sign["visited"]
+    assert book.sign(town, party_at(2))["ready"]
+    book.enter(town, party_at(2))
+    assert book.sign(town)["visited"]
