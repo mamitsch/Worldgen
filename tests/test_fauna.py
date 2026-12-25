@@ -112,7 +112,7 @@ def test_tile_fauna_fits_habitat_and_level():
                             assert c.temp[0] <= f["temperature"][y, x] <= c.temp[1]
                     if shares:
                         assert abs(sum(s for _, s in shares) - 1) < 0.01
-    assert len(seen) > 0.6 * len(A.FAUNA)
+    assert len(seen) > 0.6 * sum(bool(c.habitats) for c in A.FAUNA)       # the others live in dungeons only
     # every land tile has creatures at level 1, and the sea has fish
     for y in range(2, H, 5):
         for x in range(2, W, 5):

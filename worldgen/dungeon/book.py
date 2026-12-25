@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from .delve import Delve, party_level
 from .gen import entrance_of, entrance_site_at, has_dungeon, nearest_entrance
+from .themes import THEMES
 
 
 class DungeonBook:
@@ -11,7 +12,7 @@ class DungeonBook:
         book = DungeonBook(world, frontier, clock)
         site = book.at(gx, gy)                 # after a step: is there an entrance here?
         if site:
-            book.sign(site, party)["text"]     # "Catacombs of ...: 3 floors, recommended from level 2."
+            book.sign(site, party)["text"]     # "Catacombs of ..., an insect hive: 3 floors, recommended from level 2. ..."
             delve, notes = book.enter(site, party)
         ...                                    # until delve.over is "left" or "defeat"
 
@@ -62,12 +63,13 @@ class DungeonBook:
         need = d.recommended_level
         level = party_level(party)
         delve = self.delves.get(site.id)
-        return {"name": d.name, "floors": d.depth, "recommended_level": need, "party_level": level,
+        theme = THEMES[d.theme]
+        return {"name": d.name, "theme": d.theme, "theme_name": theme.name, "omen": theme.omen, "floors": d.depth, "recommended_level": need, "party_level": level,
                 "ready": level is None or level >= need, "visited": delve is not None,
                 "bosses_slain": sum(f.boss in delve.state[f.depth].cleared for f in d.floors if f.boss is not None)
                 if delve else 0,
                 "levels": [d.recommended(f.depth) for f in d.floors],
-                "text": f"{d.name}: {d.depth} floors, recommended from level {need}."}
+                "text": f"{d.name}, {theme.name}: {d.depth} floors, recommended from level {need}. {theme.omen}"}
 
     def enter(self, site, party) -> tuple:
         """Go down. Returns (delve, notes); a dungeon visited before is as the party left it."""

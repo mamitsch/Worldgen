@@ -24,14 +24,25 @@ from collections import deque
 from dataclasses import asdict, dataclass, field
 
 from ..core import mix, py_rng
-from ..data import fauna as A
+from ..play.rest import _plural
+from .themes import QUEEN, THEMES, TITAN, WARLORD, theme_of
 
 WALL, FLOOR, DOOR, LOCKED, SECRET = "#", ".", "+", "L", "S"
 PASSABLE = (FLOOR, DOOR)
 FLOOR_SIZE = 28                       # tiles per side
 STANDARD, HORDE, UNIQUE, BOSS = "standard", "horde", "unique", "boss"
 BOSS_EVERY = 3
-BOSS_LEVELS_ABOVE = 2                 # a boss stands this many levels above the tier of its floor
+BOSS_LEVELS_ABOVE = 2                   # a boss stands this many levels above the tier of its floor
+TITAN_LEVELS_ABOVE = 3                  # and more, where it fights alone
+LIEUTENANT_LEVELS, GUARD_LEVELS = 2, 1  # levels of the followers against the tier, one less down to EARLY
+EARLY = 8                               # up to this tier parties have few answers: bosses are gentler
+EARLY_MIGHT = 0.8                       # share of a boss's strength at tier 1, rising to all of it
+SWARM_LEVEL = 0.75                      # level of a swarm as a share of the tier: many grow dangerous faster than one
+GUARDS, SWARM = (4, 5), (9, 12)         # how many there are; a second lieutenant replaces two guards
+LONERS = {1: 0.6, 2: 0.65, 3: 0.8}      # largest pack in the wild -> share of a swarm: loners are tougher
+SMALL_FRY = 7                           # below this tier a swarm has more heads
+WARLORD_GIFT_CHANCE = 0.7               # that a warlord knows a command; a queen always does
+MIN_CHOICE = 3                          # species a floor can choose from, where the theme has as many
 CATACOMBS = ("city", "town", "village")      # living places (Site.rank) with three floors under them
 ENTRANCE_SEARCH = 90                  # voxels around the middle of a site in which the entrance may lie
 ENCOUNTER_KINDS = ((STANDARD, 55), (HORDE, 30), (UNIQUE, 15))
@@ -41,17 +52,6 @@ MIN_HORDE = 3
 MAX_UNIQUES_PER_FLOOR = 1
 
 # what lives in dungeons at all (fauna kinds); every cave dweller counts as well
-DWELLERS = frozenset({"undead", "construct", "demon", "slime", "outlaw", "humanoid", "monster", "dragon",
-                      "elemental", "giant", "animal_person", "insect"})
-# what the builders and their end left behind: fauna kind -> weight
-THEMES = {
-    "crypt": {"undead": 4.0, "slime": 1.5},
-    "vault": {"construct": 4.0, "elemental": 3.0},
-    "lair": {"monster": 2.0, "giant": 2.0, "animal_person": 2.0, "insect": 2.0},
-    "den": {"outlaw": 4.0, "humanoid": 3.0},
-    "rift": {"demon": 5.0, "elemental": 2.5, "undead": 1.5},
-}
-
 # traps on the floor: key -> (name, who is hit, damage per tier as dice sides, condition, what a save uses)
 FLOOR_TRAPS = {
     "dart": ("dart trap", "one", 4, None, "spd"),
@@ -144,7 +144,11 @@ class Pack:
     room: int
     kind: str                       # standard | horde | unique | boss
     groups: list
-    name: str = ""                  # of a unique monster or boss
+    name: str = ""                  # of a unique monster or boss, whose group is the first
+    variant: str = ""               # of a boss: titan | warlord | queen
+    gifts: tuple = ()               # commands with which a boss helps its followers
+    lieutenants: tuple = ()         # names of the single monsters in the groups after the first
+    might: float = 1.0              # factor on the strength of a boss and its lieutenants, see ``themes.Theme``
 
     @property
     def level(self) -> int:
@@ -153,7 +157,8 @@ class Pack:
     def describe(self) -> str:
         parts = []
         for i, (key, level, count) in enumerate(self.groups):
-            who = self.name if self.name and i == 0 else key.replace("_", " ")
+            names = ([self.name] if self.name else []) + list(self.lieutenants)
+            who = names[i] if i < len(names) else key.replace("_", " ")
             parts.append(f"{count} x {who} (level {level})" if count > 1 else f"{who} (level {level})")
         return ", ".join(parts)
 
@@ -237,9 +242,9 @@ class Dungeon:
 
         Measured with parties in starting gear that clear a whole floor on autopilot: the first floor
         with its small packs is fine at the level of its monsters, the others need a level more, and a
-        floor with a boss two."""
+        floor with a boss three."""
         f = self.floor(depth)
-        return f.tier + (0 if depth == 1 else 2 if f.boss is not None else 1)
+        return f.tier + (0 if depth == 1 else 3 if f.boss is not None else 1)
 
     @property
     def bosses(self) -> list[Pack]:
@@ -256,22 +261,15 @@ class Dungeon:
 
 
 # ---------------------------------------------------------------- monsters ----
-def dwellers() -> list:
-    return [c for c in A.FAUNA if not c.benign and c.medium != A.WATER
-            and (c.kind in DWELLERS or any(h.startswith("cavern") for h in c.habitats))]
-
-
 def _species(rng, lo: int, hi: int, theme: str, solo: bool = False):
-    """A dungeon dweller whose own level lies in lo..hi (the nearest below, where nothing fits)."""
-    pool = dwellers()
+    """A dweller of the theme whose own level lies in lo..hi. The range is widened downwards until there are a
+    few to choose from; where nothing is that weak, the weakest come."""
+    pool = THEMES[theme].species
     lo, hi = max(1, lo), max(1, hi)
-    fit = [c for c in pool if lo <= c.level <= hi]
-    if not fit:
-        top = max((c.level for c in pool if c.level <= hi), default=min(c.level for c in pool))
-        fit = [c for c in pool if c.level == top]
-    weights = THEMES.get(theme, {})
-    w = [c.weight * weights.get(c.kind, 1.0) * (1.0 + (c.level - lo)) * ((2.0 if c.group[1] <= 2 else 0.5) if solo else 1.0)
-         for c in fit]
+    below = [c for c in pool if c.level <= hi] or [c for c in pool if c.level == pool[0].level]
+    lo = min(lo, sorted((c.level for c in below), reverse=True)[:MIN_CHOICE][-1])
+    fit = [c for c in below if c.level >= lo]
+    w = [(1.0 + c.level - lo) * ((2.0 if c.group[1] <= 2 else 0.5) if solo else 1.0) for c in fit]
     return rng.choices(fit, w)[0]
 
 
@@ -298,12 +296,40 @@ def make_pack(rng, pid: int, room: int, kind: str, tier: int, theme: str, size: 
     if kind == UNIQUE:
         s = _species(rng, tier - 1, tier + 1, theme, solo=True)
         return Pack(pid, room, kind, [(s.key, tier + 1, 1)], unique_name(rng, s.key))
+    return make_boss(rng, pid, room, tier, theme)
+
+
+def make_boss(rng, pid: int, room: int, tier: int, theme: str, variant: str | None = None) -> Pack:
+    """The boss of a floor, in one of three variants (``variant`` asks for a certain one):
+
+    - titan: alone, a level higher than the others, with several actions a round and hard to hold.
+    - warlord: behind its guards, with one or two lieutenants who have names of their own.
+    - queen: behind a swarm of weaker creatures, which she drives on or calls to her.
+
+    Every queen and most warlords know a command that helps their followers, see ``rpg.rally``."""
+    t = THEMES[theme]
+    variant = variant or rng.choices(list(t.bosses), list(t.bosses.values()))[0]
     s = _species(rng, tier - 1, tier + BOSS_LEVELS_ABOVE, theme, solo=True)
-    guard = _species(rng, tier - 3, tier - 1, theme)
-    groups = [(s.key, tier + BOSS_LEVELS_ABOVE, 1)]
-    if guard.key != s.key:
-        groups.append((guard.key, max(1, min(guard.level, tier - 1)), rng.randint(2, 3)))
-    return Pack(pid, room, BOSS, groups, unique_name(rng, s.key))
+    name = unique_name(rng, s.key)
+    early = tier <= EARLY
+    might = round(t.might * min(1.0, EARLY_MIGHT + (1 - EARLY_MIGHT) * (tier - 1) / EARLY), 2)
+    if variant == TITAN:
+        return Pack(pid, room, BOSS, [(s.key, tier + TITAN_LEVELS_ABOVE, 1)], name, variant, might=might)
+    top = tier + BOSS_LEVELS_ABOVE
+    if variant == WARLORD:
+        aide = _species(rng, tier - 1, tier + 1, theme, solo=True)
+        aides = [(aide.key, max(1, tier + LIEUTENANT_LEVELS - early), 1)] * rng.randint(1, 2)
+        guards = [(_species(rng, tier - 2, tier, theme).key, max(1, tier + GUARD_LEVELS - early),
+                   max(2, min(7, round(might * rng.randint(*GUARDS)) - 2 * (len(aides) - 1))))]
+        gifts = (rng.choice(t.gifts),) if rng.random() < WARLORD_GIFT_CHANCE else ()
+        return Pack(pid, room, BOSS, [(s.key, top, 1)] + aides + guards, name, variant, gifts,
+                    tuple(unique_name(rng, a[0]) for a in aides), might)
+    brood = _species(rng, tier - 4, tier - 1, theme)
+    level = max(1, round(tier * SWARM_LEVEL) - tier // 18)
+    size = min(18, round(might * rng.randint(*SWARM) * LONERS.get(brood.group[1], 1.0)) + max(0, SMALL_FRY - tier))      # level 1 and 2 only count in numbers
+    gifts = ("brood", rng.choice([g for g in t.gifts if g != "mend"]))
+    return Pack(pid, room, BOSS, [(s.key, top, 1), (brood.key, level, size - size // 2), (brood.key, level, size // 2)],
+                f"{name.split(',')[0]}, {t.ruler} of the {_plural(brood.key.replace('_', ' '))}", variant, gifts, might=might)
 
 
 # ------------------------------------------------------------------- floors ----
@@ -391,6 +417,7 @@ def _secret_room(grid, rooms, rng) -> Rect | None:
 
 def build_floor(seed, depth: int, tier: int, theme: str, last: bool, size: int = FLOOR_SIZE) -> Floor:
     rng = py_rng(seed, "dungeon-floor", depth)
+    dwellers = py_rng(seed, "dungeon-dwellers", depth)      # their own dice: other monsters move no trap or chest
     grid = [[WALL] * size for _ in range(size)]
     rooms: list[Rect] = []
     for _ in range(200):
@@ -461,7 +488,7 @@ def build_floor(seed, depth: int, tier: int, theme: str, last: bool, size: int =
     if boss_floor:
         far.kind = "boss"
         floor.boss = far.id
-        floor.packs[far.id] = make_pack(rng, pid, far.id, BOSS, tier, theme)
+        floor.packs[far.id] = make_pack(dwellers, pid, far.id, BOSS, tier, theme)
         pid += 1
         chest(far, tier + 2, 3.0 if last else 2.0, 0.5, 1.0)
     for r in rooms[1:]:
@@ -472,10 +499,10 @@ def build_floor(seed, depth: int, tier: int, theme: str, last: bool, size: int =
         kinds = [(k, w) for k, w in ENCOUNTER_KINDS if k != UNIQUE or uniques < MAX_UNIQUES_PER_FLOOR]
         kind = rng.choices([k for k, _ in kinds], [w for _, w in kinds])[0]
         uniques += kind == UNIQUE
-        floor.packs[r.id] = make_pack(rng, pid, r.id, kind, tier, theme, heads)
+        floor.packs[r.id] = make_pack(dwellers, pid, r.id, kind, tier, theme, heads)
         pid += 1
     for i in range(3):
-        floor.wandering.append(make_pack(rng, 100 + i, -1, HORDE if i == 2 else STANDARD, tier, theme, heads))
+        floor.wandering.append(make_pack(dwellers, 100 + i, -1, HORDE if i == 2 else STANDARD, tier, theme, heads))
     # treasure: vaults and secret rooms always, guarded rooms often
     for r in rooms[1:]:
         if r.kind == "vault":
@@ -526,18 +553,6 @@ def generate_dungeon(seed, surface_level: int = 1, floors: int = 3, theme: str =
     surface_level = max(1, int(surface_level))
     levels = [build_floor(seed, d, surface_level + d, theme, d == floors, size) for d in range(1, floors + 1)]
     return Dungeon(seed if isinstance(seed, int) else 0, name, theme, surface_level, levels)
-
-
-def theme_of(site) -> str:
-    if site.style == "vault" or site.kind == "precursor_vault":
-        return "vault"
-    if site.ruin_cause in ("plague", "famine", "razed"):
-        return "crypt"
-    if site.ruin_cause in ("arcane_surge", "cataclysm"):
-        return "rift"
-    if site.ruin_cause == "abandoned":
-        return "den"
-    return "lair"
 
 
 def has_dungeon(site) -> bool:
@@ -591,14 +606,14 @@ def site_dungeon(world, site, surface_level: int | None = None) -> Dungeon:
     cfg = world.config
     if surface_level is None:
         surface_level = round(float(world.fields["wild_level"][site.y, site.x]))
+    theme = theme_of(world, site)
     if site.kind == "precursor_vault":
         floors, name = floors_for("precursor_vault"), f"Depths of {site.name}"
     elif site.ruined is not None:
         floors, name = floors_for(site.original_kind or site.kind, site.peak_population), f"Depths of {site.name}"
     else:
         floors, name = BOSS_EVERY, f"Catacombs of {site.name}"
-    d = generate_dungeon(mix(cfg.seed, "dungeon", site.id), surface_level, floors,
-                         theme_of(site) if name.startswith("Depths") else "crypt", name)
+    d = generate_dungeon(mix(cfg.seed, "dungeon", site.id), surface_level, floors, theme, name)
     d.site_id = site.id
     from .trials import trials
     d.trials = trials(world).get(site.id, {})

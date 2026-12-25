@@ -20,6 +20,7 @@ from .rules import DEFAULT_RULES, REALMS, Dice, Rules, clamp
 from .spells import SPELL_BY_KEY, Spell, spell as get_spell
 
 SIZES = ("tiny", "small", "medium", "large", "huge")
+SIZE_MIGHT = (0.6, 0.8, 1.0, 1.25, 1.6)     # hit points and damage by size
 _HIT_DIE = {"tiny": 4, "small": 6, "medium": 8, "large": 10, "huge": 12}
 
 # per kind: armour bonus, speed bonus, resistances, immunities, natural attacks
@@ -48,6 +49,11 @@ _KIND = {
                   spells=("fireball", "terror", "weaken"), immune=(R.AFRAID,)),
     "dragon": dict(ac=3, resist={"fire": 70, "mental": 30}, attacks=("bite", "claw"), breath="fire",
                    spells=("fireball", "terror"), immune=(R.AFRAID, R.ASLEEP)),
+    # what a creature is made of, listed after its kind: these resistances count
+    "fire": dict(resist={"fire": 75, "water": -30}, realm="fire"),
+    "frost": dict(resist={"water": 75, "fire": -30}, realm="water"),
+    "stone": dict(resist={"earth": 75, "air": -30}, realm="earth"),
+    "storm": dict(resist={"air": 75, "earth": -30}, realm="air"),
 }
 _DEFAULT_KIND = dict(attacks=("bite",))
 
@@ -102,6 +108,9 @@ class MonsterTemplate:
     crit_immune: bool = False
     deathless: bool = False              # boss or unique: a killing blow is only a grievous wound
     regeneration: int = 0
+    actions: int = 1                     # turns per round; more than one only for bosses
+    resolve: int = 0                     # percent chance per round to throw off what holds it (see SHACKLES)
+    rally: tuple[str, ...] = ()          # commands it can give its followers, see ``rally``
 
     # ------------------------------------------------------------------ derive
     @staticmethod
@@ -129,7 +138,7 @@ class MonsterTemplate:
         # "level N" means the same danger whether one troll or six wolves turn up.
         pack = (group[0] + min(group[1], 6)) / 2
         tough = toughness if toughness is not None else clamp(TOUGH_PACK / pack, TOUGH_MIN, TOUGH_MAX)
-        mult = (0.6, 0.8, 1.0, 1.25, 1.6)[si]
+        mult = SIZE_MIGHT[si]
         mean_hp = max(2.0, (HP_BASE + HP_PER_LEVEL * (level - 1) * (1 + level / 80)) * mult * tough)
         n_dice = max(1, round(mean_hp / 5))
         hp = Dice(n_dice, 4, max(0, round(mean_hp - n_dice * 2.5)))
@@ -156,7 +165,7 @@ class MonsterTemplate:
                                          "air" if cond == R.POISONED else "earth" if cond else None))
         if k.get("breath") and level >= 8:
             attacks.append(MonsterAttack("breath", "breath", Dice(max(1, round(per_round / 10)), 6, 0), 0, R.LONG, 1,
-                                         realm=k["breath"], area=True))
+                                         realm=k.get("realm", k["breath"]), area=True))
         spells = tuple(s for s in k.get("spells", ()) if level >= 6)
         base = MonsterTemplate(
             key=key, name=name or key.replace("_", " ").title(), level=level, kinds=kinds, size=size,
@@ -184,6 +193,8 @@ class MonsterTemplate:
             kinds.append("flying")
         if medium == "water" and "aquatic" not in kinds:
             kinds.append("aquatic")
+        if get("element"):
+            kinds.append(get("element"))
         size = get("size")
         if size not in SIZES:
             size = guess_size(get("key"), kinds, override.get("level") or get("level") or 1)

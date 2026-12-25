@@ -18,12 +18,13 @@ The levels are this project's own scale, not the hit dice of either game.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 LAND, WATER, AIR = "land", "water", "air"
 MAX_LEVEL = 20
 DF, WIZ1, WIZ6, WIZ7, WIZ8 = "Dwarf Fortress", "Wizardry 1", "Wizardry 6", "Wizardry 7", "Wizardry 8"
 BOTH = "Dwarf Fortress; Wizardry 1"
+OWN = "own"
 
 _BROAD, _CONIFER, _TAIGA, _JUNGLE = "forest_broadleaf", "forest_conifer", "taiga", "jungle"
 _TEMP_FOREST = (_BROAD, _CONIFER)
@@ -44,7 +45,7 @@ class Creature:
     id: int
     key: str
     kind: str                            # animal | giant | animal_person | humanoid | outlaw | monster | slime | undead
-    #                                      | construct | elemental | demon | dragon
+    #                                      | construct | elemental | demon | dragon | insect
     source: str                          # which game the creature comes from
     level: int                           # 1 .. MAX_LEVEL
     habitats: tuple[str, ...]
@@ -56,6 +57,8 @@ class Creature:
     min_flux: int = 0                    # arcane flux (0-100) required at the site
     min_savagery: int = 0                # savagery (0-100) required on the surface
     benign: bool = False                 # ordinary wildlife: stays around however dangerous the land is
+    element: str | None = None           # fire | frost | stone | storm: made of it, and hurt by its opposite
+    size: str | None = None              # tiny | small | medium | large | huge; None: guessed from the name
 
     @property
     def wizardry(self) -> bool:
@@ -79,6 +82,18 @@ def _giant(id, key, level, habitats, group=(1, 1), temp=(-60, 60), medium=LAND) 
 def _folk(id, key, level, habitats, group=(2, 5), temp=(-60, 60), medium=LAND) -> Creature:
     return _c(id, key, "animal_person", DF, level, habitats, medium, group, 0.8, temp, sav=66)
 
+
+def _deep(id, key, kind, level, group=(1, 1), medium=LAND, element=None, size=None) -> Creature:
+    """A creature that only lives in dungeons, see ``dungeon/themes.py``."""
+    return Creature(id, key, kind, OWN, level, (), medium, group, element=element, size=size)
+
+
+# creatures of the old games that are made of an element
+_ELEMENTS = {
+    "fire": ("fire_imp", "magma_crab", "fire_man", "fire_elemental", "magma_man", "lava_lord", "fire_giant", "fire_dragon"),
+    "frost": ("ice_wolf", "blizzard_man", "yeti", "frost_giant"),
+    "stone": ("gabbro_man", "amethyst_man", "earth_giant"),
+}
 
 FAUNA: list[Creature] = [
     # === Dwarf Fortress wildlife: land =========================================================
@@ -348,7 +363,106 @@ FAUNA: list[Creature] = [
     _c(378, "juggernaut", "construct", WIZ8, 13, _ANY_LAND, LAND, (1, 1), 0.8, flux=60),
     _c(379, "lava_lord", "elemental", WIZ8, 14, ("cavern3", "badlands"), LAND, (1, 1), 1.0),
     _c(380, "death_lord", "undead", WIZ8, 16, _ANY_LAND + _CAVES, LAND, (1, 1), 0.6, align=-1),
+    # === Dungeon dwellers: not from the old games, and with no habitat, so they live in no wilderness ====
+    # hives
+    _deep(400, "hive_drone", "insect", 1, (3, 6), size="small"),
+    _deep(401, "hive_soldier", "insect", 6, (2, 5)),
+    _deep(402, "acid_beetle", "insect", 8, (1, 4), size="medium"),
+    _deep(403, "mantis_stalker", "insect", 10, (1, 2)),
+    _deep(404, "hive_guardian", "insect", 11, (2, 4)),
+    _deep(405, "phase_spider", "insect", 13, (1, 3)),
+    _deep(406, "hive_champion", "insect", 14, (1, 3)),
+    _deep(407, "emperor_scorpion", "insect", 16, (1, 2)),
+    _deep(408, "dread_widow", "insect", 18, (1, 2)),
+    _deep(409, "hive_tyrant", "insect", 20),
+    # crypts
+    _deep(415, "bone_rat", "undead", 1, (3, 6), size="small"),
+    _deep(416, "tomb_mummy", "undead", 10, (1, 4)),
+    _deep(417, "crypt_wraith", "undead", 14, (1, 3), AIR),
+    _deep(418, "ancient_lich", "undead", 20),
+    # goblins and trolls
+    _deep(425, "goblin", "humanoid", 1, (3, 6), size="small"),
+    _deep(426, "hobgoblin", "humanoid", 3, (2, 5)),
+    _deep(427, "goblin_wolf_rider", "humanoid", 4, (2, 4)),
+    _deep(428, "bugbear", "humanoid", 5, (2, 4)),
+    _deep(429, "hobgoblin_captain", "humanoid", 6, (1, 3)),
+    _deep(430, "cave_troll", "monster", 7, (1, 3)),
+    _deep(431, "war_troll", "monster", 12, (1, 3)),
+    _deep(432, "stone_troll", "monster", 15, (1, 2), element="stone"),
+    _deep(433, "troll_berserker", "monster", 17, (1, 3)),
+    _deep(434, "goblin_warlord", "humanoid", 18, (1, 2)),
+    _deep(435, "troll_king", "monster", 20),
+    # kobolds and dragons
+    _deep(440, "kobold_trapper", "humanoid", 3, (2, 5)),
+    _deep(441, "drake_hatchling", "dragon", 4, (2, 4), size="small"),
+    _deep(442, "kobold_dragonguard", "humanoid", 5, (2, 5), size="small"),
+    _deep(443, "draconian", "humanoid", 8, (2, 4)),
+    _deep(444, "draconian_champion", "humanoid", 11, (1, 3)),
+    _deep(445, "draconian_overlord", "humanoid", 17, (1, 2)),
+    _deep(446, "elder_wyrm", "dragon", 20),
+    # magma
+    _deep(450, "ember_beetle", "insect", 1, (2, 6), element="fire", size="small"),
+    _deep(451, "magma_lizard", "monster", 2, (2, 5), element="fire"),
+    _deep(452, "fire_salamander", "monster", 4, (2, 4), element="fire"),
+    _deep(453, "magma_basilisk", "monster", 7, (1, 3), element="fire"),
+    _deep(454, "hell_hound", "monster", 10, (2, 4), element="fire"),
+    _deep(455, "magma_elemental", "elemental", 12, (1, 3), element="fire"),
+    _deep(456, "phoenix", "elemental", 18, (1, 1), AIR, element="fire"),
+    _deep(457, "magma_colossus", "elemental", 20, element="fire"),
+    # frost
+    _deep(460, "frost_mite", "insect", 1, (3, 6), element="frost", size="small"),
+    _deep(461, "ice_lizard", "monster", 2, (2, 5), element="frost"),
+    _deep(462, "frost_sprite", "elemental", 3, (2, 5), AIR, element="frost"),
+    _deep(463, "ice_basilisk", "monster", 8, (1, 3), element="frost"),
+    _deep(464, "frost_elemental", "elemental", 10, (1, 3), element="frost"),
+    _deep(465, "ice_golem", "construct", 12, (1, 2), element="frost"),
+    _deep(466, "frost_wraith", "undead", 15, (1, 3), AIR, element="frost"),
+    _deep(467, "frost_wyrm", "dragon", 17, element="frost"),
+    _deep(468, "glacier_colossus", "elemental", 20, element="frost"),
+    # stone
+    _deep(470, "pebble_crawler", "insect", 1, (3, 6), element="stone", size="small"),
+    _deep(471, "stone_lizard", "monster", 2, (2, 5), element="stone"),
+    _deep(472, "clay_man", "construct", 4, (2, 4), element="stone"),
+    _deep(473, "stone_basilisk", "monster", 9, (1, 3), element="stone"),
+    _deep(474, "earth_elemental", "elemental", 12, (1, 3), element="stone"),
+    _deep(475, "crystal_golem", "construct", 16, (1, 2), element="stone"),
+    _deep(476, "stone_colossus", "elemental", 19, element="stone"),
+    # storm
+    _deep(480, "spark_wisp", "elemental", 1, (2, 6), AIR, element="storm", size="tiny"),
+    _deep(481, "thunder_bat", "animal", 3, (2, 6), AIR, element="storm"),
+    _deep(482, "storm_hawk", "monster", 5, (2, 4), AIR, element="storm"),
+    _deep(483, "storm_harpy", "monster", 7, (2, 5), AIR, element="storm"),
+    _deep(484, "lightning_lizard", "monster", 8, (1, 3), element="storm"),
+    _deep(485, "wind_elemental", "elemental", 10, (1, 3), AIR, element="storm"),
+    _deep(486, "thunder_basilisk", "monster", 12, (1, 2), element="storm"),
+    _deep(487, "storm_elemental", "elemental", 14, (1, 3), AIR, element="storm"),
+    _deep(488, "storm_giant", "monster", 15, (1, 2), element="storm"),
+    _deep(489, "storm_dragon", "dragon", 18, (1, 1), AIR, element="storm"),
+    _deep(490, "tempest_lord", "elemental", 20, (1, 1), AIR, element="storm"),
+    # machines of the precursors
+    _deep(500, "clockwork_beetle", "construct", 1, (2, 5), size="small"),
+    _deep(501, "brass_hound", "construct", 5, (2, 4)),
+    _deep(502, "brass_sentinel", "construct", 15, (1, 3)),
+    _deep(503, "war_engine", "construct", 18, (1, 2)),
+    # rifts
+    _deep(510, "hell_leech", "monster", 1, (2, 6)),
+    _deep(511, "ash_fiend", "demon", 3, (2, 5)),
+    _deep(512, "horned_fiend", "demon", 8, (1, 4)),
+    _deep(513, "pit_fiend", "demon", 15, (1, 2)),
+    _deep(514, "demon_prince", "demon", 20),
+    # outlaws
+    _deep(520, "cutthroat", "outlaw", 5, (2, 5)),
+    _deep(521, "renegade_soldier", "outlaw", 7, (2, 5)),
+    _deep(522, "master_thief", "outlaw", 9, (1, 3)),
+    _deep(523, "blackguard", "outlaw", 11, (2, 4)),
+    _deep(524, "assassin_adept", "outlaw", 13, (1, 3)),
+    _deep(525, "fallen_knight", "outlaw", 15, (1, 3)),
+    _deep(526, "outlaw_marshal", "outlaw", 17, (1, 2)),
+    _deep(527, "bandit_lord", "outlaw", 19, (1, 2)),
 ]
+
+for _el, _keys in _ELEMENTS.items():
+    FAUNA = [replace(c, element=_el) if c.key in _keys else c for c in FAUNA]
 
 BY_KEY: dict[str, Creature] = {c.key: c for c in FAUNA}
 BY_ID: dict[int, Creature] = {c.id: c for c in FAUNA}

@@ -278,7 +278,7 @@ from worldgen.dungeon import DungeonBook
 
 book = DungeonBook(world, frontier, clock)
 site = book.at(gx, gy)                      # Eingang in Reichweite? sonst None; book.nearest(gx, gy) sucht den nächsten
-book.sign(site, party)                      # Schild am Eingang: "... 3 floors, recommended from level 2.", ready, visited
+book.sign(site, party)                      # Schild am Eingang: "..., an insect hive: 3 floors, recommended from level 2. ...", ready, visited
 delve, notes = book.enter(site, party)      # Note: .kind für das Programm, .text für den Spieler, .data
 notes = delve.move(1, 0)                    # ein Schritt; Karte und Dinge für den Bildschirm: delve.view()
 delve.actions()                             # "search", "open chest", "drink", "pick door", "descend", "camp" ...
@@ -296,13 +296,25 @@ book.to_dict(); book.load(data, party)      # Spielstand
   Tempel, Städte und Minen 6, alles andere 3.
 - **Stufen.** Hat die Oberfläche Stufe S, hat Ebene 1 Stufe S+1, Ebene 2 S+2 und so weiter. S ist die Stufe der Zelle, in der
   der Eingang liegt, und steht ab dem ersten Betreten fest.
-- **Empfohlene Stufe.** `dungeon.recommended(ebene)`: Ebene 1 die Stufe ihrer Monster, tiefer eine mehr, mit Boss zwei mehr. Gemessen mit
+- **Empfohlene Stufe.** `dungeon.recommended(ebene)`: Ebene 1 die Stufe ihrer Monster, tiefer eine mehr, mit Boss drei mehr. Gemessen mit
   Gruppen in Startausrüstung. `book.sign` nennt sie am Eingang, `delve.stair_sign()` an jeder Treppe nach unten.
 - **Begegnungen.** Entweder Monster der Ebenenstufe, eine größere Horde niedrigerer Stufe oder ein einzelnes
   Unikat mit Namen, eine Stufe höher (höchstens eins je Ebene). Dazu selten umherziehende Monster in den Gängen.
   Auf der ersten Ebene sind die Rudel auf 60 % verkleinert (`FIRST_FLOOR_PACKS`), die Stufen bleiben.
-- **Bosse.** Auf jeder dritten Ebene, zwei Stufen über der Ebene und mit Leibwache. Er bewacht die Treppe nach
-  unten, auf der letzten Ebene den Hort.
+- **Themen.** Jeder Dungeon hat eines (`THEMES` in `themes.py`): Insekten, Untote, Goblins und Trolle, Kobolde und Drachen,
+  Magma, Frost, Stein, Sturm, Maschinen, Dämonen, Gesetzlose oder wilde Bestien. Es legt fest, welche Arten dort leben, von schwach
+  nach stark: Magma beginnt mit Glutkäfern und Magmaechsen und endet über Magmabasilisken und Magmaelementare beim
+  Magmakoloss. Die Vorgeschichte des Ortes und das Land darüber (Vulkanismus, Kälte, Höhe) bestimmen, welches Thema wo vorkommt. Wesen
+  aus Feuer, Frost, Stein oder Sturm widerstehen ihrem Element und sind für das Gegenteil anfällig. Der Eingang verrät das Thema.
+- **Bosse.** Auf jeder dritten Ebene. Er bewacht die Treppe nach unten, auf der letzten Ebene den Hort. Drei Varianten, das Thema
+  verschiebt die Häufigkeit (`make_boss`):
+  - *Titan:* allein, drei Stufen über der Ebene, zwei bis vier Aktionen je Runde, trifft auch schwere Rüstung und schüttelt Schlaf,
+    Lähmung und Furcht oft ab.
+  - *Kriegsherr:* zwei Stufen darüber, hinter Wachen und einem oder zwei Unterbossen mit eigenem Namen.
+  - *Königin:* zwei Stufen darüber, hinter einem Schwarm niedrigerer Stufe, den sie bis zu dreimal nachruft.
+- **Befehle.** Königinnen und die meisten Kriegsherren stärken ihr Gefolge (`rpg/rally.py`): Raserei, Tempo, Deckung, Heilung, Nachschub.
+  Jeder Befehl weckt auch Schlafende. Wer den Anführer zum Schweigen bringt, einschläfert oder lähmt, unterbricht das; stirbt er,
+  verliert das Gefolge die Wirkung.
 - **Geheimtüren** sehen wie Wand aus, bis jemand sie im Vorbeigehen oder beim Suchen findet (Scouting). Dahinter liegt
   immer eine Truhe. Kein Pflichtweg führt durch eine Geheimtür oder ein Schloss.
 - **Fallen** liegen in Gängen und in Truhen: Pfeile, Gruben, Klingen, Gas, Flammen, Alarm, Teleporter, Manaraub.
@@ -338,8 +350,6 @@ while stop.kind == "encounter":             # stop.creatures, stop.at_night, sto
   Anderthalbfache, im Gebirge das Doppelte. Meer und Seen sind nicht begehbar, andere Landmassen erreicht man nur per Portal.
 - **Tage.** 12 Stunden Marsch, dann Lager bis 6 Uhr nach den Regeln von `play.rest`. Nach einem Überfall schläft
   die Gruppe den Rest der Nacht ungestört.
-- **Empfohlene Stufe.** `dungeon.recommended(ebene)`: Ebene 1 die Stufe ihrer Monster, tiefer eine mehr, mit Boss zwei mehr. Gemessen mit
-  Gruppen in Startausrüstung. `book.sign` nennt sie am Eingang, `delve.stair_sign()` an jeder Treppe nach unten.
 - **Begegnungen.** Je Marschstunde 1 % plus 0,5 % je Monsterstufe des Landes (höchstens 6 %), in Kacheln mit einer
   Siedlung ein Viertel davon, nach einem Kampf 6 Stunden Ruhe. Die Truppgröße begrenzt `RestRules.pack_budget`.
   Zahlen in `TravelRules`.

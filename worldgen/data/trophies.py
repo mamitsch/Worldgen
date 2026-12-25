@@ -23,7 +23,8 @@ SIZE_WEIGHT = {"tiny": 0.2, "small": 0.5, "medium": 1.5, "large": 4.0, "huge": 8
 # who has pockets: coins and gear instead of a hide
 PURSE_KINDS = frozenset({"humanoid", "outlaw", "animal_person", "undead", "demon", "dragon"})
 PURSES = frozenset({"satyr", "ogre", "ogre_lord", "blind_cave_ogre", "troll", "minotaur", "giant", "cyclops", "ettin",
-                    "fire_giant", "frost_giant", "earth_giant", "poison_giant", "molemarian", "gorgon"})
+                    "fire_giant", "frost_giant", "earth_giant", "poison_giant", "molemarian", "gorgon", "cave_troll", "war_troll", "stone_troll",
+                    "troll_berserker", "troll_king", "storm_giant"})
 
 # part -> (shop that pays best, words in a species key it belongs to). The first match counts.
 _PARTS = (
@@ -33,22 +34,22 @@ _PARTS = (
     ("Venom Gland", "alchemist", ("rattlesnake", "gila", "scorpion", "spider", "medusalizard", "toad")),
     ("Shell", "armor", ("tortoise", "turtle", "crab", "snapping", "crundle")),
     ("Carapace", "armor", ("beetle", "roach", "crawler", "dragon_fly", "seeker", "reacher", "hogar")),
-    ("Skin", "armor", ("python", "crocodile", "alligator", "olm", "hydra", "swallower", "pond_grabber", "shark")),
+    ("Skin", "armor", ("python", "crocodile", "alligator", "olm", "lizard", "basilisk", "salamander", "leech", "hydra", "swallower", "pond_grabber", "shark")),
     ("Feathers", "general", ("raven", "owl", "falcon", "eagle", "vulture", "parrot", "heron", "albatross", "penguin",
-                             "ostrich", "harpy", "griffon", "roc", "picus", "apus")),
+                             "ostrich", "harpy", "griffon", "roc", "hawk", "picus", "apus")),
     ("Wing", "alchemist", ("bat", "gargoyle")),
     ("Dust", "magic", ("pixie",)),
     ("Eye", "magic", ("gaze_hound", "hungry_head", "flack")),
     ("Bulb", "alchemist", ("strangler", "devourer", "cap_hopper")),
     ("Bladder", "alchemist", ("cave_floater", "gas_cloud", "blood_man", "flesh_ball")),
-    ("Scales", "armor", ("dragon", "wyvern", "sea_monster")),
+    ("Scales", "armor", ("dragon", "wyvern", "wyrm", "drake", "sea_monster")),
     ("Claw", "general", ("mole_", "_mole", "manera", "jabberer", "grimeling", "foul_blendec", "bleeb",
                          "fire_imp", "forgotten_beast", "depth_dweller")),
     ("Ink Sac", "alchemist", ("squid",)),
     ("Oil", "alchemist", ("whale", "orca", "seal")),
 )
 # otherwise by kind and medium
-_BY_KIND = {"slime": ("Residue", "alchemist"), "construct": ("Core", "magic"), "elemental": ("Ember", "magic")}
+_BY_KIND = {"insect": ("Carapace", "armor"), "slime": ("Residue", "alchemist"), "construct": ("Core", "magic"), "elemental": ("Ember", "magic")}
 _FISH, _FUR = ("Fillet", "general"), ("Pelt", "armor")
 # where the words above would mislead, or the name would stutter: species -> (full name, trade)
 _NAMED = {"river_otter": ("River Otter Pelt", "armor"), "elk_bird": ("Elk Bird Feathers", "general"),
@@ -78,6 +79,8 @@ def part_of(creature) -> tuple[str, str] | None:
     """(part, trade) for a species; None for those that only carry a purse."""
     if carries_purse(creature.key, (creature.kind,)) and creature.kind != "dragon":
         return None
+    if creature.kind == "elemental" and creature.element not in (None, "fire"):
+        return "Shard", "magic"
     if creature.kind in _BY_KIND:
         return _BY_KIND[creature.kind]
     for part, trade, words in _PARTS:
