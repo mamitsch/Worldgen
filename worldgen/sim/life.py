@@ -75,6 +75,8 @@ class SimConfig:
     hunt_hunger: float = 0.5            # hunger at which a hunter starts to hunt
     hunt_success: float = 0.5           # chance per tick that a hunter next to its prey kills it
     breeding: bool = True               # well-fed grazers refill their pack up to the size it was generated with
+    respawn_days: float = 3.0           # days after its last loss until a beaten pack is back (0 = never)
+    respawn_distance: float = 30.0      # voxels from every actor a pack must be to come back: out of sight
     birth_rate: float = 0.006           # chance per tick for a well-fed grazer in a pack below full size
 
 
@@ -115,7 +117,9 @@ class _Asleep:
 
 _AGENT_FIELDS = (("uid", np.int64), ("sp", np.int32), ("gx", np.int64), ("gy", np.int64), ("uz", np.float64),
                  ("dom", np.int8), ("lift", np.int8), ("hx", np.int64), ("hy", np.int64), ("hunger", np.float64),
-                 ("heading", np.int8), ("pack", np.int32), ("mood", np.int8))
+                 ("heading", np.int8), ("pack", np.int32), ("mood", np.int8), ("slot", np.int64))
+_DAY = 24 * 60
+_RESPAWN_CHECK = 30                        # game minutes between two looks for packs that are due
 
 
 def _empty_agents() -> dict:
@@ -139,6 +143,9 @@ class LifeSim:
         self.tick = 0
         self.night = False                 # set by ``set_night`` or ``advance``; night creatures wake, day creatures rest
         self._minutes = 0.0
+        self.time = 0.0                    # game minutes lived through, also those not simulated tick by tick
+        self._origin: dict[tuple, dict] = {}      # cell -> its creatures as generated: what a beaten pack comes back as
+        self._losses: dict[int, float] = {}       # pack -> time of its last loss, while members are missing
         self.cells: dict[tuple, _Cell] = {}
         self.dormant: dict[tuple, tuple[_Cell, dict]] = {}
         self.actors: list[tuple[int, int, int]] = []
@@ -203,13 +210,16 @@ class LifeSim:
         if key in self.dormant:
             cell, agents = self.dormant[key]
             if isinstance(cell, _Asleep):
-                fields, cell = cell.fields, self._derive(key, self.world.area(*key, level=cell.level))
+                fields, area = cell.fields, self.world.area(*key, level=cell.level)
+                cell = self._derive(key, area)
                 cell.fields = fields
+                self._recall(key, cell, area)
             del self.dormant[key]
         else:
             area = area if area is not None else self.world.area(rx, ry, width, height, level)
             cell = self._derive(key, area)
             agents = self._adopt(cell, area)
+            self._origin[key] = {k: v.copy() for k, v in agents.items()}
         self.cells[key] = cell
         self._canvas(self.cells.values())
         self._add(agents)
@@ -227,6 +237,12 @@ class LifeSim:
         self._a = {k: v[~inside] for k, v in a.items()}
         del self.cells[key]
         self._canvas(self.cells.values())
+
+    def _recall(self, key: tuple, cell: _Cell, area) -> None:
+        """Work out again who was generated in a cell of a loaded game, without counting the packs twice."""
+        sizes = list(self._pack_size)
+        self._origin[key] = self._adopt(cell, area)
+        self._pack_size[:len(sizes)] = sizes
 
     def _derive(self, key: tuple, area) -> _Cell:
         """Everything the simulation needs to know about the ground of a cell."""
@@ -291,6 +307,7 @@ class LifeSim:
             a["pack"][i] = self._pack(c.group)
         a["uz"] = np.clip(a["uz"], 0.0, 0.999)
         a["hx"], a["hy"] = a["gx"].copy(), a["gy"].copy()
+        a["slot"] = a["uid"].copy()                            # the generated creature it is, or stands in for
         u = _lattice(a["uid"], np.zeros(n, dtype=np.int64), np.full(n, 99), self.seed)
         a["hunger"] = 0.6 * u                                  # they do not all get hungry in the same tick
         return a
@@ -374,17 +391,23 @@ class LifeSim:
         """Tell the simulation whether it is night. Without a clock it is always day."""
         self.night = bool(night)
 
-    def advance(self, minutes: float, night: bool | None = None) -> list[dict]:
+    def advance(self, minutes: float, night: bool | None = None, max_ticks: int | None = None) -> list[dict]:
         """Let game time pass: ``minutes / config.minutes_per_tick`` ticks, fractions carried over.
 
         Made to hang on a game clock: ``clock.subscribe(lambda c, m: sim.advance(m, c.is_night))``.
+        ``max_ticks`` cuts a long stretch (a night's sleep, a journey) short: the creatures move
+        only that many ticks, but the time counts in full towards the return of beaten packs.
         """
         if night is not None:
             self.night = bool(night)
         self._minutes += minutes
         ticks = int(self._minutes // self.config.minutes_per_tick)
         self._minutes -= ticks * self.config.minutes_per_tick
-        return self.step(ticks)
+        run = ticks if max_ticks is None else min(ticks, max_ticks)
+        events = self.step(run)
+        if ticks > run:
+            events += self._pass(ticks - run)
+        return events
 
     def _awake(self, sp):
         return self._t_active[sp] != (1 if self.night else 2)
@@ -412,7 +435,89 @@ class LifeSim:
             else:
                 self._grow()
             self.tick += 1
+            events += self._pass(1)
         return events
+
+    # ------------------------------------------------------------ return ----
+    def _pass(self, ticks: int) -> list[dict]:
+        """Let the time of some ticks go by and bring back the packs that are due."""
+        before = self.time
+        self.time += ticks * self.config.minutes_per_tick
+        if self._losses and self.config.respawn_days > 0 and self.time // _RESPAWN_CHECK > before // _RESPAWN_CHECK:
+            return self._return_packs()
+        return []
+
+    def _return_packs(self) -> list[dict]:
+        """Refill packs whose last loss is long enough ago, at their old homes and out of sight.
+
+        Herds of grazers make up small losses by births and only come back when none is left;
+        every other pack gets its missing members back. Creatures of a sleeping cell return
+        after it wakes.
+        """
+        cfg, events = self.config, []
+        due = [p for p, t in self._losses.items() if self.time - t >= cfg.respawn_days * _DAY]
+        if not due:
+            return events
+        sleeping = [a for _, a in self.dormant.values()]
+        packs = np.concatenate([self._a["pack"]] + [a["pack"] for a in sleeping])
+        slots = np.concatenate([self._a["slot"]] + [a["slot"] for a in sleeping])
+        unknown = any(key not in self._origin for key in self.dormant)        # cells of a loaded game, not yet woken
+        occ = np.zeros((N_DOMAINS, *self._size), dtype=bool)
+        lx, ly = self._local(self._a["gx"], self._a["gy"])
+        occ[self._a["dom"].astype(np.intp), lx, ly] = True
+        for p in sorted(due):
+            alive = slots[packs == p]
+            complete, back = not unknown, []
+            for key, o in self._origin.items():
+                mine = np.nonzero((o["pack"] == p) & ~np.isin(o["slot"], alive))[0]
+                if not len(mine):
+                    continue
+                if (o["dom"][mine[0]] == LAND and self._t_diet[o["sp"][mine[0]]] == 1 and cfg.breeding and len(alive)):
+                    continue                              # the herd refills itself
+                if key in self.cells:
+                    back += [(o, i) for i in mine.tolist()]
+                else:
+                    complete = False
+            if any(self._in_sight(o, i) for o, i in back):
+                continue
+            young = {k: [] for k, _ in _AGENT_FIELDS}
+            for o, i in back:
+                spot = self._free_spot(occ, o, i)
+                if spot is None:
+                    complete = False
+                    continue
+                for k in young:
+                    young[k].append(o[k][i])
+                young["gx"][-1], young["gy"][-1] = spot
+                young["uid"][-1] = mix(int(o["slot"][i]), int(self.time), "return") >> 1
+            if young["uid"]:
+                self._add({k: np.array(young[k], dtype=t) for k, t in _AGENT_FIELDS})
+                events.append({"tick": self.tick, "type": "return", "species": self._species[young["sp"][0]],
+                               "pack": self._packs[p], "count": len(young["uid"]),
+                               "x": int(young["gx"][0]), "y": int(young["gy"][0])})
+            if complete:
+                del self._losses[p]
+        return events
+
+    def _in_sight(self, o: dict, i: int) -> bool:
+        layer = max(0, int(o["dom"][i]) - 2)
+        return any(layer == al and np.hypot(self._dx(int(o["hx"][i]) - ax), int(o["hy"][i]) - ay)
+                   < self.config.respawn_distance for ax, ay, al in self.actors)
+
+    def _free_spot(self, occ: np.ndarray, o: dict, i: int) -> tuple[int, int] | None:
+        """The home of a creature, or the nearest free column to it; marks it as taken."""
+        dom = int(o["dom"][i])
+        lx, ly = (int(v) for v in self._local(o["hx"][i], o["hy"][i]))
+        W, H = self._size
+        for r in range(7):
+            for dx in range(-r, r + 1):
+                for dy in range(-r, r + 1):
+                    x, y = lx + dx, ly + dy
+                    if (max(abs(dx), abs(dy)) == r and 0 <= x < W and 0 <= y < H
+                            and self._stand[dom, x, y] >= 0 and not occ[dom, x, y]):
+                        occ[dom, x, y] = True
+                        return int(self._global_x(x)), y + self._oy
+        return None
 
     def _u(self, salt: int, uid=None):
         """One hash-random number in [0, 1) per creature for this tick."""
@@ -492,6 +597,7 @@ class LifeSim:
                 victim, first = np.unique(victim, return_index=True)
                 killer = killer[first]
                 dead[victim] = True
+                self._losses.update((p, self.time) for p in a["pack"][victim].tolist())
                 a["hunger"][killer] = 0.0
                 for k, v in zip(killer.tolist(), victim.tolist()):
                     events.append({"tick": self.tick, "type": "kill", "hunter": self._species[sp[k]],
@@ -690,6 +796,7 @@ class LifeSim:
     def remove(self, uid: int) -> bool:
         """Take a creature out of the world, for example because the party killed it."""
         hit = self._a["uid"] == uid
+        self._losses.update((p, self.time) for p in self._a["pack"][hit].tolist())
         self._a = {k: v[~hit] for k, v in self._a.items()}
         return bool(hit.any())
 
@@ -724,7 +831,8 @@ class LifeSim:
 
         def cell(c):
             return {"key": list(c.key), "level": c.level, "fields": {k: v.round(4).tolist() for k, v in c.fields.items()}}
-        return {"tick": self.tick, "night": self.night, "minutes": self._minutes, "packs": list(self._packs), "pack_size": list(self._pack_size), "actors": [list(t) for t in self.actors],
+        return {"tick": self.tick, "night": self.night, "minutes": self._minutes, "time": self.time,
+                "losses": [[p, t] for p, t in sorted(self._losses.items())], "packs": list(self._packs), "pack_size": list(self._pack_size), "actors": [list(t) for t in self.actors],
                 "agents": agents(self._a), "cells": [cell(c) for c in self.cells.values()],
                 "dormant": [dict(cell(c), agents=agents(a)) for c, a in self.dormant.values()]}
 
@@ -737,17 +845,21 @@ class LifeSim:
         wc = world.config
 
         def agents(d):
-            return {k: np.array(d[k], dtype=t) for k, t in _AGENT_FIELDS}
+            return {k: np.array(d.get(k, d["uid"]) if k == "slot" else d[k], dtype=t) for k, t in _AGENT_FIELDS}
 
         def cell(d):
             key = tuple(d["key"])
-            c = sim._derive(key, world.area(*key, level=d["level"]))
+            area = world.area(*key, level=d["level"])
+            c = sim._derive(key, area)
+            sim._recall(key, c, area)
             c.fields = {k: np.array(v) for k, v in d["fields"].items()}
             return c
         sim.tick, sim.night, sim._minutes = state["tick"], state.get("night", False), state.get("minutes", 0.0)
         sim._packs, sim._pack_size = list(state["packs"]), list(state["pack_size"])
         sim._pack_ix = {k: i for i, k in enumerate(sim._packs)}
         sim.actors = [tuple(t) for t in state["actors"]]
+        sim.time = state.get("time", float(sim.tick))
+        sim._losses = {int(p): t for p, t in state.get("losses", [])}
 
         def asleep(d):
             return _Asleep(tuple(d["key"]), d["level"], {k: np.array(v) for k, v in d["fields"].items()})
