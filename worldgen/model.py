@@ -352,6 +352,8 @@ class World:
         self._flora: dict[tuple[int, int], dict] = {}
         self._fauna: dict[tuple, list] = {}
         self._structures: dict[int, list] = {}
+        self._dungeons: dict[tuple, object] = {}
+        self._entrances: dict[int, tuple[int, int]] = {}
         self._site_cells: dict[tuple[int, int], list[int]] | None = None
 
     # ------------------------------------------------------------ views ----
@@ -471,6 +473,14 @@ class World:
         """Floor plan of a site or ruin, computed on demand from its history."""
         from .history.ruins import build_plan
         return build_plan(self, self.sites[site_id])
+
+    def dungeon(self, site_id: int, surface_level: int | None = None):
+        """The dungeon of a ruin, vault or town, see ``worldgen.dungeon``; ``surface_level`` None = wild level."""
+        key = (site_id, surface_level)
+        if key not in self._dungeons:
+            from .dungeon import site_dungeon
+            self._dungeons[key] = site_dungeon(self, self.sites[site_id], surface_level)
+        return self._dungeons[key]
 
     def structures(self, site_id: int) -> list:
         """Buildings, walls, fields and ponds of a site in world voxel coordinates, see layout.py."""

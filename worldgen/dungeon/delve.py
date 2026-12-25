@@ -1,0 +1,788 @@
+"""A party in a dungeon: moving, searching, traps, chests, fountains, fights.
+
+``Delve`` holds everything that changes: where the party stands, what it has
+seen and found, which monsters are slain and which chests are empty. The
+dungeon itself never changes. A user interface calls the methods and shows the
+``Note`` objects they return; it rolls nothing itself.
+
+    delve = Delve(world.dungeon(site_id), party, clock=clock)
+    notes = delve.move(1, 0)                 # one step east
+    if delve.fight:                          # an Encounter of worldgen.rpg: play it out, then
+        notes = delve.after_fight()
+    delve.actions()                          # what can be done here: "search", "drink", "open chest" ...
+    delve.do("search")
+
+Finding things uses the skills of Wizardry: Scouting notices traps and secret
+doors, Skulduggery disarms traps and picks locks, the strongest arm forces a
+lock, Climbing saves from a pit.
+"""
+from __future__ import annotations
+
+import random
+from dataclasses import dataclass, field
+
+from ..core import py_rng
+from ..play.rest import _plural, camp as _camp
+from ..rpg import rules as R
+from ..rpg.combat import Encounter
+from ..rpg.loot import Loot, hand_out, stack_name, treasure_chest
+from ..rpg.monsters import MonsterTemplate
+from ..rpg.rules import Dice, clamp
+from .gen import (BOSS, CHEST_TRAPS, DOOR, FLOOR, FLOOR_TRAPS, FOUNTAINS, HORDE, LOCKED, PASSABLE, SECRET, STANDARD,
+                  UNIQUE, WALL, Chest, Dungeon, Floor, Pack, Trap)
+
+STEP_MINUTES, SEARCH_MINUTES, LOCK_MINUTES = 1, 10, 5
+SEARCH_RADIUS = 2
+SEARCH_BONUS = 20                 # looking on purpose is easier than noticing in passing
+WANDER_CHANCE = 0.012             # per step
+FULL_PARTY = 6                    # encounters are sized for this many; smaller parties meet fewer monsters
+BOSS_HP = 1.5
+POISON_STEPS = 40                 # poison of traps and fountains wears off after this many steps or rounds
+POISON_BITE = 5                   # ... and costs a hit point every so many steps, but never the last one
+DIRECTIONS = {"n": (0, -1), "s": (0, 1), "e": (1, 0), "w": (-1, 0)}
+
+
+@dataclass
+class Note:
+    """Something that happened. ``kind`` is for the program, ``text`` for the player."""
+    kind: str
+    text: str
+    data: dict = field(default_factory=dict)
+
+
+@dataclass
+class _FloorState:
+    seen: set = field(default_factory=set)
+    secrets: set = field(default_factory=set)        # secret doors found
+    unlocked: set = field(default_factory=set)       # doors
+    known_traps: set = field(default_factory=set)
+    spent_traps: set = field(default_factory=set)    # sprung or disarmed
+    cleared: set = field(default_factory=set)        # room ids whose monsters are slain
+    opened: set = field(default_factory=set)         # chest ids
+    safe_chests: set = field(default_factory=set)    # trap gone
+    open_locks: set = field(default_factory=set)     # chest ids
+    inspected: dict = field(default_factory=dict)    # chest id -> what the party believes
+    sips: dict = field(default_factory=dict)         # fountain id -> sips taken
+    tasted: set = field(default_factory=set)         # fountain ids whose effect is known
+    passed: set = field(default_factory=set)         # secret doors already walked past (one passive check each)
+
+    def to_dict(self) -> dict:
+        out = {}
+        for k, v in self.__dict__.items():
+            out[k] = {str(a): b for a, b in v.items()} if isinstance(v, dict) else sorted(list(t) if isinstance(t, tuple) else t for t in v)
+        return out
+
+    @staticmethod
+    def from_dict(d: dict) -> "_FloorState":
+        s = _FloorState()
+        for k, v in d.items():
+            if isinstance(getattr(s, k), dict):
+                setattr(s, k, {int(a): b for a, b in v.items()})
+            else:
+                setattr(s, k, {tuple(t) if isinstance(t, list) else t for t in v})
+        return s
+
+
+def monster_template(species_key: str, level: int, solo: bool = False, name: str | None = None,
+                     boss: bool = False) -> MonsterTemplate:
+    """Combat values of a dungeon monster: a species of the fauna at the level the floor asks for.
+    ``solo`` makes it as tough as a creature that always fights alone."""
+    from dataclasses import replace
+    from ..data import fauna
+    base = MonsterTemplate.from_creature(fauna.BY_KEY[species_key], level=level)
+    if not solo:
+        return base
+    t = MonsterTemplate.derive(base.key, level, base.kinds, base.size, name or base.name, (1, 1))
+    if boss:
+        t = replace(t, hp=Dice(t.hp.n, t.hp.sides, int(t.hp.bonus * BOSS_HP + t.hp.n * (BOSS_HP - 1) * 2.5)), xp=t.xp * 3)
+    return t
+
+
+def spawn_pack(pack: Pack, rng, party_size: int = FULL_PARTY, share: float = 1.0) -> list:
+    """The monsters of an encounter as groups for ``Encounter``."""
+    scale = share * clamp(party_size, 1, FULL_PARTY) / FULL_PARTY
+    groups = []
+    for i, (key, level, count) in enumerate(pack.groups):
+        solo = i == 0 and pack.kind in (UNIQUE, BOSS)
+        tpl = monster_template(key, level, solo, pack.name.split(",")[0] if solo else None, pack.kind == BOSS)
+        n = 1 if solo else max(3 if pack.kind == HORDE else 1, round(count * scale))
+        groups.append(tpl.spawn_group(rng, n))
+    return groups
+
+
+class _Prowlers:
+    """Stands in for the world when the party sleeps: what may find it are the wanderers of the floor."""
+
+    def __init__(self, floor: Floor):
+        self.keys = sorted({g[0] for p in floor.wandering for g in p.groups})
+
+    def fauna(self, x, y, level=None) -> dict:
+        return {"land": [(k, 1.0 / len(self.keys)) for k in self.keys]}
+
+
+class Delve:
+    def __init__(self, dungeon: Dungeon, party, clock=None, seed=0, rng: random.Random | None = None):
+        self.dungeon = dungeon
+        self.party = party
+        self.clock = clock
+        self.rng = rng or py_rng("delve", dungeon.seed, seed)
+        self.depth = 1
+        self.pos = dungeon.floor(1).up
+        self.prev = self.pos
+        self.state = {f.depth: _FloorState() for f in dungeon.floors}
+        self.fight: Encounter | None = None
+        self.fight_pack: Pack | None = None
+        self.over: str | None = None          # "left" or "defeat"
+        self.steps = 0
+        self._look()
+
+    # ------------------------------------------------------------------ read
+    @property
+    def floor(self) -> Floor:
+        return self.dungeon.floor(self.depth)
+
+    @property
+    def here(self) -> _FloorState:
+        return self.state[self.depth]
+
+    @property
+    def members(self) -> list:
+        return list(self.party.members if hasattr(self.party, "members") else self.party)
+
+    @property
+    def alive(self) -> list:
+        return [m for m in self.members if m.alive]
+
+    def passable(self, x: int, y: int) -> bool:
+        t = self.floor.tile(x, y)
+        return t in PASSABLE or (t == SECRET and (x, y) in self.here.secrets) or (t == LOCKED and (x, y) in self.here.unlocked)
+
+    def tile_shown(self, x: int, y: int) -> str:
+        """What the party knows of a tile: ' ' unseen, otherwise the tile; an unfound secret door is wall."""
+        if (x, y) not in self.here.seen:
+            return " "
+        t = self.floor.tile(x, y)
+        if t == SECRET:
+            return SECRET if (x, y) in self.here.secrets else WALL
+        if t == LOCKED and (x, y) in self.here.unlocked:
+            return DOOR
+        return t
+
+    def view(self) -> dict:
+        """Everything a screen needs: the known map and what is on it."""
+        f, st = self.floor, self.here
+        feats = []
+        for (x, y), c in f.chests.items():
+            if (x, y) in st.seen:
+                feats.append({"kind": "chest", "x": x, "y": y, "open": c.id in st.opened})
+        for (x, y), fo in f.fountains.items():
+            if (x, y) in st.seen:
+                feats.append({"kind": "fountain", "x": x, "y": y, "dry": st.sips.get(fo.id, 0) >= fo.sips,
+                              "effect": fo.kind if fo.id in st.tasted else None})
+        for (x, y) in st.known_traps - st.spent_traps:
+            feats.append({"kind": "trap", "x": x, "y": y, "name": FLOOR_TRAPS[f.traps[(x, y)].kind][0]})
+        for at, kind in ((f.up, "stair_up"), (f.down, "stair_down")):
+            if at and at in st.seen:
+                feats.append({"kind": kind, "x": at[0], "y": at[1]})
+        return {"dungeon": self.dungeon.name, "depth": self.depth, "floors": self.dungeon.depth, "tier": f.tier,
+                "position": self.pos, "size": f.size,
+                "map": ["".join(self.tile_shown(x, y) for x in range(f.size)) for y in range(f.size)],
+                "features": feats, "actions": self.actions(), "in_fight": self.fight is not None,
+                "boss_slain": f.boss is not None and f.boss in st.cleared}
+
+    def text(self) -> list[str]:
+        v = self.view()
+        g = [list(r) for r in v["map"]]
+        glyph = {"chest": "C", "fountain": "F", "trap": "^", "stair_up": "<", "stair_down": ">"}
+        for ft in v["features"]:
+            g[ft["y"]][ft["x"]] = glyph[ft["kind"]]
+        g[self.pos[1]][self.pos[0]] = "@"
+        return ["".join(r) for r in g]
+
+    def actions(self) -> list[str]:
+        if self.fight or self.over:
+            return []
+        f, st, out = self.floor, self.here, ["search", "camp"]
+        c = f.chests.get(self.pos)
+        if c and c.id not in st.opened:
+            out += ["inspect chest", "open chest"]
+            if c.id not in st.safe_chests:          # offered for every chest: only inspecting tells a trap apart
+                out.append("disarm chest")
+            if c.locked and c.id not in st.open_locks:
+                out += ["pick lock", "force lock"]
+        fo = f.fountains.get(self.pos)
+        if fo and st.sips.get(fo.id, 0) < fo.sips:
+            out.append("drink")
+        if self._near(lambda p: p in st.known_traps and p not in st.spent_traps):
+            out.append("disarm trap")
+        if self._near(lambda p: f.tile(*p) == LOCKED and p not in st.unlocked):
+            out += ["pick door", "force door"]
+        if self.pos == f.up:
+            out.append("ascend")
+        if self.pos == f.down:
+            out.append("descend")
+        return out
+
+    def do(self, action: str, who=None) -> list[Note]:
+        """Run an action by its name from ``actions()``."""
+        table = {"search": self.search, "camp": self.camp, "inspect chest": self.inspect_chest,
+                 "open chest": self.open_chest, "disarm chest": self.disarm_chest, "pick lock": self.pick_lock,
+                 "force lock": self.force_lock, "drink": self.drink, "disarm trap": self.disarm_trap,
+                 "pick door": self.pick_door, "force door": self.force_door, "ascend": self.ascend,
+                 "descend": self.descend}
+        if action in DIRECTIONS:
+            return self.move(*DIRECTIONS[action])
+        if action in ("drink", "inspect chest", "disarm chest", "pick lock", "force lock", "disarm trap",
+                      "pick door", "force door") and who is not None:
+            return table[action](who)
+        return table[action]()
+
+    # ---------------------------------------------------------------- helpers
+    def _near(self, test, radius: int = 1) -> list:
+        x, y = self.pos
+        return [(x + dx, y + dy) for dy in range(-radius, radius + 1) for dx in range(-radius, radius + 1)
+                if (dx or dy) and test((x + dx, y + dy))]
+
+    def _tick(self, minutes: int) -> None:
+        if self.clock is not None:
+            self.clock.advance(minutes)
+
+    def _wear_off(self) -> None:
+        """A step counts like a round for spells, sleep and poison."""
+        for m in self.alive:
+            if m.has(R.POISONED) and self.steps % POISON_BITE == 0 and m.hp > 1:
+                m.hp -= 1
+            m.tick_conditions()
+
+    def _best(self, skill: str, attribute: str | None = None):
+        alive = [m for m in self.alive if m.can_act] or self.alive
+        return max(alive, key=lambda m: (m.skill(skill), m.attr(attribute) if attribute else 0), default=None)
+
+    def _save(self, m, what: str | None, tier: int, difficulty: int) -> bool:
+        if what is None:
+            return False
+        if what == "climbing":
+            return m.skill_check("climbing", self.rng, difficulty)
+        return self.rng.randint(1, 100) <= clamp(25 + 3 * m.attr(what) + m.level - 3 * tier, 5, 90)
+
+    def _look(self) -> None:
+        """Mark what the party sees from where it stands: the whole room it is in, or the tiles around."""
+        f, st = self.floor, self.here
+        x, y = self.pos
+        room = f.room_at(x, y)
+        if room:
+            for ty in range(room.y - 1, room.y + room.h + 1):
+                for tx in range(room.x - 1, room.x + room.w + 1):
+                    st.seen.add((tx, ty))
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                st.seen.add((x + dx, y + dy))
+
+    def _blocked(self) -> list[Note] | None:
+        if self.over:
+            return [Note("over", "The delve is over.")]
+        if self.fight is not None and self.fight.winner is None:
+            return [Note("fight", "There is a fight to finish first.")]
+        if self.fight is not None:
+            return self.after_fight()
+        if not self.alive:
+            self.over = "defeat"
+            return [Note("defeat", "Nobody is left standing.")]
+        return None
+
+    # ----------------------------------------------------------------- moving
+    def move(self, dx: int, dy: int) -> list[Note]:
+        """One step. Stops at walls, locked doors and at a trap somebody has just noticed."""
+        b = self._blocked()
+        if b:
+            return b
+        f, st = self.floor, self.here
+        to = (self.pos[0] + dx, self.pos[1] + dy)
+        t = f.tile(*to)
+        if t == LOCKED and to not in st.unlocked:
+            st.seen.add(to)
+            return [Note("locked", "The door is locked.", {"at": to})]
+        if not self.passable(*to):
+            return [Note("wall", "A wall.")]
+        notes: list[Note] = []
+        trap = f.traps.get(to)
+        armed = trap is not None and to not in st.spent_traps
+        if armed and to not in st.known_traps:
+            scout = self._best("scouting", "int")
+            if scout and scout.skill_check("scouting", self.rng, trap.difficulty):
+                st.known_traps.add(to)
+                return [Note("trap_found", f"{scout.name} stops the party: a {FLOOR_TRAPS[trap.kind][0]} ahead.",
+                             {"at": to, "trap": trap.kind, "who": scout.name})]
+        self.prev, self.pos = self.pos, to
+        self.steps += 1
+        self._tick(STEP_MINUTES)
+        self._wear_off()
+        self._look()
+        if armed:
+            notes += self._spring(trap.kind, FLOOR_TRAPS, trap.difficulty, at=to)
+            if self.fight or self.over:
+                return notes
+        notes += self._notice_secrets()
+        if self.pos != to:                          # a teleporter took the party elsewhere
+            return notes + self._enter_room()
+        notes += self._enter_room()
+        if self.fight:
+            return notes
+        if to in f.fountains:
+            notes.append(Note("fountain", "A fountain bubbles here.", {"at": to}))
+        if to in f.chests and f.chests[to].id not in st.opened:
+            notes.append(Note("chest", "A chest stands here.", {"at": to}))
+        if to == f.down:
+            notes.append(Note("stairs", "Stairs lead down into the dark."))
+        elif to == f.up:
+            notes.append(Note("stairs", "Stairs lead up." if self.depth > 1 else "The stairs lead back to daylight."))
+        if not f.room_at(*to) and self.rng.random() < WANDER_CHANCE:
+            notes += self._wanderers(0.6)
+        return notes
+
+    def _enter_room(self) -> list[Note]:
+        f, st = self.floor, self.here
+        room = f.room_at(*self.pos)
+        if room is None or room.id in st.cleared or room.id not in f.packs:
+            return []
+        return self._start_fight(f.packs[room.id])
+
+    def _start_fight(self, pack: Pack, share: float = 1.0) -> list[Note]:
+        groups = spawn_pack(pack, self.rng, len(self.alive), share)
+        self.fight = Encounter(self.party, groups, rng=random.Random(self.rng.getrandbits(48)))
+        self.fight_pack = pack
+        count = sum(len(g) for g in groups)
+        if pack.kind == BOSS:
+            text = f"{pack.name} rises to defend its hall!"
+        elif pack.kind == UNIQUE:
+            text = f"{pack.name} bars the way!"
+        elif pack.kind == HORDE:
+            text = f"A horde: {count} {_plural(groups[0][0].template.name.lower())} swarm from the dark!"
+        else:
+            text = f"Monsters! {count} x {groups[0][0].template.name}."
+        return [Note("encounter", text, {"kind": pack.kind, "pack": pack.id, "room": pack.room, "count": count,
+                                         "level": pack.level})]
+
+    def _wanderers(self, share: float) -> list[Note]:
+        packs = self.floor.wandering
+        return self._start_fight(self.rng.choice(packs), share) if packs else []
+
+    def after_fight(self) -> list[Note]:
+        """Call when the fight is decided. Slain monsters stay slain; after a flight the party is back
+        where it came from and the monsters wait."""
+        fight, pack = self.fight, self.fight_pack
+        if fight is None:
+            return []
+        if fight.winner is None:
+            return [Note("fight", "The fight is not over.")]
+        self.fight = self.fight_pack = None
+        if fight.winner == "party":
+            notes = [Note("victory", "The way is clear.", {"pack": pack.id, "kind": pack.kind})]
+            if pack.room >= 0:
+                self.here.cleared.add(pack.room)
+            if pack.kind == BOSS:
+                last = self.depth == self.dungeon.depth
+                notes.append(Note("boss_slain", f"{pack.name.split(',')[0]} is dead. "
+                                  + ("Its hoard is yours." if last else "The stair down lies open."),
+                                  {"depth": self.depth, "last": last}))
+            return notes
+        if fight.winner == "monsters" or not self.alive:
+            self.over = "defeat"
+            return [Note("defeat", "The party has fallen in the dark.")]
+        self.pos = self.prev
+        return [Note("fled", "The party runs back the way it came.", {"position": self.pos})]
+
+    # -------------------------------------------------------------- searching
+    def _notice_secrets(self) -> list[Note]:
+        """Walking past a secret door: one chance to notice it."""
+        f, st, notes = self.floor, self.here, []
+        for p in self._near(lambda p: f.tile(*p) == SECRET and p not in st.secrets and p not in st.passed):
+            st.passed.add(p)
+            scout = self._best("scouting", "int")
+            if scout and scout.skill_check("scouting", self.rng, 10 + 3 * f.tier):
+                st.secrets.add(p)
+                st.seen.add(p)
+                notes.append(Note("secret_found", f"{scout.name} notices a draught: a secret door!", {"at": p}))
+        return notes
+
+    def search(self) -> list[Note]:
+        """Search the walls and the floor around the party (ten minutes)."""
+        b = self._blocked()
+        if b:
+            return b
+        f, st, notes = self.floor, self.here, []
+        self._tick(SEARCH_MINUTES)
+        scout = self._best("scouting", "int")
+        for p in self._near(lambda p: f.tile(*p) == SECRET and p not in st.secrets, SEARCH_RADIUS):
+            if scout.skill_check("scouting", self.rng, 3 * f.tier - SEARCH_BONUS):
+                st.secrets.add(p)
+                st.seen.add(p)
+                notes.append(Note("secret_found", f"{scout.name} finds a secret door!", {"at": p}))
+        for p in self._near(lambda p: p in f.traps and p not in st.known_traps and p not in st.spent_traps, SEARCH_RADIUS):
+            if scout.skill_check("scouting", self.rng, f.traps[p].difficulty - SEARCH_BONUS):
+                st.known_traps.add(p)
+                st.seen.add(p)
+                notes.append(Note("trap_found", f"{scout.name} spots a {FLOOR_TRAPS[f.traps[p].kind][0]}.",
+                                  {"at": p, "trap": f.traps[p].kind}))
+        if self.rng.random() < WANDER_CHANCE * SEARCH_MINUTES / 2:
+            return notes + self._wanderers(0.6)
+        return notes or [Note("nothing", "The search turns up nothing.")]
+
+    # ------------------------------------------------------------------ traps
+    def _spring(self, kind: str, table: dict, difficulty: int, at=None, opener=None) -> list[Note]:
+        name, who, sides, cond, save = table[kind]
+        f, tier = self.floor, self.floor.tier
+        if at is not None:
+            self.here.spent_traps.add(at)
+            self.here.known_traps.add(at)
+        notes = [Note("trap", f"A {name}!", {"trap": kind, "at": at})]
+        alive = self.alive
+        targets = {"one": [self.rng.choice(alive)] if alive else [], "front": alive[:3], "all": alive,
+                   "opener": [opener or (alive[0] if alive else None)], "none": []}[who]
+        for m in [t for t in targets if t is not None and t.alive]:
+            saved = self._save(m, save, tier, difficulty)
+            if sides:
+                dmg = sum(self.rng.randint(1, sides) for _ in range(1 + tier // 3))
+                dmg = min(dmg // 2 if saved else dmg, max(1, m.max_hp // 2))     # no trap fells a healthy adventurer at once
+                dmg = m.take_damage(dmg)
+                if dmg:
+                    notes.append(Note("damage", f"{m.name} takes {dmg} damage" + (" and dies." if not m.alive else "."),
+                                      {"who": m.name, "amount": dmg, "dead": not m.alive}))
+            if cond and not saved and m.alive:
+                turns = POISON_STEPS if cond == R.POISONED else self.rng.randint(3, 6)
+                if m.add_condition(cond, turns):
+                    notes.append(Note("condition", f"{m.name} is {cond}.", {"who": m.name, "condition": cond}))
+        if kind == "drain":
+            for m in alive:
+                for pool in getattr(m, "sp", {}).values():
+                    pool[0] //= 2
+            notes.append(Note("drain", "A cold light pulls the magic out of the party."))
+        elif kind == "teleporter":
+            rooms = [r for r in f.rooms if r.kind in ("room", "entry")]
+            room = self.rng.choice(rooms)
+            self.prev = self.pos = room.center
+            self._look()
+            notes.append(Note("teleport", "The world lurches. The party stands somewhere else.", {"position": self.pos}))
+        elif kind == "alarm":
+            notes.append(Note("alarm", "The noise rolls through the halls."))
+            notes += self._wanderers(1.0)
+        if not self.alive:
+            self.over = "defeat"
+            notes.append(Note("defeat", "Nobody is left standing."))
+        return notes
+
+    def disarm_trap(self, who=None) -> list[Note]:
+        b = self._blocked()
+        if b:
+            return b
+        f, st = self.floor, self.here
+        near = self._near(lambda p: p in st.known_traps and p not in st.spent_traps)
+        if not near:
+            return [Note("nothing", "There is no trap in reach.")]
+        at = near[0]
+        trap: Trap = f.traps[at]
+        who = who or self._best("skulduggery", "dex")
+        self._tick(LOCK_MINUTES)
+        if who.skill_check("skulduggery", self.rng, trap.difficulty):
+            st.spent_traps.add(at)
+            return [Note("disarmed", f"{who.name} disarms the {FLOOR_TRAPS[trap.kind][0]}.", {"at": at, "who": who.name})]
+        if self.rng.random() < 0.35:
+            return [Note("fumble", f"{who.name} slips!")] + self._spring(trap.kind, FLOOR_TRAPS, trap.difficulty, at=at)
+        return [Note("failed", f"{who.name} cannot work out the mechanism.", {"at": at})]
+
+    # ------------------------------------------------------------------ doors
+    def _door(self):
+        near = self._near(lambda p: self.floor.tile(*p) == LOCKED and p not in self.here.unlocked)
+        return near[0] if near else None
+
+    def pick_door(self, who=None) -> list[Note]:
+        b = self._blocked()
+        if b:
+            return b
+        at = self._door()
+        if at is None:
+            return [Note("nothing", "There is no locked door in reach.")]
+        who = who or self._best("skulduggery", "dex")
+        self._tick(LOCK_MINUTES)
+        if who.skill_check("skulduggery", self.rng, 3 * self.floor.tier):
+            self.here.unlocked.add(at)
+            return [Note("unlocked", f"{who.name} picks the lock.", {"at": at, "who": who.name})]
+        return [Note("failed", f"{who.name} cannot open the lock.", {"at": at})]
+
+    def force_door(self, who=None) -> list[Note]:
+        b = self._blocked()
+        if b:
+            return b
+        at = self._door()
+        if at is None:
+            return [Note("nothing", "There is no locked door in reach.")]
+        who = who or max(self.alive, key=lambda m: m.attr("str"))
+        self._tick(STEP_MINUTES)
+        who.spend_stamina(4)
+        if self.rng.randint(1, 100) <= clamp(4 * who.attr("str") - 3 * self.floor.tier - 15, 5, 85):
+            self.here.unlocked.add(at)
+            notes = [Note("unlocked", f"{who.name} breaks the door open.", {"at": at, "who": who.name})]
+        else:
+            notes = [Note("failed", f"{who.name} throws a shoulder against the door. It holds.", {"at": at})]
+        if self.rng.random() < 0.15:                 # the noise carries
+            notes += self._wanderers(0.6)
+        return notes
+
+    # ----------------------------------------------------------------- chests
+    def _chest(self) -> Chest | None:
+        c = self.floor.chests.get(self.pos)
+        return c if c and c.id not in self.here.opened else None
+
+    def inspect_chest(self, who=None) -> list[Note]:
+        """Look for a trap. As in Wizardry the answer is only as good as the one who looks."""
+        b = self._blocked()
+        if b:
+            return b
+        c = self._chest()
+        if c is None:
+            return [Note("nothing", "There is no closed chest here.")]
+        who = who or self._best("skulduggery", "dex")
+        self._tick(STEP_MINUTES)
+        armed = c.trap if c.id not in self.here.safe_chests else None
+        if who.skill_check("skulduggery", self.rng, c.difficulty - SEARCH_BONUS):
+            guess = armed
+        else:
+            guess = self.rng.choice([None] + [k for k in CHEST_TRAPS if k != armed])
+        self.here.inspected[c.id] = guess
+        text = f"{who.name} thinks: " + (f"a {CHEST_TRAPS[guess][0]}." if guess else "no trap.")
+        return [Note("inspected", text + (" The chest is locked." if c.locked and c.id not in self.here.open_locks else ""),
+                     {"guess": guess, "who": who.name, "locked": c.locked and c.id not in self.here.open_locks})]
+
+    def disarm_chest(self, who=None) -> list[Note]:
+        b = self._blocked()
+        if b:
+            return b
+        c = self._chest()
+        if c is None:
+            return [Note("nothing", "There is no closed chest here.")]
+        who = who or self._best("skulduggery", "dex")
+        self._tick(LOCK_MINUTES)
+        if c.id in self.here.safe_chests:
+            return [Note("nothing", f"{who.name} finds nothing to disarm.")]
+        if not c.trap:
+            if who.skill_check("skulduggery", self.rng, c.difficulty):
+                self.here.safe_chests.add(c.id)
+                return [Note("nothing", f"{who.name} is sure: there is no trap.")]
+            return [Note("failed", f"{who.name} cannot disarm it.")]
+        if who.skill_check("skulduggery", self.rng, c.difficulty):
+            self.here.safe_chests.add(c.id)
+            return [Note("disarmed", f"{who.name} disarms the {CHEST_TRAPS[c.trap][0]}.", {"who": who.name})]
+        if self.rng.random() < 0.4:
+            return [Note("fumble", f"{who.name} sets it off!")] + self._chest_trap(c, who)
+        return [Note("failed", f"{who.name} cannot disarm it.")]
+
+    def _chest_trap(self, c: Chest, who) -> list[Note]:
+        self.here.safe_chests.add(c.id)
+        return self._spring(c.trap, CHEST_TRAPS, c.difficulty, opener=who)
+
+    def pick_lock(self, who=None) -> list[Note]:
+        b = self._blocked()
+        if b:
+            return b
+        c = self._chest()
+        if c is None or not c.locked or c.id in self.here.open_locks:
+            return [Note("nothing", "There is no lock to pick here.")]
+        who = who or self._best("skulduggery", "dex")
+        self._tick(LOCK_MINUTES)
+        if who.skill_check("skulduggery", self.rng, c.difficulty):
+            self.here.open_locks.add(c.id)
+            return [Note("unlocked", f"{who.name} picks the lock of the chest.", {"who": who.name})]
+        return [Note("failed", f"{who.name} cannot open the lock.")]
+
+    def force_lock(self, who=None) -> list[Note]:
+        """Break the chest open. It works more often than picking, but a trap inside goes off."""
+        b = self._blocked()
+        if b:
+            return b
+        c = self._chest()
+        if c is None or not c.locked or c.id in self.here.open_locks:
+            return [Note("nothing", "There is no lock to force here.")]
+        who = who or max(self.alive, key=lambda m: m.attr("str"))
+        self._tick(STEP_MINUTES)
+        who.spend_stamina(4)
+        if self.rng.randint(1, 100) > clamp(4 * who.attr("str") - 3 * self.floor.tier - 10, 5, 90):
+            return [Note("failed", f"{who.name} hammers at the lock. It holds.")]
+        self.here.open_locks.add(c.id)
+        notes = [Note("unlocked", f"{who.name} breaks the lock.", {"who": who.name})]
+        if c.trap and c.id not in self.here.safe_chests:
+            notes += self._chest_trap(c, who)
+        return notes
+
+    def open_chest(self, who=None) -> list[Note]:
+        b = self._blocked()
+        if b:
+            return b
+        c = self._chest()
+        if c is None:
+            return [Note("nothing", "There is no closed chest here.")]
+        if c.locked and c.id not in self.here.open_locks:
+            return [Note("locked", "The chest is locked.")]
+        who = who or self._best("skulduggery", "dex")
+        notes: list[Note] = []
+        if c.trap and c.id not in self.here.safe_chests:
+            notes += self._chest_trap(c, who)
+            if self.fight or self.over or self.pos != (c.x, c.y):
+                return notes                         # alarm, death or teleporter: the chest stays shut
+        self.here.opened.add(c.id)
+        loot: Loot = treasure_chest(c.level, self.rng, c.rich)
+        alive = self.alive
+        for i, m in enumerate(alive):
+            m.gold += loot.gold // len(alive) + (i < loot.gold % len(alive))
+        got = [(it, n, hand_out(alive, it, n)) for it, n in loot.items]
+        notes.append(Note("loot", f"In the chest: {loot.describe()}.",
+                          {"gold": loot.gold, "items": [(it.key, n, m.name) for it, n, m in got]}))
+        for it, n, m in got:
+            notes.append(Note("item", f"{m.name} takes {stack_name(it, n)}.", {"item": it.key, "count": n, "who": m.name}))
+        return notes
+
+    # -------------------------------------------------------------- fountains
+    def drink(self, who=None) -> list[Note]:
+        """One sip for one member, or with ``who=None`` for everybody while the fountain lasts."""
+        b = self._blocked()
+        if b:
+            return b
+        fo = self.floor.fountains.get(self.pos)
+        st = self.here
+        if fo is None:
+            return [Note("nothing", "There is no fountain here.")]
+        notes = []
+        for m in ([who] if who is not None else self.alive):
+            if st.sips.get(fo.id, 0) >= fo.sips:
+                notes.append(Note("dry", "The fountain has run dry."))
+                break
+            st.sips[fo.id] = st.sips.get(fo.id, 0) + 1
+            tier = self.floor.tier
+            if fo.kind == "healing":
+                n = m.heal(m.max_hp)
+                text = f"{m.name} drinks and regains {n} hit points."
+            elif fo.kind == "mana":
+                n = m.restore_spell_points(10 ** 6)
+                text = f"{m.name} drinks and regains {n} spell points."
+            elif fo.kind == "vigor":
+                m.restore_stamina(m.max_stamina)
+                for c in (R.WEAKENED, R.SLOWED, R.AFRAID, R.NAUSEATED):
+                    m.cure(c)
+                text = f"{m.name} drinks and feels fresh."
+            elif fo.kind == "purity":
+                cured = [c for c in (R.POISONED, R.DISEASED, R.PARALYZED, R.BLINDED) if m.cure(c)]
+                text = f"{m.name} drinks" + (f" and is no longer {', '.join(cured)}." if cured else ". Clean water.")
+            elif fo.kind == "poison":
+                dmg = m.take_damage(min(max(0, m.hp - 1), self.rng.randint(1, 3 + tier)))     # foul water never kills outright
+                m.add_condition(R.POISONED, POISON_STEPS)
+                text = f"{m.name} drinks, retches and takes {dmg} damage."
+            else:
+                m.add_condition(R.ASLEEP, self.rng.randint(3, 6))
+                m.restore_stamina(m.max_stamina // 2)
+                text = f"{m.name} drinks and sinks to the floor, fast asleep."
+            notes.append(Note("drink", text, {"who": m.name, "fountain": fo.kind}))
+            if fo.id not in st.tasted:
+                st.tasted.add(fo.id)
+                notes.append(Note("fountain_known", FOUNTAINS[fo.kind][0], {"fountain": fo.kind}))
+                if fo.kind in ("poison", "stupor") and who is None:
+                    break                             # the others have seen enough
+        return notes
+
+    # ----------------------------------------------------------------- stairs
+    def descend(self) -> list[Note]:
+        b = self._blocked()
+        if b:
+            return b
+        f = self.floor
+        if self.pos != f.down:
+            return [Note("nothing", "There are no stairs down here.")]
+        if f.boss is not None and f.boss not in self.here.cleared:
+            return [Note("guarded", "The boss still guards the stair.")]
+        self.depth += 1
+        self.prev = self.pos = self.floor.up
+        self._tick(STEP_MINUTES)
+        self._look()
+        return [Note("descend", f"Floor {self.depth} of {self.dungeon.depth}. The air grows colder.",
+                     {"depth": self.depth, "tier": self.floor.tier})]
+
+    def ascend(self) -> list[Note]:
+        b = self._blocked()
+        if b:
+            return b
+        if self.pos != self.floor.up:
+            return [Note("nothing", "There are no stairs up here.")]
+        self._tick(STEP_MINUTES)
+        if self.depth == 1:
+            self.over = "left"
+            return [Note("exit", f"The party climbs out of {self.dungeon.name}.", {"entrance": self.dungeon.entrance})]
+        self.depth -= 1
+        self.prev = self.pos = self.floor.down
+        self._look()
+        return [Note("ascend", f"Back up to floor {self.depth}.", {"depth": self.depth})]
+
+    def enter(self, depth: int | None = None) -> list[Note]:
+        """Come back into the dungeon after leaving it. Everything found and slain stays as it was."""
+        self.over = None
+        self.depth = depth or 1
+        self.prev = self.pos = self.floor.up
+        self._look()
+        return [Note("enter", f"The party enters {self.dungeon.name}.", {"depth": self.depth})]
+
+    # ---------------------------------------------------------------- resting
+    def camp(self, hours: int | None = None) -> list[Note]:
+        """Sleep in the dungeon (needs a clock). A cleared room behind the party is the safest place
+        there is, but the wandering monsters of the floor may still find it."""
+        b = self._blocked()
+        if b:
+            return b
+        if self.clock is None:
+            return [Note("nothing", "Without a clock nobody knows how long to sleep.")]
+        f = self.floor
+        room = f.room_at(*self.pos)
+        quiet = room is not None and (room.id in self.here.cleared or room.id not in f.packs)
+        danger = max(1.0, f.tier * (0.5 if quiet else 1.0))
+        result = _camp(self.party, self.clock, hours, danger=danger, rng=self.rng, place="dungeon",
+                       world=_Prowlers(f), tile=(0, 0))
+        notes = [Note("rest", line, {"hours": result.hours}) for line in result.log]
+        if result.interrupted:
+            notes += self._wanderers(0.6)
+        return notes
+
+    # ---------------------------------------------------------------- saving
+    def to_dict(self) -> dict:
+        return {"site_id": self.dungeon.site_id, "seed": self.dungeon.seed, "depth": self.depth, "pos": list(self.pos),
+                "prev": list(self.prev), "over": self.over, "steps": self.steps,
+                "floors": {str(d): s.to_dict() for d, s in self.state.items()}}
+
+    def load(self, data: dict) -> "Delve":
+        self.depth = data["depth"]
+        self.pos, self.prev = tuple(data["pos"]), tuple(data["prev"])
+        self.over, self.steps = data["over"], data["steps"]
+        self.state = {int(d): _FloorState.from_dict(s) for d, s in data["floors"].items()}
+        self.fight = self.fight_pack = None
+        self.rng = py_rng("delve", self.dungeon.seed, "loaded", self.steps)
+        return self
+
+    # ------------------------------------------------------------- pathing
+    def path_to(self, target: tuple[int, int], through_unknown: bool = False) -> list[tuple[int, int]]:
+        """Steps (dx, dy) along known passable tiles to ``target``; empty when there is no way."""
+        from collections import deque
+        start = self.pos
+        came = {start: None}
+        q = deque([start])
+        while q:
+            p = q.popleft()
+            if p == target:
+                break
+            for dx, dy in DIRECTIONS.values():
+                n = (p[0] + dx, p[1] + dy)
+                if n in came or not self.passable(*n) or (not through_unknown and n not in self.here.seen):
+                    continue
+                came[n] = p
+                q.append(n)
+        if target not in came:
+            return []
+        steps, p = [], target
+        while came[p] is not None:
+            steps.append((p[0] - came[p][0], p[1] - came[p][1]))
+            p = came[p]
+        return steps[::-1]
