@@ -3,9 +3,9 @@ from __future__ import annotations
 
 import pygame
 
-from .game import Action, Game, default_actions, direction, nice
+from .game import Action, Game, default_actions, delve_actions, direction, nice
 from . import combat
-from .mapview import BattleView, LocalMap, WorldMap, creature_colour
+from .mapview import BattleView, DelveView, LocalMap, WorldMap, creature_colour
 from worldgen import rpg
 
 from .creation import ALLOCATABLE, PARTY_SIZE
@@ -49,6 +49,7 @@ class App:
         self.local = LocalMap(game)
         self.worldmap = WorldMap(game)
         self.battleview = BattleView(game)
+        self.delveview = DelveView(game)
         self.log_scroll = 0
         self.running = True
         self.hits: list[tuple[pygame.Rect, object]] = []
@@ -143,6 +144,15 @@ class App:
         if g.town is not None:
             self.draw_town(rect, area)
             return
+        if g.delve is not None:
+            v = g.delve.view()
+            self.delveview.draw(self.screen, area)
+            clock_w = self.text(g.clock_label(), (rect.right - 10, rect.y + 6), "body", DIM, "right")
+            used = self.text(v["dungeon"], (rect.x + 10, rect.y + 5), "bold", ACCENT, max_width=rect.w - clock_w - 200)
+            self.text(f"floor {v['depth']} of {v['floors']}, level {v['tier']}", (rect.x + 22 + used, rect.y + 6), "body", DIM,
+                      max_width=max(0, rect.w - clock_w - used - 50))
+            self.hits.append((area, lambda pos: g.delve_walk(*self.delveview.tile_at(pos))))
+            return
         if g.mode == "local":
             self.local.draw(self.screen, area)
             where = g.place_name()
@@ -166,7 +176,8 @@ class App:
         title = {combat.ONGOING: f"Combat, round {b.round + 1}", combat.WON: "Victory",
                  combat.LOST: "Defeat", combat.FLED: "Escaped"}[b.state]
         used = self.text(title, (rect.x + 10, rect.y + 5), "bold", ACCENT)
-        self.text(g.place_name(), (rect.x + 22 + used, rect.y + 6), "body", DIM, max_width=rect.w - clock_w - used - 50)
+        self.text(g.delve.dungeon.name if g.delve is not None else g.place_name(), (rect.x + 22 + used, rect.y + 6), "body", DIM,
+                  max_width=rect.w - clock_w - used - 50)
         y = area.bottom - 8 - 22 * len(live)                 # the groups by number, as on the Wizardry screen
         if live:
             strip = pygame.Surface((area.w, 22 * len(live) + 12), pygame.SRCALPHA)
@@ -503,6 +514,11 @@ class App:
                 ("Climate", f"{t.temperature_c:.0f} °C, {t.rainfall_mm:.0f} mm rain"),
                 ("Surroundings", f"{t.alignment}, savagery {t.savagery:.0f}, arcane flux {t.arcane_flux:.0f}"),
                 ("Monster level", f"{g.danger_level():.1f} here, {float(g.world.fields['wild_level'][ty, tx]):.1f} in the wilds"))
+        near = g.nearest_dungeon()
+        if near is not None:
+            site, dx, dy = near
+            steps = max(abs(dx), abs(dy))
+            rows += (("Dungeon", f"below {site.name}, " + (f"{steps} steps {direction(dx, dy)}" if steps else "right here")),)
         for label, value in rows:
             self.text(label, (r.x, y), "body", DIM)
             self.text(value, (r.x + 110, y), "body", TEXT, max_width=r.w - 110)
@@ -517,7 +533,7 @@ class App:
         self.text("Creatures in sight", (r.x, y), "bold", ACCENT)
         y += 22
         seen: dict[str, tuple] = {}
-        for found in g.creatures_near(30):
+        for found in g.creatures_near(30) if g.delve is None else []:
             seen.setdefault(found[3].species, found)
         if not seen:
             self.text("none", (r.x, y), "body", DIM)
@@ -606,15 +622,21 @@ class App:
             else:
                 pygame.draw.circle(self.screen, ACCENT, b.center, 5)
         x0 = inner.x + pad_w + 14
+        if g.delve is not None:
+            self.draw_delve_actions(inner, x0)
+            return
         zoom_w = 44
         grid_w = inner.right - x0 - zoom_w - 8
         cols = 6
-        rows = (len(self.actions) + cols - 1) // cols
+        hidden = "enter" if g.mode == "world" else "travel"          # these two share a place: one is for each map
+        shown = [a for a in self.actions if a.id != hidden]
+        rows = (len(shown) + cols - 1) // cols
         bw, bh = (grid_w - 6 * (cols - 1)) // cols, min(56, (inner.h - 6 * (rows - 1)) // rows)
-        for i, a in enumerate(self.actions):
+        for i, a in enumerate(shown):
             b = pygame.Rect(x0 + (i % cols) * (bw + 6), inner.y + (i // cols) * (bh + 6), bw, bh)
             label = "Local" if a.id == "map" and g.mode == "world" else a.label
             dim = (a.id == "travel") != (g.mode == "world") and a.id in ("travel", "look", "search", "gather")
+            dim = dim or (a.id == "enter" and g.entrance_here() is None)
             dim = dim or (a.id == "level" and not (g.character and g.character.owes_choices))
             self.button(b, label, lambda _pos, a=a: self.run_action(a), hint=a.hotkey.upper(), dim=dim)
         zx = inner.right - zoom_w
@@ -623,6 +645,21 @@ class App:
         y = inner.y + rows * (bh + 6) + 2
         if y + 16 <= inner.bottom:
             self.text("Arrows/WASD move · 1-6 character · Tab sheet · click map to look",
+                      (x0, y), "small", DIM, max_width=inner.right - x0)
+
+    def draw_delve_actions(self, inner: pygame.Rect, x0: int) -> None:
+        """What can be done on this spot of the dungeon."""
+        g, cols = self.game, 5
+        actions = delve_actions(g)
+        rows = max(2, (len(actions) + cols - 1) // cols)
+        bw, bh = (inner.right - x0 - 6 * (cols - 1)) // cols, min(56, (inner.h - 6 * (rows - 1)) // rows)
+        for i, a in enumerate(actions):
+            b = pygame.Rect(x0 + (i % cols) * (bw + 6), inner.y + (i // cols) * (bh + 6), bw, bh)
+            self.button(b, a.label, lambda _pos, a=a: self.run_action(a), hint=a.hotkey.upper(),
+                        dim=a.id == "level" and not (g.character and g.character.owes_choices))
+        y = inner.y + rows * (bh + 6) + 2
+        if y + 16 <= inner.bottom:
+            self.text("Click a known tile to walk there. The best at a task does it.",
                       (x0, y), "small", DIM, max_width=inner.right - x0)
 
     def run_action(self, action: Action) -> None:
@@ -652,7 +689,7 @@ class App:
                 self.log_scroll += event.y * 2
             elif g.town is not None:
                 self.shop_scroll = max(0, getattr(self, "shop_scroll", 0) - event.y * 3)
-            elif self.rects["map"].collidepoint(pos) and g.mode == "local":
+            elif self.rects["map"].collidepoint(pos) and g.mode == "local" and g.delve is None:
                 self.local.change_zoom(1 if event.y > 0 else -1)
         elif event.type == pygame.KEYDOWN:
             if event.key == pygame.K_ESCAPE and g.town is not None:
@@ -687,7 +724,7 @@ class App:
                 self.local.change_zoom(-1)
             else:
                 name = pygame.key.name(event.key)
-                for a in self.actions:
+                for a in delve_actions(g) if g.delve is not None else self.actions:
                     if a.hotkey == name:
                         self.run_action(a)
                         break

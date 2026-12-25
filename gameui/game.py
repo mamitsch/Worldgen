@@ -15,6 +15,7 @@ from . import combat
 from worldgen import rpg
 from worldgen.play import Frontier, GameClock, PortalNetwork, ServiceBook, ShopError, camp, total_gold
 from worldgen.sim import LifeSim
+from worldgen.dungeon import DungeonBook, dungeon_sites
 
 from .creation import Creation
 from .party import Character, Item, default_party, view
@@ -91,6 +92,13 @@ class Game:
         self.clock.subscribe(lambda c, m: self.sim.advance(min(m, MAX_SIM_MINUTES), night=c.is_night))
         self.frontier = Frontier(world, self.sim, self.clock)     # which cells are calculated, awake, and how dangerous
         self.portals = PortalNetwork(world, self.clock, self.frontier)
+        self.dungeons = DungeonBook(world, self.frontier, self.clock)
+        self.delve = None                                 # the dungeon the party is in; the surface waits meanwhile
+        self._delve_site = None
+        self._entrance: tuple = (None, None)              # (position, site) of the last look for an entrance
+        self._nearest: tuple = (None, None)
+        self._dungeon_tiles: dict | None = None
+        self._announced: int | None = None
         self._awake: list = []
         self._by_cell: dict[tuple[int, int], dict] | None = None   # surface creatures by cell and column; None = stale
         self.battle: combat.Battle | None = None          # set while a fight is on; the map gives way to it
@@ -335,6 +343,105 @@ class Game:
         foes = [c for d, _dx, _dy, c in near if c.group == creature.group or (d <= 3 and self.hostile(c))]
         self.fight([creature] + [c for c in foes if c is not creature and (uid is None or getattr(c, "uid", None) != uid)])
 
+    # ------------------------------------------------------------ dungeons ----
+    def entrance_here(self):
+        """The site whose dungeon can be entered from where the party stands, or None."""
+        if self._entrance[0] != (self.x, self.y):
+            self._entrance = ((self.x, self.y), self.dungeons.at(self.x, self.y))
+        return self._entrance[1]
+
+    def nearest_dungeon(self):
+        """(site, dx, dy) of the nearest entrance, or None."""
+        if self._nearest[0] != (self.x, self.y):
+            site, _gap = self.dungeons.nearest(self.x, self.y)
+            found = None
+            if site is not None:
+                gx, gy = self.dungeons.entrance(site)
+                w = self.cfg.world_voxels_x
+                dx = (gx - self.x + w // 2) % w - w // 2 if self.cfg.wrap_x else gx - self.x
+                found = (site, dx, gy - self.y)
+            self._nearest = ((self.x, self.y), found)
+        return self._nearest[1]
+
+    def entrances_in(self, tiles: set) -> list[tuple[int, int]]:
+        """Voxel columns of the dungeon entrances of the given world tiles."""
+        if self._dungeon_tiles is None:
+            self._dungeon_tiles = {}
+            for s in dungeon_sites(self.world):
+                self._dungeon_tiles.setdefault((s.x, s.y), []).append(s)
+        return [self.dungeons.entrance(s) for t in tiles for s in self._dungeon_tiles.get(t, ())]
+
+    def enter_dungeon(self) -> None:
+        if self.busy or self.delve is not None or self.mode != "local":
+            return
+        site = self.entrance_here()
+        if site is None:
+            near = self.nearest_dungeon()
+            self.say("There is no way down here." + (
+                f" The nearest is {float(np.hypot(*near[1:])):.0f} steps {direction(*near[1:])}, at {near[0].name}." if near else ""))
+            return
+        self.sim.set_actors([])                           # nobody is up here to be hunted
+        self._delve_site = site
+        self.delve, notes = self.dungeons.enter(site, self.rpg)
+        self.cursor = None
+        self.delve_notes(notes)
+
+    def delve_notes(self, notes: list) -> None:
+        """Log what happened below, and follow it: into a fight, or back to the surface."""
+        for n in notes:
+            if n.text and n.kind != "wall":
+                self.say(n.text)
+        d = self.delve
+        if d is None:
+            return
+        if d.fight is not None and self.battle is None and d.fight.winner is None:
+            self.encounters += 1
+            self.battle = combat.Battle.of(self.rpg, d.fight)
+            self.battle_events([])
+        elif d.over is not None:
+            self.x, self.y = self.dungeons.entrance(self._delve_site)
+            beaten = d.over == "defeat"
+            self.delve = self._delve_site = None
+            self._by_cell = None
+            self.grace = 6                                # a few steps to look around in the daylight
+            if beaten:
+                self.say("Someone drags the party up into the open.")
+                self.come_to()
+            self.crossed()
+        self.refresh()
+
+    def delve_do(self, action: str) -> None:
+        """An action of the dungeon. The best at it steps forward; only a drink is for the chosen character."""
+        if self.busy or self.delve is None or action not in self.delve.actions():
+            return
+        m = self.member
+        self.delve_notes(self.delve.do(action, m if action == "drink" and m is not None and m.alive else None))
+
+    def delve_walk(self, x: int, y: int) -> None:
+        """Walk to a known tile, and stop as soon as something happens."""
+        if self.busy or self.delve is None:
+            return
+        d = self.delve
+        st = d.here
+        for dx, dy in d.path_to((x, y)):
+            to = (d.pos[0] + dx, d.pos[1] + dy)
+            if to in st.known_traps and to not in st.spent_traps:
+                self.say("A known trap lies in the way. Disarm it, or step on it yourself.")
+                return
+            notes = d.move(dx, dy)
+            if notes or d.fight is not None or d.over is not None or d.pos != to:
+                self.delve_notes(notes)
+                return
+        self.refresh()
+
+    def come_to(self) -> None:
+        """After a defeat: the fallen wake with a single hit point, hours later."""
+        self.say("Hours later the fallen come to, weaker than before.")
+        for m in self.rpg.members:
+            if not m.alive:
+                m.revive(1)
+        self.pass_time(6 * 60)
+
     def fight(self, foes: list, intro: str = "An encounter!") -> None:
         self.encounters += 1
         self.battle = combat.Battle(self.rpg, foes, seed=hash((self.cfg.seed, self.x, self.y, self.encounters)) & 0x7FFFFFFF)
@@ -359,7 +466,8 @@ class Game:
         if getattr(b, "settled", False):
             return
         b.settled = True
-        self.pass_time(b.round)
+        if not b.indoors:                                 # a dungeon keeps its own time
+            self.pass_time(b.round)
         for c in b.slain():
             self.sim.remove(getattr(c, "uid", -1))
         self._by_cell = None
@@ -369,12 +477,10 @@ class Game:
                     m.gain_xp(b.enc.result.xp_each, auto=False)      # the level itself is taken on the level-up screen
                     if m.can_level_up:
                         self.say(f"{m.name} can reach level {m.level + 1}. Open Level up.")
-        elif b.state == combat.LOST:
-            self.say("Hours later the fallen come to, weaker than before.")
-            for m in self.rpg.members:
-                if not m.alive:
-                    m.revive(1)
-            self.pass_time(6 * 60)
+        elif b.state == combat.LOST and not b.indoors:
+            self.come_to()
+        if b.indoors and self.delve is not None:
+            self.delve_notes(self.delve.after_fight())
         self.refresh()
 
     def end_battle(self) -> None:
@@ -507,6 +613,10 @@ class Game:
 
     # ---------------------------------------------------------- actions ----
     def move(self, dx: int, dy: int) -> bool:
+        if self.delve is not None and not self.busy:
+            before = self.delve.pos
+            self.delve_notes(self.delve.move(dx, dy))
+            return self.delve is None or self.delve.pos != before
         if self.mode != "local" or self.busy:
             return False
         nx, ny = self.x + dx, self.y + dy
@@ -539,6 +649,10 @@ class Game:
             return True
         if door is None:
             self.inside = None
+        site = self.entrance_here()
+        if site is not None and site.id != self._announced:
+            self.say(f"A stair leads down into the dark below {site.name}. Enter (E) goes in.")
+        self._announced = site.id if site is not None else None
         foe = None if self.grace else self._hostile_near(self.x, self.y)
         if foe is not None:
             self.start_battle(foe)
@@ -574,6 +688,9 @@ class Game:
                 text += f" A street of {self.world.sites[st.site_id].name}."
             else:
                 text += f" {nice(st.label).capitalize()} ({st.kind}) of {self.world.sites[st.site_id].name}."
+        w = self.wrap(gx)
+        if (w, gy) in self.entrances_in({(w // self.cfg.voxels_per_tile, gy // self.cfg.voxels_per_tile)}):
+            text += " A stair leads down into the dark."
         creature = self.creature_at(gx, gy)
         if creature is not None:
             text += f" A {nice(creature.species)} is here ({nice(creature.kind)}, level {creature.level})."
@@ -596,6 +713,9 @@ class Game:
 
     def search(self, radius: int = 10) -> None:
         if self.busy:
+            return
+        if self.delve is not None:
+            self.delve_do("search")
             return
         self.pass_time(10)
         found: dict[str, tuple[float, int, int]] = {}
@@ -625,7 +745,7 @@ class Game:
             self.say(f"Found {nice(key)} {where}.")
 
     def gather(self) -> None:
-        if self.busy:
+        if self.busy or self.delve is not None:
             return
         plant = self.plant_at(self.x, self.y)
         if plant is None:
@@ -645,6 +765,9 @@ class Game:
         """Sleep in the open. Monsters may find the camp."""
         if self.busy:
             return
+        if self.delve is not None:
+            self.delve_do("camp")
+            return
         self.sim.set_actors([(self.x, self.y, 0)])
         night = camp(self.rpg, self.clock, world=self.world, tile=self.tile_xy, danger=self.danger_level(),
                      sim=self.sim, position=(self.x, self.y))
@@ -660,7 +783,7 @@ class Game:
         return self.book.in_tile(*self.tile_xy)
 
     def open_town(self) -> None:
-        if self.busy:
+        if self.busy or self.delve is not None:
             return
         town = self.town_here()
         if town is None:
@@ -753,13 +876,13 @@ class Game:
         return total_gold(self.rpg)
 
     def wait(self) -> None:
-        if self.busy:
+        if self.busy or self.delve is not None:
             return
         self.pass_time(10)
         self.say("The party waits a while.")
 
     def attack(self) -> None:
-        if self.busy or self.mode != "local":
+        if self.busy or self.delve is not None or self.mode != "local":
             return
         near = [t for t in self.creatures_near(1) if t[0] > 0] or self.creatures_near(0)
         if not near:
@@ -851,7 +974,7 @@ class Game:
         self.refresh()
 
     def toggle_map(self) -> None:
-        if self.busy:
+        if self.busy or self.delve is not None:
             return
         self.mode = "world" if self.mode == "local" else "local"
         if self.mode == "world":
@@ -859,7 +982,7 @@ class Game:
             self.say("World map. Click a tile to inspect it, then Travel to go there.")
 
     def travel(self) -> None:
-        if self.busy:
+        if self.busy or self.delve is not None:
             return
         if self.mode != "world" or self.world_cursor is None:
             self.say("Open the world map and pick a destination first.")
@@ -883,6 +1006,23 @@ class Game:
         self.say(f"After {dist * 6:.0f} hours on the road the party reaches {self.place_name()}.")
 
 
+# action of a dungeon -> (button, hotkey)
+DELVE_ACTIONS = {"search": ("Search", "f"), "camp": ("Camp", "r"), "inspect chest": ("Inspect", "i"), "open chest": ("Open", "o"),
+                 "disarm chest": ("Disarm", "x"), "pick lock": ("Pick lock", "p"), "force lock": ("Force lock", "b"),
+                 "drink": ("Drink", "q"), "disarm trap": ("Clear trap", "z"), "pick door": ("Pick door", "j"),
+                 "force door": ("Force door", "h"), "ascend": ("Stairs up", "e"), "descend": ("Go down", "e")}
+
+
+def delve_actions(game: Game) -> list[Action]:
+    """The buttons in a dungeon: what can be done on this spot, then what the characters can always do."""
+    out = []
+    for key in game.delve.actions():
+        label, hotkey = DELVE_ACTIONS.get(key, (key.capitalize(), ""))
+        out.append(Action(key, label, hotkey, lambda g, key=key: g.delve_do(key)))
+    return out + [Action("cast", "Cast", "c", Game.cast), Action("use", "Use", "u", Game.use),
+                  Action("level", "Level", "v", Game.open_levelup)]
+
+
 def default_actions() -> list[Action]:
     """The buttons of the action panel, in display order."""
     A = Action
@@ -891,4 +1031,5 @@ def default_actions() -> list[Action]:
             A("attack", "Attack", "k", Game.attack), A("cast", "Cast", "c", Game.cast),
             A("use", "Use", "u", Game.use), A("wait", "Wait", ".", Game.wait),
             A("map", "World", "m", Game.toggle_map), A("travel", "Travel", "t", Game.travel),
+            A("enter", "Enter", "e", Game.enter_dungeon),
             A("level", "Level", "v", Game.open_levelup), A("town", "Town", "n", Game.open_town)]
