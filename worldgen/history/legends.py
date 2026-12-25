@@ -92,8 +92,33 @@ def describe_site(world, sid: int, levels: bool = True) -> str:
     return "\n".join(out)
 
 
+def _people(world, s) -> str:
+    if len(s.residents) < 2:
+        return f"{s.population} people"
+    return f"{s.population} people (" + ", ".join(f"{n} {RACE_BY_KEY[r].name}" for r, n in s.residents.items()) + ")"
+
+
+def settlements(world, cid: int | None = None) -> str:
+    """The living places of each realm: its towns with their villages, farms and mines."""
+    out = []
+    for c in world.civilizations:
+        if c.fallen is not None or (cid is not None and c.id != cid):
+            continue
+        sites = [world.sites[i] for i in c.sites]
+        out.append(f"{c.name} ({RACE_BY_KEY[c.race].name}): {c.population} people in {len(sites)} places")
+        for s in sites:
+            if s.parent is not None:
+                continue
+            mixed = ", mixed" if s.mixed else ""
+            out.append(f"  [{s.id}] {s.name}, {s.kind} ({s.rank}{mixed}), {_people(world, s)}")
+            for d in world.settlements_of(s.id):
+                out.append(f"      [{d.id}] {d.name}, {d.subtype}, {d.population} people: {', '.join(d.resources)}")
+    return "\n".join(out)
+
+
 def overview(world) -> str:
     out = ["== Peoples =="] + [describe_civ(world, c.id) for c in world.civilizations]
+    out += ["== Settlements ==", settlements(world)]
     out.append("== Wars ==")
     out += [f"  {w.name}, {_years(w.start, w.end)}: {world.civilizations[w.attacker].name} against "
             f"{world.civilizations[w.defender].name} {w.cause}; {w.outcome or 'undecided'}" for w in world.wars]

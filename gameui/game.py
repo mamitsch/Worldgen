@@ -85,6 +85,8 @@ class Game:
         self.gathered: set[tuple[int, int]] = set()
         self.revision = 0                                 # bumped when the ground changes, so views redraw
         self._ground: dict[tuple[int, int], Ground] = {}
+        self._structures: dict[tuple[int, int], list] = {}
+        self.inside = None                               # the service building the party stands in
         self.sim = LifeSim(world)                         # where the creatures are now; the generator only says who lives here
         self.clock.subscribe(lambda c, m: self.sim.advance(min(m, MAX_SIM_MINUTES), night=c.is_night))
         self._cells: dict[tuple[int, int], tuple] = {}    # our cell -> the simulation's key, in order of use
@@ -179,6 +181,42 @@ class Game:
                 self._ground.pop(next(iter(self._ground)))
             self._ground[key] = g
         return g
+
+    def structures(self, cx: int, cy: int) -> list:
+        """What the living places put on the ground of chunk (cx, cy): streets, buildings, walls, fields, ponds."""
+        if not 0 <= cy < self.cfg.region_height:
+            return []
+        if self.cfg.wrap_x:
+            cx %= self.cfg.region_width
+        found = self._structures.get((cx, cy))
+        if found is None:
+            s = self.cfg.chunk_size
+            found = self.world.structures_in(cx * s, cy * s, (cx + 1) * s, (cy + 1) * s, level=0)
+            if len(self._structures) > 200:
+                self._structures.pop(next(iter(self._structures)))
+            self._structures[cx, cy] = found
+        return found
+
+    def building_at(self, gx: int, gy: int):
+        """The building or field covering a voxel column; buildings win over the yard they stand in."""
+        gx = self.wrap(gx)
+        if gx is None:
+            return None
+        s = self.cfg.chunk_size
+        here = [st for st in self.structures(gx // s, gy // s) if st.covers(gx, gy)]
+        order = {"building": 0, "wall": 1, "pond": 2, "field": 3, "yard": 4}
+        return min(here, key=lambda st: order.get(st.kind, 9), default=None)
+
+    def service_at(self, gx: int, gy: int):
+        """(town, service id) of the inn, shop or portal whose building covers the column, or None."""
+        st = self.building_at(gx, gy)
+        if st is None or not st.role or st.ruined:
+            return None
+        town = self.book.at(st.site_id)
+        if st.role == "portal":
+            return (town, "portal") if town.portal else None
+        hit = town.at(gx, gy)
+        return (town, "inn" if hit is town.inn else hit.id) if hit is not None else None
 
     def column(self, gx: int, gy: int):
         """(Ground, local x, local y) of a voxel column, or None outside the world."""
@@ -421,8 +459,23 @@ class Game:
             for dx, dy in ((0, 0), (r, 0), (-r, 0), (0, r), (0, -r), (r, r), (-r, -r), (r, -r), (-r, r)):
                 if self.walkable(cx + dx, cy + dy):
                     self.x, self.y = self.wrap(cx + dx), cy + dy
+                    self._to_street(tx, ty)
                     return True
         return False
+
+    def _to_street(self, tx: int, ty: int) -> None:
+        """If the tile holds a living place with services, start in the open next to its inn."""
+        town = self.book.in_tile(tx, ty)
+        spot = town and (town.inn.position if town.inn and town.inn.position else None)
+        if not spot:
+            return
+        for r in range(4, 40):
+            for dx, dy in ((0, r), (r, 0), (-r, 0), (0, -r)):
+                x, y = spot[0] + dx, spot[1] + dy
+                st = self.building_at(x, y)
+                if self.walkable(x, y) and (st is None or st.kind == "yard"):
+                    self.x, self.y = self.wrap(x), y
+                    return
 
     def site_here(self, tx: int, ty: int):
         return next((s for s in self.world.sites if (s.x, s.y) == (tx, ty)), None)
@@ -473,6 +526,13 @@ class Game:
         if self.tile_xy != before and self.place_name() != self.place_name(before):
             self.say(f"The party enters {self.place_name()}.")
         self.grace = max(0, getattr(self, "grace", 0) - 1)
+        door = self.service_at(self.x, self.y)
+        if door is not None and door[1] != self.inside:
+            self.inside = door[1]
+            self.enter(*door)
+            return True
+        if door is None:
+            self.inside = None
         foe = None if self.grace else self._hostile_near(self.x, self.y)
         if foe is not None:
             self.start_battle(foe)
@@ -496,6 +556,18 @@ class Game:
         if plant is not None:
             ground += f", with a {nice(plant.species)} ({nice(plant.kind)})"
         text = f"{ground}. Height {int(g.surface[lx, ly]) - self.cfg.z_sea:+d} levels from the sea."
+        st = self.building_at(gx, gy)
+        if st is not None:
+            door = self.service_at(gx, gy)
+            if door is not None and door[1] != "portal":
+                town, sid = door
+                text += f" {town.inn.name if sid == 'inn' else next(sh.name for sh in town.shops if sh.id == sid)} stands here."
+            elif st.kind == "building":
+                text += f" A {'ruined ' if st.ruined else ''}{'portal hall' if st.role == 'portal' else nice(st.label)} of {self.world.sites[st.site_id].name}."
+            elif st.kind == "yard":
+                text += f" A street of {self.world.sites[st.site_id].name}."
+            else:
+                text += f" {nice(st.label).capitalize()} ({st.kind}) of {self.world.sites[st.site_id].name}."
         creature = self.creature_at(gx, gy)
         if creature is not None:
             text += f" A {nice(creature.species)} is here ({nice(creature.kind)}, level {creature.level})."
@@ -588,8 +660,17 @@ class Game:
         if town is None:
             self.say("There is no settlement here. The Journal lists the nearest.")
             return
-        self.town, self.town_service, self.town_selling = town, "inn", False
+        self.town, self.town_service, self.town_selling = town, "inn" if town.inn else town.shops[0].id, False
         self.say(f"The party enters {town.name}.")
+
+    def enter(self, town, service: str) -> None:
+        """Walk into an inn, a shop or the portal hall: the town screen opens on that service."""
+        if service == "portal":
+            self.say(f"The portal of {town.name} stands silent. It is closed for now.")
+            return
+        self.town, self.town_service, self.town_selling = town, service, False
+        name = town.inn.name if service == "inn" else next(sh.name for sh in town.shops if sh.id == service)
+        self.say(f"The party enters {name}.")
 
     def leave_town(self) -> None:
         if self.town is not None:

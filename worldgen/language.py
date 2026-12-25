@@ -169,7 +169,9 @@ class Language:
     def place(self, rng: random.Random, landscape: str = "", kind: str = "") -> tuple[str, str]:
         first = rng.choice(LANDSCAPE.get(landscape, ()) + QUALITY[:8]) if landscape else rng.choice(QUALITY + NATURE)
         pool = {"fortress": ("hold", "gate", "watch", "wall", "tower"), "temple": ("hall", "well", "rest", "spire"),
-                "precursor_vault": ("vault", "spire", "gate", "well")}.get(kind, PLACE)
+                "precursor_vault": ("vault", "spire", "gate", "well"),
+                "farm": ("field", "stead", "garden", "meadow", "croft"),
+                "mine": ("pit", "delve", "shaft", "lode", "deep")}.get(kind, PLACE)
         return self.compound(first, rng.choice(pool))
 
     def deity(self, rng: random.Random, spheres: list[str]) -> tuple[str, str]:

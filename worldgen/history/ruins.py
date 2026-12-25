@@ -239,7 +239,14 @@ def _program(world, site, rng):
     rooms = {"capital": ["throne hall", "treasury", "market", "temple", "barracks"],
              "fortress": ["keep", "treasury", "armory", "barracks"],
              "temple": ["sanctum", "reliquary", "cloister", "refectory"],
-             "town": ["market", "temple", "meeting hall"]}.get(kind, ["meeting hall"])
+             "town": ["market", "temple", "meeting hall"],
+             "village": ["meeting hall", "shrine"],
+             "farm": ["farmhouse", "barn", "granary"],
+             "mine": ["shaft head", "ore store", "bunkhouse", "gallery", "gallery"]}.get(kind, ["meeting hall"])
+    if kind == "farm" and site.subtype in ("vineyard", "orchard", "forest garden"):
+        rooms.append("press house")
+    if kind == "mine" and not site.subtype.endswith(("quarry", "pit")):
+        rooms.append("smelter")
     if site.style == "grid":
         rooms[0] = "brood chamber" if site.race == "trang" else "command post"
     end = site.ruined if site.ruined is not None else world.config.history_years
@@ -248,7 +255,8 @@ def _program(world, site, rng):
         year = _tech_year(world, builder, key)
         civ = world.civilizations[builder]
         known = (year is not None and year <= end) or (civ.origin == "starfaring" and key == "ley_tapping")
-        if known and (kind == "capital" or float(world.fields["arcane_flux"][site.y, site.x]) > 45):   # on a ley line
+        if known and kind not in ("village", "farm", "mine") and (
+                kind == "capital" or float(world.fields["arcane_flux"][site.y, site.x]) > 45):      # on a ley line
             rooms.append(room)
     dead = [f for f in world.figures if f.buried_at == site.id]
     if any(f.role == "ruler" for f in dead):
@@ -260,7 +268,7 @@ def _program(world, site, rng):
     if _SMITHING & set(site.resources):
         rooms.append("forge")
     rooms += ["storehouse", "well", "workshop"]
-    n = max(len(rooms) + 2, min(36, 6 + site.peak_population // 120))
+    n = max(len(rooms) + (0 if kind in ("farm", "mine") else 2), min(36, 6 + site.peak_population // 120))
     dwelling = _DWELLING.get(site.style, "house")
     while len(rooms) < n:
         rooms.append(rng.choice((dwelling, dwelling, dwelling, "workshop", "storehouse")))
@@ -393,8 +401,12 @@ def build_plan(world, site) -> SitePlan:
     size = 96 if site.peak_population >= 1500 and style != "vault" else 48
     n = cfg.region_tiles_per_world_tile
     k = size // cfg.region_tile_voxels
+    if site.rx >= 0:                    # the settlements stage chose the ground; the plan sits in its middle
+        corner = (site.rx + (site.extent - k) // 2, site.ry + (site.extent - k) // 2)
+    else:
+        corner = (site.x * n + (n - k) // 2, site.y * n + (n - k) // 2)
     plan = SitePlan(site.id, site.name, site.original_kind or site.kind, style, culture.material if culture else "stone",
-                    site.ruined is not None, site.ruin_cause, size, (site.x * n + (n - k) // 2, site.y * n + (n - k) // 2))
+                    site.ruined is not None, site.ruin_cause, size, corner)
     program = _program(world, site, rng)
     slots: dict[str, list] = {PRIME: [], SECURE: [], COMMON: []}
     for rank, *slot in _LAYOUT.get(style, _walled)(size, rng, len(program)):
