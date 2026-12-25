@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 import pygame
 
-from .game import Action, Game, default_actions, delve_actions, direction, nice
+from .game import Action, Game, default_actions, delve_actions, direction, nice, road_actions
 from . import combat, save
 from .mapview import BattleView, DelveView, LocalMap, WorldMap, creature_colour
 from worldgen import rpg
@@ -185,8 +185,8 @@ class App:
             self.ask("Leave the game?", "The game is saved and goes on from here next time.",
                      [("Save and quit", pygame.K_RETURN, self.save_and_quit), ("Quit, no save", pygame.K_q, self.quit), stay])
         else:
-            self.ask("Leave the game?", "A fight cannot be saved. The game would go on from the last save." if g.battle is not None
-                     else "There is nothing to save yet: the party has not set out.", [("Quit", pygame.K_q, self.quit), stay])
+            self.ask("Leave the game?", ("A fight" if g.battle is not None else "A journey") + " cannot be saved. The game would go on from the last save."
+                     if g.battle is not None or g.journey is not None else "There is nothing to save yet: the party has not set out.", [("Quit", pygame.K_q, self.quit), stay])
 
     def write_save(self, game: Game | None = None) -> bool:
         g = game or self.game
@@ -288,6 +288,18 @@ class App:
         used = self.text(where, (rect.x + 10, rect.y + 5), "bold", ACCENT, max_width=rect.w - clock_w - 40)
         self.text(biome, (rect.x + 22 + used, rect.y + 6), "body", DIM, max_width=max(0, rect.w - clock_w - used - 50))
         self.hits.append((area, self.click_map))
+        if g.mode == "local":
+            sign = g.entrance_sign()
+            note = sign and (sign["text"], sign["ready"])
+        else:
+            note = g.route_note()
+        if note is not None:
+            words, fine = note
+            strip = pygame.Rect(area.x + 8, area.bottom - 34, area.w - 16, 26)
+            pygame.draw.rect(self.screen, PANEL, strip, border_radius=4)
+            pygame.draw.rect(self.screen, ACCENT if fine else C_HP, strip, 1, border_radius=4)
+            self.text(words, strip.move(0, 4).midtop, "body", TEXT if fine else (240, 130, 110), "center",
+                      max_width=strip.w - 12)
 
     def draw_battle(self, rect: pygame.Rect, area: pygame.Rect) -> None:
         g, b = self.game, self.game.battle
@@ -731,7 +743,10 @@ class App:
             self.text(f"{c.name} trades: {c.gold} gold, party {g.party_gold()} gold.", (inner.x, inner.y), "title", ACCENT,
                       max_width=inner.w)
             self.button(pygame.Rect(inner.x, inner.y + 36, 180, 48), "Leave town", lambda _pos: g.leave_town(), hint="ESC")
-            self.text("Click a row to rent, buy, sell or travel. 1 to 6 picks who buys. If that purse is short, the others chip in.", (inner.x, inner.y + 96),
+            if g.town_shop() is not None and g.has_trophies:
+                self.button(pygame.Rect(inner.x + 188, inner.y + 36, 180, 48), "Sell all trophies", lambda _pos: g.sell_trophies(),
+                            hint="whole party")
+            self.text("Click a row to choose it. 1 to 6 picks who buys; the others chip in if needed.", (inner.x, inner.y + 96),
                       "small", DIM, max_width=inner.w)
             return
         self.panel(rect)
@@ -748,6 +763,14 @@ class App:
         x0 = inner.x + pad_w + 14
         if g.delve is not None:
             self.draw_delve_actions(inner, x0)
+            return
+        if g.journey is not None:
+            for i, a in enumerate(road_actions()):
+                b = pygame.Rect(x0 + (i % 3) * 126, inner.y + (i // 3) * 62, 120, 56)
+                self.button(b, a.label, lambda _pos, a=a: self.run_action(a), hint=a.hotkey.upper(),
+                            dim=a.id == "level" and not (g.character and g.character.owes_choices))
+            self.text("The party rests by the road. Heal up, then go on.", (x0, inner.y + 126), "small", DIM,
+                      max_width=inner.right - x0)
             return
         zoom_w = 44
         grid_w = inner.right - x0 - zoom_w - 8
@@ -780,11 +803,13 @@ class App:
         bw, bh = (inner.right - x0 - 6 * (cols - 1)) // cols, min(56, (inner.h - 6 * (rows - 1)) // rows)
         for i, a in enumerate(actions):
             b = pygame.Rect(x0 + (i % cols) * (bw + 6), inner.y + (i // cols) * (bh + 6), bw, bh)
-            self.button(b, a.label, lambda _pos, a=a: self.run_action(a), hint=a.hotkey.upper(),
+            self.button(b, a.label, lambda _pos, a=a: self.run_action(a), hint=a.hint or a.hotkey.upper(),
                         dim=a.id == "level" and not (g.character and g.character.owes_choices))
         y = inner.y + rows * (bh + 6) + 2
         if y + 16 <= inner.bottom:
-            self.text("Click a known tile to walk there. The best at a task does it.",
+            floating = g.delve.view()["floating"]
+            self.text("Who should try? The best comes first, Enter picks them." if g.delve_ask is not None else
+                      f"The party floats for {floating} more steps." if floating else "Click a known tile to walk there.",
                       (x0, y), "small", DIM, max_width=inner.right - x0)
 
     def run_action(self, action: Action) -> None:
@@ -830,7 +855,7 @@ class App:
                 g.leave_town()
             elif event.key == pygame.K_ESCAPE and g.levelup is not None:
                 g.close_levelup()
-            elif event.key == pygame.K_ESCAPE:
+            elif event.key == pygame.K_ESCAPE and g.delve_ask is None:
                 self.ask_quit()
             elif g.town is not None:
                 if pygame.K_1 <= event.key <= pygame.K_9:
@@ -846,6 +871,13 @@ class App:
                     self.tab = (self.tab + 1) % len(TABS)
             elif g.battle is not None:
                 self.battle_key(event)
+            elif g.delve_ask is not None and (pygame.K_1 <= event.key <= pygame.K_9 or event.key in (
+                    pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_BACKSPACE, pygame.K_ESCAPE)):
+                choices = delve_actions(g)                # the last one is Back
+                k = event.key - pygame.K_1 if pygame.K_1 <= event.key <= pygame.K_9 else \
+                    0 if event.key in (pygame.K_RETURN, pygame.K_KP_ENTER) else len(choices) - 1
+                if k < len(choices):
+                    self.run_action(choices[k])
             elif event.key in _MOVES:
                 g.move(*_MOVES[event.key])
                 self.log_scroll = 0
@@ -860,7 +892,7 @@ class App:
                 self.local.change_zoom(-1)
             else:
                 name = pygame.key.name(event.key)
-                for a in delve_actions(g) if g.delve is not None else self.actions:
+                for a in delve_actions(g) if g.delve is not None else road_actions() if g.journey is not None else self.actions:
                     if a.hotkey == name:
                         self.run_action(a)
                         break
@@ -966,6 +998,8 @@ class App:
         self.text("In town", (x, y), "bold", ACCENT)
         yy = y + 24
         places = [("inn", town.inn.name, "Inn")] + [(sh.id, sh.name, sh.kind_name) for sh in town.shops]
+        if town.temple:
+            places.append(("temple", town.temple.name[:1].upper() + town.temple.name[1:], "Temple"))
         for key, name, what in places:
             row = pygame.Rect(x, yy, side, 38)
             self.list_row(row, key == g.town_service, lambda _pos, key=key: setattr(g, "town_service", key))
@@ -991,6 +1025,23 @@ class App:
                 self.paragraph(room["description"], row.x + 6, row.y + 22, w2 - 12, "small", DIM)
                 yy += 66
             self.paragraph("A night here is safe. Outside, Camp (R) costs nothing, heals little and may be ambushed.",
+                           x2, yy + 6, w2, "small", DIM)
+            return
+        if g.town_service == "temple":
+            self.text("Raising the dead", (x2, y), "bold", ACCENT)
+            self.text(f"Party: {g.party_gold()} gold", (x2 + w2, y), "body", DIM, "right")
+            yy = y + 28
+            rows = town.temple.listing(g.rpg)
+            for r in rows:
+                row = pygame.Rect(x2, yy, w2, 42)
+                self.list_row(row, False, lambda _pos, i=r["index"]: g.raise_dead(i))
+                self.text(r["name"], (row.x + 6, row.y + 3), "bold", TEXT if r["affordable"] else DIM, max_width=w2 - 110)
+                self.text(f"{r['price']} gold", (row.right - 6, row.y + 3), "body",
+                          ACCENT if r["affordable"] else (150, 70, 60), "right")
+                self.text(f"level {r['level']}, fallen", (row.x + 6, row.y + 22), "small", DIM)
+                yy += 44
+            self.paragraph("The whole party pays. The raised wake with half their hit points." if rows else
+                           "Nobody in the party has fallen. The priests raise the dead for 100 gold a level.",
                            x2, yy + 6, w2, "small", DIM)
             return
         if g.town_service == "portal":

@@ -103,7 +103,7 @@ def fingerprint(world: World) -> int:
 # --------------------------------------------------------------- save ----
 def to_dict(game: Game) -> dict:
     if not game.can_save:
-        raise SaveError("The game cannot be saved during a fight or before the party sets out.")
+        raise SaveError("The game cannot be saved during a fight, on a journey or before the party sets out.")
     return {"version": VERSION, "config": asdict(game.cfg), "fingerprint": fingerprint(game.world),
             "label": f"{game.clock.label()}, {game.place_name()}",
             "party": [_character(m) for m in game.rpg.members],

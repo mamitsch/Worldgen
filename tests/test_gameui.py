@@ -123,13 +123,103 @@ def test_far_cells_go_to_sleep(game):
     assert len(game.frontier.awake) == ACTIVE_CELLS == len(game.sim.cells) and game.frontier.is_awake(home)
 
 
+def _road(game, world, least):
+    """A goal at least so many hours away that can be reached on foot, picked on the world map."""
+    from worldgen.play import TravelError, plan_route
+
+    x0, y0 = game.tile_xy
+    for r in range(1, 12):
+        for tx, ty in ((x0 + r, y0), (x0 - r, y0), (x0, y0 + r), (x0, y0 - r)):
+            tx %= world.config.width
+            if not 0 <= ty < world.config.height:
+                continue
+            try:
+                if plan_route(world, (x0, y0), (tx, ty)).hours < least:
+                    continue
+            except TravelError:
+                continue
+            game.toggle_map()
+            game.look_world(tx, ty)
+            return tx, ty
+    raise AssertionError("no road from here")
+
+
+def _beat(game):
+    """Win the running fight without dice."""
+    for g in game.battle.groups:
+        for m in g.members:
+            m.hp = 0
+            m.add_condition("dead", 9999)
+    while game.battle.state == "ongoing":
+        game.battle_events(game.battle.play())
+    game.end_battle()
+
+
 def test_travel_on_the_world_map(game, world):
-    ys, xs = np.nonzero(~world.fields["ocean"] & (world.fields["water"] == 0))
-    target = next((int(x), int(y)) for x, y in zip(xs, ys) if (x, y) != game.tile_xy)
-    game.toggle_map()
-    game.look_world(*target)
+    for m in game.rpg.members:
+        m.max_hp = m.hp = 500
+    target, start = _road(game, world, 14), game.minutes
+    assert "hours on foot" in game.route_note()[0]
     game.travel()
-    assert game.mode == "local" and game.tile_xy == target
+    halts = 0
+    while game.journey is not None:                          # every fight on the way is won
+        assert game.battle is not None and not game.can_save
+        _beat(game)
+        assert game.mode == "world" and game.busy and not game.move(1, 0)
+        halts += 1
+        assert halts < 40
+        game.travel()
+    assert game.mode == "local" and game.tile_xy == target and game.frontier.here is not None and game.can_save
+    assert game.minutes - start >= 14 * 60
+
+
+def test_the_sea_cannot_be_crossed_on_foot(game, world):
+    ys, xs = np.nonzero(world.fields["ocean"])
+    here, before = game.tile_xy, game.minutes
+    game.toggle_map()
+    game.look_world(int(xs[0]), int(ys[0]))
+    note, fine = game.route_note()
+    assert "ship" in note and not fine
+    game.travel()
+    assert game.journey is None and game.tile_xy == here and game.minutes == before
+
+
+@pytest.mark.parametrize("lost", [False, True])
+def test_a_journey_can_end_on_the_way(game, world, monkeypatch, lost):
+    """Meeting something on the road stops the party; it can heal, walk on, or stay there. A defeat ends the journey."""
+    pygame = pytest.importorskip("pygame")
+    os.environ["SDL_VIDEODRIVER"] = "dummy"
+    from worldgen.play import Journey
+    from gameui.app import App
+
+    monkeypatch.setattr(Journey, "chance", lambda self, tile=None: 100.0)
+    home = game.tile_xy
+    app = App(game, (1280, 800))
+    try:
+        _road(game, world, 14)
+        app.draw()
+        _key(pygame, app, pygame.K_t)
+        assert game.battle is not None and game.journey is not None
+        app.draw()
+        if lost:
+            for m in game.rpg.members:
+                m.hp = 0
+                m.add_condition("dead", 9999)
+            while game.battle.state == "ongoing":
+                game.battle_events(game.battle.play())
+            game.end_battle()
+            assert game.tile_xy == home and any(m.alive for m in game.rpg.members)
+        else:
+            _beat(game)
+            app.draw()
+            _key(pygame, app, pygame.K_ESCAPE)
+            assert app.dialog is not None and "journey" in app.dialog.text.lower()
+            _key(pygame, app, pygame.K_ESCAPE)
+            _key(pygame, app, pygame.K_x)
+        assert game.journey is None and game.mode == "local" and game.frontier.here is not None and game.can_save
+        app.draw()
+    finally:
+        pygame.quit()
 
 
 def test_camping_passes_the_night_and_may_be_ambushed(game):
@@ -649,6 +739,7 @@ def test_dungeon_fight_victory_leaves_the_levels_to_the_player(game):
 def test_dungeon_defeat_wakes_the_party_outside(game):
     from gameui import combat
 
+    home, gold = game.town_here(), game.party_gold()
     d = _dungeon_fight(game)
     site = game._delve_site
     for m in game.rpg.members:
@@ -663,7 +754,9 @@ def test_dungeon_defeat_wakes_the_party_outside(game):
     assert game.battle.state == combat.LOST and d.over == "defeat"
     assert game.delve is None and all(m.alive for m in game.rpg.members)
     game.end_battle()
-    assert (game.x, game.y) == game.dungeons.entrance(site) and not game.busy
+    assert not game.busy and site is not None
+    assert game.town_here().settlement == home.settlement and game.town_in_reach       # carried back to the town
+    assert game.party_gold() <= gold // 2 + 6 and any("Half of its gold" in line for line in game.log)
 
 
 def test_dungeon_screen_draws_and_takes_keys_and_clicks(game):
@@ -807,7 +900,7 @@ def test_shop_counts_the_gold_of_the_whole_party(game):
     game.rpg.members[2].gold = 10_000
     assert all(r["affordable"] for r in game.shelf())
     game.trade(row["key"])
-    assert game.rpg.members[2].name in game.log[-1] and "Gold from the others" in game.log[-1]
+    assert game.rpg.members[2].name in game.log[-1] and "chips in" in game.log[-1]
 
 
 def test_town_opens_only_near_its_buildings(game):
@@ -825,3 +918,106 @@ def test_town_opens_only_near_its_buildings(game):
     game.x, game.y = home
     game.open_town()
     assert game.town is not None
+
+
+def test_temple_raises_the_fallen(game):
+    game.open_town()
+    temple = game.town.temple
+    if temple is None:
+        pytest.skip("no temple in the start town")
+    fallen = game.rpg.members[3]
+    fallen.hp = 0
+    fallen.add_condition("dead", 9999)
+    for m in game.rpg.members:
+        m.gold = 0
+    game.town_service = "temple"
+    game.raise_dead(3)
+    assert not fallen.alive and "gold" in game.log[-1]            # cannot be paid
+    game.rpg.members[0].gold = 1000
+    price = temple.listing(game.rpg)[0]["price"]
+    game.raise_dead(3)
+    assert fallen.alive and game.party_gold() == 1000 - price
+    gx, gy = temple.position[:2]
+    if temple.position[2] == 0:
+        assert game.service_at(gx, gy) == (game.town, "temple") and "Temple" in game.describe(gx, gy)
+
+
+def test_defeat_on_the_surface_leads_back_to_the_last_town(game):
+    from gameui import combat
+
+    town = game.town_here()
+    game.x = game.wrap(game.x + 40)
+    for m in game.rpg.members:
+        m.hp, m.gold = 1, 100
+    game.fight(_foes("wolf", "giant_spider"))
+    for g in game.battle.enc.monsters.groups:
+        for monster in g:
+            monster.hp = monster.max_hp = 5000
+    for _ in range(300):
+        if game.battle.state != combat.ONGOING:
+            break
+        game.battle_events(game.battle.play())
+    assert game.battle.state == combat.LOST
+    game.end_battle()
+    assert game.party_gold() == 300 and all(m.alive and m.hp > 1 or m.max_hp < 3 for m in game.rpg.members)
+    assert game.town_here().settlement == town.settlement and game.town_in_reach
+
+
+def test_all_trophies_are_sold_at_once(game):
+    from worldgen import rpg
+
+    trophy = next(it for it in rpg.ITEM_BY_KEY.values() if it.kind == "trophy")
+    game.open_town()
+    game.town_service = next(sh.id for sh in game.town.shops if sh.kind == "general")
+    assert not game.has_trophies
+    game.rpg.members[0].give(trophy.key, 3)
+    game.rpg.members[4].give(trophy.key, 2)
+    gold = game.party_gold()
+    assert game.has_trophies
+    game.sell_trophies()
+    assert not game.has_trophies and game.party_gold() > gold
+
+
+def test_dungeon_asks_who_should_try_and_offers_its_spells(game):
+    pygame = pytest.importorskip("pygame")
+    os.environ["SDL_VIDEODRIVER"] = "dummy"
+    from gameui.app import App
+    from gameui.game import delve_actions
+
+    app = App(game, (1280, 800))
+    try:
+        game.x, game.y = game.dungeons.entrance(game.nearest_dungeon()[0])
+        sign = game.entrance_sign()
+        assert "recommended" in sign["text"]
+        app.draw()
+        game.enter_dungeon()
+        d = game.delve
+        d.here.cleared.update(d.floor.packs)
+        at, chest = next(iter(d.floor.chests.items()))
+        d.pos = d.prev = at
+        d._look()
+        _key(pygame, app, pygame.K_i)
+        assert game.delve_ask == "inspect chest"
+        app.draw()
+        rows = d.odds("inspect chest")
+        shown = delve_actions(game)
+        assert [a.label for a in shown] == [r["who"] for r in rows] + ["Back"]
+        _key(pygame, app, pygame.K_ESCAPE)
+        assert game.delve_ask is None and app.dialog is None and game.delve is d
+        _key(pygame, app, pygame.K_i)
+        lines = len(game.log)
+        _key(pygame, app, pygame.K_RETURN)
+        assert game.delve_ask is None and len(game.log) > lines
+        caster = next(m for m in game.rpg.members if m.spells)
+        from worldgen import rpg
+        spell = rpg.SPELL_BY_KEY["detect_secret"]
+        caster.spells.add(spell.key)
+        caster.sp[spell.realm] = [50, 50]
+        row = next((r for r in d.spells() if r["spell"] == spell.key and r["who"] == caster.name), None)
+        if row is not None and game.delve is d:
+            assert any(a.label == spell.name for a in delve_actions(game))
+            game.delve_spell(row)
+            assert caster.sp[spell.realm][0] < 50
+        app.draw()
+    finally:
+        pygame.quit()

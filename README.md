@@ -166,14 +166,22 @@ gespeichert. Beim Start bietet die UI den Spielstand der Welt an, `python -m gam
 Eine neue Gruppe schiebt den alten Stand einmal nach `-old`. Gespeichert wird nur, was das Spiel verändert hat
 (`gameui/save.py`); ändert sich der Generator, passt der Stand nicht mehr und wird mit Hinweis abgelehnt.
 
+**Reisen.** Auf der Weltkarte zeigt ein Streifen Stunden und Nächte bis zur gewählten Kachel oder warum kein Weg
+dorthin führt (`plan_route`). Nach jeder Begegnung unterwegs hält die Gruppe an: Heilen, `Travel on` (`T`) oder
+`Stop here` (`X`). Auf der Reise wird nicht gespeichert, nach einer Reise mit Lager automatisch.
+
 **Stadt und Preise.** `Town` (Taste `N`) wirkt nur bis 30 Schritte vom nächsten Gebäude, sonst nennt es Richtung und
-Entfernung. Läden rechnen mit dem Gold der ganzen Gruppe und nennen, wer mitbezahlt hat.
+Entfernung. Läden rechnen mit dem Gold der ganzen Gruppe und nennen, wer mitbezahlt hat. Im Tempel (T, Städte und Kleinstädte) werden
+Gefallene erweckt. Eine besiegte Gruppe erwacht in der zuletzt besuchten Siedlung und verliert die Hälfte ihres Goldes
+(`play.defeat`).
 
 **Dungeons.** Eine Treppe auf der Karte markiert den Eingang, das Journal nennt den nächsten. `Enter` (Taste `E`)
 führt hinein, statt der Karte erscheint die bekannte Ebene mit Türen, Truhen, Brunnen, entdeckten Fallen und
 Treppen (`dungeon.DungeonBook`, `Delve.view`). Die Knöpfe folgen `Delve.actions()`; ein Klick auf ein bekanntes
-Feld läuft dorthin und hält an, sobald etwas geschieht. Kämpfe nutzen den normalen Kampfbildschirm. Nach einer
-Niederlage erwacht die Gruppe Stunden später mit 1 TP am Eingang.
+Feld läuft dorthin und hält an, sobald etwas geschieht. Bei Schlössern, Fallen und Truhen fragt die UI, wer es
+versuchen soll, mit den Chancen (`Delve.odds`); hilfreiche Zauber stehen als Knopf dabei. Am Eingang steht die
+empfohlene Stufe. Kämpfe nutzen den normalen Kampfbildschirm. Nach einer
+Niederlage erwacht die Gruppe wie an der Oberfläche in der letzten Stadt.
 
 Alle Regeln kommen aus `worldgen.rpg`, `worldgen.play` und `worldgen.dungeon`; die UI würfelt nichts selbst. `Use` legt Ausrüstung an oder ab und verbraucht Tränke und Schriftrollen, auch außerhalb des Kampfs. Gesammelte Pflanzen liegen vorerst nur im Gepäck der Gruppe. Neue Aktionen kommen in `default_actions()`.
 
