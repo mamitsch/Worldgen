@@ -7,10 +7,14 @@ import pytest
 
 from worldgen import WorldConfig, generate_world
 from worldgen.core import py_rng
-from worldgen.dungeon import (BOSS, HORDE, LOCKED, SECRET, STANDARD, UNIQUE, WALL, Chest, Delve, DungeonBook, Fountain,
-                              Trap, autoplay, dungeon_sites, generate_dungeon, make_pack, spawn_pack)
+from worldgen.data import fauna
+from worldgen.dungeon import (BOSS, HORDE, LOCKED, QUEEN, SECRET, STANDARD, THEMES, TITAN, UNIQUE, WALL, WARLORD, Chest,
+                              Delve, DungeonBook, Fountain, Trap, autoplay, dungeon_sites, generate_dungeon, make_boss,
+                              make_pack, monster_template, spawn_pack, theme_of)
 from worldgen.play import Frontier, GameClock
-from worldgen.rpg import create_party
+from worldgen.rpg import Encounter, Rally, create_party
+from worldgen.rpg import rules as R
+from worldgen.rpg.actor import Condition
 
 SPECS = [("Brenna", "dwarf", "fighter"), ("Kell", "human", "samurai"), ("Pip", "hobbit", "thief"),
          ("Ysa", "elf", "ranger"), ("Ol", "human", "priest"), ("Sil", "elf", "mage")]
@@ -311,10 +315,10 @@ def test_camping_below(quiet):
 
 # -------------------------------------------------------------------- balance
 def test_uniques_and_bosses_are_harder_but_fair():
-    def series(kind, tier, trials=60):          # fewer trials swing by 25 points either way
+    def series(kind, tier, above=0, trials=60):          # fewer trials swing by 25 points either way
         wins = lost = 0
         for t in range(trials):
-            party = party_at(tier, seed=t)
+            party = party_at(tier + above, seed=t)
             rng = py_rng("dungeon-balance", kind, tier, t)
             from worldgen.rpg import Encounter
             hp = sum(m.hp for m in party.members)
@@ -322,10 +326,24 @@ def test_uniques_and_bosses_are_harder_but_fair():
             wins += res.winner == "party"
             lost += 1 - sum(m.hp for m in party.members) / hp
         return wins / trials, lost / trials
-    for tier in (3, 8, 14):
-        standard, boss = series(STANDARD, tier), series(BOSS, tier)
+    for tier in (3, 6, 9):                      # beyond that nobody fights in starting gear
+        standard, boss = series(STANDARD, tier), series(BOSS, tier, above=3)      # the recommended level
         assert standard[0] >= 0.85
-        assert boss[0] >= 0.4 and boss[1] > standard[1]       # measured over 150 fights: 1.0, 0.91, 0.55
+        assert boss[0] >= 0.4 and boss[1] > standard[1]
+
+
+@pytest.mark.parametrize("variant", [TITAN, WARLORD, QUEEN])
+def test_every_boss_variant_can_be_beaten_but_not_for_free(variant):
+    """Two levels above the floor, in starting gear: far from a sure loss, and never as easy as a common pack."""
+    for tier, least in ((3, 0.8), (7, 0.5)):
+        wins = hurt = 0
+        for t in range(36):
+            party, rng = party_at(tier + 2, seed=t), py_rng("variant", variant, tier, t)
+            boss = make_boss(rng, 0, 0, tier, sorted(THEMES)[t % len(THEMES)], variant)
+            hp = sum(m.hp for m in party.members)
+            wins += Encounter(party, spawn_pack(boss, rng), seed=t).run().winner == "party"
+            hurt += 1 - sum(m.hp for m in party.members) / hp
+        assert wins / 36 >= least and hurt / 36 > 0.1, (variant, tier, wins / 36, hurt / 36)
 
 
 def test_an_experienced_party_can_finish_a_dungeon():
@@ -465,7 +483,7 @@ def test_sign_at_the_entrance(world):
 
 def test_every_stair_names_the_level_below(quiet):
     d = quiet.dungeon
-    assert [d.recommended(f.depth) for f in d.floors] == [2, 4, 6]          # tiers 2, 3 and 4, the last with a boss
+    assert [d.recommended(f.depth) for f in d.floors] == [2, 4, 7]          # tiers 2, 3 and 4, the last with a boss
     assert quiet.stair_sign() is None
     walk(quiet, quiet.floor.down)
     sign = quiet.stair_sign()
@@ -546,7 +564,7 @@ def test_a_legend_must_beat_the_spirit():
     delve, f = in_the_last_hall(party)
     delve.here.cleared.add(f.boss)
     delve.do("meditate")
-    spirit = delve.fight.monsters.actors[0]
+    spirit = delve.fight.monsters.groups[-1][0]              # behind its echoes
     assert spirit.level == max(x.level for x in party.members) + 3 and spirit.deathless
     delve.fight.winner = "fled"
     delve.after_fight()
@@ -555,3 +573,122 @@ def test_a_legend_must_beat_the_spirit():
     delve.fight.winner = "party"
     assert "insight" in [n.kind for n in delve.after_fight()]
     assert "divine:sword" in m.insights and "meditate" not in delve.actions()
+
+
+# ------------------------------------------------------- boss variants, themes
+def boss_fight(variant, tier=6, theme="hive", gifts=None, level=8):
+    rng = py_rng("boss-fight", variant, tier, theme)
+    pack = make_boss(rng, 0, 0, tier, theme, variant)
+    if gifts is not None:
+        pack.gifts = gifts
+    return pack, Encounter(party_at(level), spawn_pack(pack, rng), seed=1)
+
+
+def test_a_titan_stands_alone_and_acts_more_than_once():
+    pack, fight = boss_fight(TITAN)
+    boss, = fight.monsters.actors
+    assert pack.level == 9 and boss.template.actions == 3 and boss.deathless
+    plain = monster_template(pack.groups[0][0], 9, solo=True)
+    assert boss.template.hp.mean > 1.5 * plain.hp.mean
+    assert spawn_pack(make_boss(random.Random(1), 0, 0, 2, "hive", TITAN), random.Random(1))[0][0].template.actions == 2
+
+
+def test_warlords_have_named_lieutenants_and_stand_behind_them():
+    for seed in range(12):
+        pack = make_boss(random.Random(seed), 0, 0, 6, "warren", WARLORD)
+        groups = spawn_pack(pack, random.Random(seed))
+        boss = groups[-1][0]
+        assert boss.name == pack.name.split(",")[0] and boss.level == 8 and len(groups) <= 4
+        aides = [g[0] for g in groups[: len(pack.lieutenants)]]
+        assert aides and all(a.deathless and len({a.name for a in aides}) == len(aides) for a in aides)
+        assert all(p.reach >= R.LONG for p in boss.attack_profiles())      # it is not idle behind them
+
+
+def test_a_queen_calls_her_brood_until_she_falls():
+    pack, fight = boss_fight(QUEEN, gifts=("brood",))
+    assert "queen of the" in pack.name
+    queen, swarm = fight.monsters.groups[-1][0], fight.monsters.groups[0]
+    assert sum(len(g) for g in fight.monsters.groups) >= 8 and all(m.level < 6 for g in fight.monsters.groups[:-1] for m in g)
+    assert fight._command_for(queen) is None                                # enough of them
+    for g in fight.monsters.groups[:-1]:
+        for m in g:
+            m.die()
+    assert fight._command_for(queen) == "brood"
+    fight._ev = []
+    fight._act(queen, Rally("brood"))
+    born = [m for m in fight.monsters.standing if m is not queen]
+    assert len(born) == 3 and all(m.summoned for m in born)                 # no experience to farm
+    for _ in range(5):
+        for m in fight.monsters.standing:
+            if m is not queen:
+                m.die()
+        if fight._command_for(queen):
+            fight._act(queen, Rally("brood"))
+    assert fight._command_for(queen) is None                                # three calls, no more
+
+
+def test_commands_help_the_followers_need_a_voice_and_end_with_the_leader():
+    _, fight = boss_fight(WARLORD, theme="warren", gifts=("fury",))
+    boss = fight.monsters.groups[-1][0]
+    mates = [m for m in fight.monsters.standing if m is not boss]
+    mates[0].add_condition(R.ASLEEP, 5)
+    fight._ev = []
+    boss.add_condition(R.SILENCED, 5)
+    assert fight._command_for(boss) is None
+    fight._act(boss, Rally("fury"))
+    assert not any(m.has(R.EMPOWERED) for m in mates)
+    boss.cure(R.SILENCED)
+    fight._act(boss, Rally("fury"))
+    assert all(m.has(R.EMPOWERED) for m in mates) and not boss.has(R.EMPOWERED) and not mates[0].has(R.ASLEEP)
+    boss.die()
+    fight._end_of_round()
+    assert not any(m.has(R.EMPOWERED) for m in mates)
+    assert {"rally", "lose_heart"} <= {e.kind for e in fight._ev}
+
+
+def test_a_charmed_leader_gives_no_commands():
+    _, fight = boss_fight(QUEEN, gifts=("brood",))
+    queen = fight.monsters.groups[-1][0]
+    queen.conditions[R.CHARMED] = queen.conditions.get(R.CHARMED) or Condition(5, 1)
+    fight._ev = []
+    before = len(fight.monsters.actors) + len(fight.party.actors)
+    assert fight._command_for(queen) is None
+    fight._act(queen, Rally("brood"))
+    assert len(fight.monsters.actors) + len(fight.party.actors) == before
+
+
+def test_a_dungeon_is_peopled_by_its_theme():
+    for theme in THEMES:
+        d = generate_dungeon(11, 1, 9, theme)
+        packs = [p for f in d.floors for p in list(f.packs.values()) + f.wandering]
+        assert {g[0] for p in packs for g in p.groups} <= set(THEMES[theme].roster), theme
+        first = {g[0] for p in d.floors[0].packs.values() for g in p.groups}
+        last = {g[0] for p in d.floors[8].packs.values() for g in p.groups}
+        assert max(fauna.BY_KEY[k].level for k in first) < max(fauna.BY_KEY[k].level for k in last), theme
+        assert {b.variant for b in d.bosses} <= {TITAN, WARLORD, QUEEN}
+
+
+def test_every_theme_reaches_from_the_first_floor_to_the_highest_levels():
+    for t in THEMES.values():
+        levels = [c.level for c in t.species]
+        assert min(levels) <= 2 and max(levels) >= 18, t.key
+        assert all(b - a <= 4 for a, b in zip(levels, levels[1:])), t.key
+    for tier in (1, 21, 26, 40):                    # deeper than any species is strong: used to fail
+        for kind in (STANDARD, HORDE, UNIQUE, BOSS):
+            assert make_pack(random.Random(tier), 0, 0, kind, tier, "magma").groups
+
+
+def test_what_is_made_of_fire_fears_the_cold():
+    lizard, wyrm = monster_template("magma_lizard", 6), monster_template("frost_wyrm", 17)
+    assert lizard.resist["fire"] > 60 > 0 > lizard.resist["water"]
+    assert wyrm.resist["water"] > 60 > wyrm.resist["fire"]
+    assert next(a for a in wyrm.attacks if a.area).realm == "water"
+
+
+def test_the_land_and_its_history_choose_the_theme(world):
+    themes = {s.id: theme_of(world, s) for s in dungeon_sites(world)}
+    assert len(set(themes.values())) >= 4 and themes == {s.id: theme_of(world, s) for s in dungeon_sites(world)}
+    site = dungeon_sites(world)[0]
+    assert world.dungeon(site.id).theme == themes[site.id]
+    sign = DungeonBook(world).sign(site)
+    assert THEMES[sign["theme"]].name in sign["text"]

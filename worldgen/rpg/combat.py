@@ -20,6 +20,7 @@ always do. Everything that happens comes back as ``Event`` objects.
 from __future__ import annotations
 
 import random
+from collections import Counter
 from dataclasses import dataclass, field
 
 from ..core import py_rng
@@ -31,6 +32,7 @@ from .loot import hand_out, roll_loot, stack_name
 from .magic import Event, apply_damage, cast, grievous_wound, inflict, item_effect, item_power, kill, \
     play_chance, read_chance, wear_out
 from .monsters import Monster, MonsterTemplate
+from .rally import COMMANDS, Command
 from .rules import DEFAULT_RULES, Dice, Rules, clamp
 from .spells import Spell, spell as get_spell
 from .tiers import BEFORE_COMBAT, HIDE_AND_STRIKE, IN_COMBAT, IN_DARKNESS
@@ -87,6 +89,12 @@ class Dispel:
 
 
 @dataclass
+class Rally:
+    """A leader spends its turn on its followers, see ``rally``."""
+    command: str
+
+
+@dataclass
 class Flee:
     pass
 
@@ -132,6 +140,11 @@ class Side:
 # who finds the hidden, and who brings light into the dark
 KEEN_SENSES = frozenset({"animal", "undead", "dragon"})
 LIGHT_BEARERS = frozenset({"humanoid", "outlaw"})
+BREATHS = {"water": "frost", "earth": "dust and stone", "air": "lightning"}
+# what keeps a creature from acting at all, and what a boss of great ``resolve`` throws off
+SHACKLES = (R.ASLEEP, R.PARALYZED, R.AFRAID, R.CHARMED)
+RALLY_CHANCE = 0.7          # that a leader who could help its followers does so
+SWARM_LIMIT = 9             # creatures in a group that keeps being called
 
 
 @dataclass
@@ -175,6 +188,8 @@ class Encounter:
         self.result: Result | None = None
         self._ev: list[Event] = []
         self._riposted: set[int] = set()    # who has struck back this round
+        self._commands_given: Counter = Counter()       # (leader uid, command) -> times
+        self._rallied: dict[Actor, set] = {}            # leader -> {(follower, condition)} it gave
         self._volleyed: set[int] = set()    # whose second shot has flown this round
         self.ambushed = False               # the foes cannot act in the first round
         self.dark = dark and not any(LIGHT_BEARERS & t.kinds for t in self.monsters.actors)
@@ -299,6 +314,12 @@ class Encounter:
             plan.append((actor.initiative(self.rng, self.rules) + first, self.rng.random(), actor, action))
             if isinstance(action, Defend):
                 actor.add_condition(R.DEFENDING, 1)
+            for _ in range(actor.template.actions - 1 if isinstance(actor, Monster) else 0):
+                more = self.auto_action(actor)
+                if isinstance(more, Rally) and isinstance(action, Rally):
+                    more = Attack()                                  # one command a round
+                if not isinstance(more, Defend):
+                    plan.append((actor.initiative(self.rng, self.rules), self.rng.random(), actor, more))
         plan.sort(key=lambda t: (-t[0], t[1]))
         for _, _, actor, action in plan:
             if self.winner or self._decided():
@@ -419,10 +440,75 @@ class Encounter:
             self._breathe(actor, action)
         elif isinstance(action, Dispel):
             self._dispel(actor, action)
+        elif isinstance(action, Rally):
+            self._rally(actor, COMMANDS[action.command])
         elif isinstance(action, Flee):
             self._flee(actor)
         else:
             raise TypeError(f"not an action: {action!r}")
+
+    # -------------------------------------------------------------- leaders
+    def _followers(self, leader: Actor) -> list[Actor]:
+        return [a for a in self.side_of(leader).standing if a is not leader and not a.has(R.CHARMED)]
+
+    def _brood_group(self, leader: Actor) -> list[Actor] | None:
+        """The largest group behind the leader's call: where newcomers join."""
+        packs = [g for g in self.side_of(leader).groups if leader not in g and not any(a.deathless for a in g)]
+        return max(packs, key=len, default=None)
+
+    def _command_for(self, leader: Actor) -> str | None:
+        """The command that would help the followers now, if any."""
+        if leader.has(R.SILENCED) or leader.has(R.CHARMED):
+            return None
+        mates, useful = self._followers(leader), []
+        for key in leader.template.rally:
+            c = COMMANDS[key]
+            if self._commands_given[leader.uid, key] >= c.limit:
+                continue
+            if c.calls:
+                group = self._brood_group(leader)
+                good = group is not None and sum(a.in_fight for a in group) <= SWARM_LIMIT - 2 * c.calls
+            elif c.heal:
+                good = bool(mates) and sum(a.hp for a in mates) < 0.7 * sum(a.max_hp for a in mates)
+            else:
+                good = bool(mates) and 2 * sum(a.has(c.condition) for a in mates) < len(mates)
+            good = good or 3 * sum(a.has(R.ASLEEP) or a.has(R.AFRAID) for a in mates) > len(mates)
+            if good:
+                useful.append(key)
+        return self.rng.choice(useful) if useful else None
+
+    def _rally(self, leader: Actor, c: Command) -> None:
+        if leader.has(R.SILENCED):
+            return self._say("lost", leader, text=f"{leader.name} commands without a voice.", detail=R.SILENCED)
+        if leader.has(R.CHARMED):
+            return
+        mates = self._followers(leader)
+        if not mates and not c.calls:
+            return self._say("lost", leader, text=f"{leader.name} calls, but no one is left to answer.")
+        self._commands_given[leader.uid, c.key] += 1
+        self._say("rally", leader, None, len(mates), c.text.format(leader=leader.name), c.key)
+        if c.calls:
+            group = self._brood_group(leader)
+            for _ in range(min(c.calls, SWARM_LIMIT - sum(a.in_fight for a in group)) if group else 0):
+                m = group[0].template.spawn(self.rng, f"{group[0].template.name} {len(group) + 1}")
+                m.summoned = True                       # worth neither experience nor loot
+                group.append(m)
+        for a in mates:
+            for cond in (R.ASLEEP, R.AFRAID):               # nobody sleeps through this voice
+                a.cure(cond)
+            if c.heal:
+                a.heal(max(1, round(a.max_hp * c.heal)))
+            elif c.condition and a.add_condition(c.condition, c.turns, c.strength):
+                self._rallied.setdefault(leader, set()).add((a, c.condition))
+
+    def _lose_heart(self) -> None:
+        """The gifts of a leader die with it."""
+        for leader in [x for x in self._rallied if not x.in_fight]:
+            touched = [(a, cond) for a, cond in self._rallied.pop(leader) if a.in_fight and a.has(cond)]
+            for a, cond in touched:
+                a.cure(cond)
+            if touched:
+                self._say("lose_heart", leader, text=f"With {leader.name} gone, its followers lose heart.")
 
     # ---------------------------------------------------------------- attack
     def _pick_target(self, actor: Actor, wanted, reach: int) -> Actor | None:
@@ -647,7 +733,7 @@ class Encounter:
         victims = [t for t in group if t.in_fight]
         if not victims:
             return
-        self._say("breath", actor, text=f"{actor.name} breathes {prof.realm or 'fire'}!", detail=prof.realm or "")
+        self._say("breath", actor, text=f"{actor.name} breathes {BREATHS.get(prof.realm, prof.realm or 'fire')}!", detail=prof.realm or "")
         for t in victims:
             dmg = prof.dice.roll(self.rng)
             r = t.resist(prof.realm) if prof.realm else 0
@@ -905,9 +991,15 @@ class Encounter:
                     self._say("cloud_gone", text=f"The {cloud.spell.name} disperses.")
                 else:
                     self._cloud_tick(cloud, self._ev)
+        self._lose_heart()
         for a in self.party.actors + self.monsters.actors:
             if not a.alive or a.fled:
                 continue
+            if isinstance(a, Monster) and a.template.resolve:
+                for cond in SHACKLES:
+                    if a.has(cond) and rng.randint(1, 100) <= a.template.resolve:
+                        a.cure(cond)
+                        self._say("recover", a, text=f"{a.name} throws it off and is no longer {cond}.", detail=cond)
             if a.has(R.POISONED):
                 dmg = Dice.parse(self.rules.poison_tick).roll(rng) + a.strength(R.POISONED) - 1
                 self._say("poison", None, a, dmg, f"{a.name} suffers {dmg} from poison.")
@@ -944,6 +1036,10 @@ class Encounter:
         if not actor.can_act:
             return Defend()
         allies = [a for a in self.allies_of(actor).actors if a.alive and not a.fled]
+        if isinstance(actor, Monster) and actor.template.rally and rng.random() < RALLY_CHANCE:
+            command = self._command_for(actor)
+            if command:
+                return Rally(command)
         spells = [] if actor.has(R.SILENCED) and actor.legend("oratory") < 2 else [s for s in actor.castable() if s.combat and actor.max_power(s) > 0]
         profiles = actor.attack_profiles(self.rules)
         can_hit = any(self.reachable(actor, p.reach) for p in profiles)

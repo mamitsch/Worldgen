@@ -40,6 +40,7 @@ KINDS: dict[str, Behavior] = {
     "humanoid":      Behavior(20, 0.40, NONE, HOSTILE, 8, 10, 0.6),
     "outlaw":        Behavior(30, 0.50, NONE, HOSTILE, 10, 16, 0.6),
     "monster":       Behavior(16, 0.45, HUNTER, HOSTILE, 8, 10, 0.3),
+    "insect":        Behavior(16, 0.50, HUNTER, HOSTILE, 8, 10, 0.5),
     "slime":         Behavior(4, 0.15, NONE, HOSTILE, 3, 2, 0.2),
     "undead":        Behavior(10, 0.35, NONE, HOSTILE, 8, 8, 0.3, NIGHT),
     "construct":     Behavior(3, 0.25, NONE, HOSTILE, 6, 4, 0.2),

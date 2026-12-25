@@ -89,6 +89,8 @@ class Prowler:
 
 
 def _plural(name: str) -> str:
+    if name.endswith("man"):
+        return name[:-3] + "men"
     if name.endswith(("s", "x", "ch", "sh")):
         return name + "es" if not name.endswith("s") else name
     if name.endswith("y") and name[-2:-1] not in "aeiou":

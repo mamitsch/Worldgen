@@ -12,7 +12,7 @@ from .branches import BRANCH_BY_KEY, BRANCHES, Branch
 from .character import (Character, LevelUp, Party, create_character, create_party, eligible_classes,
                         points_needed, roll_bonus_points, starting_attributes)
 from .classes import CLASS_BY_KEY, CLASSES, CharacterClass
-from .combat import (Attack, Breathe, Cast, Defend, Dispel, Encounter, Equip, Flee, Hide, Result, UseItem,
+from .combat import (Attack, Breathe, Cast, Defend, Dispel, Encounter, Equip, Flee, Hide, Rally, Result, UseItem,
                      encounter_from_creatures)
 from .dao import CHANGE_PRICE, ELEMENT_BY_KEY, ELEMENTS, HIGHER_DAOS, PATH_BY_KEY, PATHS, Element, HigherDao, Path
 from .items import ITEM_BY_KEY, ITEMS, KINDS, Item, items_of

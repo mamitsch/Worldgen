@@ -21,21 +21,22 @@ without a thief: Knock-Knock, Divine Trap, Detect Secret and Levitate (``cast``)
 from __future__ import annotations
 
 import random
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from ..core import py_rng
 from ..play.rest import _plural, camp as _camp
 from ..rpg import rules as R
 from ..rpg.combat import Encounter
 from ..rpg.loot import Loot, hand_out, stack_name, treasure_chest
-from ..rpg.monsters import MonsterTemplate
+from ..rpg.monsters import SIZE_MIGHT, SIZES, MonsterTemplate
 from ..rpg.magic import cast_outside_combat, use_item_outside_combat
 from ..rpg.rules import Dice, clamp
 from ..rpg.legends import FINDER_BONUS, FINDER_FLOOR
 from ..rpg.skills import SKILL_BY_KEY
 from ..rpg.spells import spell as get_spell
-from .gen import (BOSS, CHEST_TRAPS, DOOR, FLOOR, FLOOR_TRAPS, FOUNTAINS, HORDE, LOCKED, PASSABLE, SECRET, STANDARD,
+from .gen import (BOSS, BOSS_LEVELS_ABOVE, CHEST_TRAPS, DOOR, FLOOR, FLOOR_TRAPS, FOUNTAINS, HORDE, LOCKED, PASSABLE, SECRET, STANDARD,
                   UNIQUE, WALL, Chest, Dungeon, Floor, Pack, Trap)
+from .themes import QUEEN, TITAN, WARLORD
 from .trials import ECHOES, SPIRIT_LEVELS_ABOVE
 
 STEP_MINUTES, SEARCH_MINUTES, LOCK_MINUTES = 1, 10, 5
@@ -43,7 +44,10 @@ SEARCH_RADIUS = 2
 SEARCH_BONUS = 20                 # looking on purpose is easier than noticing in passing
 WANDER_CHANCE = 0.012             # per step
 FULL_PARTY = 6                    # encounters are sized for this many; smaller parties meet fewer monsters
-BOSS_HP = 1.5
+BOSS_HP, TITAN_HP = 1.5, 2.5      # times the hit points of a unique monster
+TITAN_ACTIONS = (0, 8, 22)        # a titan acts twice a round, and once more from each of the later levels
+TITAN_AIM = 1.5                   # percent per level that its blows hit more often: armour alone does not stop it
+TITAN_RESOLVE, LEADER_RESOLVE = 60, 25      # percent per round to throw off sleep, paralysis and fear
 POISON_STEPS = 40                 # poison of traps and fountains wears off after this many steps or rounds
 POISON_BITE = 5                   # ... and costs a hit point every so many steps, but never the last one
 APTITUDE_PRIMARY, APTITUDE_CLASS = 25, 12    # percent: the skill is a main skill of the class / open to the class
@@ -105,31 +109,71 @@ def party_level(party) -> float | None:
 
 
 def monster_template(species_key: str, level: int, solo: bool = False, name: str | None = None,
-                     boss: bool = False) -> MonsterTemplate:
+                     boss: bool = False, variant: str = "", gifts: tuple = (), might: float = 1.0) -> MonsterTemplate:
     """Combat values of a dungeon monster: a species of the fauna at the level the floor asks for.
-    ``solo`` makes it as tough as a creature that always fights alone."""
-    from dataclasses import replace
+    ``solo`` makes it as tough as a creature that always fights alone; ``variant`` and ``gifts`` see ``gen.make_boss``."""
     from ..data import fauna
     base = MonsterTemplate.from_creature(fauna.BY_KEY[species_key], level=level)
     if not solo:
         return base
     t = MonsterTemplate.derive(base.key, level, base.kinds, base.size, name or base.name, (1, 1),
                                deathless=True)
-    if boss:
-        t = replace(t, hp=Dice(t.hp.n, t.hp.sides, int(t.hp.bonus * BOSS_HP + t.hp.n * (BOSS_HP - 1) * 2.5)), xp=t.xp * 3)
+    if might != 1.0:
+        t = _scaled(t, might, might)
+    if not boss:
+        return t
+    more = TITAN_HP if variant == TITAN else BOSS_HP
+    t = replace(_scaled(t, more, 1.0), xp=t.xp * 3, rally=tuple(gifts))
+    if variant:
+        t = _levelled(t)
+    if variant == TITAN:
+        return replace(t, actions=1 + sum(level >= x for x in TITAN_ACTIONS), resolve=TITAN_RESOLVE,
+                       attacks=tuple(replace(a, to_hit=a.to_hit + round(TITAN_AIM * level)) for a in t.attacks))
+    if variant:                             # it strikes over the heads of its followers
+        return replace(t, attacks=tuple(replace(a, reach=R.LONG) for a in t.attacks),
+                       resolve=LEADER_RESOLVE)
     return t
 
 
+def _levelled(t: MonsterTemplate) -> MonsterTemplate:
+    """A dragon or a colossus gains far more from being a boss than a goblin does: with this, half of what sets
+    them apart in size and hide is taken back, so that a theme decides the look of a boss, not whether it can be beaten."""
+    even = SIZE_MIGHT[SIZES.index(t.size)] ** -0.5
+    return replace(_scaled(t, even, even), ac=t.ac + round((10 - t.level * 0.55 - t.ac) / 2))
+
+
+def _scaled(t: MonsterTemplate, hp: float, damage: float) -> MonsterTemplate:
+    """The same monster with more or fewer hit points and harder or softer blows."""
+    def times(d: Dice, f: float) -> Dice:
+        return Dice(d.n, d.sides, max(0, d.bonus + round(d.mean * (f - 1))))
+    return replace(t, hp=times(t.hp, hp), attacks=tuple(replace(a, damage=times(a.damage, damage)) for a in t.attacks))
+
+
 def spawn_pack(pack: Pack, rng, party_size: int = FULL_PARTY, share: float = 1.0) -> list:
-    """The monsters of an encounter as groups for ``Encounter``."""
+    """The monsters of an encounter as groups for ``Encounter``, the nearest first. A boss with followers
+    stands behind them."""
     scale = share * clamp(party_size, 1, FULL_PARTY) / FULL_PARTY
     groups = []
+    names = ([pack.name] if pack.kind in (UNIQUE, BOSS) else []) + list(pack.lieutenants)
     for i, (key, level, count) in enumerate(pack.groups):
-        solo = i == 0 and pack.kind in (UNIQUE, BOSS)
-        tpl = monster_template(key, level, solo, pack.name.split(",")[0] if solo else None, pack.kind == BOSS)
-        n = 1 if solo else max(3 if pack.kind == HORDE else 1, round(count * scale))
+        if i < len(names):
+            tpl = monster_template(key, level, True, names[i].split(",")[0], pack.kind == BOSS and i == 0,
+                                   pack.variant, pack.gifts, pack.might)
+            n = 1
+        else:
+            tpl = monster_template(key, level)
+            n = max(3 if pack.kind == HORDE else 1, round(count * scale))
         groups.append(tpl.spawn_group(rng, n))
-    return groups
+    return groups[1:] + groups[:1] if pack.variant else groups
+
+
+def _entourage(pack: Pack) -> str:
+    if pack.variant == TITAN:
+        return " It needs no guards."
+    if pack.variant == WARLORD:
+        return " " + " and ".join(n.split(",")[0] for n in pack.lieutenants) + (
+            " stand at its side." if len(pack.lieutenants) > 1 else " and its guards stand before it.")
+    return " The floor before it crawls with its brood." if pack.variant == QUEEN else ""
 
 
 class _Prowlers:
@@ -459,7 +503,7 @@ class Delve:
         self.fight_pack = pack
         count = sum(len(g) for g in groups)
         if pack.kind == BOSS:
-            text = f"{pack.name} rises to defend its hall!"
+            text = f"{pack.name} rises to defend its hall!" + _entourage(pack)
         elif pack.kind == UNIQUE:
             text = f"{pack.name} bars the way!"
         elif pack.kind == HORDE:
@@ -467,7 +511,7 @@ class Delve:
         else:
             text = f"Monsters! {count} x {groups[0][0].template.name}."
         return [Note("encounter", text, {"kind": pack.kind, "pack": pack.id, "room": pack.room, "count": count,
-                                         "level": pack.level})]
+                                         "level": pack.level, "variant": pack.variant, "gifts": pack.gifts})]
 
     def _wanderers(self, share: float) -> list[Note]:
         packs = self.floor.wandering
@@ -534,9 +578,9 @@ class Delve:
         self.trial = found
         boss = self.floor.packs[self.floor.boss]
         top, key = max(m.level for m, _, _ in found), boss.groups[0][0]
-        level = max(boss.level, SPIRIT_LEVELS_ABOVE + top)
+        level = max(self.floor.tier + BOSS_LEVELS_ABOVE, SPIRIT_LEVELS_ABOVE + top)
         name = boss.name.split(",")[0]
-        notes = self._start_fight(Pack(-1, -1, BOSS, [(key, level, 1), (key, top, ECHOES)], f"Spirit of {name}"))
+        notes = self._start_fight(Pack(-1, -1, BOSS, [(key, level, 1), (key, top, ECHOES)], f"Spirit of {name}", TITAN))
         return [Note("trial", f"The spirit of {name} answers.")] + notes
 
     # -------------------------------------------------------------- searching
