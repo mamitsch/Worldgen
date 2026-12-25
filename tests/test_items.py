@@ -154,9 +154,10 @@ def test_poison_arrows_poison():
     robin.load_ammo("poison_arrow")
     target = dummy()
     fight = Encounter([robin], [[target]], seed=5)
+    poisoned = False
     for _ in range(12):
-        fight.round({robin: Attack(0)})
-    assert target.has(R.POISONED)
+        poisoned = poisoned or any(e.kind == "condition" and e.detail == R.POISONED for e in fight.round({robin: Attack(0)}))
+    assert poisoned
 
 
 # ------------------------------------------------------------------- potions

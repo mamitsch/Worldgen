@@ -28,16 +28,31 @@ HELPLESS = (ASLEEP, PARALYZED, STONED)            # cannot act, is hit automatic
 LESSER_CONDITIONS = (ASLEEP, BLINDED, NAUSEATED, IRRITATED, AFRAID, SILENCED, SLOWED, WEAKENED)
 PERMANENT = -1                                     # duration of a condition that needs a cure
 
-SHORT, EXTENDED, LONG = 0, 1, 2
-RANGE_BY_NAME = {"short": SHORT, "extended": EXTENDED, "long": LONG}
-RANGE_NAMES = ("short", "extended", "long")
+# weapon ranges of the Wizardry VII manual: short, extended, thrown, long
+SHORT, EXTENDED, THROWN, LONG = 0, 1, 2, 3
+RANGE_BY_NAME = {"short": SHORT, "extended": EXTENDED, "thrown": THROWN, "long": LONG}
+RANGE_NAMES = ("short", "extended", "thrown", "long")
 
-# attack modes: (to-hit modifier in percent, damage modifier)
+# Attack modes relative to Swing, from the Wizardry VII manual (p. 60):
+# (to hit, to penetrate, damage). One step is five percent on the hit and penetration rolls.
+# Melee does double damage; Bash and Kick add the strength bonus a second time.
 ATTACK_MODES = {
-    "swing": (0, 0), "thrust": (5, -1), "bash": (-5, 2), "melee": (-10, 0), "throw": (0, 0),
-    "shoot": (0, 0), "punch": (0, 0), "kick": (-10, 3), "lash": (0, 0),
-    "bite": (0, 0), "claw": (5, 0), "sting": (5, -1), "breath": (0, 0), "touch": (10, 0), "gaze": (0, 0),
+    "swing": (0, 0, 0), "thrust": (-2, 2, 1), "bash": (0, -1, 0), "melee": (-4, -4, 0), "throw": (-1, 1, 0),
+    "punch": (1, -1, 0), "kick": (-2, 0, 2), "lash": (2, -2, 0), "shoot": (0, 2, 0),
+    # monster attacks (not in the manual)
+    "bite": (0, 0, 0), "claw": (1, -1, 0), "sting": (1, 1, -1), "breath": (0, 0, 0), "touch": (2, 0, 0),
+    "gaze": (0, 0, 0),
 }
+MODE_DOUBLE = frozenset({"melee"})
+MODE_STRENGTH = frozenset({"bash", "kick"})
+MODE_STEP = 5
+
+
+def stat_bonus(value: int) -> int:
+    """Bonus of a high attribute: +1 at 15 and 16, +2 at 17 and 18. (The sources agree that the
+    bonuses begin at 15 or 16 and reach +2 at 18, not on the exact steps.)"""
+    return max(0, (value - 13) // 2)
+
 
 _DICE = re.compile(r"^\s*(?:(\d+)\s*d\s*(\d+))?\s*([+-]\s*\d+)?\s*$|^\s*(\d+)\s*$")
 
@@ -101,19 +116,28 @@ class Rules:
     party_size: int = 6
     front_row: int = 3                      # party slots 0..2 fight in the front row
     monster_row: int = 1                    # monster groups per row: group 0 is the front
-    # spell power level n needs this much skill in the spellbook (Wizardry VII)
-    power_thresholds: tuple[int, ...] = (0, 18, 36, 54, 72, 90, 98)
-    # to-hit
+    # spells of level n need this much skill in the spellbook (Wizardry VI/VII)
+    spell_level_thresholds: tuple[int, ...] = (0, 18, 36, 54, 72, 90, 98)
+    max_power: int = 7
+    # to-hit. A character's miss chance starts at 100 and falls by a class die per level up to
+    # level 20 (Wizardry VI/VII). How the games turn it into a roll is not known; here every
+    # point below 100 is worth ``to_hit_per_miss_point`` percent on top of ``base_to_hit``.
     base_to_hit: int = 45
-    to_hit_per_level: float = 2.5
-    to_hit_level_cap: int = 20              # base hit chance stops growing here
-    to_hit_per_ac: float = 2.5              # each point of armour class below 10
+    to_hit_per_miss_point: float = 0.7
+    to_hit_per_level: float = 2.5           # monsters
+    to_hit_level_cap: int = 20              # hit chance stops growing here
+    to_hit_per_ac: float = 1.5              # each point of the target's armour class below 10
+    # to penetrate: the second roll of every swing (formula is this engine's own)
+    penetrate_per_ac: float = 1.5
+    penetrate_min: int = 35
+    sex_modifiers: bool = True              # Wizardry VI/VII: women -2 strength, +1 personality, +1 karma
     to_hit_min: int = 5
     to_hit_max: int = 97
     helpless_damage: int = 2                # damage multiplier against sleeping/paralysed targets
     backstab_damage: int = 2                # first strike out of hiding
     # attacks and swings
-    max_attacks: int = 4
+    max_attacks: int = 2                    # primary attacks; the manual allows two more with a second weapon
+    max_secondary: int = 2
     max_swings: int = 3
     # stamina
     swing_stamina: int = 1

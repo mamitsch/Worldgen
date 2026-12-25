@@ -9,7 +9,7 @@
     result = fight.run()
 """
 from .character import (Character, LevelUp, Party, create_character, create_party, eligible_classes,
-                        points_needed, roll_bonus_points)
+                        points_needed, roll_bonus_points, starting_attributes)
 from .classes import CLASS_BY_KEY, CLASSES, CharacterClass
 from .combat import (Attack, Breathe, Cast, Defend, Dispel, Encounter, Equip, Flee, Hide, Result, UseItem,
                      encounter_from_creatures)
