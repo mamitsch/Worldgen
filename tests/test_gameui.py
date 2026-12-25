@@ -1154,3 +1154,20 @@ def test_a_hidden_member_is_announced_before_the_first_round(game):
         for m in game.rpg.members:
             m.conditions.clear()
     assert seen >= 5
+
+
+def test_the_masters_of_a_city_teach_on_the_town_screen(game):
+    from gameui.app import App
+    m = game.member
+    town = next(t for t in (game.book.at(s) for s in game.world.sites if s.ruined is None and s.rank) if t.school)
+    key = next(k for k in town.school.skills if m.may_learn(k) and k not in ("firearms", "power_strike", "reflexion",
+                                                                            "snake_speed", "eagle_eye", "mind_control"))
+    m.highest_level, m.skills[key], m.tiers[key], m.skill_points, m.gold = 12, 75, 2, 20, 5000
+    game.town, game.town_service = town, "school"
+    game.refresh()
+    app = App(game)
+    app.draw()
+    game.lesson(key)
+    app.draw()
+    assert m.skill_ceiling(key) == 100 and m.gold == 4000
+    game.town = None

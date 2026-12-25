@@ -21,6 +21,7 @@ from .clock import GameClock
 from .rest import REST_RULES, RestResult, RestRules, sleep
 from .shops import MARKUP, SHOP_KINDS, Shop, ShopError, pay, total_gold
 from .temple import Temple
+from .trainers import School, trainers
 
 VILLAGE, TOWN, CITY = 1, 2, 3
 _RANK_TIER = {"city": CITY, "town": TOWN, "village": VILLAGE, "hamlet": 0}
@@ -144,6 +145,7 @@ class Services:
     portal: bool = False                   # cities have a place for a portal (built by a later stage)
     portal_position: tuple | None = None
     temple: Temple | None = None           # towns and cities; its building has the role "temple"
+    school: School | None = None           # masters who teach the Grandmaster tier
 
     def shop(self, kind: str) -> Shop:
         for s in self.shops:
@@ -167,6 +169,8 @@ class Services:
         if self.temple:
             rows.append({"service": "temple", "id": self.temple.id, "name": self.temple.name,
                          "keeper": self.temple.keeper, "position": self.temple.position})
+        if self.school:
+            rows.append({"service": "school", "id": self.school.id, "name": self.school.name, "keeper": "", "position": None})
         if self.portal:
             rows.append({"service": "portal", "id": f"{self.settlement}:portal", "name": "Portal", "keeper": "",
                          "position": self.portal_position})
@@ -228,6 +232,9 @@ def services_for(world, settlement, clock: GameClock | None = None) -> Services:
         out.temple = Temple(f"{sid}:temple", f"the Temple of {name}", tier, _keeper(world, race, rng), race, sid,
                             clock=clock)
         _place(out.temple, built.get("temple"))
+    taught = trainers(world).get(sid)
+    if taught:
+        out.school = School(f"{sid}:school", f"the Masters of {name}", taught, sid)
     out.portal = tier == CITY if not built else "portal" in built
     if "portal" in built:
         s = built["portal"]

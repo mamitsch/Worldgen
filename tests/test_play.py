@@ -645,3 +645,38 @@ def test_shop_shows_what_the_party_can_afford_together(party):
     assert r.shares["Sil"] == 60 and sum(r.shares.values()) == r.gold and "Brenna" in r.text
     party.members[0].gold = 1000
     assert "chip" not in shop.buy(party, party.members[0], "cudgel").text
+
+
+# --------------------------------------------------------------- trainers
+def test_every_skill_has_a_grandmaster_trainer(world):
+    from worldgen.play import settlement_tier, teachers_of, trainers
+    from worldgen.rpg import SKILLS
+    who = trainers(world)
+    homes = [s for s in world.sites if settlement_tier(s) == 3] or [s for s in world.sites if settlement_tier(s)]
+    for s in SKILLS:
+        assert len(teachers_of(world, s.key)) >= min(2, len(homes)), s.key
+    assert set(who) <= {s.id for s in world.sites if settlement_tier(s)}
+    assert trainers(world) is who
+
+
+def test_a_master_opens_the_tier_that_practice_cannot(world, party):
+    from worldgen.play import trainers
+    from worldgen.rpg.tiers import GRANDMASTER, MASTER
+    book = ServiceBook(world)
+    sid = next(s for s, skills in trainers(world).items() if "sword" in skills)
+    school, hero = book.at(sid).school, party.members[0]
+    hero.rise_to(12)
+    hero.skills["sword"], hero.tiers["sword"], hero.skill_points = 75, MASTER, 20
+    assert hero.tier_obstacle("sword") == "needs a trainer"
+    with pytest.raises(ValueError):
+        hero.open_tier("sword")
+    for m in party.members:
+        m.gold = 0
+    with pytest.raises(ShopError):
+        school.teach(party, hero, "sword")
+    party.members[1].gold = 1100
+    receipt = school.teach(party, hero, "sword")
+    assert receipt.gold == 1000 == 1100 - party.members[1].gold
+    assert hero.skill_tier("sword") == GRANDMASTER and hero.skill_ceiling("sword") == 100 and hero.skill_points == 0
+    with pytest.raises(ShopError):
+        school.teach(party, hero, "sword")                  # the highest tier is open

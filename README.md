@@ -613,7 +613,8 @@ Gepäck, damit sie auch aus der hinteren Reihe angreifen.
 
 **Skill-Stufen.** Jeder Skill hat Stufen (`rpg/tiers.py`): Basic bis 25, Expert bis 50, Master bis 75,
 Grandmaster bis 100. Innerhalb der Stufe wächst er durch Gebrauch, ist er voll, öffnen Skillpunkte die nächste
-Stufe (5, 10, 20 Punkte, ab Charakterstufe 3, 6, 12; `Character.open_tier`). Waffen, Schild, Zauberbücher und
+Stufe (5, 10, 20 Punkte, ab Charakterstufe 3, 6, 12; `Character.open_tier`). Grandmaster öffnet nur ein Lehrer für
+1.000 Gold: `play/trainers.py` verteilt alle 34 Skills nach Volk auf die Städte, jeden auf mindestens zwei. Waffen, Schild, Zauberbücher und
 Oratory wachsen nur durch Gebrauch, Wissens- und persönliche Skills, Ninjutsu und Kirijutsu nur durch Lernen
 (ein Punkt bringt 3), selten gebrauchte wie Skulduggery durch beides. `gain_xp` bringt keine Übung;
 `Character.rise_to(stufe)` macht eine Figur mit der üblichen Übung erfahren.
