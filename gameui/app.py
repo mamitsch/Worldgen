@@ -310,11 +310,14 @@ class App:
             self.map_note(area, *note)
 
     def map_note(self, area: pygame.Rect, words: str, fine: bool) -> None:
-        """A line of text along the lower edge of the map, red when it is a warning."""
-        strip = pygame.Rect(area.x + 8, area.bottom - 34, area.w - 16, 26)
+        """Text along the lower edge of the map, red when it is a warning."""
+        lines = self.wrap(words, area.w - 32, "body")
+        step = self.fonts["body"].get_linesize()
+        strip = pygame.Rect(area.x + 8, area.bottom - 16 - step * len(lines), area.w - 16, 8 + step * len(lines))
         pygame.draw.rect(self.screen, PANEL, strip, border_radius=4)
         pygame.draw.rect(self.screen, ACCENT if fine else C_HP, strip, 1, border_radius=4)
-        self.text(words, strip.move(0, 4).midtop, "body", TEXT if fine else (240, 130, 110), "center", max_width=strip.w - 12)
+        for k, line in enumerate(lines):
+            self.text(line, (strip.centerx, strip.y + 4 + k * step), "body", TEXT if fine else (240, 130, 110), "center")
 
     def draw_battle(self, rect: pygame.Rect, area: pygame.Rect) -> None:
         g, b = self.game, self.game.battle
