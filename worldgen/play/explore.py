@@ -363,7 +363,12 @@ class Frontier:
 
     @property
     def known(self) -> list[CellRecord]:
-        """Every calculated cell, explored or only seen from next door."""
+        """Cells the party knows: those it has set foot in. Looking over a border does not make a cell known."""
+        return self.explored
+
+    @property
+    def calculated(self) -> list[CellRecord]:
+        """Every calculated cell, also those that only came into sight from next door."""
         return list(self.records.values())
 
     def summary(self) -> dict:

@@ -43,15 +43,21 @@ _S33, _S11 = np.uint64(33), np.uint64(11)
 
 def _lattice(ix, iy, iz, seed: int):
     """Hash integer lattice points to floats in [0, 1)."""
-    with np.errstate(over="ignore"):
-        h = (ix.astype(np.uint64) * _C1) ^ (iy.astype(np.uint64) * _C2) ^ (iz.astype(np.uint64) * _C3)
-        h = h ^ np.uint64(seed & _MASK)
-        h ^= h >> _S33
-        h *= _M1
-        h ^= h >> _S33
-        h *= _M2
-        h ^= h >> _S33
-    return (h >> _S11).astype(np.float64) / float(1 << 53)
+    return _finish((ix.astype(np.uint64) * _C1) ^ (iy.astype(np.uint64) * _C2) ^ (iz.astype(np.uint64) * _C3)
+                   ^ np.uint64(seed & _MASK))
+
+
+def _finish(h):
+    """Scramble combined lattice hashes (an array of its own, changed in place) into floats in [0, 1)."""
+    if not isinstance(h, np.ndarray):
+        return _finish(np.array([h], dtype=np.uint64))[0]
+    h ^= h >> _S33
+    h *= _M1
+    h ^= h >> _S33
+    h *= _M2
+    h ^= h >> _S33
+    h >>= _S11
+    return h.astype(np.float64) / float(1 << 53)
 
 
 def noise3(x, y, z, seed: int, period_x: int | None = None):
@@ -59,19 +65,60 @@ def noise3(x, y, z, seed: int, period_x: int | None = None):
 
     With ``period_x`` the noise repeats every ``period_x`` lattice cells along x,
     which is what makes the voxel detail seamless across the planet's date line.
+
+    Each axis is worked out in its own shape and only combined at the end, so
+    coordinates that vary along one axis only (or not at all) cost next to nothing.
     """
-    x, y, z = np.broadcast_arrays(np.asarray(x, float), np.asarray(y, float), np.asarray(z, float))
+    x, y, z = np.asarray(x, float), np.asarray(y, float), np.asarray(z, float)
+    shape = np.broadcast_shapes(x.shape, y.shape, z.shape)
+    if len(shape) == 3 and x.size == shape[0] and y.size == shape[1] and z.size == shape[2]:
+        return _noise_box(x.ravel(), y.ravel(), z.ravel(), seed, period_x)
+    wx, hx = _corners(x, _C1, period_x)
+    wy, hy = _corners(y, _C2)
+    wz, hz = _corners(z, _C3)
+    seed = np.uint64(seed & _MASK)
+    out = 0.0
+    for k in (0, 1):
+        for j in (0, 1):
+            hyz = hy[j] ^ hz[k] ^ seed
+            for i in (0, 1):
+                out = out + wx[i] * wy[j] * wz[k] * _finish(hx[i] ^ hyz)
+    return out.reshape(shape)
+
+
+def _noise_box(x, y, z, seed: int, period_x: int | None = None):
+    """``noise3`` on the box spanned by three axes: every lattice point is hashed once and then looked up.
+
+    The sums run in the same order as in ``noise3``, so both give the same bits.
+    """
     x0, y0, z0 = np.floor(x), np.floor(y), np.floor(z)
     fx, fy, fz = x - x0, y - y0, z - z0
-    ix, iy, iz = x0.astype(np.int64), y0.astype(np.int64), z0.astype(np.int64)
     sx, sy, sz = fx * fx * (3 - 2 * fx), fy * fy * (3 - 2 * fy), fz * fz * (3 - 2 * fz)
-    out = 0.0
+    ix, iy, iz = x0.astype(np.int64), y0.astype(np.int64), z0.astype(np.int64)
+    ax, ay, az = (np.arange(i.min(), i.max() + 2) for i in (ix, iy, iz))
+    points = ax if period_x is None else ax % period_x
+    table = _lattice(points[:, None, None], ay[None, :, None], az[None, None, :], seed)
+    ix, iy, iz = ix - ax[0], iy - ay[0], iz - az[0]
+    out = np.zeros((len(x), len(y), len(z)))
     for dz, wz in ((0, 1 - sz), (1, sz)):
+        layer = table.take(iz + dz, axis=2)
         for dy, wy in ((0, 1 - sy), (1, sy)):
+            rows = layer.take(iy + dy, axis=1)
             for dx, wx in ((0, 1 - sx), (1, sx)):
-                lx = ix + dx if period_x is None else (ix + dx) % period_x
-                out = out + wx * wy * wz * _lattice(lx, iy + dy, iz + dz, seed)
+                term = (wx[:, None] * wy[None, :])[:, :, None] * wz
+                term *= rows.take(ix + dx, axis=0)
+                out += term
     return out
+
+
+def _corners(v, factor, period: int | None = None):
+    """For the lattice points below and above each coordinate: smooth weights and the axis' share of the hash."""
+    v = np.atleast_1d(v)
+    v0 = np.floor(v)
+    f, i = v - v0, v0.astype(np.int64)
+    s = f * f * (3 - 2 * f)
+    lattice = (i, i + 1) if period is None else (i % period, (i + 1) % period)
+    return (1 - s, s), [n.astype(np.uint64) * factor for n in lattice]
 
 
 def fbm(x, y, z, seed: int, octaves: int = 4, gain: float = 0.5, lacunarity: float = 2.0, period_x: int | None = None):
