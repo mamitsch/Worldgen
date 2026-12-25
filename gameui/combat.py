@@ -84,11 +84,11 @@ class Battle:
         self.quest = None                                 # the hunt this fight is about, see ``worldgen.quests``
 
     @classmethod
-    def of(cls, party: "rpg.Party", enc) -> "Battle":
-        """A battle over an encounter somebody else has set up, such as a dungeon."""
+    def of(cls, party: "rpg.Party", enc, indoors: bool = True) -> "Battle":
+        """A battle over an encounter somebody else has set up, such as a dungeon or a siege."""
         b = cls.__new__(cls)
         enc.award_xp = False                              # the game hands it out, so levels wait for their screen
-        b.party, b.enc, b.sources, b.orders, b.pending, b.indoors, b.quest = party, enc, {}, {}, None, True, None
+        b.party, b.enc, b.sources, b.orders, b.pending, b.indoors, b.quest = party, enc, {}, {}, None, indoors, None
         return b
 
     # -------------------------------------------------------------- state ----

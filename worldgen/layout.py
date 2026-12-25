@@ -51,6 +51,7 @@ ROLES = {"village": ("inn", "shop_general"),
          "town": ("inn", "shop_general", "shop_weapons", "shop_armor", "shop_alchemist", "temple"),
          "city": ("inn", "shop_general", "shop_weapons", "shop_armor", "shop_alchemist", "shop_fletcher",
                   "shop_magic", "temple")}
+ROLES["stronghold"] = ROLES["town"]
 _KEEP = {"throne hall", "keep", "sanctum", "temple", "treasury", "crypt", "royal tomb", "ley tap", "engine hall",
          "reliquary", "brood chamber", "command post"}
 _SPARE = ("armory", "forge", "barracks", "library", "cloister", "shrine", "refectory", "well")   # used when a place is small

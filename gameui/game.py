@@ -16,11 +16,11 @@ from worldgen.stages.biomes import Biome
 
 from . import combat
 from worldgen import rpg
-from worldgen.play import (Frontier, GameClock, Journey, ServiceBook, ShopError, TravelError, Waystone, Waystones, teachers_of,
-                           camp, plan_route, supplies, total_gold)
+from worldgen.play import (Frontier, GameClock, Journey, ServiceBook, ShopError, Strongholds, TravelError, Waystone,
+                           Waystones, teachers_of, camp, plan_route, supplies, total_gold)
 from worldgen.quests import CULL, FETCH, HUNT, LETTER, RESCUE, STRAY, QuestBook
 from worldgen.sim import LifeSim
-from worldgen.dungeon import DungeonBook, dungeon_sites, trial_site
+from worldgen.dungeon import BOSS, DungeonBook, dungeon_sites, trial_site
 
 from .creation import Creation
 from .party import Character, Item, default_party, view
@@ -93,6 +93,7 @@ class Game:
         self.town = None                                  # the settlement's services while the town screen is open
         self.town_service = "inn"                         # "inn", "quests", "stone", "temple", "school" or the id of a shop
         self.town_selling = False
+        self.siege: int | None = None                     # the stronghold on whose walls the party fights right now
         self.stone: Waystone | None = None                # the stone in the wild whose screen is open
         self.log: list[str] = []
         self.cursor: tuple[int, int] | None = None        # voxel column last looked at
@@ -104,6 +105,7 @@ class Game:
         self.inside = None                               # the service building the party stands in
         self._new_land()
         self.clock.subscribe(lambda c, m: self.sim.advance(m, night=c.is_night, max_ticks=MAX_SIM_MINUTES))
+        self.clock.subscribe(lambda c, m: self.keep_news(tick=True))
         self.delve = None                                 # the dungeon the party is in; the surface waits meanwhile
         self._delve_site = None
         self.journey: Journey | None = None               # on the road between two world tiles; no local map then
@@ -145,6 +147,8 @@ class Game:
         self.dungeons = DungeonBook(self.world, self.frontier, self.clock)
         self.quests = QuestBook(self.world, self.dungeons, self.clock)    # what the boards offer and the party has taken
         self.quests.subscribe(self.quest_news)
+        self.keeps = Strongholds(self.world, self.clock)
+        self.keeps.quests = self.quests                   # a promise to defend one is a quest
 
     def _set_out(self, tx: int, ty: int) -> None:
         """Begin the game in a world tile."""
@@ -429,6 +433,7 @@ class Game:
                 steps, dx, dy = self.quests.gap(q, self.x, self.y)
                 what = f"to the den of {q.name}" if q.kind == HUNT else f"after {q.name}"
                 self.say(f"Tracks lead {what}, {steps} steps {direction(dx, dy)}.")
+        self.keep_news()
 
     def creatures_in_cell(self, cell: tuple[int, int]) -> dict:
         """Animals and monsters on the surface of a cell right now, by voxel column."""
@@ -446,6 +451,40 @@ class Game:
         self.sim.set_actors([(self.x, self.y, 0)] if self.journey is None else [])
         self.clock.advance(minutes)
         self._by_cell = None
+
+    # --------------------------------------------------------- strongholds ----
+    def keep_news(self, tick: bool = False) -> None:
+        """Tell what the strongholds have to say: riders, sieges, broken words."""
+        if self.creation is None and not self.choosing:
+            self.keeps.arrive(self.tile_xy)
+        if tick:
+            self.keeps.tick()
+        for line in self.keeps.news():
+            self.say(line)
+
+    @property
+    def keep(self) -> dict | None:
+        """The report of the stronghold whose town screen is open, or None in any other place."""
+        return self.keeps.report(self.town.settlement) if self.town is not None and self.town.settlement in self.keeps.sites else None
+
+    def _served(self) -> None:
+        """A service of the open town was used: in a stronghold that is a promise."""
+        self.keeps.used(self.town.settlement)
+        self.keep_news()
+
+    def defend(self) -> None:
+        """Climb the walls of the open stronghold and meet the next wave."""
+        if self.town is None or self.battle is not None or not self.keeps.can_fight(self.town.settlement):
+            return
+        if not any(m.can_act for m in self.rpg.members):
+            self.say("Nobody can fight.")
+            return
+        self.siege, self.town = self.town.settlement, None
+        fight = self.keeps.wave(self.siege, self.rpg)
+        self.keep_news()
+        self.encounters += 1
+        self.battle = combat.Battle.of(self.rpg, fight, indoors=False)
+        self.battle_events(self.battle.opening())
 
     @property
     def minutes(self) -> int:
@@ -665,8 +704,15 @@ class Game:
                 if m.alive:
                     m.gain_xp(b.enc.result.shares.get(m.uid, 0), auto=False)      # the level itself is taken on the level-up screen
             self._tell_levels()
+            if self.siege is None:                        # it thins out what gathers around a stronghold nearby
+                kind = "land" if not b.indoors else "boss" if self.delve is not None and self.delve.fight_pack is not None \
+                    and self.delve.fight_pack.kind == BOSS else "dungeon"
+                self.keeps.beaten(self.tile_xy, kind)
         elif b.state == combat.LOST and not b.indoors:
             self.fall()
+        if self.siege is not None and not self.over:
+            self.keeps.after_wave(self.siege, self.rpg, b.state == combat.WON)
+        self.keep_news()
         if b.indoors and self.delve is not None:
             self.delve_notes(self.delve.after_fight())
         self.refresh()
@@ -682,6 +728,9 @@ class Game:
             away = self.battle.state != combat.WON
             self.battle = None
             self.grace = 6 if away else 0                 # a few steps before the same pack can pounce again
+            if self.siege is not None:                    # back to the yard, where the next wave can be met
+                self.town, self.siege = self.book.at(self.siege), None
+                self._show_keep()
             self.refresh()
             if self.journey is not None:
                 self.mode, self.world_cursor = "world", self.journey.route.path[-1]
@@ -970,6 +1019,9 @@ class Game:
         if here:
             sign = self.dungeons.sign(here[0])
             text += f" {sign['name']}: {sign['floors']} floors, levels {sign['levels'][0]} to {sign['levels'][-1]}."
+        site = self.site_here(x, y)
+        if site is not None and site.id in self.keeps.holds:
+            text += " " + self.keeps.report(site.id)["text"]
         return text, level <= self.party_level() + 2
 
     def search(self, radius: int = 10) -> None:
@@ -1094,13 +1146,23 @@ class Game:
             return
         self.town, self.town_service, self.town_selling = town, "inn" if town.inn else town.shops[0].id, False
         self.book.visit(town)
+        self._show_keep()
         self.say(f"The party enters {town.name}.")
         self._look_at_board()
+
+    def _show_keep(self, service: str = "keep") -> None:
+        """In a stronghold the yard comes first, where the party hears how things stand; an open door it walked through does, too."""
+        if self.keep is not None:
+            self.keep_news()
+            self.town.inn.free = self.keeps.honoured(self.town.settlement)
+            if service != "stone" and (service == "keep" or self.keep["refusal"]):
+                self.town_service = "keep"
 
     def enter(self, town, service: str) -> None:
         """Walk into an inn, a shop or a temple, or step up to the waystone: the town screen opens on that service."""
         self.town, self.town_service, self.town_selling = town, service, False
         self.book.visit(town)
+        self._show_keep(service)
         if service == "stone":
             self.open_stone()
             return
@@ -1146,6 +1208,7 @@ class Game:
         if self.town is None:
             return
         try:
+            self.keeps.admit(self.town.settlement)
             q = self.quests.take(quest_id)
         except ShopError as err:
             self.say(str(err))
@@ -1178,8 +1241,8 @@ class Game:
             return
         self.encounters += 1
         seed = hash((self.cfg.seed, self.x, self.y, self.encounters)) & 0x7FFFFFFF
-        self.battle = combat.Battle.of(self.rpg, self.quests.encounter(q, self.rpg, seed, self.clock.is_dark))
-        self.battle.indoors, self.battle.quest = False, q
+        self.battle = combat.Battle.of(self.rpg, self.quests.encounter(q, self.rpg, seed, self.clock.is_dark), indoors=False)
+        self.battle.quest = q
         self.say(f"{q.name} comes out of its den!" if q.kind == HUNT else f"{q.name} is there, and something has cornered it!")
         self.battle_events(self.battle.opening())
 
@@ -1211,7 +1274,9 @@ class Game:
         if self.town is None or self.town.temple is None:
             return
         try:
+            self.keeps.admit(self.town.settlement)
             self.say(self.town.temple.raise_dead(self.rpg, self.rpg.members[index]).text)
+            self._served()
         except ShopError as err:
             self.say(str(err))
         self.refresh()
@@ -1221,6 +1286,7 @@ class Game:
         if self.town is None or self.town.school is None or self.member is None:
             return
         try:
+            self.keeps.admit(self.town.settlement)
             self.say(self.town.school.teach(self.rpg, self.member, skill).text)
         except ShopError as err:
             self.say(str(err))
@@ -1327,6 +1393,7 @@ class Game:
         self.grace = 6
         for line in leap.log:
             self.say(line)
+        self.keep_news()
         self.refresh()
 
     def leave_town(self) -> None:
@@ -1344,6 +1411,9 @@ class Game:
         if self.town is None:
             return
         try:
+            self.keeps.admit(self.town.settlement)
+            if self.town.inn.price(room, self.rpg) <= self.party_gold():
+                self._served()                            # before the night, in which a rider may come
             night = self.town.inn.stay(self.rpg, self.clock, room)
         except (ShopError, ValueError) as err:
             self.say(str(err))
@@ -1358,8 +1428,10 @@ class Game:
         if shop is None:
             return
         try:
+            self.keeps.admit(self.town.settlement)
             deal = shop.sell if self.town_selling else shop.buy
             self.say(deal(self.rpg, self.member, key).text)
+            self._served()
         except ShopError as err:
             self.say(str(err))
         self.refresh()
@@ -1374,8 +1446,10 @@ class Game:
         if shop is None:
             return
         try:
+            self.keeps.admit(self.town.settlement)
             for receipt in shop.sell_trophies(self.rpg, self.quests.wanted()):
                 self.say(receipt.text)
+            self._served()
         except ShopError as err:
             self.say(str(err))
         self.refresh()

@@ -204,7 +204,7 @@ class Deposit:
 class Site:
     id: int
     name: str
-    kind: str                       # capital | city | town | village | fortress | temple | farm | mine | ruin | precursor_vault | lair
+    kind: str                       # capital | city | town | village | fortress | temple | farm | mine | ruin | precursor_vault | lair | stronghold
     x: int
     y: int
     civ_id: int | None
@@ -224,7 +224,7 @@ class Site:
     religion: int | None = None
     owners: list[tuple[int, int]] = field(default_factory=list)   # (year, civ id) each time it changed hands
     # --- settlements stage ---
-    rank: str = ""                  # size of a living place: city | town | village | hamlet
+    rank: str = ""                  # size of a living place: city | town | village | hamlet | stronghold
     subtype: str = ""               # what a village, farm or mine lives on: "grain farm", "iron mine", "fishing village" ...
     parent: int | None = None       # the town a village, farm or mine belongs to
     residents: dict[str, int] = field(default_factory=dict)       # race -> people; more than one race = a mixed place
@@ -531,7 +531,8 @@ class World:
             "fallen_civilizations": sum(1 for c in self.civilizations if c.fallen is not None),
             "sites": len(self.sites), "ruins": sum(1 for s in self.sites if s.ruined is not None),
             "living_sites": {k: sum(1 for s in self.sites if s.ruined is None and s.kind == k)
-                             for k in ("capital", "city", "town", "village", "fortress", "temple", "farm", "mine")},
+                             for k in ("capital", "city", "town", "village", "fortress", "temple", "farm", "mine",
+                                       "stronghold")},
             "mixed_sites": sum(1 for s in self.sites if s.mixed),
             "events": len(self.events),
             "figures": len(self.figures), "dynasties": len(self.dynasties), "religions": len(self.religions),

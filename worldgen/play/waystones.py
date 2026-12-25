@@ -327,4 +327,9 @@ class Waystones:
         return {"touched": dict(self.touched)}
 
     def load(self, data: dict) -> None:
-        self.touched = {str(k): int(v) for k, v in data.get("touched", {}).items()}
+        self.touched = {}
+        for k, v in data.get("touched", {}).items():
+            if k.startswith("w"):                          # a stone of the wild around which a stronghold has been built since
+                home = self._homes.get(tuple(int(n) for n in k[1:].split(",")))
+                k = f"s{home.id}" if home is not None else k
+            self.touched.setdefault(str(k), int(v))

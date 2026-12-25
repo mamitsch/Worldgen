@@ -152,8 +152,10 @@ def _revive_character(d: dict):
 
 
 def fingerprint(world: World) -> int:
-    """Tells whether the generator still makes the same land and the same places from this seed."""
-    places = ";".join(f"{s.id},{s.kind},{s.x},{s.y},{s.name}" for s in world.sites)
+    """Tells whether the generator still makes the same land and the same places from this seed.
+
+    Strongholds are left out: they came later and stand behind all other sites, so older saves still fit."""
+    places = ";".join(f"{s.id},{s.kind},{s.x},{s.y},{s.name}" for s in world.sites if s.kind != "stronghold")
     return zlib.crc32(places.encode(), zlib.crc32(np.ascontiguousarray(world.fields["elevation"]).tobytes()))
 
 
@@ -168,7 +170,8 @@ def to_dict(game: Game) -> dict:
             "party": [_character(m) for m in game.rpg.members],
             "game": {k: getattr(game, k) for k in _PLAIN}, "gathered": sorted(game.gathered),
             "services": game.book.to_dict(), "sim": game.sim.state(), "frontier": game.frontier.to_dict(),
-            "stones": game.stones.to_dict(), "dungeons": game.dungeons.to_dict(), "quests": game.quests.to_dict(),
+            "stones": game.stones.to_dict(), "keeps": game.keeps.to_dict(), "dungeons": game.dungeons.to_dict(),
+            "quests": game.quests.to_dict(),
             "delve": game._delve_site.id if game.delve is not None else None}
 
 
@@ -245,6 +248,7 @@ def restore(data: dict, world: World) -> Game:
     g.dungeons.load(data["dungeons"], party)
     if "quests" in data:                                     # older saves have none
         g.quests.load(data["quests"])
+    g.keeps.load(data.get("keeps", {}))                      # nothing in saves from before the strongholds
     for k in _PLAIN:
         setattr(g, k, data["game"][k])
     g.gathered = {tuple(p) for p in data["gathered"]}
