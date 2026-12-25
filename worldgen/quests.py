@@ -39,7 +39,7 @@ import numpy as np
 
 from .core import py_rng
 from .data import fauna
-from .dungeon.delve import monster_template, party_level
+from .dungeon.delve import monster_template, pack_scale, party_level
 from .dungeon.gen import BOSS_EVERY, dungeon_sites, site_floors, unique_name
 from .play.clock import GameClock
 from .play.services import settlement_tier
@@ -495,10 +495,12 @@ class QuestBook:
         return next((q for q in self.dens((gx // v, gy // v)) if self.gap(q, gx, gy)[0] <= self.rules.den_reach), None)
 
     def encounter(self, q: Quest, party, seed: int = 0, dark: bool = False) -> Encounter:
-        """The fight against a hunted monster and whatever keeps it company."""
+        """The fight against a hunted monster and whatever keeps it company, sized for the party as in a dungeon."""
         rng = py_rng("quest-fight", seed)
-        beast = monster_template(q.species, q.foe_level, True, q.name)
-        groups = [monster_template(q.species, max(1, q.foe_level - 1)).spawn_group(rng, q.guards)] if q.guards else []
+        scale = pack_scale(sum(m.alive for m in party.members), len(party.members))
+        beast = monster_template(q.species, q.foe_level, True, q.name, might=scale ** 0.5)
+        heads = round(q.guards * scale)
+        groups = [monster_template(q.species, max(1, q.foe_level - 1)).spawn_group(rng, heads)] if heads else []
         return Encounter(party, groups + [beast.spawn_group(rng, 1)], seed=seed, award_xp=False, dark=dark)
 
     def beaten(self, q: Quest) -> None:
