@@ -34,9 +34,12 @@ class Group:
     level: int
     flying: bool
     members: list                   # the monsters still in the fight
+    given: str = ""                 # the name of a unique monster or a boss
 
     @property
     def name(self) -> str:
+        if self.given:
+            return self.given
         n, label = len(self.members), nice(self.species).title()
         if n != 1 and not label.endswith("s"):
             label = label[:-1] + "ves" if label.endswith("f") else label + "s"
@@ -77,6 +80,15 @@ class Battle:
             self.sources[by_species[c.species][k].uid] = c
         self.orders: dict[int, tuple[str, object]] = {}   # member index -> (label, rules order)
         self.pending: Pending | None = None
+        self.indoors = False                              # fought in a dungeon: no sky, no placed creatures
+
+    @classmethod
+    def of(cls, party: "rpg.Party", enc) -> "Battle":
+        """A battle over an encounter somebody else has set up, such as a dungeon."""
+        b = cls.__new__(cls)
+        enc.award_xp = False                              # the game hands it out, so levels wait for their screen
+        b.party, b.enc, b.sources, b.orders, b.pending, b.indoors = party, enc, {}, {}, None, True
+        return b
 
     # -------------------------------------------------------------- state ----
     @property
@@ -95,7 +107,8 @@ class Battle:
             if live:
                 t = g[0].template
                 kind = next((k for k in _DRAWN_KINDS if k in t.kinds), "monster")
-                out.append(Group(i, t.key, kind, t.level, "flying" in t.kinds, live))
+                given = t.name if t.name.lower() != nice(t.key).lower() else ""
+                out.append(Group(i, t.key, kind, t.level, "flying" in t.kinds, live, given))
         return out
 
     def group(self, index: int) -> Group | None:
@@ -213,7 +226,7 @@ class Battle:
         label = p.label
         if isinstance(target, int):
             g = self.group(target)
-            label += f" at {nice(g.species)}"
+            label += f" at {g.given or nice(g.species)}"
             target = g.members[0]                         # an actor names its group even after others have fallen
         elif target is not None:
             label += f" on {target.name}"

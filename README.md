@@ -160,7 +160,13 @@ wird die nächste Zelle berechnet und im Protokoll angesagt, ihre Monsterstufe s
 Heimat. In Großstädten öffnet die Portalhalle (O) oder die Zeile `Portal` im Stadtbildschirm die Liste der
 Ziele mit Zoll (`play.PortalNetwork`); ein Klick springt dorthin. Das Portal der Startstadt gilt als berührt.
 
-Alle Regeln kommen aus `worldgen.rpg` und `worldgen.play`; die UI würfelt nichts selbst. `Use` legt Ausrüstung an oder ab und verbraucht Tränke und Schriftrollen, auch außerhalb des Kampfs. Gesammelte Pflanzen liegen vorerst nur im Gepäck der Gruppe. Neue Aktionen kommen in `default_actions()`.
+**Dungeons.** Eine Treppe auf der Karte markiert den Eingang, das Journal nennt den nächsten. `Enter` (Taste `E`)
+führt hinein, statt der Karte erscheint die bekannte Ebene mit Türen, Truhen, Brunnen, entdeckten Fallen und
+Treppen (`dungeon.DungeonBook`, `Delve.view`). Die Knöpfe folgen `Delve.actions()`; ein Klick auf ein bekanntes
+Feld läuft dorthin und hält an, sobald etwas geschieht. Kämpfe nutzen den normalen Kampfbildschirm. Nach einer
+Niederlage erwacht die Gruppe Stunden später mit 1 TP am Eingang.
+
+Alle Regeln kommen aus `worldgen.rpg`, `worldgen.play` und `worldgen.dungeon`; die UI würfelt nichts selbst. `Use` legt Ausrüstung an oder ab und verbraucht Tränke und Schriftrollen, auch außerhalb des Kampfs. Gesammelte Pflanzen liegen vorerst nur im Gepäck der Gruppe. Neue Aktionen kommen in `default_actions()`.
 
 ## Zeit, Rasten, Gasthäuser und Läden
 
