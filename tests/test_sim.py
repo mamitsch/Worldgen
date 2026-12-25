@@ -293,16 +293,16 @@ def wipe(sim, group):
         assert sim.remove(c.uid)
 
 
-def test_beaten_pack_returns_after_three_days_out_of_sight():
+def test_beaten_pack_returns_after_a_day_in_the_start_cell_out_of_sight():
     sim, _ = new_sim(predation=False, breeding=False)
     group = next(c.group for c in sim.creatures(layer=0) if c.temper == B.HOSTILE)
     pack = [c for c in sim.creatures() if c.group == group]
     home = pack[0].home
     wipe(sim, group)
     n = len(sim)
-    assert sim.advance(2.9 * 24 * 60, max_ticks=5) == [] and len(sim) == n
+    assert sim.advance(0.9 * 24 * 60, max_ticks=5) == [] and len(sim) == n
     sim.set_actors([(*home, 0)])                                     # the party stands on the spot: nothing appears
-    assert sim.advance(24 * 60, max_ticks=5) == [] and len(sim) == n
+    assert sim.advance(12 * 60, max_ticks=5) == [] and len(sim) == n
     sim.set_actors([])
     back = sim.advance(60, max_ticks=5)
     assert [(e["type"], e["pack"], e["count"]) for e in back] == [("return", group, len(pack))]
@@ -311,7 +311,16 @@ def test_beaten_pack_returns_after_three_days_out_of_sight():
     assert not {c.uid for c in now} & {c.uid for c in pack}
     assert sim.advance(5 * 24 * 60, max_ticks=5) == []               # once is enough
     wipe(sim, group)                                                 # and it can be beaten again
-    assert [e["type"] for e in sim.advance(3.1 * 24 * 60, max_ticks=0)] == ["return"]
+    assert [e["type"] for e in sim.advance(1.1 * 24 * 60, max_ticks=0)] == ["return"]
+
+
+def test_beaten_pack_returns_after_three_days_elsewhere():
+    sim = LifeSim(world(), SimConfig(predation=False, breeding=False))
+    sim.activate(0, 0, area=area(1, 0))                              # a wild cell
+    group = next(c.group for c in sim.creatures(layer=0) if c.temper == B.HOSTILE)
+    wipe(sim, group)
+    assert sim.advance(2.9 * 24 * 60, max_ticks=0) == []
+    assert [(e["type"], e["pack"]) for e in sim.advance(0.2 * 24 * 60, max_ticks=0)] == [("return", group)]
 
 
 def test_lost_members_return_but_never_when_switched_off():
@@ -322,7 +331,7 @@ def test_lost_members_return_but_never_when_switched_off():
     sim.remove(next(c.uid for c in sim.creatures() if c.group == group))
     sim.advance(3.1 * 24 * 60, max_ticks=0)
     assert sum(c.group == group for c in sim.creatures()) == size
-    never, _ = new_sim(predation=False, breeding=False, respawn_days=0)
+    never, _ = new_sim(predation=False, breeding=False, respawn_days=0, respawn_days_start=0)
     wipe(never, group)
     never.advance(30 * 24 * 60, max_ticks=0)
     assert not any(c.group == group for c in never.creatures())
