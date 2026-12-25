@@ -13,8 +13,8 @@ from . import art, mapview
 from .game import Game
 
 WIDTHS = (16, 32, 64)               # width of a block on the screen; its top is half as high
-LEVEL = 3 / 8                       # height of one z level, in block widths
-_WALL, _PEAK, _STUB = 0.80, 0.17, 0.16      # house walls, one step of the roof, the walls of an opened house, in block widths
+LEVEL = 1 / 2                       # height of one z level, in block widths
+_WALL, _STOREY, _PEAK, _STUB = 0.80, 0.62, 0.20, 0.16      # house walls, an upper floor, one step of the roof, the walls of an opened house
 _TOWN_WALL = 0.62
 _REACH = 12                         # levels of height difference taken into account at the edges of the screen
 _SIDE_LIGHT = (0.74, 0.56)          # left and right side of a block; the light comes from the upper left
@@ -22,6 +22,7 @@ _EARTH = (112, 84, 58)
 _GREEN = ("loam", "peat")
 # what lies on a column besides the materials of art.columns
 _ROOF, _PLANKS, _BRICK, _RUIN, _COBBLE, _FIELD, _POND, _PLASTER = range(1000, 9000, 1000)
+_ROOFS = (*mapview.ROLE_COLOUR.values(), *mapview._HOME_ROOFS)
 _COMPASS = ((0, -1), (1, 0), (0, 1), (-1, 0))
 
 
@@ -35,6 +36,7 @@ class IsoMap:
         self._scene: tuple | None = None                  # key and what _survey found
         self._pieces: dict[tuple, pygame.Surface] = {}
         self._masks: dict[int, tuple] = {}
+        self._font: pygame.font.Font | None = None
 
     # ------------------------------------------------------------ directions ----
     def change_zoom(self, step: int) -> None:
@@ -74,14 +76,13 @@ class IsoMap:
 
     def _picture_of(self, what: int, side: bool = False) -> np.ndarray:
         """The texture of a surface, [x, y, rgb]."""
-        if what <= art.STONES:
+        if what < _ROOF:
             if side and what <= art.M.MAX_ID and art.M.BY_ID[what].key in _GREEN:
                 return self._texture(_EARTH, "earth")
             return art.textures([what])[what]
         kind, n = what // 1000 * 1000, what % 1000
         if kind == _ROOF:
-            colours = (*mapview.ROLE_COLOUR.values(), (150, 82, 58))
-            return self._texture(colours[n], "shingles")
+            return self._texture(_ROOFS[n], "shingles")
         if kind == _FIELD:
             return self._crops(list(mapview._FIELD_COLOUR)[n])
         return self._texture(*{_PLANKS: ((128, 92, 58), "plank"), _BRICK: ((138, 134, 130), "masonry"), _RUIN: ((104, 96, 88), "cobble"),
@@ -136,13 +137,14 @@ class IsoMap:
         return out
 
     def _side(self, what: int, right: int, spot: int, height: int, wall: int = 0) -> pygame.Surface:
-        """One visible side, ``height`` pixels high. ``wall``: 1 plain house wall, 2 with a window, 3 with a door, 4 lit window."""
+        """One visible side, ``height`` pixels high. ``wall``: 1 plain house wall, 2 with a window, 3 with a door,
+        4 with a lit window; 10 more for a wall of stone."""
         key = ("side", self.width, what, right, spot, height, wall)
         if key not in self._pieces:
             w, n = self.width, art.TILE
             half, low = w // 2, self._shape(w)[3]
             low = low[half:] if right else low[:half]
-            t = self._picture_of(what, True) if not wall else self._texture((196, 178, 146), "earth")
+            t = self._picture_of(what, True) if not wall else self._texture((206, 200, 186), "masonry") if wall > 10 else self._texture((196, 178, 146), "earth")
             along = (np.arange(half) * n // half)[:, None] + (spot % 8) * n
             y = np.arange(w // 2 + height)[None, :]
             down = y - low[:, None]                         # pixels below the rim
@@ -154,23 +156,40 @@ class IsoMap:
                 rgb = np.where((v < 3 + (along * 7 % 5 > 2) * 2)[..., None], grass, rgb)
             if wall:
                 rgb = self._front(rgb, along % n, v, height * 32 // w, wall)
-            rgb *= _SIDE_LIGHT[right] * (1.18 if wall else 1.0)
-            if wall == 4:
-                rgb = np.where(((along % n >= 5) & (along % n < 11) & (v >= 8) & (v < 14))[..., None], (255, 214, 120), rgb)
+            rgb *= _SIDE_LIGHT[right] * (1.18 if wall else 1.0) if wall or what // 1000 * 1000 != _ROOF else (0.93, 0.76)[right]
+            if wall % 10 == 4:
+                for row in self._storeys(height * 32 // w):
+                    rgb = np.where(((along % n >= 5) & (along % n < 11) & (v >= row + 1) & (v < row + 7))[..., None], (255, 214, 120), rgb)
             if height * 32 // w > 6:
                 rgb *= np.where(v >= height * 32 // w - 2, 0.7, 1.0)[..., None]
             self._pieces[key] = self._cut(np.clip(rgb, 0, 255), inside)
         return self._pieces[key]
 
+    def _panes(self, wall: int, right: int, spot: int, height: int) -> pygame.Surface:
+        """Only the lit windows of a wall, to lay over the darkness."""
+        key = ("panes", self.width, wall, right, spot, height)
+        if key not in self._pieces:
+            rgb = pygame.surfarray.array3d(self._side(0, right, spot, height, wall))
+            self._pieces[key] = self._cut(rgb, (rgb == (255, 214, 120)).all(2))
+        return self._pieces[key]
+
+    @staticmethod
+    def _storeys(high: int) -> list[int]:
+        """Where the windows of each floor begin, from the eaves down."""
+        return [7] if high < 40 else [7, high - 19]
+
     @staticmethod
     def _front(rgb: np.ndarray, x: np.ndarray, y: np.ndarray, high: int, wall: int) -> np.ndarray:
         beam = np.array((92, 62, 40), np.float32)
         x, y = np.broadcast_arrays(x, y)
-        rgb = np.where(((x < 2) | (y < 2))[..., None], beam, rgb)
-        if wall in (2, 4) and high > 18:
-            rgb = np.where(((x >= 4) & (x < 12) & (y >= 7) & (y < 15))[..., None], beam, rgb)
-            rgb = np.where(((x >= 5) & (x < 11) & (y >= 8) & (y < 14))[..., None], np.array((120, 150, 180), np.float32), rgb)
-        elif wall == 3:
+        if wall < 10:
+            floor = (y >= high - 26) & (y < high - 24) if high >= 40 else y < 2
+            rgb = np.where(((x < 2) | (y < 2) | floor)[..., None], beam, rgb)
+        if wall % 10 in (2, 4) and high > 18:
+            for row in IsoMap._storeys(high):
+                rgb = np.where(((x >= 4) & (x < 12) & (y >= row) & (y < row + 8))[..., None], beam, rgb)
+                rgb = np.where(((x >= 5) & (x < 11) & (y >= row + 1) & (y < row + 7))[..., None], np.array((120, 150, 180), np.float32), rgb)
+        elif wall % 10 == 3:
             rgb = np.where(((x >= 3) & (x < 14) & (y >= high - 19))[..., None], beam * 0.5, rgb)
             rgb = np.where(((x >= 4) & (x < 13) & (y >= high - 18))[..., None], np.array((134, 86, 48), np.float32), rgb)
             rgb = np.where(((x == 11) & (abs(y - high + 9) < 1))[..., None], np.array((240, 206, 100), np.float32), rgb)
@@ -230,7 +249,6 @@ class IsoMap:
     def _build(self, houses: list, high: np.ndarray, what: np.ndarray, wall: np.ndarray, w: int, r: int) -> list:
         """Put streets, fields, walls and houses on the land. Houses in front of the party or around it are opened."""
         n = len(high)
-        roles = list(mapview.ROLE_COLOUR)
         order = {"yard": 0, "field": 1, "pond": 1, "wall": 2, "building": 3}
         out = []
         for x, y, st in sorted(houses, key=lambda q: order.get(q[2].kind, 1)):
@@ -251,20 +269,26 @@ class IsoMap:
                 what[at] = np.where(land, _RUIN if st.ruined else _BRICK, what[at])
             else:
                 foot = int(high[at].max())
+                role = st.role.split("_")[0]
+                walls = _WALL + (_STOREY if role == "inn" or min(st.w, st.h) >= 9 else 0.25 if role == "temple" else 0)
                 inside = x <= r < x + st.w and y <= r < y + st.h
                 da, db = self._to_view(np.arange(x, x + st.w)[:, None] - r, np.arange(y, y + st.h)[None, :] - r)
-                rise = (foot - high[r, r]) / w + _WALL         # a wall this high covers the party from so many rows away
+                rise = (foot - high[r, r]) / w + walls         # a wall this high covers the party from so many rows away
                 hides = bool(((da + db > 0) & (abs(da - db) <= 1) & (da + db < 4 * rise)).any())
                 xs, ys = np.arange(at[0].start, at[0].stop) - x, np.arange(at[1].start, at[1].stop) - y
-                ring = np.minimum(np.minimum(xs, st.w - 1 - xs)[:, None], np.minimum(ys, st.h - 1 - ys)[None, :])
+                over_x, over_y = np.minimum(xs, st.w - 1 - xs)[:, None], np.minimum(ys, st.h - 1 - ys)[None, :]
+                ring = np.minimum(over_x, over_y)
                 if inside or hides:
                     high[at] = foot + np.where(ring == 0, int(w * _STUB), 0)
                     what[at] = np.where(ring == 0, _PLASTER, _PLANKS)
                 else:
-                    role = st.role.split("_")[0]
-                    high[at] = foot + int(w * _WALL) + ring * max(2, int(w * _PEAK))
-                    what[at] = _ROOF + (roles.index(role) if role in roles else len(roles))
-                out.append((x, y, st, inside or hides, foot))
+                    # shops and halls have hipped roofs, homes and inns a gable along one side, the temple a steep spire
+                    along_x = (st.x // 7 + st.y // 7) % 2 if st.w == st.h else st.w > st.h
+                    slope = ring if role in ("shop", "temple") or min(st.w, st.h) >= 9 else over_y + 0 * over_x if along_x else over_x + 0 * over_y
+                    step = _PEAK * (2.6 if role == "temple" else 1.25 if slope is not ring else 1.0)
+                    high[at] = foot + int(w * walls) + slope * max(2, int(w * step))
+                    what[at] = _ROOF + _ROOFS.index(mapview.roof_of(self.game, st))
+                out.append((x, y, st, inside or hides, int(high[at].max())))
                 wall[at] = 0 if inside or hides else len(out)
         return out
 
@@ -288,6 +312,7 @@ class IsoMap:
         scene["sx"], scene["sy"], scene["drops"] = sx, sy, (drop_l, drop_r)
         lowest = sy + half + np.maximum(np.maximum(drop_l, drop_r), 0)
         show = (what >= 0) & (sx > -w) & (sx < rect.w) & (sy < rect.h) & (lowest > 0)
+        scene["lit"] = []
         rows: list[list] = [[] for _ in range(2 * n - 1)]
         level = max(4, int(w * LEVEL))
         fixed = self._spots(n)
@@ -303,6 +328,10 @@ class IsoMap:
                 if house and other != house:                # the eaves, and the wall of the house below them
                     along = (b if right else a)
                     style = 3 if self._door(scene, a, b, right) else (4 if night else 2) if along % 2 else 1
+                    if scene["houses"][house - 1][2].role == "temple":
+                        style += 10
+                    if style % 10 == 4 and not (high[a + 1:a + 4, b + 1:b + 4] > high[a, b] - drop + w // 3).any():
+                        scene["lit"].append((style, right, spot, drop, (left, y)))
                     row.append((self._side(k, right, spot, drop, style), (left, y)))
                     continue
                 drop = min(drop, 40 * level)
@@ -422,9 +451,9 @@ class IsoMap:
         self._signs(canvas, scene)
         dark = int((1.0 - game.clock.light) * 170)
         if dark > 0:
-            veil = pygame.Surface(rect.size, pygame.SRCALPHA)
-            veil.fill((8, 10, 30, dark))
-            canvas.blit(veil, (0, 0))
+            canvas.blit(art.night(rect.size, dark, max(130, w * 6)), (0, 0))
+            for style, right, spot, drop, at in scene["lit"]:
+                canvas.blit(self._panes(style, right, spot, drop), at)
             for colour, foot, n_ in glow:
                 self._ring(canvas, colour, foot, n_)
         self._party(canvas, scene, hero, size)
@@ -513,12 +542,14 @@ class IsoMap:
     def _signs(self, canvas: pygame.Surface, scene: dict) -> None:
         """A board above every inn, shop and temple."""
         w, r = self.width, scene["r"]
-        for x, y, st, is_open, foot in scene["houses"]:
+        for x, y, st, is_open, crown in scene["houses"]:
+            if is_open and x <= r < x + st.w and y <= r < y + st.h:
+                continue                                    # the party stands there and knows where it is
             board = art.sign(st.role, 36 if w > 32 else 26 if w > 16 else 18) if st.role else None
             if board is None:
                 continue
             a, b = self._to_view(x + (st.w - 1) / 2 - r, y + (st.h - 1) / 2 - r)
-            up = foot - scene["zero"] + (0 if is_open else int(w * _WALL) + (min(st.w, st.h) // 2) * int(w * _PEAK))
+            up = crown - scene["zero"]
             px = (a - b) * (w // 2) + self._rect.w // 2
             py = (a + b) * (w // 4) + self._rect.h // 2 - up - board.get_height() // 2
             canvas.blit(board, board.get_rect(center=(int(px), int(py))))
@@ -528,13 +559,13 @@ class IsoMap:
         c = canvas.get_width() - 34, 34
         pygame.draw.circle(canvas, (24, 20, 18), c, 25)
         pygame.draw.circle(canvas, (150, 124, 70), c, 25, 2)
-        font = pygame.font.SysFont("dejavusans,arial", 12, bold=True)
+        self._font = self._font or pygame.font.SysFont("dejavusans,arial", 12, bold=True)
         for name, step in zip("NESW", _COMPASS):
             a, b = self._to_view(*step)
             at = c[0] + (a - b) * 15, c[1] + (a + b) * 9
             if name == "N":
                 pygame.draw.line(canvas, (244, 200, 72), c, (c[0] + (a - b) * 7, c[1] + (a + b) * 4), 3)
-            mark = font.render(name, True, (255, 220, 120) if name == "N" else (170, 160, 144))
+            mark = self._font.render(name, True, (255, 220, 120) if name == "N" else (170, 160, 144))
             canvas.blit(mark, mark.get_rect(center=at))
 
     # ---------------------------------------------------------------- clicks ----

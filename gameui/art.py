@@ -245,21 +245,23 @@ _STYLE = {"loam": "grass", "peat": "grass", "sand": "sand", "gravel": "pebble", 
           "slate": "layered", "schist": "layered", "gneiss": "layered", "shale": "layered", "sandstone": "layered", "magma": "lava"}
 _CLASS_STYLE = {M.ORE: "ore", M.GEM: "gem", M.ARCANE: "arcane", M.SOIL: "earth"}
 _ROCKS = (M.SEDIMENTARY, M.EXTRUSIVE, M.INTRUSIVE, M.METAMORPHIC)
-WATER, DEEP, ICE, SNOW, STONES = (M.MAX_ID + k for k in range(1, 6))
+WATER, DEEP, ICE, SNOW, STONES, MID, POOL, MIRE = (M.MAX_ID + k for k in range(1, 9))
 _block: np.ndarray | None = None
 _made: set[int] = set()
 
 
 def textures(wanted) -> np.ndarray:
-    """[material id or WATER, DEEP, ICE, SNOW, STONES][x, y][rgb]; only the ``wanted`` ones are sure to be there."""
+    """[material id or WATER, DEEP, ICE and so on][x, y][rgb]; only the ``wanted`` ones are sure to be there."""
     global _block
     from .mapview import _DEEP_COLOUR, _ICE_COLOUR, _KEY_COLOUR, _PALETTE, _WATER_COLOUR
     if _block is None:
-        _block = np.zeros((M.MAX_ID + 6, _FIELD, _FIELD, 3), np.uint8)
+        _block = np.zeros((M.MAX_ID + 9, _FIELD, _FIELD, 3), np.uint8)
     for k in {int(v) for v in wanted} - _made:
         if k > M.MAX_ID:
             colour, style = {WATER: (_WATER_COLOUR, "water"), DEEP: (_DEEP_COLOUR, "water"), ICE: (_ICE_COLOUR, "ice"),
-                             SNOW: ((232, 240, 248), "snow"), STONES: ((176, 150, 118), "pebble")}[k]
+                             SNOW: ((232, 240, 248), "snow"), STONES: ((176, 150, 118), "pebble"),
+                             MID: (tuple((a + b) // 2 for a, b in zip(_WATER_COLOUR, _DEEP_COLOUR)), "water"),
+                             POOL: ((58, 88, 84), "water"), MIRE: ((92, 92, 54), "grass")}[k]
         else:
             m = M.BY_ID[k]
             colour, style = tuple(int(v) for v in _PALETTE[k]), _STYLE.get(m.key, _CLASS_STYLE.get(m.cls, "rock"))
@@ -290,25 +292,34 @@ def _shake(n: int) -> tuple[np.ndarray, np.ndarray]:
 _drifts: np.ndarray | None = None
 
 
-def cover(what: np.ndarray, by: int, share: float) -> np.ndarray:
-    """Lay snow or loose stones (``by``) over a ``share`` of the dry columns of a chunk, in patches."""
+def drifts(n: int) -> np.ndarray:
+    """Patches: values from 0 to 1, evenly spread over the columns of a chunk, high and low ones side by side."""
     global _drifts
-    n = len(what)
     if _drifts is None or len(_drifts) != n:
         rng = np.random.default_rng(23)
         v = 0.94 * _noise(rng, 8, n) + 0.06 * rng.random((n, n), np.float32)
         _drifts = v.ravel().argsort().argsort().reshape(n, n) / v.size          # 0 to 1, evenly spread
-    return np.where((_drifts < share) & (what <= M.MAX_ID), by, what)
+    return _drifts
 
 
-def columns(g, z_sea: int, laid: tuple[int, float] | None = None) -> np.ndarray:
-    """What each column of a chunk shows from above: a material id, WATER, DEEP, ICE, SNOW or STONES."""
-    what = np.where(g.water, np.where(g.surface < z_sea - 4, DEEP, WATER), g.top.astype(np.int16))
+def cover(what: np.ndarray, laid: tuple) -> np.ndarray:
+    """Lay snow, loose stones or pools over the dry columns of a chunk, in patches. ``laid``: pairs of what and the
+    share it covers, the largest first; the smaller ones lie within it."""
+    dry = what <= M.MAX_ID
+    for by, share in laid:
+        what = np.where((drifts(len(what)) < share) & dry, by, what)
+    return what
+
+
+def columns(g, z_sea: int, laid: tuple = ()) -> np.ndarray:
+    """What each column of a chunk shows from above: a material id, WATER, DEEP, ICE, SNOW and so on."""
+    depth = z_sea - g.surface.astype(np.float32) + 2.4 * (drifts(len(g.top)) - 0.5)          # no hard line where the deep begins
+    what = np.where(g.water, np.where(depth > 5.5, DEEP, np.where(depth > 3, MID, WATER)), g.top.astype(np.int16))
     what = np.where(g.ice, ICE, what)
-    return what if laid is None else cover(what, *laid)
+    return cover(what, laid)
 
 
-def ground(g, z_sea: int, north: np.ndarray | None = None, west: np.ndarray | None = None, laid: tuple[int, float] | None = None) -> np.ndarray:
+def ground(g, z_sea: int, north: np.ndarray | None = None, west: np.ndarray | None = None, laid: tuple = ()) -> np.ndarray:
     """The ground of a chunk from above, [x, y, rgb]. ``north`` and ``west`` are the heights of the last columns
     of the neighbours on these sides, for the steps along the edge. ``laid``: what lies on it, see ``cover``."""
     s = len(g.top)
@@ -318,7 +329,7 @@ def ground(g, z_sea: int, north: np.ndarray | None = None, west: np.ndarray | No
     dx, dy = _shake(n)
     what = what[np.clip(at[:, None] + dx, 0, n - 1) // TILE, np.clip(at[None, :] + dy, 0, n - 1) // TILE]
     out = textures(np.unique(what))[what, (at % _FIELD)[:, None], (at % _FIELD)[None, :]].astype(np.float32)
-    wet = (what == WATER) | (what == DEEP)
+    wet = (what == WATER) | (what == DEEP) | (what == MID)
     foam = np.zeros_like(wet)
     for axis, step in ((0, 2), (0, -2), (1, 2), (1, -2)):
         foam |= wet & ~np.roll(wet, step, axis)
@@ -353,6 +364,19 @@ def shadow(size: int) -> pygame.Surface:
         pygame.surfarray.pixels_alpha(out)[:] = (_steps(np.clip(1.15 - d, 0, 1), 4) * 105).astype(np.uint8)
         return out
     return _keep(("shadow", size), make)
+
+
+def night(size: tuple[int, int], dark: int, reach: int) -> pygame.Surface:
+    """The veil of the night, ``dark`` from 0 to 255, thinner around the party's lantern in the middle."""
+    def make():
+        w, h = size[0] // 4 + 1, size[1] // 4 + 1
+        x, y = np.indices((w, h))
+        d = np.sqrt((x - w / 2) ** 2 + ((y - h / 2) * 1.35) ** 2) * 4 / reach
+        out = pygame.Surface((w, h), pygame.SRCALPHA)
+        out.fill((8, 10, 30))
+        pygame.surfarray.pixels_alpha(out)[:] = (dark * (0.38 + 0.62 * _steps(np.clip(d, 0, 1) ** 1.5, 7))).astype(np.uint8)
+        return pygame.transform.scale(out, (w * 4, h * 4))
+    return _keep(("night", size, dark, reach), make)
 
 
 def faded(image: pygame.Surface, alpha: int = 90) -> pygame.Surface:

@@ -856,6 +856,7 @@ def test_dungeon_screen_draws_and_takes_keys_and_clicks(game):
     from gameui.app import App
 
     app = App(game, (1280, 800))
+    app.first_person = False                              # this one is about the plan; tests/test_crawl.py has the other view
     try:
         game.x, game.y = game.dungeons.entrance(game.nearest_dungeon()[0])
         app.draw()

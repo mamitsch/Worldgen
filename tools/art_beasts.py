@@ -549,6 +549,17 @@ def _things(name: str, c: Canvas):
         ball(16, 20, 7.4, 7.0, "a87c4c", fur=0.2)
         c.spike([(12, 13), (10, 6.6), (16, 9), (22, 6.6), (20, 13)], "a87c4c")
         line([(11.8, 13), (20.2, 13)], [1.9, 1.9], "e0c878")
+    elif name == "nuggets":                                 # laid over a stone: what is worth digging for
+        for x, y, r in ((11.4, 17, 2.7), (18.6, 14.6, 2.2), (20.4, 20.6, 3.0), (14.6, 22.4, 2.0)):
+            ball(x, y, r, r * 0.86, "d0d0d0", fur=0.3)
+    elif name == "log":
+        for x, y in ((9, 22), (15, 24.6), (12, 16.6)):
+            line([(x, y), (x + 11, y - 5)], [6.4, 6.0], "8a5c34", fur=0.35)
+            ball(x, y, 2.6, 3.1, "dcb47c", angle=-20, fur=0.1)
+    elif name == "bundle":
+        for k in range(7):
+            line([(8 + k * 2.6, 26 - k % 2), (11.5 + k * 1.5, 16), (6 + k * 3.4, 6 + k % 3)], [1.9, 1.7, 1.1], "c8c070", fur=0.3)
+        line([(10, 16.4), (22, 16.4)], [2.6, 2.6], "8a6238")
     elif name == "lute":
         line([(17, 15), (26, 5)], [2.4, 2.0], dark)
         line([(25, 4), (28, 7)], [2.0, 1.6], dark)
