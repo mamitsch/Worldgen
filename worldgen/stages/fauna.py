@@ -25,6 +25,8 @@ it can win, in a desert as well as in a forest.
 """
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 import numpy as np
 
 from ..core import blur, grid_fbm, mix
@@ -60,6 +62,20 @@ def run(world: World) -> None:
 
 
 # ------------------------------------------------------------- levels ----
+@dataclass(frozen=True)
+class Haven:
+    """Tame land around one spot, such as the inn a game starts at.
+
+    It depends on the world position only, not on a cell, so it may reach over the
+    border of a cell: every cell calculated with the same haven still joins its neighbours.
+    """
+    x: int                       # world voxel column of the middle
+    y: int
+    radius: float                # voxels around it that have the haven's level
+    fade: float = 64.0           # voxels over which the level then returns to that of the land
+    level: float = 1.0
+
+
 def wild_level_at(world: World, gx, gy):
     """Wild level of voxel columns (arrays of global coordinates)."""
     from ..voxel import _bilinear
@@ -75,16 +91,16 @@ def resolve_level(cfg, level) -> float:
     return float(level)
 
 
-def level_at(world: World, gx, gy, rect: tuple[int, int, int, int], level: float):
+def level_at(world: World, gx, gy, rect: tuple[int, int, int, int], level: float, haven: Haven | None = None):
     """Level of voxel columns for a cell covering ``rect`` = (x0, y0, x1, y1) with the given cell level.
 
     Inside the cell the level is the cell's own in the middle and the wild
     level in the outermost strip, with a smooth ramp between. Outside the cell
-    it is the wild level.
+    it is the wild level. A ``haven`` tames the land around its middle on top of that.
     """
     wild = wild_level_at(world, gx, gy)
     if level == WILD:
-        return wild
+        return _soothe(world, gx, gy, wild, haven)
     x0, y0, x1, y1 = rect
     gx, gy = np.asarray(gx, float), np.asarray(gy, float)
     d = np.minimum(np.minimum(gx - x0, x1 - 1 - gx), np.minimum(gy - y0, y1 - 1 - gy))
@@ -92,7 +108,21 @@ def level_at(world: World, gx, gy, rect: tuple[int, int, int, int], level: float
     ramp = max(1.0, world.config.level_edge_band * (half - EDGE_STRIP))
     t = np.clip(1.0 - (d - EDGE_STRIP) / ramp, 0.0, 1.0)
     t = t * t * (3 - 2 * t)
-    return level + (wild - level) * t
+    return _soothe(world, gx, gy, level + (wild - level) * t, haven)
+
+
+def _soothe(world: World, gx, gy, level, haven: Haven | None):
+    """``level`` lowered to the haven's level around its middle, untouched beyond its rim, never raised."""
+    if haven is None:
+        return level
+    dx = np.asarray(gx, float) - haven.x
+    if world.config.wrap_x:
+        half = world.config.world_voxels_x / 2.0
+        dx = (dx + half) % (2 * half) - half
+    d = np.hypot(dx, np.asarray(gy, float) - haven.y)
+    t = np.clip((d - haven.radius) / max(1.0, haven.fade), 0.0, 1.0)
+    t = t * t * (3 - 2 * t)
+    return np.minimum(level, haven.level + (level - haven.level) * t)
 
 
 # ------------------------------------------------------------ species ----
@@ -180,7 +210,7 @@ def _cavern_floors(world: World, mat: np.ndarray, surf: np.ndarray) -> dict[int,
 
 
 def populate(world: World, area) -> list[Creature]:
-    """Creatures of a start area. Pure function of (config, area rectangle, area level)."""
+    """Creatures of a start area. Pure function of (config, area rectangle, area level, haven)."""
     from ..voxel import _AIR, _FLUIDS, _WATER, _lattice, owning_tile
     cfg = world.config
     f = world.fields
@@ -215,7 +245,7 @@ def populate(world: World, area) -> list[Creature]:
         inside = (ay >= 0) & (ay < world_h) & (cfg.wrap_x | ((ax >= 0) & (ax < wv)))
         tx, ty = owning_tile(world, ax, ay)
         layer = _LAYER[stream]
-        lvl = np.clip(level_at(world, ax, ay, rect, area.level) + cfg.cavern_level_step * layer, 1, A.MAX_LEVEL)
+        lvl = np.clip(level_at(world, ax, ay, rect, area.level, area.haven) + cfg.cavern_level_step * layer, 1, A.MAX_LEVEL)
         if stream == "land":
             chance = 0.16 + 0.30 * f["vegetation"][ty, tx] / 100.0
         elif stream == "air":
