@@ -46,6 +46,8 @@ def is_stackable(it) -> bool:
 
 def shop_kind_of(it) -> str:
     """Which kind of shop deals in an item."""
+    if it.kind == "trophy":
+        return it.trade or "general"
     if getattr(it, "magical", False) or it.kind in ("scroll", "wand", "accessory", "instrument"):
         return "magic"
     if it.kind == "ammo" or (it.kind == "weapon" and it.skill in _RANGED_SKILLS):
@@ -88,7 +90,8 @@ TRAVEL_LEVEL = 4                          # ... and potions and ammunition up to
 
 
 def _sellable() -> list:
-    return [it for it in catalogue.ITEMS if not getattr(it, "cursed", False) and it.value > 0]
+    return [it for it in catalogue.ITEMS if not getattr(it, "cursed", False) and it.value > 0
+            and it.kind != "trophy"]
 
 
 def is_staple(it) -> bool:
@@ -237,7 +240,7 @@ class Shop:
 
     def carries(self, it) -> bool:
         """Whether this shop would ever put the item on its shelf."""
-        if getattr(it, "cursed", False) or it.value <= 0 or item_level(it) > MAX_ITEM_LEVEL[self.tier]:
+        if getattr(it, "cursed", False) or it.kind == "trophy" or it.value <= 0 or item_level(it) > MAX_ITEM_LEVEL[self.tier]:
             return False
         if shop_kind_of(it) == self.kind:
             return True
@@ -390,9 +393,29 @@ class Shop:
         _take(seller, it, count)
         seller.gold += gold
         self.gold -= gold
-        self.second_hand[it.key] = self.second_hand.get(it.key, 0) + count
+        if it.kind != "trophy":             # hides and glands go to the workshop, not back on the shelf
+            self.second_hand[it.key] = self.second_hand.get(it.key, 0) + count
         return Receipt("sell", it.key, it.name, count, gold, seller.name,
                        f"{seller.name} sells {_count_name(it, count)} for {gold} gold.")
+
+    def sell_trophies(self, party) -> list[Receipt]:
+        """Everybody empties the hunting bag: sells every trophy this shop wants, dearest first,
+        until its purse is empty. Raises ``ShopError`` when nothing could be sold."""
+        self.refresh()
+        bag = [(self.offer(it, m), m, it, n) for m in _members(party) if m.alive
+               for it, n in m.stacks() if it.kind == "trophy"]
+        bag = sorted((b for b in bag if b[0] > 0), key=lambda b: -b[0])
+        if not bag:
+            raise ShopError(f"The party has no trophies {self.name} wants.")
+        receipts = []
+        for _, m, it, n in bag:
+            while n > 0 and self.offer(it, m, n) > self.gold:
+                n -= 1
+            if n > 0:
+                receipts.append(self.sell(party, m, it.key, n))
+        if not receipts:
+            raise ShopError(f"{self.name} has only {self.gold} gold left today.")
+        return receipts
 
     # ----------------------------------------------------------- service
     def uncurse_price(self, ch) -> int:

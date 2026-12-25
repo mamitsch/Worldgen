@@ -47,6 +47,8 @@ class WorldConfig:
     vegetation_density: float = 1.0      # scales the number of plants placed in detailed areas
     # --- fauna ---
     fauna_density: float = 1.0           # scales the number of creature packs placed in detailed areas
+    starter_packs: int = 10              # weak hostile packs a tame cell has at least, so that a new party finds fights
+    #                                      it can win; see ``stages/fauna.starter_packs``
     start_level: float = 1.0             # level of a start area that is not given one (1 = harmless, 20 = deadliest)
     level_edge_band: float = 0.6         # share of the way from the edge to the middle over which a cell's level
     #                                      blends into the wild level of the land around it

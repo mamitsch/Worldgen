@@ -93,7 +93,7 @@ class Game:
         self._structures: dict[tuple[int, int], list] = {}
         self.inside = None                               # the service building the party stands in
         self.sim = LifeSim(world)                         # where the creatures are now; the generator only says who lives here
-        self.clock.subscribe(lambda c, m: self.sim.advance(min(m, MAX_SIM_MINUTES), night=c.is_night))
+        self.clock.subscribe(lambda c, m: self.sim.advance(m, night=c.is_night, max_ticks=MAX_SIM_MINUTES))
         self.frontier = Frontier(world, self.sim, self.clock)     # which cells are calculated, awake, and how dangerous
         self.portals = PortalNetwork(world, self.clock, self.frontier)
         self.dungeons = DungeonBook(world, self.frontier, self.clock)
