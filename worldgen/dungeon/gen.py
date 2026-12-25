@@ -605,10 +605,20 @@ def _gap(world, a, b) -> int:
     return max(dx, abs(a[1] - b[1]))
 
 
+def _far(world, site, gx: int, gy: int, reach: int) -> bool:
+    """True if the middle of a site is surely more than ``reach`` columns away; needs no plan."""
+    cfg, v = world.config, world.config.region_tile_voxels
+    n = cfg.voxels_per_tile
+    x, y = ((site.rx + site.extent / 2) * v, (site.ry + site.extent / 2) * v) if site.rx >= 0 \
+        else ((site.x + 0.5) * n, (site.y + 0.5) * n)
+    return _gap(world, (x, y), (gx, gy)) > reach + 2 * v          # the plan sits on whole region tiles
+
+
 def entrance_site_at(world, gx: int, gy: int, reach: int = 2):
     """The site whose dungeon entrance lies within ``reach`` voxel columns of (gx, gy), or None."""
     for s in dungeon_sites(world):
-        if _gap(world, _centre(world, s), (gx, gy)) <= ENTRANCE_SEARCH + reach \
+        if not _far(world, s, gx, gy, ENTRANCE_SEARCH + reach) \
+                and _gap(world, _centre(world, s), (gx, gy)) <= ENTRANCE_SEARCH + reach \
                 and _gap(world, entrance_of(world, s), (gx, gy)) <= reach:
             return s
     return None

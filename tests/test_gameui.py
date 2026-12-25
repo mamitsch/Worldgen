@@ -1015,9 +1015,44 @@ def test_dungeon_asks_who_should_try_and_offers_its_spells(game):
         caster.sp[spell.realm] = [50, 50]
         row = next((r for r in d.spells() if r["spell"] == spell.key and r["who"] == caster.name), None)
         if row is not None and game.delve is d:
-            assert any(a.label == spell.name for a in delve_actions(game))
-            game.delve_spell(row)
+            assert [a.hotkey for a in delve_actions(game) if a.id == "spell" and caster.name in a.hint] == ["t"]
+            lines = len(game.log)
+            _key(pygame, app, pygame.K_t)
             assert caster.sp[spell.realm][0] < 50
+            assert sum(f"casts {spell.name}" in line for line in game.log[lines:]) == 1
         app.draw()
     finally:
         pygame.quit()
+
+
+def test_town_buildings_below_the_ground_count(game, monkeypatch):
+    """Some peoples build their inn underground; the party starts beside it and has to get in."""
+    from dataclasses import replace
+
+    town = game.town_here()
+    real = game.world.structures(town.settlement)
+    below = [replace(s, level=-1) if s.role == "inn" else s for s in real]
+    far = [replace(s, x=s.x + 60) if s.kind == "building" and s.role != "inn" else s for s in below]
+    monkeypatch.setattr(game.world, "structures", lambda site_id: far)
+    game._town_gap = (None, None)
+    assert game.town_in_reach
+    game.open_town()
+    assert game.town is not None
+
+
+def test_the_land_ahead_is_prepared_without_being_known(game):
+    f = game.frontier
+    x0, _y0, x1, _y1 = f.rect(f.here)
+    known, awake, minutes = set(f.records), list(f.awake), game.minutes
+    game.x = x1 - 5
+    east = f.cell_of(x1, game.y)
+    waits = []
+    game.on_wait = waits.append
+    for _ in range(200):
+        if not game.prepare():
+            break
+    assert not game._missing(east) and not game.prepare()
+    assert set(f.records) == known and list(f.awake) == awake and game.minutes == minutes
+    game.x = x1
+    game.crossed()
+    assert f.here == east and not waits                      # no pause worth a word

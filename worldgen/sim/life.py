@@ -174,7 +174,7 @@ class LifeSim:
         return B.replace(b, roam=int(round(b.roam * scale)), pace=min(1.0, b.pace * cfg.pace_scale))
 
     def _tables(self) -> None:
-        bs = [self.behavior(k) for k in self._species]
+        bs = self._behaviors = [self.behavior(k) for k in self._species]
         self._t_level = np.array([A.BY_KEY[k].level for k in self._species], dtype=np.float64)
         self._t_roam = np.array([b.roam for b in bs], dtype=np.float64)
         self._t_pace = np.array([b.pace for b in bs])
@@ -777,7 +777,7 @@ class LifeSim:
         for i, z in zip(idx.tolist(), zs.tolist()):
             key = self._species[a["sp"][i]]
             s = A.BY_KEY[key]
-            b = self.behavior(key)
+            b = self._behaviors[a["sp"][i]]
             out.append(LiveCreature(key, s.kind, s.level, int(a["gx"][i]), int(a["gy"][i]), int(z), int(layers[i]),
                                     self._packs[a["pack"][i]], s.source, int(a["uid"][i]),
                                     (int(a["hx"][i]), int(a["hy"][i])), b.roam, round(float(a["hunger"][i]), 3),

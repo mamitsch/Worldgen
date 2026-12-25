@@ -63,7 +63,7 @@ class App:
         self.log_scroll = 0
         self.dialog: Dialog | None = None                 # a question that has to be answered first
         self.running = True
-        game.saver = self.write_save
+        game.saver, game.on_wait = self.write_save, self.draw_wait
         self.hits: list[tuple[pygame.Rect, object]] = []
         names = "dejavusans,verdana,arial,helvetica"
         self.fonts = {"small": pygame.font.SysFont(names, 13), "body": pygame.font.SysFont(names, 15),
@@ -136,6 +136,16 @@ class App:
         self.draw_actions(self.rects["actions"])
         if self.dialog is not None:
             self.draw_dialog()
+
+    def draw_wait(self, text: str) -> None:
+        """Say why the picture stands still, before a calculation that takes a second or more."""
+        area = self.map_area()
+        box = pygame.Rect(0, 0, min(340, area.w - 20), 44)
+        box.center = area.center
+        pygame.draw.rect(self.screen, PANEL, box, border_radius=6)
+        pygame.draw.rect(self.screen, ACCENT, box, 2, border_radius=6)
+        self.text(text, (box.centerx, box.y + 13), "body", TEXT, "center", max_width=box.w - 20)
+        pygame.display.flip()
 
     # ------------------------------------------------- saving, questions ----
     def ask(self, title: str, text: str, choices: list) -> None:
@@ -240,7 +250,7 @@ class App:
 
     def set_game(self, game: Game) -> None:
         self.game = game
-        game.saver = self.write_save
+        game.saver, game.on_wait = self.write_save, self.draw_wait
         self.local, self.worldmap = LocalMap(game, self.local.zoom), WorldMap(game)
         self.battleview, self.delveview = BattleView(game), DelveView(game)
         self.log_scroll = 0
@@ -1162,11 +1172,17 @@ class App:
 
     def run(self) -> None:
         clock = pygame.time.Clock()
+        keys = 0
         while self.running:
-            for event in pygame.event.get():
+            events = pygame.event.get()
+            for event in events:
                 self.handle(event)
             self.draw()
             pygame.display.flip()
+            pressed = any(e.type == pygame.KEYDOWN for e in events)
+            keys = keys + 1 if pressed else 0
+            if not pressed or keys % 4 == 0:              # with a key held down only now and then, so walking stays smooth
+                self.game.prepare()
             clock.tick(30)
         pygame.quit()
 
