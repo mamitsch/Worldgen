@@ -119,6 +119,7 @@ Pfeiltasten oder WASD, `1` bis `6` wählt die Figur, `Tab` den Reiter, Klick auf
 | `gameui/mapview.py` | Zeichnen der Umgebung, der Weltkarte und des Kampfbilds |
 | `gameui/app.py` | Fenster, Aufteilung, Reiter, Eingaben |
 | `gameui/art.py` | Bilder des Retro-Looks: Sprites, Figuren der Gruppe, Bodentexturen, Häuser |
+| `gameui/iso.py` | Das Land schräg von oben: Blöcke, Häuser, Drehen, Klicks |
 | `gameui/scenery.py` | Kacheln der Weltkarte, Landschaft und Halle hinter dem Kampf |
 
 **Retro-Look.** Karte, Weltkarte, Kampf, Inventar und Läden zeigen Bilder statt Farbflächen; `F6` schaltet auf die schlichte
@@ -127,6 +128,11 @@ Darstellung zurück, die Wahl bleibt gespeichert. Alle Sprites liegen in `gameui
 Lizenz weist das Skript ab) und aus Tieren und Dingen, die `tools/art_beasts.py` zeichnet. Welches Bild wofür steht, legt
 `tools/art_recipes.py` fest; ein neues Wesen ohne Eintrag erscheint als Silhouette, ein neuer Gegenstand mit dem Bild seiner Art.
 Herkunft: `gameui/art/CREDITS.md`. Bodentexturen entstehen beim Start aus der Farbe jedes Materials.
+
+**Schräge Ansicht.** `F7` wechselt zwischen der Draufsicht und der isometrischen Ansicht derselben Voxelsäulen, `Bild auf` und
+`Bild ab` drehen sie um eine Vierteldrehung. Die Pfeiltasten gehen dorthin, wohin sie auf dem Bildschirm zeigen: „hoch“
+führt ohne Drehung nach Nordwesten, die Knöpfe unten nennen die Himmelsrichtung. Häuser, in oder hinter denen die Gruppe
+steht, öffnen sich; ist die Gruppe sonst verdeckt, bleibt ihr goldener Umriss sichtbar.
 
 Tiere und Monster der Umgebung kommen aus dem Generator und leben in der Lebenssimulation
 (`worldgen.sim.LifeSim`): Jeder Schritt und jede Aktion der Gruppe lässt Spielzeit vergehen, in der sie

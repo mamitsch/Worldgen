@@ -143,6 +143,12 @@ def site_icon(kind: str, rank: str, ruined: bool, size: int) -> pygame.Surface:
             pygame.draw.polygon(out, (150, 144, 142), [(2, 14), (7, 5), (13, 14)])
             out.fill((104, 68, 40), (5, 9, 6, 6))
             out.fill((12, 10, 10), (6, 10, 4, 5))
+        elif kind == "stronghold":                          # a keep with a red banner
+            tower(1, 7, 7, (206, 214, 226)), tower(11, 7, 7, (206, 214, 226))
+            out.fill(ink, (4, 4, 8, 11)), out.fill((206, 214, 226), (5, 5, 6, 9)), out.fill((40, 34, 40), (7, 10, 2, 4))
+            for x in (5, 7, 9):
+                out.fill((206, 214, 226), (x, 3, 1, 2))
+            out.fill(ink, (8, 0, 1, 4)), out.fill((214, 60, 48), (9, 0, 4, 2))
         elif kind == "fortress" or rank == "city" or kind == "capital":
             colour = (232, 200, 96) if kind == "capital" else (184, 180, 178)
             tower(1, 5, 9, colour), tower(11, 5, 9, colour), tower(6, 3, 11, colour)
@@ -156,6 +162,7 @@ def site_icon(kind: str, rank: str, ruined: bool, size: int) -> pygame.Surface:
 
 # ------------------------------------------------------- behind a fight ----
 _BACK: dict[tuple, pygame.Surface] = {}
+GRAIN = 3                           # screen pixels per painted pixel
 
 
 def floor_in_depth(texture: np.ndarray, w: int, h: int, zoom: float = 26.0) -> np.ndarray:
@@ -172,11 +179,12 @@ def floor_in_depth(texture: np.ndarray, w: int, h: int, zoom: float = 26.0) -> n
 
 
 def battle_ground(size: tuple[int, int], horizon: int, texture: np.ndarray, biome: Biome, colour: tuple, night: bool, seed: int) -> pygame.Surface:
-    """Sky, a far skyline and the ground under the party's feet, painted at half size and enlarged."""
+    """Sky, a far skyline and the ground under the party's feet, painted small and enlarged, so that its pixels
+    are as large as those of the monsters."""
     key = (size, horizon, int(biome), night, seed, int(texture[0, 0, 0]), int(texture[9, 5, 1]))
     if key in _BACK:
         return _BACK[key]
-    w, h, hz = size[0] // 2 + 1, size[1] // 2 + 1, horizon // 2
+    w, h, hz = size[0] // GRAIN + 1, size[1] // GRAIN + 1, horizon // GRAIN
     rng = np.random.default_rng(seed)
     rgb = np.zeros((w, h, 3), np.float32)
     low, high = ((52, 62, 104), (12, 14, 34)) if night else ((206, 220, 226), (84, 130, 190))
@@ -185,24 +193,24 @@ def battle_ground(size: tuple[int, int], horizon: int, texture: np.ndarray, biom
     grain = np.tile(bayer, (w // 4 + 1, hz // 4 + 1))[:w, :hz]
     band = np.clip(np.round((t[None, :] * 9 + grain)) / 9, 0, 1)[..., None]        # few tones, mixed in a grid: the old way
     rgb[:, :hz] = np.array(high) * (1 - band) + np.array(low) * band
-    rgb[:, hz:] = floor_in_depth(texture, w, h - hz) * np.linspace(0.62, 1.08, h - hz)[None, :, None]
+    rgb[:, hz:] = floor_in_depth(texture, w, h - hz) * np.linspace(0.74, 1.10, h - hz)[None, :, None]
     surf = pygame.surfarray.make_surface(np.clip(rgb, 0, 255).astype(np.uint8))
     if night:
-        for x, y in zip(rng.integers(0, w, 60), rng.integers(0, max(1, hz - 14), 60)):
+        for x, y in zip(rng.integers(0, w, 40), rng.integers(0, max(1, hz - 10), 40)):
             surf.set_at((int(x), int(y)), (226, 226, 240) if x % 3 else (150, 150, 190))
-        pygame.draw.circle(surf, (236, 234, 214), (w * 4 // 5, hz // 3), 9)
-        pygame.draw.circle(surf, (24, 28, 56), (w * 4 // 5 - 4, hz // 3 - 2), 8)
+        pygame.draw.circle(surf, (236, 234, 214), (w * 4 // 5, hz // 3), 7)
+        pygame.draw.circle(surf, (24, 28, 56), (w * 4 // 5 - 3, hz // 3 - 2), 6)
     else:
         for _ in range(5):
             cx, cy = int(rng.integers(0, w)), int(rng.integers(8, max(9, hz // 2)))
             for k in range(5):
-                r = int(rng.integers(4, 9))
-                pygame.draw.ellipse(surf, (238, 242, 246), (cx + k * 7 - r, cy - r // 2 + 2, 2 * r + 4, r))
+                r = int(rng.integers(3, 7))
+                pygame.draw.ellipse(surf, (238, 242, 246), (cx + k * 5 - r, cy - r // 2 + 2, 2 * r + 4, r))
     # a far range, then what the land is made of along the horizon
     tall = {Biome.MOUNTAIN: 46, Biome.HILLS: 26, Biome.BADLANDS: 30, Biome.TAIGA: 22, Biome.GLACIER: 30}.get(biome, 13)
     xs = np.arange(w)
     ridge = sum(np.sin(xs / d + rng.uniform(0, 6)) * a for d, a in ((41, 0.5), (17, 0.3), (6.5, 0.2)))
-    ridge = hz - tall * (0.55 + 0.45 * ridge)
+    ridge = hz - tall * 2 / GRAIN * (0.55 + 0.45 * ridge)
     far = tuple(int(v * 0.55 + m * 0.45) for v, m in zip(colour, low))
     pygame.draw.polygon(surf, far, [(0, hz)] + [(int(x), int(y)) for x, y in zip(xs, ridge)] + [(w, hz)])
     if tall > 25 and biome != Biome.HILLS:
@@ -213,18 +221,18 @@ def battle_ground(size: tuple[int, int], horizon: int, texture: np.ndarray, biom
     trees = [t for t in _LOOK[biome][1] if "/" in t[0]]
     if trees:
         wood = biome in (Biome.FOREST_CONIFER, Biome.FOREST_BROADLEAF, Biome.TAIGA, Biome.JUNGLE, Biome.SWAMP, Biome.MANGROVE)
-        for depth, count, size_ in ((0, 34 if wood else 7, 20), (6, 18 if wood else 4, 32), (16, 5 if wood else 2, 56)):
+        for depth, count, size_ in ((0, 34 if wood else 7, 16), (4, 16 if wood else 4, 24), (11, 5 if wood else 2, 32)):
             for _ in range(count):
                 name = trees[int(rng.integers(len(trees)))][0]
                 n = size_ if "tree" in name else size_ * 2 // 3
                 x = float(rng.random()) * w
-                if depth == 16 and abs(x - w / 2) < w * 0.34:       # the foreground stays free for the fighters
+                if depth == 11 and abs(x - w / 2) < w * 0.34:       # the foreground stays free for the fighters
                     x = w * (0.08 if x < w / 2 else 0.92)
                 image = art.sprite(name, n, (150, 164, 170) if depth == 0 else None, bool(rng.random() < 0.5))
                 surf.blit(image, (int(x - n / 2), hz + depth - n + n // 8))
-    out = pygame.transform.scale(surf, (w * 2, h * 2))
+    out = pygame.transform.scale(surf, (w * GRAIN, h * GRAIN))
     if night:
-        out.fill((112, 122, 176), (0, horizon, w * 2, h * 2), special_flags=pygame.BLEND_RGB_MULT)
+        out.fill((150, 158, 206), (0, hz * GRAIN, w * GRAIN, h * GRAIN), special_flags=pygame.BLEND_RGB_MULT)
     if len(_BACK) > 6:
         _BACK.clear()
     _BACK[key] = out
@@ -235,7 +243,7 @@ def hall(size: tuple[int, int], horizon: int, wall: tuple = (112, 104, 98), floo
     """The room of a dungeon behind a fight."""
     key = ("hall", size, horizon, wall, floor)
     if key not in _BACK:
-        w, h, hz = size[0] // 2 + 1, size[1] // 2 + 1, horizon // 2
+        w, h, hz = size[0] // GRAIN + 1, size[1] // GRAIN + 1, horizon // GRAIN
         surf = pygame.Surface((w, h))
         surf.blit(art.surface_of(wall, "masonry", w, hz), (0, 0))
         dark = pygame.surfarray.make_surface(np.repeat((np.clip(1.1 - abs(np.arange(w) - w / 2) / w * 1.5, 0, 1)[:, None] * np.linspace(0.45, 0.8, hz)[None, :] * 255)
@@ -248,5 +256,5 @@ def hall(size: tuple[int, int], horizon: int, wall: tuple = (112, 104, 98), floo
             pygame.draw.rect(surf, (40, 30, 26), (x - 1, hz // 2, 3, 12))
             for r, c in ((7, (120, 60, 20)), (4, (240, 150, 50)), (2, (255, 236, 160))):
                 pygame.draw.circle(surf, c, (x, hz // 2 - 3), r)
-        _BACK[key] = pygame.transform.scale(surf, (w * 2, h * 2))
+        _BACK[key] = pygame.transform.scale(surf, (w * GRAIN, h * GRAIN))
     return _BACK[key]

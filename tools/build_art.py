@@ -66,6 +66,13 @@ def change(image: pygame.Surface, op: str) -> pygame.Surface:
         out.blit(pygame.transform.scale(image, (n, n)), ((SIZE - n) // 2, round((SIZE - n) * 0.9)))
         return out
     image = image.copy()
+    if name == "bare":                                          # without the hard shadow: black that touches no colour
+        px, alpha = pygame.surfarray.array3d(image), pygame.surfarray.pixels_alpha(image)
+        colour = np.pad((alpha > 0) & (px.max(2) > 16), 1)
+        near = colour[1:-1, 1:-1] | colour[:-2, 1:-1] | colour[2:, 1:-1] | colour[1:-1, :-2] | colour[1:-1, 2:]
+        alpha[~near] = 0
+        del alpha
+        return image
     px, alpha = pygame.surfarray.pixels3d(image), pygame.surfarray.pixels_alpha(image)
     rgb = px.astype(np.float32)
     if name in ("light", "dark"):

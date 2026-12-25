@@ -220,6 +220,8 @@ def texture(colour: tuple, style: str, seed: int = 0) -> np.ndarray:
     elif style == "water":
         wave = _noise(rng, 8) + 0.5 * np.sin((np.arange(n)[None, :] + 6 * _noise(rng, 4)) * 2 * np.pi / 16)
         tone = 0.94 + 0.08 * _steps(_noise(rng, 6), 3) + 0.22 * ((wave > 0.88) & (wave < 1.04))
+    elif style == "snow":
+        tone = 0.94 + 0.05 * _steps(0.8 * _noise(rng, 6) + 0.2 * rng.random((n, n), np.float32), 4) + 0.05 * (rng.random((n, n)) > 0.985)
     elif style == "ice":
         which, seam = _cells(rng, 9)
         tone = 0.95 + 0.07 * _steps(_noise(rng, 8), 3) + 0.05 * (np.indices((n, n)).sum(0) % 16 < 2)
@@ -242,23 +244,28 @@ def texture(colour: tuple, style: str, seed: int = 0) -> np.ndarray:
 _STYLE = {"loam": "grass", "peat": "grass", "sand": "sand", "gravel": "pebble", "volcanic_ash": "sand", "frozen_soil": "ice",
           "slate": "layered", "schist": "layered", "gneiss": "layered", "shale": "layered", "sandstone": "layered", "magma": "lava"}
 _CLASS_STYLE = {M.ORE: "ore", M.GEM: "gem", M.ARCANE: "arcane", M.SOIL: "earth"}
-WATER, DEEP, ICE = M.MAX_ID + 1, M.MAX_ID + 2, M.MAX_ID + 3
+_ROCKS = (M.SEDIMENTARY, M.EXTRUSIVE, M.INTRUSIVE, M.METAMORPHIC)
+WATER, DEEP, ICE, SNOW, STONES = (M.MAX_ID + k for k in range(1, 6))
 _block: np.ndarray | None = None
 _made: set[int] = set()
 
 
 def textures(wanted) -> np.ndarray:
-    """[material id or WATER, DEEP, ICE][x, y][rgb]; only the ``wanted`` ones are sure to be there."""
+    """[material id or WATER, DEEP, ICE, SNOW, STONES][x, y][rgb]; only the ``wanted`` ones are sure to be there."""
     global _block
-    from .mapview import _DEEP_COLOUR, _ICE_COLOUR, _PALETTE, _WATER_COLOUR
+    from .mapview import _DEEP_COLOUR, _ICE_COLOUR, _KEY_COLOUR, _PALETTE, _WATER_COLOUR
     if _block is None:
-        _block = np.zeros((M.MAX_ID + 4, _FIELD, _FIELD, 3), np.uint8)
+        _block = np.zeros((M.MAX_ID + 6, _FIELD, _FIELD, 3), np.uint8)
     for k in {int(v) for v in wanted} - _made:
         if k > M.MAX_ID:
-            colour, style = {WATER: (_WATER_COLOUR, "water"), DEEP: (_DEEP_COLOUR, "water"), ICE: (_ICE_COLOUR, "ice")}[k]
+            colour, style = {WATER: (_WATER_COLOUR, "water"), DEEP: (_DEEP_COLOUR, "water"), ICE: (_ICE_COLOUR, "ice"),
+                             SNOW: ((232, 240, 248), "snow"), STONES: ((176, 150, 118), "pebble")}[k]
         else:
             m = M.BY_ID[k]
             colour, style = tuple(int(v) for v in _PALETTE[k]), _STYLE.get(m.key, _CLASS_STYLE.get(m.cls, "rock"))
+            if m.key not in _KEY_COLOUR and m.cls in _ROCKS:      # stones of one class differ a little in tone and light
+                h = _hash(m.key)
+                colour = tuple(max(0, min(255, int(v * (0.86 + 0.04 * (h % 8) + 0.03 * (h // 8 % 5 - 2) * (c - 1))))) for c, v in enumerate(colour))
         _block[k] = texture(colour, style, k)
         _made.add(k)
     return _block
@@ -280,14 +287,33 @@ def _shake(n: int) -> tuple[np.ndarray, np.ndarray]:
     return _ragged
 
 
-def ground(g, z_sea: int, north: np.ndarray | None = None, west: np.ndarray | None = None) -> np.ndarray:
+_drifts: np.ndarray | None = None
+
+
+def cover(what: np.ndarray, by: int, share: float) -> np.ndarray:
+    """Lay snow or loose stones (``by``) over a ``share`` of the dry columns of a chunk, in patches."""
+    global _drifts
+    n = len(what)
+    if _drifts is None or len(_drifts) != n:
+        rng = np.random.default_rng(23)
+        v = 0.94 * _noise(rng, 8, n) + 0.06 * rng.random((n, n), np.float32)
+        _drifts = v.ravel().argsort().argsort().reshape(n, n) / v.size          # 0 to 1, evenly spread
+    return np.where((_drifts < share) & (what <= M.MAX_ID), by, what)
+
+
+def columns(g, z_sea: int, laid: tuple[int, float] | None = None) -> np.ndarray:
+    """What each column of a chunk shows from above: a material id, WATER, DEEP, ICE, SNOW or STONES."""
+    what = np.where(g.water, np.where(g.surface < z_sea - 4, DEEP, WATER), g.top.astype(np.int16))
+    what = np.where(g.ice, ICE, what)
+    return what if laid is None else cover(what, *laid)
+
+
+def ground(g, z_sea: int, north: np.ndarray | None = None, west: np.ndarray | None = None, laid: tuple[int, float] | None = None) -> np.ndarray:
     """The ground of a chunk from above, [x, y, rgb]. ``north`` and ``west`` are the heights of the last columns
-    of the neighbours on these sides, for the steps along the edge."""
+    of the neighbours on these sides, for the steps along the edge. ``laid``: what lies on it, see ``cover``."""
     s = len(g.top)
     n = s * TILE
-    what = g.top.astype(np.int16)
-    what = np.where(g.water, np.where(g.surface < z_sea - 4, DEEP, WATER), what)
-    what = np.where(g.ice, ICE, what)
+    what = columns(g, z_sea, laid)
     at = np.arange(n)
     dx, dy = _shake(n)
     what = what[np.clip(at[:, None] + dx, 0, n - 1) // TILE, np.clip(at[None, :] + dy, 0, n - 1) // TILE]
@@ -315,6 +341,27 @@ def ground(g, z_sea: int, north: np.ndarray | None = None, west: np.ndarray | No
     d0, d1 = np.gradient(h.astype(np.float32))
     light *= up(np.clip(1.0 + 0.05 * (d0 + d1), 0.8, 1.2))
     return np.clip(out * light[..., None], 0, 255).astype(np.uint8)
+
+
+def shadow(size: int) -> pygame.Surface:
+    """A soft dark ellipse under whatever stands upright."""
+    def make():
+        w, h = max(4, size), max(2, size // 3)
+        x, y = np.indices((w, h))
+        d = ((x + 0.5) / w * 2 - 1) ** 2 + ((y + 0.5) / h * 2 - 1) ** 2
+        out = pygame.Surface((w, h), pygame.SRCALPHA)
+        pygame.surfarray.pixels_alpha(out)[:] = (_steps(np.clip(1.15 - d, 0, 1), 4) * 105).astype(np.uint8)
+        return out
+    return _keep(("shadow", size), make)
+
+
+def faded(image: pygame.Surface, alpha: int = 90) -> pygame.Surface:
+    """The same picture, see-through."""
+    def make():
+        out = image.copy()
+        out.fill((255, 255, 255, alpha), special_flags=pygame.BLEND_RGBA_MULT)
+        return out
+    return _keep(("faded", id(image), alpha), make)
 
 
 # -------------------------------------------------------------- buildings ----

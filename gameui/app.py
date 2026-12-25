@@ -7,6 +7,7 @@ import pygame
 
 from .game import Action, Game, default_actions, delve_actions, direction, nice, road_actions
 from . import art, combat, save
+from .iso import IsoMap
 from .mapview import TIER_COLOUR, BattleView, DelveView, LocalMap, WorldMap, creature_colour
 from worldgen import generate_world, rpg
 from worldgen.stages.danger import LEVELS
@@ -29,6 +30,7 @@ _MOVES = {pygame.K_UP: (0, -1), pygame.K_DOWN: (0, 1), pygame.K_LEFT: (-1, 0), p
           pygame.K_KP7: (-1, -1), pygame.K_KP9: (1, -1), pygame.K_KP1: (-1, 1), pygame.K_KP3: (1, 1)}
 _PAD = (("NW", -1, -1), ("N", 0, -1), ("NE", 1, -1), ("W", -1, 0), ("", 0, 0), ("E", 1, 0),
         ("SW", -1, 1), ("S", 0, 1), ("SE", 1, 1))
+_PAD_NAME = {(dx, dy): name for name, dx, dy in _PAD}
 
 
 def layout(width: int, height: int) -> dict[str, pygame.Rect]:
@@ -60,7 +62,8 @@ class App:
         self.actions = actions if actions is not None else default_actions()
         self.tab = 0
         self.retro = save.settings().get("retro", True)   # pictures instead of plain shapes
-        self.local = LocalMap(game, retro=self.retro)
+        self.angled = save.settings().get("angled", False)        # the land at an angle instead of from above
+        self.flat, self.iso = LocalMap(game, retro=self.retro), IsoMap(game)
         self.worldmap = WorldMap(game, self.retro)
         self.battleview = BattleView(game, self.retro)
         self.delveview = DelveView(game)
@@ -306,15 +309,35 @@ class App:
     def set_game(self, game: Game) -> None:
         self.game = game
         game.on_wait = self.draw_wait
-        self.local, self.worldmap = LocalMap(game, self.local.zoom, self.retro), WorldMap(game, self.retro)
+        self.flat, self.iso = LocalMap(game, self.flat.zoom, self.retro), IsoMap(game, self.iso.width, self.iso.turn)
+        self.worldmap = WorldMap(game, self.retro)
         self.battleview, self.delveview = BattleView(game, self.retro), DelveView(game)
         self.log_scroll = 0
         self._load_error = ""
 
+    @property
+    def local(self) -> LocalMap | IsoMap:
+        """The view of the land in use. The angled one needs the pictures of the retro look."""
+        return self.iso if self.angled and self.retro else self.flat
+
+    def toggle_angle(self) -> None:
+        """Switch between the land from above and at an angle."""
+        self.angled = self.local is self.flat
+        if self.angled and not self.retro:
+            self.toggle_retro()
+        save.keep_setting("angled", self.angled)
+
+    def step(self, right: int, down: int) -> None:
+        """Move towards a direction of the screen."""
+        g = self.game
+        if self.local is self.iso and g.mode == "local" and g.delve is None:
+            right, down = self.iso.steer(right, down)
+        g.move(right, down)
+
     def toggle_retro(self) -> None:
         """Between the pictures and the plain shapes of the first version. The choice is kept for the next start."""
         self.retro = not self.retro
-        self.local.set_retro(self.retro)
+        self.flat.set_retro(self.retro)
         self.worldmap.retro = self.battleview.retro = self.retro
         save.keep_setting("retro", self.retro)
 
@@ -957,7 +980,9 @@ class App:
         for i, (label, dx, dy) in enumerate(_PAD):                      # movement pad
             b = pygame.Rect(inner.x + (i % 3) * (cell + 4), inner.y + (i // 3) * (cell + 4), cell, cell)
             if label:
-                self.button(b, label, lambda _pos, dx=dx, dy=dy: g.move(dx, dy), dim=g.mode != "local")
+                if self.local is self.iso and g.mode == "local" and g.delve is None:       # named after where it leads
+                    label = _PAD_NAME[self.iso.steer(dx, dy)]
+                self.button(b, label, lambda _pos, dx=dx, dy=dy: self.step(dx, dy), dim=g.mode != "local")
             else:
                 pygame.draw.circle(self.screen, ACCENT, b.center, 5)
         x0 = inner.x + pad_w + 14
@@ -993,7 +1018,7 @@ class App:
         self.button(pygame.Rect(zx, inner.y + bh + 6, zoom_w, bh), "−", lambda _pos: self.local.change_zoom(-1), hint="zoom")
         y = inner.y + rows * (bh + 6) + 2
         if y + 16 <= inner.bottom:
-            self.text("Arrows/WASD move · 1-6 character · Tab sheet · F6 look · F9 load",
+            self.text("Arrows/WASD move · Tab sheet · F6 look · F7 angle" + (" · PgUp/PgDn turn" if self.local is self.iso else " · F9 load"),
                       (x0, y), "small", DIM, max_width=inner.right - x0)
         if y + 34 <= inner.bottom:
             self.text(f"Supplies for camping: {g.supplies_text()}", (x0, y + 18), "small", TEXT, max_width=inner.right - x0)
@@ -1060,6 +1085,10 @@ class App:
             self.ask_load()
         elif event.type == pygame.KEYDOWN and event.key == pygame.K_F6:
             self.toggle_retro()
+        elif event.type == pygame.KEYDOWN and event.key == pygame.K_F7:
+            self.toggle_angle()
+        elif event.type == pygame.KEYDOWN and event.key in (pygame.K_PAGEUP, pygame.K_PAGEDOWN) and self.local is self.iso:
+            self.iso.rotate(1 if event.key == pygame.K_PAGEUP else -1)
         elif event.type == pygame.KEYDOWN:
             if event.key == pygame.K_ESCAPE and g.town is not None:
                 g.leave_town()
@@ -1102,7 +1131,7 @@ class App:
                 if k < len(choices):
                     self.run_action(choices[k])
             elif event.key in _MOVES:
-                g.move(*_MOVES[event.key])
+                self.step(*_MOVES[event.key])
                 self.log_scroll = 0
             elif event.key == pygame.K_TAB:
                 step = -1 if event.mod & pygame.KMOD_SHIFT else 1

@@ -1,0 +1,557 @@
+"""The land around the party as blocks seen at an angle: an isometric second view of the same columns as ``LocalMap``.
+
+Every column is a block with a textured top and up to two visible sides. The blocks are painted from the back to the
+front, with plants, creatures and the party among them, so whatever stands behind a hill or a house is covered by it.
+The view can be turned in quarters. ``steer`` translates a direction on the screen into one on the map.
+"""
+from __future__ import annotations
+
+import numpy as np
+import pygame
+
+from . import art, mapview
+from .game import Game
+
+WIDTHS = (16, 32, 64)               # width of a block on the screen; its top is half as high
+LEVEL = 3 / 8                       # height of one z level, in block widths
+_WALL, _PEAK, _STUB = 0.80, 0.17, 0.16      # house walls, one step of the roof, the walls of an opened house, in block widths
+_TOWN_WALL = 0.62
+_REACH = 12                         # levels of height difference taken into account at the edges of the screen
+_SIDE_LIGHT = (0.74, 0.56)          # left and right side of a block; the light comes from the upper left
+_EARTH = (112, 84, 58)
+_GREEN = ("loam", "peat")
+# what lies on a column besides the materials of art.columns
+_ROOF, _PLANKS, _BRICK, _RUIN, _COBBLE, _FIELD, _POND, _PLASTER = range(1000, 9000, 1000)
+_COMPASS = ((0, -1), (1, 0), (0, 1), (-1, 0))
+
+
+class IsoMap:
+    """Draws and answers clicks like ``LocalMap``; ``turn`` counts quarter turns of the viewer."""
+
+    def __init__(self, game: Game, width: int = 32, turn: int = 0):
+        self.game = game
+        self.width = width
+        self.turn = turn
+        self._scene: tuple | None = None                  # key and what _survey found
+        self._pieces: dict[tuple, pygame.Surface] = {}
+        self._masks: dict[int, tuple] = {}
+
+    # ------------------------------------------------------------ directions ----
+    def change_zoom(self, step: int) -> None:
+        i = min(range(len(WIDTHS)), key=lambda k: abs(WIDTHS[k] - self.width))
+        self.width = WIDTHS[max(0, min(len(WIDTHS) - 1, i + step))]
+
+    def rotate(self, step: int = 1) -> None:
+        self.turn = (self.turn + step) % 4
+
+    def _to_map(self, a: int, b: int) -> tuple[int, int]:
+        """A step along the axes of the view (a: down right, b: down left) as a step on the map."""
+        for _ in range(self.turn):
+            a, b = b, -a
+        return a, b
+
+    def _to_view(self, dx, dy):
+        for _ in range(self.turn):
+            dx, dy = -dy, dx
+        return dx, dy
+
+    def steer(self, right: int, down: int) -> tuple[int, int]:
+        """The step on the map which leads towards this direction of the screen."""
+        sign = lambda v: (v > 0) - (v < 0)
+        return self._to_map(sign(right + down), sign(down - right))
+
+    # --------------------------------------------------------------- blocks ----
+    def _shape(self, w: int) -> tuple:
+        """For each pixel of a block's top: whether it belongs to it, its place on the block and the lower rim."""
+        if w not in self._masks:
+            h = w // 2
+            x, y = np.arange(w)[:, None] + 0.5 - w / 2, np.arange(h)[None, :] + 0.5
+            a, b = (x / (w / 2) + y / (h / 2)) / 2, (y / (h / 2) - x / (w / 2)) / 2
+            inside = (a >= 0) & (a < 1) & (b >= 0) & (b < 1)
+            low = np.where(inside.any(1), h - inside[:, ::-1].argmax(1), h // 2)      # the row below the top's last one in each pixel column
+            self._masks[w] = inside, a, b, low
+        return self._masks[w]
+
+    def _picture_of(self, what: int, side: bool = False) -> np.ndarray:
+        """The texture of a surface, [x, y, rgb]."""
+        if what <= art.STONES:
+            if side and what <= art.M.MAX_ID and art.M.BY_ID[what].key in _GREEN:
+                return self._texture(_EARTH, "earth")
+            return art.textures([what])[what]
+        kind, n = what // 1000 * 1000, what % 1000
+        if kind == _ROOF:
+            colours = (*mapview.ROLE_COLOUR.values(), (150, 82, 58))
+            return self._texture(colours[n], "shingles")
+        if kind == _FIELD:
+            return self._crops(list(mapview._FIELD_COLOUR)[n])
+        return self._texture(*{_PLANKS: ((128, 92, 58), "plank"), _BRICK: ((138, 134, 130), "masonry"), _RUIN: ((104, 96, 88), "cobble"),
+                               _COBBLE: ((168, 152, 124), "cobble"), _POND: (mapview._WATER_COLOUR, "water"), _PLASTER: ((196, 178, 146), "earth")}[kind])
+
+    @staticmethod
+    def _texture(colour: tuple, style: str) -> np.ndarray:
+        return pygame.surfarray.array3d(art.surface_of(colour, style, art._FIELD, art._FIELD))
+
+    def _crops(self, label: str) -> np.ndarray:
+        colour = mapview._FIELD_COLOUR[label]
+        if label in ("pasture", "livestock", "fallow", "honey"):
+            return self._texture(colour, "grass")
+        out = self._texture((124, 92, 62), "earth").copy()
+        x, y = np.indices(out.shape[:2])
+        out[(y % 8 > 3) & (x % 5 < 3)] = np.array(colour) * 0.9
+        out[(y % 8 > 3) & (y % 8 < 6) & (x % 5 == 1)] = np.minimum(255, np.array(colour) * 1.15)
+        out[y % 8 == 0] = (86, 62, 44)
+        return out
+
+    def _top(self, what: int, spot: int, rims: int) -> pygame.Surface:
+        """The top of a block. ``rims``: 1 and 2 for a drop at the lower left and right, 4 and 8 for a rise behind,
+        16 and 32 for a drop behind, which would not be seen otherwise."""
+        key = (self.width, what, spot, rims)
+        if key not in self._pieces:
+            w = self.width
+            inside, a, b, _low = self._shape(w)
+            t, n = self._picture_of(what), art.TILE
+            u = np.clip(a * n, 0, n - 1).astype(int) + spot % 8 * n
+            v = np.clip(b * n, 0, n - 1).astype(int) + spot // 8 * n
+            rgb = t[u % len(t), v % len(t)].astype(np.float32)
+            if w < 32:                                      # fewer pixels than the texture has: take the mean of neighbours
+                rgb = (rgb + t[(u + 1) % len(t), v % len(t)] + t[u % len(t), (v + 1) % len(t)] + t[(u + 1) % len(t), (v + 1) % len(t)]) / 4
+            line = 2.2 / w if w > 16 else 1.6 / w
+            light = np.ones(a.shape, np.float32)
+            for bit, rim in ((1, b > 1 - line), (2, a > 1 - line)):
+                if rims & bit:
+                    light[rim] = 1.24
+            for bit, d in ((16, b), (32, a)):
+                if rims & bit:
+                    light[d < line * 1.4] = 0.66
+            for bit, d in ((4, b), (8, a)):
+                if rims & bit:                              # the wall behind throws its shadow here
+                    light = np.where(d < 0.14, light * 0.55, np.where(d < 0.34, light * 0.78, light))
+            self._pieces[key] = self._cut(np.clip(rgb * light[..., None], 0, 255), inside)
+        return self._pieces[key]
+
+    @staticmethod
+    def _cut(rgb: np.ndarray, inside: np.ndarray) -> pygame.Surface:
+        out = pygame.surfarray.make_surface(np.where(inside[..., None], rgb, (255, 0, 255)).astype(np.uint8)).convert()
+        out.set_colorkey((255, 0, 255), pygame.RLEACCEL)
+        return out
+
+    def _side(self, what: int, right: int, spot: int, height: int, wall: int = 0) -> pygame.Surface:
+        """One visible side, ``height`` pixels high. ``wall``: 1 plain house wall, 2 with a window, 3 with a door, 4 lit window."""
+        key = ("side", self.width, what, right, spot, height, wall)
+        if key not in self._pieces:
+            w, n = self.width, art.TILE
+            half, low = w // 2, self._shape(w)[3]
+            low = low[half:] if right else low[:half]
+            t = self._picture_of(what, True) if not wall else self._texture((196, 178, 146), "earth")
+            along = (np.arange(half) * n // half)[:, None] + (spot % 8) * n
+            y = np.arange(w // 2 + height)[None, :]
+            down = y - low[:, None]                         # pixels below the rim
+            inside = (down >= 0) & (down < height)
+            v = np.clip(down, 0, None) * 32 // w
+            rgb = t[along % len(t), (v + (spot // 8) * n) % len(t)].astype(np.float32)
+            if not wall and what <= art.M.MAX_ID and art.M.BY_ID[what].key in _GREEN:      # grass hangs over the edge
+                grass = art.textures([what])[what][along % art._FIELD, v % art._FIELD]
+                rgb = np.where((v < 3 + (along * 7 % 5 > 2) * 2)[..., None], grass, rgb)
+            if wall:
+                rgb = self._front(rgb, along % n, v, height * 32 // w, wall)
+            rgb *= _SIDE_LIGHT[right] * (1.18 if wall else 1.0)
+            if wall == 4:
+                rgb = np.where(((along % n >= 5) & (along % n < 11) & (v >= 8) & (v < 14))[..., None], (255, 214, 120), rgb)
+            if height * 32 // w > 6:
+                rgb *= np.where(v >= height * 32 // w - 2, 0.7, 1.0)[..., None]
+            self._pieces[key] = self._cut(np.clip(rgb, 0, 255), inside)
+        return self._pieces[key]
+
+    @staticmethod
+    def _front(rgb: np.ndarray, x: np.ndarray, y: np.ndarray, high: int, wall: int) -> np.ndarray:
+        beam = np.array((92, 62, 40), np.float32)
+        x, y = np.broadcast_arrays(x, y)
+        rgb = np.where(((x < 2) | (y < 2))[..., None], beam, rgb)
+        if wall in (2, 4) and high > 18:
+            rgb = np.where(((x >= 4) & (x < 12) & (y >= 7) & (y < 15))[..., None], beam, rgb)
+            rgb = np.where(((x >= 5) & (x < 11) & (y >= 8) & (y < 14))[..., None], np.array((120, 150, 180), np.float32), rgb)
+        elif wall == 3:
+            rgb = np.where(((x >= 3) & (x < 14) & (y >= high - 19))[..., None], beam * 0.5, rgb)
+            rgb = np.where(((x >= 4) & (x < 13) & (y >= high - 18))[..., None], np.array((134, 86, 48), np.float32), rgb)
+            rgb = np.where(((x == 11) & (abs(y - high + 9) < 1))[..., None], np.array((240, 206, 100), np.float32), rgb)
+        return rgb
+
+    # --------------------------------------------------------------- the land ----
+    def _survey(self, rect: pygame.Rect) -> dict:
+        """The columns in view with their heights in pixels, turned towards the viewer, and the painted scene."""
+        game, w = self.game, self.width
+        night = game.clock.light < 0.45
+        key = (game.x, game.y, game.revision, w, self.turn, rect.size, night, len(game.gathered))
+        if self._scene is not None and self._scene[0] == key:
+            return self._scene[1]
+        s, level = game.cfg.chunk_size, int(w * LEVEL)
+        across = rect.w // w + 2
+        down = rect.h // (w // 2) + 2
+        r = (across + down) // 2 + 1 + _REACH * level // (w // 2) // 2
+        n = 2 * r + 1
+        x0, y0 = game.x - r, game.y - r
+        high = np.zeros((n, n), np.int32)
+        what = np.full((n, n), -1, np.int32)
+        plants, houses, seen = {}, [], set()
+        for cy in range(y0 // s, (y0 + n - 1) // s + 1):
+            for cx in range(x0 // s, (x0 + n - 1) // s + 1):
+                g = game.ground(cx, cy)
+                if g is None:
+                    continue
+                ox, oy = cx * s - x0, cy * s - y0
+                to = slice(max(0, ox), min(n, ox + s)), slice(max(0, oy), min(n, oy + s))
+                of = slice(to[0].start - ox, to[0].stop - ox), slice(to[1].start - oy, to[1].stop - oy)
+                high[to] = g.level[of].astype(np.int32) * level - np.where(g.water[of], level // 3, 0)        # water lies a little below its banks
+                what[to] = art.columns(g, game.cfg.z_sea, mapview.laid_on(game, cx, cy))[of]
+                for (lx, ly), p in g.plants.items():
+                    if 0 <= lx + ox < n and 0 <= ly + oy < n and not g.water[lx, ly] and (p.x, p.y) not in game.gathered:
+                        plants[lx + ox, ly + oy] = p
+                for st in game.structures(cx, cy):
+                    x = game.x + (st.x - game.x + game.cfg.world_voxels_x // 2) % game.cfg.world_voxels_x - game.cfg.world_voxels_x // 2 \
+                        if game.cfg.wrap_x else st.x
+                    if (x, st.y, st.kind, st.w) not in seen:
+                        seen.add((x, st.y, st.kind, st.w))
+                        houses.append((x - x0, st.y - y0, st))
+        ground = int(high[r, r])
+        wall = np.zeros((n, n), np.int32)                 # 0 land, else 1 + number of the house
+        built = self._build(houses, high, what, wall, w, r)
+        # from here on in the axes of the view: first index down right, second down left
+        spin = lambda m: np.rot90(m, self.turn) if self.turn else m
+        high, what, wall = spin(high), spin(what), spin(wall)
+        scene = {"r": r, "high": high, "what": what, "wall": wall, "plants": plants, "houses": built,
+                 "zero": int(high[r, r]) if wall[r, r] == 0 else ground}
+        scene["paint"] = self._paint_list(scene, rect, night)
+        if len(self._pieces) > 6000:
+            self._pieces.clear()
+            scene["paint"] = self._paint_list(scene, rect, night)
+        self._scene = key, scene
+        return scene
+
+    def _build(self, houses: list, high: np.ndarray, what: np.ndarray, wall: np.ndarray, w: int, r: int) -> list:
+        """Put streets, fields, walls and houses on the land. Houses in front of the party or around it are opened."""
+        n = len(high)
+        roles = list(mapview.ROLE_COLOUR)
+        order = {"yard": 0, "field": 1, "pond": 1, "wall": 2, "building": 3}
+        out = []
+        for x, y, st in sorted(houses, key=lambda q: order.get(q[2].kind, 1)):
+            at = slice(max(0, x), max(0, min(n, x + st.w))), slice(max(0, y), max(0, min(n, y + st.h)))
+            if at[0].start >= at[0].stop or at[1].start >= at[1].stop:
+                continue
+            land = what[at] >= 0
+            if st.kind == "yard":
+                what[at] = np.where(land, _COBBLE, what[at])
+            elif st.kind == "pond":
+                what[at] = np.where(land, _POND, what[at])
+            elif st.kind == "field":
+                labels = list(mapview._FIELD_COLOUR)
+                what[at] = np.where(land, _FIELD + (labels.index(st.label) if st.label in labels else 0), what[at])
+            elif st.kind == "wall" or st.ruined:
+                rise = int(w * _TOWN_WALL) if not st.ruined else int(w * 0.14)
+                high[at] = np.where(land, high[at] + rise, high[at])
+                what[at] = np.where(land, _RUIN if st.ruined else _BRICK, what[at])
+            else:
+                foot = int(high[at].max())
+                inside = x <= r < x + st.w and y <= r < y + st.h
+                da, db = self._to_view(np.arange(x, x + st.w)[:, None] - r, np.arange(y, y + st.h)[None, :] - r)
+                rise = (foot - high[r, r]) / w + _WALL         # a wall this high covers the party from so many rows away
+                hides = bool(((da + db > 0) & (abs(da - db) <= 1) & (da + db < 4 * rise)).any())
+                xs, ys = np.arange(at[0].start, at[0].stop) - x, np.arange(at[1].start, at[1].stop) - y
+                ring = np.minimum(np.minimum(xs, st.w - 1 - xs)[:, None], np.minimum(ys, st.h - 1 - ys)[None, :])
+                if inside or hides:
+                    high[at] = foot + np.where(ring == 0, int(w * _STUB), 0)
+                    what[at] = np.where(ring == 0, _PLASTER, _PLANKS)
+                else:
+                    role = st.role.split("_")[0]
+                    high[at] = foot + int(w * _WALL) + ring * max(2, int(w * _PEAK))
+                    what[at] = _ROOF + (roles.index(role) if role in roles else len(roles))
+                out.append((x, y, st, inside or hides, foot))
+                wall[at] = 0 if inside or hides else len(out)
+        return out
+
+    def _paint_list(self, scene: dict, rect: pygame.Rect, night: bool) -> list:
+        """What to blit for the land, from the back to the front: one list per diagonal row, with places on the screen."""
+        w, half, quarter = self.width, self.width // 2, self.width // 4
+        high, what, wall, r = scene["high"], scene["what"], scene["wall"], scene["r"]
+        n = len(high)
+        pad = np.pad(high, 1, mode="edge")
+        void = np.pad(what < 0, 1, mode="edge")
+        deep = high - int(w * LEVEL) * 3                    # where the known land ends, the blocks show a bit of their sides
+        front_l = np.where(void[1:-1, 2:], deep, pad[1:-1, 2:])
+        front_r = np.where(void[2:, 1:-1], deep, pad[2:, 1:-1])
+        back_l, back_r = pad[:-2, 1:-1], pad[1:-1, :-2]      # behind along the first axis: upper left; along the second: upper right
+        drop_l, drop_r = high - front_l, high - front_r
+        rims = (drop_l > 0) * 1 + (drop_r > 0) * 2 + (back_r > high) * 4 + (back_l > high) * 8 + (back_r < high) * 16 + (back_l < high) * 32
+        i, j = np.indices((n, n))
+        cx, cy = rect.w // 2, rect.h // 2
+        sx = (i - j) * half + cx - half
+        sy = (i + j - 2 * r) * quarter + cy - quarter - (high - scene["zero"])
+        scene["sx"], scene["sy"], scene["drops"] = sx, sy, (drop_l, drop_r)
+        lowest = sy + half + np.maximum(np.maximum(drop_l, drop_r), 0)
+        show = (what >= 0) & (sx > -w) & (sx < rect.w) & (sy < rect.h) & (lowest > 0)
+        rows: list[list] = [[] for _ in range(2 * n - 1)]
+        level = max(4, int(w * LEVEL))
+        fixed = self._spots(n)
+        for a, b in np.argwhere(show).tolist():
+            k, x, y = int(what[a, b]), int(sx[a, b]), int(sy[a, b])
+            spot, row = int(fixed[a, b]), rows[a + b]
+            house = int(wall[a, b])
+            for right, drop in ((0, int(drop_l[a, b])), (1, int(drop_r[a, b]))):
+                if drop <= 0:
+                    continue
+                left = x + half * right
+                other = (wall[a + 1, b] if a + 1 < n else 0) if right else (wall[a, b + 1] if b + 1 < n else 0)
+                if house and other != house:                # the eaves, and the wall of the house below them
+                    along = (b if right else a)
+                    style = 3 if self._door(scene, a, b, right) else (4 if night else 2) if along % 2 else 1
+                    row.append((self._side(k, right, spot, drop, style), (left, y)))
+                    continue
+                drop = min(drop, 40 * level)
+                done = 0
+                while done < drop:                          # tall cliffs are stacked from pieces of one level
+                    part = min(level, drop - done) if not house and k != _BRICK else drop - done
+                    row.append((self._side(k, right, spot, part), (left, y + done)))
+                    done += part
+            row.append((self._top(k, spot, int(rims[a, b])), (x, y)))
+        return rows
+
+    def _spots(self, n: int) -> np.ndarray:
+        """Which of the 64 pieces of its texture a column shows. It belongs to the place on the map, not on the screen."""
+        x, y = np.arange(n) + self.game.x - n // 2, np.arange(n) + self.game.y - n // 2
+        spots = x[:, None] % 8 + y[None, :] % 8 * 8
+        return np.rot90(spots, self.turn) if self.turn else spots
+
+    def _door(self, scene: dict, a: int, b: int, right: int) -> bool:
+        """The door is in the middle of the side towards the lower left."""
+        if right:
+            return False
+        house = scene["wall"][a, b]
+        line = np.flatnonzero(scene["wall"][:, b] == house)
+        return len(line) > 2 and a == line[len(line) // 2]
+
+    # --------------------------------------------------------------- drawing ----
+    def _cell(self, scene: dict, gx: int, gy: int) -> tuple[int, int] | None:
+        """Where a voxel column is in the turned field of view."""
+        game, r = self.game, scene["r"]
+        dx, dy = gx - game.x, gy - game.y
+        if game.cfg.wrap_x:
+            w = game.cfg.world_voxels_x
+            dx = (dx + w // 2) % w - w // 2
+        a, b = self._to_view(dx, dy)
+        return (a + r, b + r) if abs(a) <= r and abs(b) <= r else None
+
+    def draw(self, screen: pygame.Surface, rect: pygame.Rect) -> None:
+        game, w = self.game, self.width
+        scene = self._survey(rect)
+        self._rect = rect
+        canvas = screen.subsurface(rect)
+        canvas.fill((10, 10, 14))
+        high, sx, sy, n = scene["high"], scene["sx"], scene["sy"], len(scene["high"])
+        stand: dict[int, list] = {}
+        glow = []
+
+        def put(cell, image, lift: int = 0, size: int = 0, ring=None, order: int = 1):
+            a, b = cell
+            foot = int(sx[a, b]) + w // 2, int(sy[a, b]) + w // 4
+            if not (-w < foot[0] < rect.w + w and -w < foot[1] < rect.h + 3 * w):
+                return foot
+            ahead = max(int(high[min(n - 1, a + 1), b]), int(high[a, min(n - 1, b + 1)]))
+            row = a + b + (1 if ahead <= high[a, b] else 0)      # feet may reach over the blocks in front, if these are no higher
+            stand.setdefault(row, []).append((a + b, order, image, foot, lift, size, ring))
+            return foot
+
+        r = scene["r"]
+        x0, y0 = game.x - r, game.y - r
+        gates = self._landmarks(scene, put, x0, y0, n)
+        small = w < 32
+        for (px, py), p in scene["plants"].items():
+            a, b = self._to_view(px - r, py - r)
+            a, b = a + r, b + r
+            tall = p.kind in ("tree", "fungus_tree")
+            if small and not tall or scene["wall"][a, b] or scene["what"][a, b] in (_PLANKS, _BRICK, _RUIN, _PLASTER):
+                continue
+            size = w * 5 // 4 if tall else w * 3 // 4
+            image = art.plant(p, size)
+            if image is None:
+                continue
+            if tall and (self._hides(scene, a, b) or any(0 <= a + b - i - j <= 5 and abs(a - i - b + j) <= 2 for i, j in gates)):
+                image = art.faded(image)
+            put((a, b), image, 0, size * 3 // 5 if tall else 0, None, 0)
+        side = game.cfg.embark_size * game.cfg.chunk_size
+        for cell_y in range(y0 // side, (y0 + n - 1) // side + 1):
+            for cell_x in range(x0 // side, (x0 + n - 1) // side + 1):
+                for (gx, gy), c in game.creatures_in_cell((cell_x, cell_y)).items():
+                    cell = self._cell(scene, gx, gy)
+                    if cell is None:
+                        continue
+                    size = max(18, w)
+                    image = art.creature(c.species, size, bool(c.x & 1))
+                    ring = mapview.creature_colour(c) if c.kind != "animal" else None
+                    foot = put(cell, image if image is not None else c, 0, 0 if ring else size * 3 // 5, ring)
+                    if ring:
+                        glow.append((ring, foot, size))
+        lead = next((c for c in [game.character, *game.party] if c is not None and c.alive and c.look), None)
+        size = max(28, w)
+        hero = art.figure(lead.look, size) if lead is not None else None
+        if hero is None:
+            hero = pygame.Surface((size, size), pygame.SRCALPHA)
+            pygame.draw.circle(hero, (244, 200, 72), (size // 2, size * 3 // 5), size // 4)
+        put((r, r), hero, 0, 0, (250, 206, 84), 2)
+
+        if game.cursor is not None:
+            cell = self._cell(scene, *game.cursor)
+        rows = scene["paint"]
+        for k in range(len(rows) + 1):
+            if k < len(rows) and rows[k]:
+                canvas.fblits(rows[k])
+            if game.cursor is not None and cell is not None and k == sum(cell):
+                x, y = int(sx[cell]), int(sy[cell])
+                pygame.draw.polygon(canvas, (255, 246, 200), [(x + w // 2, y), (x + w - 1, y + w // 4), (x + w // 2, y + w // 2 - 1), (x, y + w // 4)],
+                                    2 if w > 16 else 1)
+            for _depth, _order, image, foot, lift, shade, ring in sorted(stand.get(k, ()), key=lambda q: (q[0], q[1])):
+                if shade:
+                    dark = art.shadow(shade)
+                    canvas.blit(dark, dark.get_rect(center=foot))
+                if ring is not None:
+                    self._ring(canvas, ring, foot, max(size if image is hero else 0, max(18, w)))
+                if isinstance(image, pygame.Surface):
+                    canvas.blit(image, (foot[0] - image.get_width() // 2, foot[1] - image.get_height() + image.get_height() // 9 - lift))
+                elif callable(image):
+                    image(canvas, foot)
+                else:
+                    pygame.draw.circle(canvas, mapview.creature_colour(image), (foot[0], foot[1] - w // 4), w // 4)
+        self._signs(canvas, scene)
+        dark = int((1.0 - game.clock.light) * 170)
+        if dark > 0:
+            veil = pygame.Surface(rect.size, pygame.SRCALPHA)
+            veil.fill((8, 10, 30, dark))
+            canvas.blit(veil, (0, 0))
+            for colour, foot, n_ in glow:
+                self._ring(canvas, colour, foot, n_)
+        self._party(canvas, scene, hero, size)
+        self._rose(canvas)
+
+    def _hides(self, scene: dict, a: int, b: int) -> bool:
+        """Whether a tree on this spot would cover the party or the front of a house."""
+        da, db = a - scene["r"], b - scene["r"]
+        if 0 < da + db <= 4 and abs(da - db) <= 1:
+            return True
+        wall = scene["wall"]
+        return any(wall[a - i, b - j] for i, j in ((1, 0), (0, 1), (1, 1), (2, 1), (1, 2)) if a >= i and b >= j)
+
+    @staticmethod
+    def _ring(canvas: pygame.Surface, colour: tuple, foot: tuple[int, int], size: int) -> None:
+        box = pygame.Rect(0, 0, size * 0.84, size * 0.42)
+        box.center = foot
+        pygame.draw.ellipse(canvas, (20, 14, 10), box.inflate(2, 2), max(2, size // 14 + 1))
+        pygame.draw.ellipse(canvas, colour, box, max(1, size // 18))
+
+    def _party(self, canvas: pygame.Surface, scene: dict, hero: pygame.Surface, size: int) -> None:
+        """The leader again in full light. Where something stands in front, only the golden outline shows."""
+        r, w = scene["r"], self.width
+        foot = int(scene["sx"][r, r]) + w // 2, int(scene["sy"][r, r]) + w // 4
+        at = foot[0] - size // 2, foot[1] - size + size // 9
+        high, front = scene["high"], False
+        for k in range(1, 7):
+            for i, j in ((k, k), (k, k - 1), (k - 1, k)):
+                if r + i < len(high) and r + j < len(high) and high[r + i, r + j] - high[r, r] > (i + j) * w // 4 + w // 8:
+                    front = True
+        rim = art.outline(hero)
+        if front:
+            outline = pygame.Surface((size + 2, size + 2), pygame.SRCALPHA)
+            for dx, dy in ((0, 1), (2, 1), (1, 0), (1, 2)):
+                outline.blit(rim, (dx, dy))
+            outline.blit(art.outline(hero, (1, 1, 1)), (1, 1), special_flags=pygame.BLEND_RGBA_SUB)
+            canvas.blit(outline, (at[0] - 1, at[1] - 1))
+        else:
+            self._ring(canvas, (250, 206, 84), foot, size)
+            for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+                canvas.blit(rim, (at[0] + dx, at[1] + dy))
+            canvas.blit(hero, at)
+        mapview.draw_pointer(canvas, foot[0], at[1] - 3)
+
+    def _landmarks(self, scene: dict, put, x0: int, y0: int, n: int) -> list:
+        """Ways down and waystones; returns where the ways down are."""
+        gates = []
+        game, v, w = self.game, self.game.cfg.voxels_per_tile, self.width
+        tiles = {(game.wrap(x) // v, y // v) for x in (max(x0, 0) if not game.cfg.wrap_x else x0, x0 + n - 1) for y in (y0, y0 + n - 1)
+                 if game.wrap(x) is not None}
+        for gx, gy in game.entrances_in(tiles):
+            cell = self._cell(scene, gx, gy)
+            if cell is not None:
+                gates.append(cell)
+                put(cell, lambda canvas, foot: self._gate(canvas, foot), 0, 0, None, -1)
+        for q in {id(q): q for tile in tiles for q in game.quests.dens(tile)}.values():
+            cell = self._cell(scene, *game.quests.den_of(q))
+            if cell is not None:                            # where a quest leads: the sign floats above the spot
+                pet = art.creature(q.look, max(18, w)) if q.look else None
+                if pet is not None:
+                    put(cell, pet, 0, w * 3 // 5)
+                put(cell, lambda canvas, foot: mapview.draw_quest(canvas, (foot[0], foot[1] - w * 5 // 4), max(7, w // 4)), 0, w * 3 // 5, None, 2)
+        for tx, ty in tiles:
+            stone = game.stones.in_tile(tx, ty) if 0 <= ty < game.cfg.height else None
+            cell = self._cell(scene, *stone.position) if stone is not None else None
+            if cell is not None:
+                awake = stone.id in game.stones.touched
+                put(cell, lambda canvas, foot, awake=awake: mapview.draw_waystone(
+                    canvas, pygame.Rect(foot[0] - w // 2, foot[1] - w + w // 8, w, w), awake), 0, w * 3 // 5, None, 0)
+        return gates
+
+    def _gate(self, canvas: pygame.Surface, foot: tuple[int, int]) -> None:
+        """A stair into the ground in a frame of stone."""
+        w = self.width * 5 // 4
+        def ring(k, sink=0):
+            return [(foot[0] + dx * k, foot[1] + dy * k / 2 + sink) for dx, dy in ((0, -1), (1, 0), (0, 1), (-1, 0))]
+        for k, colour in ((w * 0.78, (30, 26, 28)), (w * 0.75, (156, 150, 148)), (w * 0.60, (92, 88, 90)), (w * 0.56, (10, 8, 12))):
+            pygame.draw.polygon(canvas, colour, ring(k))
+        k = w * 0.56
+        for step in range(4):                               # steps leading down from the lower left
+            t, tone = step / 4.5, 150 - 32 * step
+            a, b = (foot[0] - k + k * t, foot[1] - k / 2 * t), (foot[0] + k * t, foot[1] + k / 2 - k / 2 * t)
+            c = k / 4.5
+            pygame.draw.polygon(canvas, (tone, tone - 4, tone - 2), [a, (a[0] + c * 0.7, a[1] - c * 0.35), (b[0] + c * 0.7, b[1] - c * 0.35), b])
+
+    def _signs(self, canvas: pygame.Surface, scene: dict) -> None:
+        """A board above every inn, shop and temple."""
+        w, r = self.width, scene["r"]
+        for x, y, st, is_open, foot in scene["houses"]:
+            board = art.sign(st.role, 36 if w > 32 else 26 if w > 16 else 18) if st.role else None
+            if board is None:
+                continue
+            a, b = self._to_view(x + (st.w - 1) / 2 - r, y + (st.h - 1) / 2 - r)
+            up = foot - scene["zero"] + (0 if is_open else int(w * _WALL) + (min(st.w, st.h) // 2) * int(w * _PEAK))
+            px = (a - b) * (w // 2) + self._rect.w // 2
+            py = (a + b) * (w // 4) + self._rect.h // 2 - up - board.get_height() // 2
+            canvas.blit(board, board.get_rect(center=(int(px), int(py))))
+
+    def _rose(self, canvas: pygame.Surface) -> None:
+        """Where north is."""
+        c = canvas.get_width() - 34, 34
+        pygame.draw.circle(canvas, (24, 20, 18), c, 25)
+        pygame.draw.circle(canvas, (150, 124, 70), c, 25, 2)
+        font = pygame.font.SysFont("dejavusans,arial", 12, bold=True)
+        for name, step in zip("NESW", _COMPASS):
+            a, b = self._to_view(*step)
+            at = c[0] + (a - b) * 15, c[1] + (a + b) * 9
+            if name == "N":
+                pygame.draw.line(canvas, (244, 200, 72), c, (c[0] + (a - b) * 7, c[1] + (a + b) * 4), 3)
+            mark = font.render(name, True, (255, 220, 120) if name == "N" else (170, 160, 144))
+            canvas.blit(mark, mark.get_rect(center=at))
+
+    # ---------------------------------------------------------------- clicks ----
+    def voxel_at(self, pos: tuple[int, int]) -> tuple[int, int]:
+        """The column whose block is seen at this place of the screen: the frontmost one that covers it."""
+        game, w = self.game, self.width
+        if self._scene is None:
+            return game.x, game.y
+        scene = self._scene[1]
+        r = scene["r"]
+        px, py = pos[0] - self._rect.x, pos[1] - self._rect.y
+        x = (px + 0.5 - scene["sx"]) / (w / 2) - 1          # -1 to 1 across the block
+        dy = py + 0.5 - scene["sy"]
+        depth = np.maximum(np.where(x < 0, *scene["drops"]), 0)
+        hit = np.argwhere((scene["what"] >= 0) & (abs(x) < 1) & (dy >= abs(x) * w / 4) & (dy < (2 - abs(x)) * w / 4 + depth))
+        if not len(hit):
+            return game.x, game.y
+        a, b = max(hit.tolist(), key=sum)
+        dx, dy = self._to_map(a - r, b - r)
+        return game.x + dx, game.y + dy
