@@ -1,11 +1,11 @@
-"""Demo: a day in town and a night outside.  python -m worldgen.play --seed 7 --danger 4"""
+"""Demo: a day in town, a night outside, new land and a portal.  python -m worldgen.play --seed 7 --danger 4"""
 from __future__ import annotations
 
 import argparse
 
 from .. import WorldConfig, generate_world
 from ..rpg import create_party
-from . import GameClock, ServiceBook, ShopError, camp, settlement_tier
+from . import Frontier, GameClock, PortalNetwork, ServiceBook, ShopError, camp, settlement_tier
 
 
 def main() -> None:
@@ -50,6 +50,38 @@ def main() -> None:
     if night.ambush:
         result = night.encounter(party).run()
         print(f"  The fight ends after {result.rounds} rounds: {result.winner} win.")
+    explore(world, party, clock, site)
+
+
+def explore(world, party, clock, site) -> None:
+    """Walk out of the home cell, then take a portal if this world has two cities."""
+    frontier = Frontier(world, None, clock)
+    net = PortalNetwork(world, clock, frontier)
+    here = net.at(site)
+    v = world.config.voxels_per_tile
+    x, y = here.arrival if here else (site.x * v + v // 2, site.y * v + v // 2)
+    frontier.start(x, y)
+    print(f"\n{clock}: the party leaves {site.name} and walks east.")
+    for _ in range(2):
+        x = frontier.rect(frontier.here)[2]
+        clock.advance(frontier.side)
+        crossing = frontier.move(x, y)
+        print(f"  {crossing.text}  [cell {crossing.cell}, level given: {crossing.record.level or 'wild'}]")
+    if here is None or not net.destinations(here):
+        print("  This world has no second city to open a portal to.")
+        return
+    net.attune(here)
+    print(f"\nPortal of {here.name}:")
+    for r in net.destinations(here, party):
+        print(f"  {r['name']:16} {r['distance']:5.1f} tiles  {r['toll']:4} gold  {'attuned' if r['attuned'] else 'linked'}")
+    for m in party.members:
+        m.gold += 50
+    try:
+        for line in net.travel(party, here, net.destinations(here)[0]["id"]).log:
+            print(" ", line)
+    except ShopError as err:
+        print(" ", err)
+    print(f"  {clock}: {frontier.summary()}")
 
 
 if __name__ == "__main__":

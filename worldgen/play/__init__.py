@@ -10,8 +10,16 @@
     night = camp(party, clock, world=world, tile=(tx, ty), danger=3)   # outside: may be ambushed
     if night.ambush:
         fight = night.encounter(party)
+
+    frontier = Frontier(world, sim, clock)    # the cells of the game: calculated when the party gets there
+    frontier.start(gx, gy)
+    crossing = frontier.move(gx, gy)          # after every step; a Crossing when the party enters another cell
+    net = PortalNetwork(world, clock, frontier)
+    jump = net.travel(party, net.in_tile(tx, ty), destination)   # toll, game time, arrival in the other city
 """
 from .clock import DAWN, DAY, DUSK, NIGHT, PHASES, GameClock
+from .explore import EXPLORE_RULES, CellRecord, Crossing, ExploreRules, Frontier
+from .portals import PORTAL_RULES, Jump, Portal, PortalNetwork, PortalRules
 from .rest import MANA_REGEN, REST_RULES, Ambush, RestResult, RestRules, ambush_chance, camp, mana_regen, sleep
 from .services import CITY_ROOMS, ROOMS, Inn, Room, ServiceBook, Services, services_for, settlement_tier
 from .shops import (SHOP_KINDS, Receipt, Shop, ShopError, ShopKind, pay, pool_gold, share_gold, shop_kind_of,

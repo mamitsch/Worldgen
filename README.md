@@ -182,7 +182,50 @@ if night.ambush:                            # Überfall: night.ambush.creatures,
 - **Schlaf.** Wie in Wizardry kommt Ausdauer schnell zurück (4 Stunden), Zauberpunkte je Stunde und Reich nach der Startklasse (Magier 3,3,2,2,2,3 für Feuer, Wasser, Luft, Erde, Geist, Göttlich; Priester 2,2,3,3,2,3; Alchemist 3,2,3,3,2,2; Psioniker 2,2,2,2,4,2; Bischof 1,1,1,1,3,3; alle anderen 1; Faerie +1, Lizardman -1, Vitalität ab 16 +1), im Zimmer und in der Suite alle über Nacht. Trefferpunkte kommen langsam: im Lager etwa ein Viertel pro Nacht, im Gemeinschaftsraum die Hälfte, im Zimmer alles. Gift und Krankheit verhindern die Heilung; die Suite der Städte kuriert beides. Wer abends einkehrt, schläft bis 7 Uhr.
 - **Überfall.** Draußen wird jede Stunde gewürfelt: 2 % plus 1 % je Monsterstufe des Orts (höchstens 12 %), nachts das Anderthalbfache, plus 10 %, wenn feindliche Kreaturen in der Nähe wach sind. Dann greift deren Rudel an, sonst ein Rudel aus der Fauna der Kachel (nachts eher Untote). Die Größe des Trupps richtet sich nach Monsterstufe und Gruppengröße (Summe der Monsterstufen höchstens 0,6 je Schläfer und Stufe), in der Startzelle also ein bis drei schwache Gegner. Wer nicht rechtzeitig aufwacht, beginnt den Kampf schlafend. Alle Zahlen stehen in `RestRules`.
 - **Läden.** Das Sortiment kommt zur Laufzeit aus `worldgen.rpg.items`: Dorf (Gemischtwaren mit Grundausstattung, Heiltränken und Munition), Stadt (dazu Waffen, Rüstungen, Alchemist), Großstadt (dazu Bogner und Magieladen, alle Stufen). Preis = `Item.value` mal Aufschlag (Dorf 1,25, Stadt 1,1, Großstadt 1,0), Ankauf zur Hälfte, beides um bis zu 8 % je nach Persönlichkeit der Figur. Läden haben eine eigene Kasse, füllen Verbrauchsware täglich auf und bekommen wöchentlich neue Ware. Verfluchtes wird weder verkauft noch angekauft.
-- **Siedlungen.** `services_for` richtet sich nach `Site.rank` und setzt Gasthaus und Läden in die Gebäude aus `worldgen.layout.service_buildings`. Großstädte haben einen Platz für ein Portal.
+- **Siedlungen.** `services_for` richtet sich nach `Site.rank` und setzt Gasthaus und Läden in die Gebäude aus `worldgen.layout.service_buildings`. Großstädte haben ein Portal, siehe nächster Abschnitt.
+
+## Neue Zellen erkunden und Portale
+
+Eine Zelle ist ein Startgebiet (`embark_size` x `embark_size` Regionskacheln) auf einem festen Raster über den
+ganzen Planeten. Berechnet wird nur, wohin die Gruppe kommt. `worldgen/play/explore.py` führt darüber Buch,
+`worldgen/play/portals.py` verbindet die Städte.
+
+```python
+from worldgen.play import Frontier, PortalNetwork
+
+frontier = Frontier(world, sim, clock)      # sim: LifeSim oder None; clock: GameClock
+frontier.start(gx, gy)                      # Heimatzelle mit der Startstufe
+crossing = frontier.move(gx, gy)            # nach jedem Schritt; None, solange die Gruppe in ihrer Zelle bleibt
+if crossing:                                # Crossing: .cell, .new, .calculated, .direction, .places, .text, .record
+    log(crossing.text)                      # "The party enters unexplored land to the east. ..."
+frontier.blocked(gx, gy)                    # True jenseits des Nord- und Südrands; Ost-West läuft um
+frontier.wake(cell); frontier.area(cell)    # Zelle in Sichtweite berechnen und beleben; ihr Area-Objekt
+frontier.level_of(cell); frontier.danger_at(gx, gy)       # Stufe der Zelle; Monsterstufe einer Säule
+frontier.explored, frontier.known, frontier.summary()     # betreten / berechnet
+frontier.to_dict(); frontier.load(data)     # Spielstand, zusammen mit LifeSim.state()
+
+net = PortalNetwork(world, clock, frontier)
+here = net.near(gx, gy) or net.in_tile(tx, ty)            # das Portal, an dem die Gruppe steht
+net.attune(here)                            # berühren, kostenlos; danach ist es von überall erreichbar
+net.destinations(here, party)               # Zeilen: id, name, distance, toll, attuned, linked, realm, affordable
+jump = net.travel(party, here, city_id)     # Jump: .position (dort steht die Gruppe jetzt), .cost, .crossing, .log
+```
+
+- **Übertritt.** Tritt die Gruppe über den Rand ihrer Zelle, wird die nächste berechnet, der Lebenssimulation
+  übergeben und zur Zelle der Gruppe. Höchstens `ExploreRules.active_cells` (9) Zellen sind wach; die am
+  längsten nicht benutzten schlafen ein und wachen genau so wieder auf, wie sie eingeschlafen sind.
+- **Naht.** Der Boden einer Zelle hängt nur vom Seed und ihrer Lage ab, deshalb passt eine neue Zelle an jeden
+  vorhandenen Nachbarn, egal welche zuerst berechnet wurde: Voxel, Flüsse, Gebäude über die Grenze, und die
+  Monsterstufe, die am Rand jeder Zelle die Wildnisstufe des Landes ist.
+- **Stufe neuer Zellen.** Die Heimatzelle hat `start_level`. Mit jeder Zelle Abstand steigt die Stufe um
+  `ExploreRules.level_step` (1,5), bis sie die Wildnisstufe des Landes erreicht; ab dort ist eine Zelle
+  einfach Wildnis. Die Stufe wird bei der ersten Berechnung festgelegt und bleibt.
+- **Portale.** Jede Großstadt hat eines (Gebäude mit der Rolle `portal`). Ein Portal muss einmal zu Fuß
+  berührt werden, das der Startstadt gilt als berührt, sobald das Spiel `attune` ruft. Zwischen berührten
+  Portalen kostet ein Sprung 10 Gold plus 1 Gold je Weltkachel für die ganze Gruppe und dauert 10 Minuten.
+  Ohne Berührung erreichbar, zum doppelten Preis, sind die Hauptstadt des eigenen Reichs, Handelspartner und
+  das nächste Portal; verfeindete Reiche (Ansehen unter -50) sperren diese Verbindungen. Die Ankunft
+  berührt das Zielportal. Zahlen in `PortalRules`.
 
 ## Maßstab (wie Dwarf Fortress)
 
