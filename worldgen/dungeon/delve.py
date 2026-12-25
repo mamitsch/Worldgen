@@ -44,7 +44,7 @@ STEP_MINUTES, SEARCH_MINUTES, LOCK_MINUTES = 1, 10, 5
 SEARCH_RADIUS = 2
 SEARCH_BONUS = 20                 # looking on purpose is easier than noticing in passing
 WANDER_CHANCE = 0.012             # per step
-FULL_PARTY = 6                    # encounters are sized for this many; smaller parties meet fewer monsters
+FULL_PARTY = 6                    # encounters are sized for this many; smaller parties meet fewer monsters, see ``pack_scale``
 BOSS_HP, TITAN_HP = 1.5, 2.5      # times the hit points of a unique monster
 TITAN_ACTIONS = (0, 8)            # a titan acts twice a round, and a third time from the later level
 TITAN_AIM = 1.5                   # percent per level that its blows hit more often: armour alone does not stop it
@@ -156,10 +156,20 @@ def _scaled(t: MonsterTemplate, hp: float, damage: float) -> MonsterTemplate:
     return replace(t, hp=times(t.hp, hp), attacks=tuple(replace(a, damage=times(a.damage, damage)) for a in t.attacks))
 
 
-def spawn_pack(pack: Pack, rng, party_size: int = FULL_PARTY, share: float = 1.0) -> list:
+def pack_scale(living: int, members: int | None = None) -> float:
+    """What part of a full pack comes for a party. The heads fall more slowly than the party does (three meet
+    seven tenths, not half), so that each of a small party earns more: experience is shared among the living.
+    Two exceptions keep it survivable: a lone hero meets a sixth, and the fallen of a party make its packs smaller in step."""
+    living = clamp(living, 1, FULL_PARTY)
+    members = clamp(members or living, living, FULL_PARTY)
+    full = (members / FULL_PARTY) ** 0.5 if members > 1 else 1 / FULL_PARTY
+    return full * living / members
+
+
+def spawn_pack(pack: Pack, rng, party_size: int = FULL_PARTY, share: float = 1.0, members: int | None = None) -> list:
     """The monsters of an encounter as groups for ``Encounter``, the nearest first. A boss with followers
-    stands behind them."""
-    scale = share * clamp(party_size, 1, FULL_PARTY) / FULL_PARTY
+    stands behind them. ``party_size`` counts the living, ``members`` all of the party."""
+    scale = share * pack_scale(party_size, members)
     groups = []
     names = ([pack.name] if pack.kind in (UNIQUE, BOSS) else []) + list(pack.lieutenants)
     for i, (key, level, count) in enumerate(pack.groups):
@@ -564,7 +574,7 @@ class Delve:
         return self._start_fight(f.packs[room.id])
 
     def _start_fight(self, pack: Pack, share: float = 1.0) -> list[Note]:
-        groups = spawn_pack(pack, self.rng, len(self.alive), share)
+        groups = spawn_pack(pack, self.rng, len(self.alive), share, len(self.members))
         self.fight = Encounter(self.party, groups, rng=random.Random(self.rng.getrandbits(48)),
                                dark=pack.kind != BOSS)          # a boss's hall is lit
         self.fight.flee_bonus = BOSS_RETREAT * (pack.kind == BOSS)
