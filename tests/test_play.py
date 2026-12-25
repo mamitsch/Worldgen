@@ -474,3 +474,106 @@ def test_mana_returns_by_starting_class_outside_a_good_bed(party):
         mage.sp[realm] = [0, 60]
     sleep(party, GameClock(), safe=True, quality=4.0)        # private room: everything is back by morning
     assert all(cur == top for cur, top in mage.sp.values())
+
+
+# ----------------------------------------------------- death and defeat ----
+def test_temple_raises_the_dead_for_gold(party):
+    from worldgen.play import Temple
+    town, village = services_for(None, place("town")), services_for(None, place("village"))
+    assert isinstance(town.temple, Temple) and services_for(None, place("city")).temple and village.temple is None
+    assert any(r["service"] == "temple" for r in town.listing())
+    pip = party.members[3]
+    with pytest.raises(ShopError, match="alive"):
+        town.temple.raise_dead(party, pip)
+    pip.level = 3
+    pip.die()
+    vit = pip.attributes["vit"]
+    assert town.temple.listing(party) == [
+        {"index": 3, "name": "Pip", "level": 3, "price": 300, "affordable": True}]
+    for m in party.members:
+        m.gold = 90
+    r = town.temple.raise_dead(party, pip)
+    assert pip.alive and pip.hp >= pip.max_hp // 2 and pip.attributes["vit"] == vit - 1
+    assert r.gold == 300 == sum(r.shares.values()) and total_gold(party) == 60
+    pip.die()
+    assert not town.temple.listing(party)[0]["affordable"]
+    with pytest.raises(ShopError, match="costs 300"):
+        town.temple.raise_dead(party, pip)
+    assert not pip.alive and total_gold(party) == 60
+
+
+def test_defeat_brings_the_party_to_the_last_settlement_for_half_its_gold(world, party):
+    from worldgen.play import defeat
+    homes = [s for s in world.sites if settlement_tier(s)]
+    clock = GameClock(22 * 60)
+    book = ServiceBook(world, clock)
+    book.visit(homes[-1])
+    party.members[0].add_condition(R.STONED, R.PERMANENT)
+    for m in party.members[1:]:
+        m.die()
+    d = defeat(party, book, tile=(0, 0))
+    assert d.services.settlement == homes[-1].id and d.tile == (homes[-1].x, homes[-1].y)
+    assert d.gold_lost == 600 == total_gold(party) and len(d.raised) == 3
+    assert all(m.alive and m.can_act and m.hp >= m.max_hp // 2 for m in party.members)
+    assert clock.minutes == 30 * 60 and clock.is_quiet
+    for i in range(20):                                       # the first camp after a defeat is left alone
+        c = GameClock.from_dict(clock.to_dict())
+        assert not camp(party, c, danger=20, world=world, tile=d.tile, rng=random.Random(i)).interrupted
+    fresh = ServiceBook(world, GameClock())
+    fresh.load(book.to_dict())
+    assert fresh.last_visit == homes[-1].id and fresh.clock.quiet_until == clock.quiet_until
+    lost = ServiceBook(world, GameClock())                     # never visited a town: the nearest one
+    assert defeat(party, lost, tile=(homes[0].x, homes[0].y)).tile == (homes[0].x, homes[0].y)
+    empty = ServiceBook(SimpleNamespace(sites=[], config=world.config), GameClock())
+    d = defeat(party, empty, tile=(0, 0))
+    assert d.services is None and d.tile is None
+
+
+def test_a_beaten_new_party_recovers_without_gold(world, party):
+    """Even broke and beaten three times over, a night or two in the free stables makes it fit again."""
+    from worldgen.play import defeat
+    clock = GameClock()
+    book = ServiceBook(world, clock)
+    book.visit(next(s for s in world.sites if settlement_tier(s)))
+    for m in party.members:
+        m.gold = 0
+    for _ in range(3):
+        for m in party.members:
+            m.die()
+        d = defeat(party, book)
+        nights = 0
+        while any(m.hp < m.max_hp for m in party.members):
+            d.services.inn.stay(party, clock, "stable")
+            nights += 1
+        assert nights <= 2
+    assert all(m.alive and m.can_act for m in party.members)
+
+
+def test_at_most_one_ambush_per_night_and_about_even_odds_at_worst(world, party):
+    tile = next((s.x, s.y) for s in world.sites)
+    hit = 0
+    for i in range(400):
+        for m in party.members:
+            m.conditions.clear()
+        c = GameClock(21 * 60)
+        r = camp(party, c, danger=20, world=world, tile=tile, rng=random.Random(i))
+        if r.interrupted:
+            hit += 1
+            again = camp(party, c, hours=r.remaining_hours, danger=20, world=world, tile=tile, rng=random.Random(i))
+            assert not again.interrupted and r.hours + again.hours == 8
+    assert 160 < hit < 240
+
+
+def test_shop_shows_what_the_party_can_afford_together(party):
+    shop = services_for(None, place("town")).shop("weapons")
+    sil = party.members[1]
+    for m in party.members:
+        m.gold = 60
+    alone = {r["key"]: r for r in shop.listing(sil)}["long_sword"]
+    pooled = {r["key"]: r for r in shop.listing(sil, party)}["long_sword"]
+    assert 60 < pooled["price"] <= 240
+    assert not alone["affordable"] and pooled["affordable"] and pooled["needs_pool"]
+    r = shop.buy(party, sil, "long_sword")
+    assert r.shares["Sil"] == 60 and sum(r.shares.values()) == r.gold and "Brenna" in r.text
+    party.members[0].gold = 1000
+    assert "chip" not in shop.buy(party, party.members[0], "cudgel").text

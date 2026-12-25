@@ -24,5 +24,6 @@ from .rest import MANA_REGEN, REST_RULES, Ambush, RestResult, RestRules, ambush_
 from .services import CITY_ROOMS, ROOMS, Inn, Room, ServiceBook, Services, services_for, settlement_tier
 from .shops import (SHOP_KINDS, Receipt, Shop, ShopError, ShopKind, pay, pool_gold, share_gold, shop_kind_of,
                     total_gold)
+from .temple import TEMPLE_RULES, Defeat, Temple, TempleRules, defeat
 
 __all__ = [n for n in dir() if not n.startswith("_")]

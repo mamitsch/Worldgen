@@ -48,9 +48,9 @@ class Structure:
 # Buildings set aside for services, by the rank of a living place. Another package (inns, shops, portals)
 # fills them; here they only get their place. Villages, farms and mines of rank "hamlet" have none.
 ROLES = {"village": ("inn", "shop_general"),
-         "town": ("inn", "shop_general", "shop_weapons", "shop_armor", "shop_alchemist"),
+         "town": ("inn", "shop_general", "shop_weapons", "shop_armor", "shop_alchemist", "temple"),
          "city": ("inn", "shop_general", "portal", "shop_weapons", "shop_armor", "shop_alchemist", "shop_fletcher",
-                  "shop_magic")}
+                  "shop_magic", "temple")}
 _KEEP = {"throne hall", "keep", "sanctum", "temple", "treasury", "crypt", "royal tomb", "ley tap", "engine hall",
          "reliquary", "brood chamber", "command post"}
 _SPARE = ("armory", "forge", "barracks", "library", "cloister", "shrine", "refectory", "well")   # used when a place is small
@@ -63,7 +63,13 @@ def _roles(site, plan) -> dict[int, str]:
     free = sorted((r for r in plan.rooms if r.kind not in _KEEP),
                   key=lambda r: (r.kind in _SPARE, r.kind in ("market", "meeting hall"), abs(r.level),
                                  (r.center[0] - c) ** 2 + (r.center[1] - c) ** 2, r.id))
-    return {r.id: role for r, role in zip(free, wanted)}
+    roles = {}
+    holy = [r for r in plan.rooms if r.kind == "temple"]
+    if "temple" in wanted and holy:                  # the people's own temple serves, if they built one
+        roles[min(holy, key=lambda r: (abs(r.level), r.id)).id] = "temple"
+        wanted = tuple(w for w in wanted if w != "temple")
+    roles.update((r.id, role) for r, role in zip(free, wanted))
+    return roles
 
 
 def site_structures(world, site) -> list[Structure]:
