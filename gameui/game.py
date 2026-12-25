@@ -18,7 +18,7 @@ from . import combat
 from worldgen import rpg
 from worldgen.play import (Frontier, GameClock, Journey, ServiceBook, ShopError, Strongholds, TravelError, Waystone,
                            Waystones, teachers_of, camp, gather, plan_route, supplies, total_gold)
-from worldgen.quests import CULL, FETCH, HUNT, LETTER, RESCUE, STRAY, QuestBook
+from worldgen.quests import CULL, GOODS, HUNT, LETTER, ORE, PLANTS, RESCUE, STRAY, QuestBook
 from worldgen.sim import LifeSim
 from worldgen.dungeon import BOSS, DungeonBook, dungeon_sites, trial_site
 
@@ -595,6 +595,8 @@ class Game:
         for n in notes:
             if n.text and n.kind != "wall":
                 self.say(n.text)
+            if n.kind == "gather":
+                self.quests.gathered([(key, pieces) for key, pieces, _who in n.data["items"]])
         self.quests.check()
         d = self.delve
         if d is None:
@@ -1128,6 +1130,7 @@ class Game:
 
     def _gathered(self, take) -> None:
         self.gathered.update(take.used)
+        self.quests.gathered([(it.key, n) for it, n, _who in take.items])
         self.revision += 1
         self.pass_time(take.minutes)
         self.refresh()
@@ -1142,6 +1145,7 @@ class Game:
             return
         take = gather.mine(self.rpg, self.world, self.x, self.y, self.mined, self.clock)
         self.mined.update(take.used)
+        self.quests.gathered([(it.key, n) for it, n, _who in take.items])
         self.pass_time(take.minutes or 5)
         self.refresh()
         self.say(take.text)
@@ -1324,12 +1328,14 @@ class Game:
         if q.kind == "defend" and q.giver in self.keeps.holds:
             way = self.quests.way(self.tile_xy, q.tile)
             return self.keeps.report(q.giver)["text"] + (f" Go {way}." if way else " The party is there.")
-        have = self.quests.carried(q, self.rpg) if q.kind == FETCH else 0
+        have = self.quests.carried(q, self.rpg) if q.kind in GOODS else 0
         if q.kind != LETTER and self.quests.ready(q, self.rpg):
             return ("Done. " if q.done else f"The party has all {q.count}. ") + "Collect the reward " + (
                 f"from {q.person.split(',')[0]} in" if q.person else "at the quest board of") + f" {self._whereabouts(payer)}."
-        text = f"{have} of {q.count} in the packs. " if q.kind == FETCH else "Found. Lead them out. " if q.kind == RESCUE and q.progress \
+        text = f"{have} of {q.count} {'gathered' if q.kind in (ORE, PLANTS) else 'in the packs'}. " if q.kind in GOODS else "Found. Lead them out. " if q.kind == RESCUE and q.progress \
             else f"{q.progress} of {q.count} {'slain' if q.kind == CULL else 'done'}. " if q.count > 1 and q.kind != RESCUE else ""
+        if q.kind in (ORE, PLANTS) and q.tile == self.tile_xy:
+            return text + ("Search (F) shows where to dig (B)." if q.kind == ORE else "Search (F) shows what grows here, Gather (G) picks it.")
         if q.kind in (HUNT, STRAY) and q.tile == self.tile_xy and self.delve is None and self.journey is None:
             steps, dx, dy = self.quests.gap(q, self.x, self.y)
             text += f"{'The den' if q.kind == HUNT else q.name} is {steps} steps {direction(dx, dy)}."

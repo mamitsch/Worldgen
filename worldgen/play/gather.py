@@ -97,7 +97,8 @@ def seams(world, x: int, y: int, deep: int, around: int = 0, mined=()) -> list[S
     return sorted(out, key=lambda q: (max(abs(q.dx), abs(q.dy)), q.depth, q.mineral))
 
 
-def _too_hard(who, skill: str, level: int) -> bool:
+def too_hard(who, skill: str, level: int) -> bool:
+    """Whether something of this level is beyond a gatherer."""
     return level > who.level + MASTERY or not chance_of(ability(who, skill), difficulty(level))
 
 
@@ -116,7 +117,7 @@ def mine(party, world, x: int, y: int, mined, clock) -> Take:
     here = seams(world, x, y, reach(party), 0, mined)
     if not here:
         return Take("There is no ore within reach under this ground. Search (F) tells where to dig.")
-    seam = next((q for q in here if not _too_hard(who, "mining", ITEM_BY_KEY[ORE_OF[q.mineral][0]].level)), None)
+    seam = next((q for q in here if not too_hard(who, "mining", ITEM_BY_KEY[ORE_OF[q.mineral][0]].level)), None)
     if seam is None:
         return Take(f"There is {here[0].mineral.replace('_', ' ')} below, but it is beyond the skill of {who.name}.")
     rng = py_rng("mine", world.config.seed, *seam.id, clock.minutes)
@@ -125,7 +126,7 @@ def mine(party, world, x: int, y: int, mined, clock) -> Take:
     n = 1 + min(5, seam.volume // 8) + rng.randint(0, 1 + who.skill("mining") // 25)
     well = rng.randint(1, 100) <= chance_of(ability(who, "mining"), difficulty(level))
     n = n if well else n // 2
-    found = [(main, n)] + [(k, n // 3) for k in more if not _too_hard(who, "mining", ITEM_BY_KEY[k].level)]
+    found = [(main, n)] + [(k, n // 3) for k in more if not too_hard(who, "mining", ITEM_BY_KEY[k].level)]
     learned = practise(who, "mining", level, rng)
     minutes = DIG_MINUTES + MINUTES_PER_LEVEL * seam.depth
     items = _share(party, found)
@@ -149,7 +150,7 @@ def pick(party, plants: list, danger: float, seed: int, clock) -> Take:
     want = material_of(plants[0][2])
     who = best_crafter(party, "herbalism")
     level = ITEM_BY_KEY[want].level
-    if _too_hard(who, "herbalism", level):
+    if too_hard(who, "herbalism", level):
         return Take(f"{ITEM_BY_KEY[want].name} grows here, but {who.name} does not know how to gather it. It takes more Herbalism.")
     rng = py_rng("pick", seed, *plants[0][:2], clock.minutes)
     spots = [p for p in plants if material_of(p[2]) == want][:1 + who.skill("herbalism") // 20]
@@ -159,7 +160,7 @@ def pick(party, plants: list, danger: float, seed: int, clock) -> Take:
         key = want
         if want != "fibre" and grade_at(danger) > 1 and rng.randint(1, 100) <= RARE_HERB:
             rare = of_grade("herb", pick_grade(danger, rng))
-            key = want if _too_hard(who, "herbalism", ITEM_BY_KEY[rare].level) else rare
+            key = want if too_hard(who, "herbalism", ITEM_BY_KEY[rare].level) else rare
         found[key] = found.get(key, 0) + (rng.randint(1, 100) <= chance)
     learned = practise(who, "herbalism", max((ITEM_BY_KEY[k].level for k in found)), rng)
     items = _share(party, list(found.items()))
@@ -231,7 +232,7 @@ def work_node(party, node: Node, rng) -> tuple[Take, bool]:
     """Gather from a node. (what came of it, whether it is used up): beyond the gatherer it stays."""
     who = best_crafter(party, node.skill)
     it = ITEM_BY_KEY[node.material]
-    if _too_hard(who, node.skill, it.level):
+    if too_hard(who, node.skill, it.level):
         return Take(f"{it.name}. It is beyond the skill of {who.name}: it takes {'Mining' if node.skill == 'mining' else 'Herbalism'} "
                     f"{max(0, difficulty(it.level) - 20)} and level {it.level - MASTERY}."), False
     well = rng.randint(1, 100) <= chance_of(ability(who, node.skill), difficulty(it.level))

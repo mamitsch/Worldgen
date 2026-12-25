@@ -8,6 +8,8 @@ the creatures of the land, the dungeons and the other settlements within reach o
 * ``clear``: beat the next boss of a dungeon, and with it the three floors above,
 * ``letter``: carry a letter to another settlement, which pays on arrival,
 * ``fetch``: bring so many pieces of an item, such as pelts or venom glands,
+* ``ore`` and ``plants``: dig up ore or gems, gather herbs or fibre. Shops sell these as well, so only what the party
+  gathers itself after it took the quest counts (``gathered``),
 * ``relic``: bring back a thing that lies in a chest of a dungeon.
 
 Now and then somebody in a settlement needs help as well (``people``). They ask for what no board would print:
@@ -47,8 +49,10 @@ import numpy as np
 
 from .core import py_rng
 from .data import fauna
+from .data.reagents import BY_KEY as MATERIAL
 from .dungeon.delve import monster_template, pack_scale, party_level
 from .dungeon.gen import BOSS_EVERY, dungeon_sites, site_floors, unique_name
+from .play import gather
 from .play.clock import GameClock
 from .play.services import settlement_tier
 from .play.shops import ShopError
@@ -61,7 +65,9 @@ from .rpg.monsters import MonsterTemplate
 from .rpg.rules import xp_share
 from .stages.danger import HEADS, dry_land, heads_of, landmass
 
-HUNT, CULL, CLEAR, LETTER, FETCH, RELIC = BOARD_KINDS = ("hunt", "cull", "clear", "letter", "fetch", "relic")
+HUNT, CULL, CLEAR, LETTER, FETCH, RELIC, ORE, PLANTS = BOARD_KINDS = ("hunt", "cull", "clear", "letter", "fetch", "relic", "ore", "plants")
+GOODS = (FETCH, ORE, PLANTS)                     # quests that ask for pieces of an item
+_CRAFT = {ORE: ("mining", ("ore", "gem")), PLANTS: ("herbalism", ("herb", "fibre"))}       # skill it takes, families of material
 STRAY, RESCUE = "stray", "rescue"
 PEOPLE_KINDS = (STRAY, RESCUE, HUNT)
 _PETS = (("dog", "attack_dog", ("Bramble", "Rusk", "Old Tom", "Button", "Ash")), ("goat", "mountain_goat", ("Clover", "Thistle", "Butter", "Nettle")),
@@ -90,19 +96,23 @@ class QuestRules:
     cull_around: int = 1                         # tiles around the target tile that count as well
     # rewards: gold = base + per level; experience in ordinary monsters of the quest's level
     gold: tuple[tuple[str, int, int], ...] = ((HUNT, 40, 25), (CULL, 30, 20), (CLEAR, 80, 50), (LETTER, 15, 5),
-                                                 (FETCH, 20, 5), (RELIC, 60, 35), (STRAY, 20, 15), (RESCUE, 80, 45))
+                                                 (FETCH, 20, 5), (ORE, 20, 8), (PLANTS, 20, 8), (RELIC, 60, 35), (STRAY, 20, 15), (RESCUE, 80, 45))
     goods_price: float = 1.2                     # of the value of the goods, on top; a shop pays half of it
     fetch: tuple[int, int] = (3, 6)              # pieces
+    gather: tuple[int, int] = (6, 10)            # pieces of ore or plants; half of it for things worth more than ``dear``
+    dear: int = 25
+    common: float = 0.1                          # least share of a material among what its skill finds in the target tile
+    prospects: int = 3                           # tiles a board looks at for ore or plants; each takes a moment
     gold_per_hour: float = 2.0                   # of the way a letter goes
     monsters: tuple[tuple[str, int], ...] = ((HUNT, 8), (CULL, 6), (CLEAR, 15), (LETTER, 3),
-                                                (FETCH, 4), (RELIC, 10), (STRAY, 5), (RESCUE, 13))
+                                                (FETCH, 4), (ORE, 4), (PLANTS, 4), (RELIC, 10), (STRAY, 5), (RESCUE, 13))
     # urgent quests, by kind: chance; the days follow the distance (``QuestBook._days``), and the gold is better
     urgent: tuple[tuple[str, float], ...] = ((HUNT, 0.4), (CULL, 0.4), (CLEAR, 0.0), (LETTER, 0.6),
-                                              (FETCH, 0.3), (RELIC, 0.0), (STRAY, 0.5), (RESCUE, 0.5))
+                                              (FETCH, 0.3), (ORE, 0.3), (PLANTS, 0.3), (RELIC, 0.0), (STRAY, 0.5), (RESCUE, 0.5))
     urgent_days: int = 5
     urgent_gold: float = 1.5
     item_chance: tuple[tuple[str, float], ...] = ((HUNT, 0.35), (CULL, 0.0), (CLEAR, 1.0), (LETTER, 0.0),
-                                                   (FETCH, 0.0), (RELIC, 0.5), (STRAY, 0.0), (RESCUE, 0.6))
+                                                   (FETCH, 0.0), (ORE, 0.0), (PLANTS, 0.0), (RELIC, 0.5), (STRAY, 0.0), (RESCUE, 0.6))
 
 
 QUEST_RULES = QuestRules()
@@ -125,7 +135,7 @@ class Quest:
     species: str = ""                  # hunt: what the monster is; stray: what has cornered the animal
     name: str = ""                     # what the monster, the animal or the leader of the lost party is called
     look: str = ""                     # stray: species whose picture the animal has
-    goods: str = ""                    # fetch: key of the item
+    goods: str = ""                    # fetch, ore, plants: key of the item
     foe_level: int = 0
     guards: int = 0                    # how many of its kind are with it
     den: tuple[int, int] | None = None             # voxel column of the den, once the party has been near
@@ -142,7 +152,7 @@ class Quest:
     @property
     def done(self) -> bool:
         """The deed is done; only letters and goods are never done before they are handed over."""
-        return self.kind not in (LETTER, FETCH) and self.progress >= self.count
+        return self.kind not in (LETTER, *GOODS) and self.progress >= self.count
 
 
 @dataclass
@@ -400,6 +410,39 @@ class QuestBook:
                    f"Where they come from does not matter."
             return self._quest(FETCH, site, max(1, round(wild)), party, rng, gold=round(self.rules.goods_price * item.value * count),
                                title=f"Bring {count} x {item.name}", text=text, tile=tile, goods=item.key, count=count)
+        return None
+
+    def _ore(self, site, party, level, land, rng, notices) -> Quest | None:
+        return self._material(ORE, site, party, level, land, rng, notices)
+
+    def _plants(self, site, party, level, land, rng, notices) -> Quest | None:
+        return self._material(PLANTS, site, party, level, land, rng, notices)
+
+    def _material(self, kind: str, site, party, level, land, rng, notices) -> Quest | None:
+        """Something that lies or grows in a tile nearby and that the best gatherer of the party is up to."""
+        r, (skill, families) = self.rules, _CRAFT[kind]
+        living = [m for m in party.members if m.alive]
+        if not living:
+            return None
+        who, taken = gather.best_crafter(living, skill), {q.goods for q in self.open + notices}
+        for tile in self._wilds(site, level, land, rng, notices, above=0)[:r.prospects]:
+            found = [(MATERIAL[k], share) for k, share, _skill in gather.found_in(self.world, *tile, gather.reach(living))
+                     if MATERIAL[k].family in families]
+            total = sum(share for _, share in found)
+            pool = [m for m, share in found if share >= r.common * total and m.key not in taken and not gather.too_hard(who, skill, m.level)]
+            if not pool:
+                continue
+            m = rng.choice(pool)
+            count = rng.randint(*r.gather)
+            count = count if m.value <= r.dear else (count + 1) // 2
+            wild = float(self.world.fields["wild_level"][tile[1], tile[0]])
+            who_asks = rng.choice(("The smith", "A caravan", "The masons' guild") if kind == ORE else ("The apothecary", "The temple", "A healer") if m.family == "herb"
+                                  else ("A weaver", "A rope maker", "A caravan"))
+            text = f"{who_asks} needs {count} pieces of {m.name.lower()}. {'It lies in the ground of' if kind == ORE else 'It grows in'} " \
+                   f"{self._region(tile)}, {self.way((site.x, site.y), tile)} of here, but any other place will do. " \
+                   f"The party has to {'dig it up' if kind == ORE else 'gather it'} itself. Goods from a shop do not count."
+            return self._quest(kind, site, max(1, round(wild)), party, rng, gold=round(r.goods_price * m.value * count),
+                               title=f"{'Dig up' if kind == ORE else 'Gather'} {count} x {m.name}", text=text, tile=tile, goods=m.key, count=count)
         return None
 
     def _below(self, site, level, land, rng, notices, kind: str, pick):
@@ -661,12 +704,21 @@ class QuestBook:
     # -------------------------------------------------------------- reward ----
     @staticmethod
     def carried(q: Quest, party) -> int:
-        """Pieces of the wanted goods that the living carry and do not wear."""
-        return sum(m.count(q.goods) for m in party.members if m.alive)
+        """Pieces of the wanted goods that the living carry and do not wear. Of ore and plants only what they gathered for it."""
+        n = sum(m.count(q.goods) for m in party.members if m.alive)
+        return min(n, q.progress) if q.kind in _CRAFT else n
+
+    def gathered(self, items) -> None:
+        """The party has dug or picked something. ``items``: (item key, pieces). A piece counts for one quest, the oldest first."""
+        for key, n in items:
+            for q in self.open:
+                if q.kind in _CRAFT and q.goods == key:
+                    used = min(n, q.count - q.progress)
+                    q.progress, n = q.progress + used, n - used
 
     def ready(self, q: Quest, party) -> bool:
         """Whether only the way to the one who pays is left."""
-        return q.done or q.kind == LETTER or q.kind == FETCH and self.carried(q, party) >= q.count
+        return q.done or q.kind == LETTER or q.kind in GOODS and self.carried(q, party) >= q.count
 
     def fulfilled(self, q: Quest, site, party) -> bool:
         """Whether this settlement pays for the quest now."""
@@ -679,7 +731,7 @@ class QuestBook:
         """Item key -> pieces that quests ask for, so that nobody sells them by accident."""
         out: dict[str, int] = {}
         for q in self.open:
-            if q.kind == FETCH:
+            if q.kind in GOODS:
                 out[q.goods] = out.get(q.goods, 0) + q.count
         return out
 
@@ -715,7 +767,7 @@ class QuestBook:
         alive = [m for m in party.members if m.alive]
         if not alive:
             raise ShopError("Nobody is left to take the reward.")
-        left = q.count if q.kind == FETCH else 0
+        left = q.count if q.kind in GOODS else 0
         for m in alive if left else ():
             left -= m.take(q.goods, left) if left else 0
         log = [f"{q.title}: done. The party receives {self.reward(q, party)}."]

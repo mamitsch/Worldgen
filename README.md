@@ -282,6 +282,7 @@ quests.subscribe(lambda q, was: ...)            # "taken", "done", "paid", "fail
 | `clear` | den nächsten unbesiegten Boss eines Dungeons besiegen |
 | `letter` | einen Brief in eine andere Siedlung bringen, bezahlt wird dort |
 | `fetch` | Monsterteile abliefern (Felle, Giftdrüsen ...), egal woher sie stammen; `Sell all trophies` behält sie zurück |
+| `ore`, `plants` | Erz und Edelsteine graben, Kräuter und Fasern sammeln, nur was die Gruppe kann; es zählt nur, was sie nach der Annahme selbst sammelt, denn Läden verkaufen dasselbe |
 | `relic` | einen Gegenstand aus einer Truhe eines Dungeons holen; ist der Boss darunter tot, liegt er in dessen Hort |
 | `stray` | nur von Leuten: ein entlaufenes Tier finden, oft in Bedrängnis |
 | `rescue` | nur von Leuten: eine verschollene Gruppe in einem Dungeon finden und hinausführen |
