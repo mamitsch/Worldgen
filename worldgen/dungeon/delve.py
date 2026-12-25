@@ -50,7 +50,7 @@ TITAN_ACTIONS = (0, 8)            # a titan acts twice a round, and a third time
 TITAN_AIM = 1.5                   # percent per level that its blows hit more often: armour alone does not stop it
 TITAN_RESOLVE, LEADER_RESOLVE = 60, 25      # percent per round to throw off sleep, paralysis and fear
 BOSS_RETREAT = 25                 # percent added to the chance to run: a boss does not leave its hall
-REFILL_DAYS = 7                   # so long after its monsters were slain a room has new ones
+REFILL_HOURS = 1                  # so many hours per danger tier of the land after its monsters were slain a room has new ones
 BOSS_RETURN_DAYS = 7              # a boss is back after this many days per danger tier of its land, for those who have not beaten it
 CONTENTS = 2                      # raise it when a seed fills its floors differently, see ``Delve._restock``
 POISON_STEPS = 40                 # poison of traps and fountains wears off after this many steps or rounds
@@ -1083,8 +1083,9 @@ class Delve:
 
     def enter(self, depth: int | None = None) -> list[Note]:
         """Come into the dungeon, or back into it. Behind every third floor waits a boss: a party that has beaten
-        one starts at the portal behind it, and the floors above are closed to it. The floors down to the next boss
-        have to be fought through again from the start (``_restart``). What was found and opened stays so.
+        one starts at the portal behind it, and the floors above are closed to it. Whoever left without beating
+        the next boss, on foot or after a defeat, starts at the top of its three floors, where cleared rooms stay empty
+        for a while (``_refill``). What was found and opened stays so.
 
         ``depth`` puts the party on the first stair of a floor instead and leaves the monsters as they are."""
         self.over = None
@@ -1098,22 +1099,10 @@ class Delve:
             text = f"The portal takes the party to the last hall of {self.dungeon.name}. Nothing is left to fight here."
         elif self.closed:
             text = f"The portal takes the party to floor {self.depth} of {self.dungeon.name}."
+        for d in range(self.closed + 1, min(self.closed + BOSS_EVERY, self.dungeon.depth) + 1):
+            self.state[d].warned.clear()
         return [Note("enter", text, {"depth": self.depth, "portal": self.closed > 0})] \
-            + (self._refill() if depth else self._restart())
-
-    def _restart(self) -> list[Note]:
-        """The monsters of the floors between the party and its next boss are back in their rooms."""
-        back = False
-        for depth in range(self.closed + 1, min(self.closed + BOSS_EVERY, self.dungeon.depth) + 1):
-            f, st = self.dungeon.floor(depth), self.state[depth]
-            st.warned.clear()
-            slain = {r for r in st.cleared if r in f.packs and r != f.boss}
-            st.cleared -= slain
-            for r in slain:
-                st.slain_at.pop(r, None)
-            back = back or bool(slain)
-            self._boss_returns(depth)
-        return [Note("refilled", "The dark has filled again: new monsters have moved in.", {"rooms": []})] if back else []
+            + self._refill()
 
     def _boss_returns(self, depth: int) -> None:
         """A boss others have slain is back after ``BOSS_RETURN_DAYS`` for every danger tier of the land, and its
@@ -1133,8 +1122,9 @@ class Delve:
             st.inspected.pop(c, None)
 
     def _refill(self) -> list[Note]:
-        """On arrival at a floor: rooms whose monsters died ``REFILL_DAYS`` ago have new ones. For bosses see
-        ``_boss_returns``. Chests stay empty. Without a clock nothing changes."""
+        """On arrival at a floor: rooms whose monsters died ``REFILL_HOURS`` per danger tier ago have new
+        ones. A floor does not fill while the party stays on it. Chests stay empty. For bosses see
+        ``_boss_returns``. Without a clock nothing changes."""
         if self.clock is None:
             return []
         self._boss_returns(self.depth)
@@ -1143,7 +1133,7 @@ class Delve:
         back = []
         for room in sorted(st.cleared):
             since = st.slain_at.setdefault(room, now)     # an old save does not know when: count from today
-            if room != f.boss and room in f.packs and (here is None or room != here.id) and now - since >= REFILL_DAYS * MINUTES_PER_DAY:
+            if room != f.boss and room in f.packs and (here is None or room != here.id) and now - since >= REFILL_HOURS * self.dungeon.danger * 60:
                 back.append(room)
         for room in back:
             st.cleared.discard(room)

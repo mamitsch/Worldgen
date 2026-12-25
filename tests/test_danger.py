@@ -204,7 +204,7 @@ def test_every_start_leads_somewhere(worlds):
 
 def test_cleared_rooms_fill_again_but_bosses_stay_dead(world):
     from worldgen.dungeon import Delve
-    from worldgen.play.clock import MINUTES_PER_DAY, GameClock
+    from worldgen.play.clock import GameClock
     clock = GameClock()
     d = site_dungeon(world, next(s for s in world.sites if s.kind == "lair"))
     delve = Delve(d, rpg.create_party([("Ada", "human", "fighter")], seed=1), clock=clock)
@@ -212,16 +212,16 @@ def test_cleared_rooms_fill_again_but_bosses_stay_dead(world):
     delve.depth = 3
     delve.here.cleared |= set(floor.packs)
     delve.here.slain_at = {r: clock.minutes for r in floor.packs}
-    clock.advance(6 * MINUTES_PER_DAY)
+    clock.advance(60 * d.danger - 1)          # an hour for every danger tier
     delve.enter(3)
     assert delve.here.cleared == set(floor.packs)
     saved = delve.to_dict()
-    clock.advance(MINUTES_PER_DAY)
+    clock.advance(1)
     again = Delve(d, delve.party, clock=clock).load(saved)
     assert "refilled" in [n.kind for n in again.enter(3)]
     entry = floor.room_at(*floor.up)
     assert again.here.cleared == {floor.boss} | ({entry.id} & set(floor.packs) if entry else set())
-    for s in saved["floors"].values():                    # a save from before: the days count from now on
+    for s in saved["floors"].values():                    # a save from before: the hours count from now on
         s.pop("slain_at")
     old = Delve(d, delve.party, clock=clock).load(saved)
     assert "refilled" not in [n.kind for n in old.enter(3)]
