@@ -392,6 +392,11 @@ Plan und Architektur stehen im Dokument "Weltgenerator: Plan und Architektur".
   `wizardry_share` stellen das ein.
 
 
+- **Schwache Rudel am Start.** Eine Zelle mit eigener Stufe bis 2 (die Startzelle) hat mindestens
+  `starter_packs` (10) feindliche Rudel der Stufen 1 und 2, auch in der Wüste. Sie stehen auf dem zahmsten
+  freien Boden, mindestens 32 Voxel vom Startpunkt und nie am Zellrand, die Nähte bleiben also gleich.
+  Besteht die Zelle fast nur aus Wasser oder Stadt, können es weniger sein.
+
 ## Lebenssimulation: wandernde Tiere und Monster
 
 Der Generator sagt, wer in einer Zelle lebt. `worldgen/sim` sagt, wo sie jetzt sind. Die Simulation
@@ -421,7 +426,7 @@ Ansehen im Terminal: `python -m worldgen.sim --seed 7 --ticks 400 --every 100 --
 - **Kreaturen.** Jede bewertet pro Tick die neun Voxelsäulen um sich und nimmt die beste. Pflanzenfresser
   gehen dem Futter nach und der Gefahr aus dem Weg, Jäger folgen der Beutewitterung und reißen Beute bis
   zu ihrer eigenen Stufe, Rudel halten zusammen. Satte Pflanzenfresser füllen ihr Rudel wieder auf, aber
-  nie über die erzeugte Größe; ein ganz ausgelöschtes Rudel kommt nicht zurück. Futter und Jagd gibt es
+  nie über die erzeugte Größe. Futter und Jagd gibt es
   bisher nur an der Oberfläche, in Wasser, Luft und Höhlen streifen die Kreaturen nur.
 - **Wie weit sie streifen** steht je Art in `data/behavior.py` (`roam`, in Voxeln um den erzeugten
   Standort): Konstrukte bewachen ihren Platz (3), Rehe ziehen durch ihren Wald (20), ein Drache
@@ -429,6 +434,10 @@ Ansehen im Terminal: `python -m worldgen.sim --seed 7 --ticks 400 --every 100 --
   der Gruppe: scheue fliehen, feindliche kommen bis `chase` Voxel über ihren Streifradius hinaus nach,
   niemand tritt auf das Feld der Gruppe. Zur Laufzeit stellen `SimConfig.roam_scale`,
   `monster_roam_scale`, `pace_scale` und `overrides` (Art oder Kreaturentyp) das um.
+- **Rückkehr.** Drei Spieltage nach dem letzten Verlust (`respawn_days`, 0 = nie) stehen die fehlenden
+  Mitglieder eines Rudels wieder an ihrem alten Standort, sobald die Gruppe mehr als 30 Voxel entfernt ist.
+  Herden gleichen kleine Verluste weiter durch Geburten aus und kommen nur zurück, wenn keines mehr lebt.
+  `advance(minutes, night, max_ticks=15)` kürzt lange Zeitspannen ab, zählt die Zeit dafür aber voll.
 - **Tag und Nacht.** Jede Art hat `active` (`day`, `night`, `any`): Pflanzenfresser sind tagsüber
   unterwegs, Untote, Wölfe, Eulen, Werwesen und Spinnen nachts. Außerhalb ihrer Zeit bewegen sie sich
   nur ein Viertel so oft und bemerken die Gruppe erst auf halbe Entfernung. Die Simulation hat keine
