@@ -100,6 +100,7 @@ class MonsterTemplate:
     xp: int = 10
     immune: tuple[str, ...] = ()
     crit_immune: bool = False
+    deathless: bool = False              # boss or unique: a killing blow is only a grievous wound
     regeneration: int = 0
 
     # ------------------------------------------------------------------ derive
@@ -279,6 +280,10 @@ class Monster(Actor):
     @property
     def crit_immune(self) -> bool:
         return self.template.crit_immune
+
+    @property
+    def deathless(self) -> bool:
+        return self.template.deathless
 
     def castable(self) -> list[Spell]:
         return [s for s in (get_spell(k) for k in self.template.spells) if self.mana >= s.cost]

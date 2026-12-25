@@ -27,7 +27,7 @@ from . import rules as R
 from .actor import Actor, AttackProfile, Condition
 from .items import ITEM_BY_KEY, Item
 from .loot import hand_out, roll_loot, stack_name
-from .magic import Event, apply_damage, cast, inflict, item_effect, wear_out
+from .magic import Event, apply_damage, cast, grievous_wound, inflict, item_effect, kill, wear_out
 from .monsters import Monster, MonsterTemplate
 from .rules import DEFAULT_RULES, Dice, Rules, clamp
 from .spells import Spell, spell as get_spell
@@ -493,9 +493,11 @@ class Encounter:
                     helpless = target.helpless
                     if not helpless and rng.randint(1, 100) > chance:
                         self._say("miss", actor, target, text=f"{actor.name} {_verb(mode)} at {target.name} and misses.", detail=mode)
+                        self._parried(target, actor)
                         continue
                     if not helpless and rng.randint(1, 100) > self.penetrate_chance(actor, target, prof, mode):
                         self._say("glance", actor, target, text=f"{actor.name}'s blow glances off {target.name}.", detail=mode)
+                        self._parried(target, actor)
                         continue
                     dmg = prof.dice.roll(rng) + mode_dmg
                     if actor.skill("power_strike") and rng.randint(1, 100) <= actor.skill("power_strike") // 2:
@@ -512,25 +514,36 @@ class Encounter:
                         mult *= 2
                     dmg *= mult
                     self._say("hit", actor, target, dmg, f"{actor.name} {_verb(mode)} {target.name} for {dmg}.", mode)
-                    if prof.skill and actor.use_skill(prof.skill, rng, rules):
+                    if prof.skill and actor.is_worthy(target, rules) and actor.use_skill(prof.skill, rng, rules):
                         self._say("skill", actor, amount=1, text=f"{actor.name} improves in {prof.skill.replace('_', ' ')}.", detail=prof.skill)
                     crit = prof.crit - target.level // 2
-                    if crit > 0 and not getattr(target, "crit_immune", False) and rng.randint(1, 100) <= crit:
+                    critical = crit > 0 and not getattr(target, "crit_immune", False) and rng.randint(1, 100) <= crit
+                    if critical and not target.deathless:
                         target.die()
                         self._say("critical", actor, target, text=f"{actor.name} kills {target.name} with a single blow!")
                         self._say("death", actor, target, text=f"{target.name} dies.")
                         break
                     apply_damage(target, dmg, actor, self._ev, rng)
+                    if critical and target.alive:           # a boss: the blow goes deep, but not deep enough
+                        grievous_wound(target, dmg * (rules.wound_damage - 1), actor, self._ev, rng, rules)
                     if target.alive and prof.condition and rng.randint(1, 100) <= prof.chance:
                         r = clamp(target.resist(prof.realm) if prof.realm else 0, 0, 90)
                         if rng.randint(1, 100) > r:
                             inflict(target, prof.condition, PERMANENT_OR(prof.condition, rng), 1 + actor.level // 5,
                                     actor, self._ev)
-                    if target.is_character and target.alive and target.equipment.get("offhand") is not None \
-                            and target.equipment["offhand"].kind == "shield":
-                        target.use_skill("shield", rng, rules)
         if backstab:
             actor.cure(R.HIDDEN)
+
+    def _parried(self, target: Actor, attacker: Actor) -> None:
+        """A blow that did not get through is practice for the shield arm."""
+        if target.is_character and target.can_act and target.is_worthy(attacker, self.rules):
+            shield = target.equipment.get("offhand")
+            if shield is not None and shield.kind == "shield":
+                target.use_skill("shield", self.rng, self.rules)
+
+    def is_worthy_fight(self, actor: Actor) -> bool:
+        """Is anyone left on the other side the actor can still learn from?"""
+        return any(actor.is_worthy(t, self.rules) for t in self.foes_of(actor).standing)
 
     def _area_attack(self, actor: Actor, prof: AttackProfile, wanted) -> None:
         index = wanted if isinstance(wanted, int) else None
@@ -643,8 +656,7 @@ class Encounter:
             if p.get("kill"):
                 r = clamp(55 + t.resist(sp.realm) - 4 * cloud.power, 5, 97)
                 if self.rng.randint(1, 100) > r:
-                    t.die()
-                    ev.append(Event("death", cloud.caster, t, text=f"{t.name} dies in the {sp.name}."))
+                    kill(t, cloud.caster, ev, f"dies in the {sp.name}", self.rng, self.rules)
                 continue
             dmg = Dice.parse(p["dice"]).roll(self.rng, cloud.power)
             r = t.resist(sp.realm)
@@ -680,9 +692,10 @@ class Encounter:
                 return self._say("lost", actor, text=f"{actor.name} cannot play the {it.name}.")
             chance = clamp(40 + actor.skill("music") + actor.level * 2, 5, 97)
             ok = self.rng.randint(1, 100) <= chance
-            actor.use_skill("music", self.rng, self.rules)
             if not ok:
                 return self._say("fizzle", actor, text=f"{actor.name} plays a sour note.")
+            if self.is_worthy_fight(actor):
+                actor.use_skill("music", self.rng, self.rules)
         elif it.kind == "scroll":
             chance = clamp(50 + actor.skill("scribe") + actor.level * 3 - sp.level * 5, 5, 97)
             if self.rng.randint(1, 100) > chance:
@@ -724,10 +737,11 @@ class Encounter:
         if "hide" not in actor.abilities:
             return self._say("lost", actor, text=f"{actor.name} finds no cover.")
         chance = clamp(25 + actor.skill("ninjutsu") // 2 + actor.level * 2 + 2 * (actor.attr("spd") - 10), 5, 95)
-        actor.use_skill("ninjutsu", self.rng, self.rules)
         if self.rng.randint(1, 100) <= chance:
             actor.add_condition(R.HIDDEN, 4)
             self._say("hide", actor, text=f"{actor.name} slips into the shadows.")
+            if self.is_worthy_fight(actor) and actor.use_skill("ninjutsu", self.rng, self.rules):
+                self._say("skill", actor, amount=1, text=f"{actor.name} improves in ninjutsu.", detail="ninjutsu")
         else:
             self._say("lost", actor, text=f"{actor.name} fails to hide.")
 
@@ -749,8 +763,7 @@ class Encounter:
                 continue
             chance = clamp(50 + 5 * (actor.level - t.level) + actor.attr("pie"), 5, 95)
             if self.rng.randint(1, 100) <= chance:
-                t.die()
-                self._say("death", actor, t, text=f"{t.name} crumbles to dust.")
+                kill(t, actor, self._ev, "crumbles to dust", self.rng, self.rules)
             else:
                 self._say("resist", actor, t, text=f"{t.name} resists.")
 

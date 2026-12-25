@@ -624,6 +624,12 @@ Erfahrung je Monster. Bewusst nicht übernommen: die Paraden Block/Dodge/Guard, 
 Wechsel der Bischofs-Zauberstufen und die Manaregeneration je Reich (Rasten liegt in `worldgen/play/`).
 Die Wizardry-Namen sind Platzhalter wie im übrigen Projekt.
 
+**Bosse und Übung.** Bosse und einzigartige Monster (`MonsterTemplate.deathless`) sterben nicht am tödlichen
+Treffer, an Todeszaubern oder am Bannen: Sie erleiden eine schwere Wunde (dreifacher Schaden, bei Zaubern ein
+Fünftel der vollen Trefferpunkte) und sind einige Runden geschwächt, mit Kirijutsu länger. Skills wachsen nur
+durch erfolgreichen Gebrauch gegen Gegner, die höchstens zwei Stufen unter der Figur liegen
+(`Rules.worthy_levels`); der Schild übt an abgewehrten Schlägen, Schlösser und Fallen zählen je Erfolg doppelt.
+
 ## Gegenstände, Munition und Beute
 
 ```python

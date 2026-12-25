@@ -49,9 +49,20 @@ def resist_chance(target: Actor, caster: Actor, spell: Spell, power: int, base: 
     return clamp(v, 0, 95)
 
 
-def _kill(target: Actor, caster: Actor, ev: list, why: str):
+def kill(target: Actor, caster: Actor, ev: list, why: str, rng, rules: Rules = DEFAULT_RULES):
+    """Death by magic. A boss or unique monster takes a grievous wound instead."""
+    if target.deathless:
+        return grievous_wound(target, max(1, round(target.max_hp * rules.wound_share)), caster, ev, rng, rules)
     target.die()
     ev.append(Event("death", caster, target, text=f"{target.name} {why}."))
+
+
+def grievous_wound(target: Actor, amount: int, actor: Actor, ev: list, rng, rules: Rules = DEFAULT_RULES) -> None:
+    """What a killing blow does to a foe too mighty to die of it: heavy damage and a harm that hampers it."""
+    ev.append(Event("wound", actor, target, amount, f"{actor.name} wounds {target.name} grievously for {amount} more!"))
+    apply_damage(target, amount, actor, ev, rng)
+    if target.alive and R.WEAKENED not in target.immune:
+        inflict(target, R.WEAKENED, rules.wound_turns + actor.skill("kirijutsu") // 25, 1 + actor.level // 5, actor, ev)
 
 
 def apply_damage(target: Actor, amount: int, actor: Actor | None, ev: list, rng, what: str = "") -> int:
@@ -107,9 +118,12 @@ def cast(caster: Actor, spell: Spell, power: int, targets: list[Actor], rng, rul
             else:
                 ev.append(Event("fizzle", caster, None, 0, f"{caster.name}'s {spell.name} fizzles.", spell.key))
             return ev
-        for b in spell.books:
-            caster.use_skill(b, rng, rules)        # academic: no gain, kept for house rules
-        if caster.use_skill("oratory", rng, rules):
+        # words spoken outside a fight, or against weaklings, teach nothing
+        worthy = encounter is not None and encounter.is_worthy_fight(caster)
+        if worthy:
+            for b in spell.books:
+                caster.use_skill(b, rng, rules)    # academic: no gain, kept for house rules
+        if worthy and caster.use_skill("oratory", rng, rules):
             ev.append(Event("skill", caster, None, 1, f"{caster.name} improves in Oratory.", "oratory"))
     ev.append(Event("cast", caster, None, power, f"{caster.name} casts {spell.name}" + (f" (power {power})" if power > 1 else "") + ".", spell.key))
     kind = spell.kind
@@ -169,7 +183,7 @@ def cast(caster: Actor, spell: Spell, power: int, targets: list[Actor], rng, rul
                 if p.get("otherwise"):
                     inflict(t, p["otherwise"], 6, power + 1, caster, ev)
                 continue
-            _kill(t, caster, ev, "is banished" if p.get("kinds") else "is slain by magic")
+            kill(t, caster, ev, "is banished" if p.get("kinds") else "is slain by magic", rng, rules)
 
     elif kind == "heal":
         dice = Dice.parse(p["dice"])
@@ -292,7 +306,6 @@ def use_item_outside_combat(user, item, target: Actor | None = None, party=None,
         if "songs" not in user.abilities:
             raise ValueError(f"{user.name} cannot play the {it.name}")
         ok = rng.randint(1, 100) <= clamp(40 + user.skill("music") + user.level * 2, 5, 97)
-        user.use_skill("music", rng, rules)
         if not ok:
             return [Event("fizzle", user, None, text=f"{user.name} plays a sour note.", detail=it.key)]
     elif it.kind == "scroll" and sp is not None:

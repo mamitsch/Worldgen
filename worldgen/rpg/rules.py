@@ -152,6 +152,12 @@ class Rules:
     wake_chance: int = 25
     flee_base: int = 45
     skill_gain_divisor: int = 6             # chance to learn from use = (100 - skill) / divisor
+    worthy_levels: int = 2                  # practice counts against foes at most this many levels below
+    lessons_exploring: int = 2              # locks, traps and climbs are rare: each success teaches twice
+    # a killing blow or a deadly spell only wounds a boss or a unique monster
+    wound_damage: int = 3                   # the blow counts this many times
+    wound_share: float = 0.2                # share of its full hit points a deadly spell takes instead
+    wound_turns: int = 2                    # how long the wound hampers it, plus one per 25 Kirijutsu
 
 
 DEFAULT_RULES = Rules()
