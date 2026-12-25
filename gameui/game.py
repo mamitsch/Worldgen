@@ -26,6 +26,7 @@ from .party import Character, Item, default_party, view
 _WATER, _ICE = M.mid("water"), M.mid("ice")
 _RESOURCE_CLASSES = (M.ORE, M.GEM, M.MINERAL, M.ARCANE)
 _COMPASS = ("east", "south-east", "south", "south-west", "west", "north-west", "north", "north-east")
+PREPARE_WITHIN = 72                      # steps from a cell border at which the land beyond is calculated ahead
 TOWN_REACH = 30                          # steps from the nearest building within which the town screen opens
 MINUTES_PER_STEP = 1
 ACTIVE_CELLS = 9                        # cells the simulation keeps running around the party
@@ -116,6 +117,8 @@ class Game:
         self.grace = 0                                    # steps during which nothing pounces
         self.game_id = uuid.uuid4().hex                   # tells the saves of different parties apart
         self.owns_save = False                            # the save on disk is known to be this game's
+        self._prepared: tuple | None = None               # where ``prepare`` last found nothing left to do
+        self.on_wait = None                               # called with a line of text before a long calculation; set by the window
         self.saver = None                                 # called to save by itself, after a rest; set by the window
         self._save_due = False
         self.x, self.y = 0, 0
@@ -313,8 +316,45 @@ class Game:
         """Monster level of every cell calculated so far."""
         return {r.cell: r.level for r in self.frontier.known}
 
+    # ---------------------------------------------------- land ahead ----
+    def _missing(self, cell: tuple[int, int]) -> list[tuple[int, int]]:
+        """Chunks of a cell that are not calculated yet."""
+        rx, ry = self.frontier.region(cell)
+        e = self.cfg.embark_size
+        return [(rx + i, ry + j) for j in range(e) for i in range(e) if not self.world.has_chunk(rx + i, ry + j)]
+
+    def prepare(self) -> bool:
+        """Calculate one chunk of a cell the party may soon walk into, so that crossing over does not stop the game.
+
+        The window calls this between frames. It only fills the world's store of chunks: no cell is
+        recorded or woken by it, and chunks are the same in whatever order they are made. Returns
+        False when there is nothing to prepare."""
+        f = self.frontier
+        if f.here is None or self.delve is not None or self.journey is not None or self.creation is not None:
+            return False
+        if self._prepared == (f.here, self.x // 8, self.y // 8):
+            return False
+        x0, y0, x1, y1 = f.rect(f.here)
+        x, near = x0 + self.x % f.side, []
+        for cell in f.neighbours(f.here):
+            step = [(cell[k] - f.here[k] + n // 2) % n - n // 2 if k == 0 and self.cfg.wrap_x else cell[k] - f.here[k]
+                    for k, n in enumerate((f.cells_x, f.cells_y))]
+            gap = max({-1: x - x0, 0: 0, 1: x1 - x}[step[0]], {-1: self.y - y0, 0: 0, 1: y1 - self.y}[step[1]])
+            if gap <= PREPARE_WITHIN and not f.is_awake(cell):
+                near.append((gap, cell))
+        for _gap, cell in sorted(near):
+            missing = self._missing(cell)
+            if missing:
+                self.world.chunk(*missing[0])
+                return True
+        self._prepared = (f.here, self.x // 8, self.y // 8)       # look again some steps further on
+        return False
+
     def crossed(self, via: str = "walk") -> None:
         """Tell the frontier where the party is now; a new cell is calculated and announced."""
+        cell = self.frontier.cell_of(self.x, self.y)
+        if self.on_wait is not None and not self.frontier.is_awake(cell) and len(self._missing(cell)) > 2:
+            self.on_wait("The land ahead takes shape ...")
         crossing = self.frontier.move(self.x, self.y, via=via) if via != "portal" else None
         self._by_cell = None if crossing else self._by_cell
         if crossing is not None and crossing.text:
@@ -484,7 +524,6 @@ class Game:
         except ValueError as err:
             self.say(_sentence(err))
             return
-        self.say(f"{who.name} casts {row['name']}.")
         self.delve_notes(notes)
 
     def delve_walk(self, x: int, y: int) -> None:
@@ -883,8 +922,8 @@ class Game:
         if self._town_gap[0] != key:
             w = self.cfg.world_voxels_x
             best = (0, 0, 0)                              # a settlement without a layout is reached from anywhere
-            all_ = [s for s in self.world.structures(town.settlement) if s.kind == "building"]
-            for i, st in enumerate([s for s in all_ if s.level == 0] or all_):
+            # buildings below the ground count too: some peoples build their inn there
+            for i, st in enumerate(s for s in self.world.structures(town.settlement) if s.kind == "building"):
                 x = self.x + (st.x - self.x + w // 2) % w - w // 2 if self.cfg.wrap_x else st.x
                 dx = max(x - self.x, 0) + min(x + st.w - 1 - self.x, 0)
                 dy = max(st.y - self.y, 0) + min(st.y + st.h - 1 - self.y, 0)
@@ -1075,7 +1114,6 @@ class Game:
             except ValueError as err:
                 self.say(_sentence(err))
                 return
-            self.say(f"{c.name} casts {spell.name}.")
             self.delve_notes(notes)
             return
         try:
@@ -1086,7 +1124,7 @@ class Game:
         self.pass_time(1)
         for e in events:
             if e.kind == "utility":
-                self.say(f"{c.name} casts {spell.name}. {chosen.description.capitalize()}.")
+                self.say(f"{chosen.description.capitalize()}.")
             elif e.text:
                 self.say(e.text)
         self.refresh()
@@ -1217,6 +1255,7 @@ class Game:
                 break
         self.mode, self.cursor, self.world_cursor = "local", None, None
         self.crossed("travel")
+        self.book.arrive(*self.tile_xy)                   # after a defeat the party wakes in the town it saw last
         self.refresh()
         self.say(f"The party is in {self.place_name()}.")
         if journey.camps:
@@ -1245,6 +1284,11 @@ DELVE_ACTIONS = {"search": ("Search", "f"), "camp": ("Camp", "r"), "inspect ches
                  "force door": ("Force door", "h"), "ascend": ("Stairs up", "e"), "descend": ("Go down", "e")}
 
 
+# spell made for dungeons -> (button, hotkey)
+DELVE_SPELLS = {"detect_secret": ("Detect", "t"), "knock_knock": ("Knock", "k"), "divine_trap": ("Divine", "y"),
+                "levitate": ("Levitate", "l")}
+
+
 def road_actions() -> list[Action]:
     """The buttons during a halt on a journey."""
     return [Action("travel", "Travel on", "t", Game.travel), Action("halt", "Stop here", "x", Game.halt),
@@ -1266,7 +1310,9 @@ def delve_actions(game: Game) -> list[Action]:
     for row in game.delve.spells():
         if row["useful"] and row["power"] > best.get(row["spell"], {"power": 0})["power"]:
             best[row["spell"]] = row
-    out += [Action("spell", r["name"], "", lambda g, r=r: g.delve_spell(r), r["who"]) for r in best.values()]
+    out += [Action("spell", *DELVE_SPELLS.get(r["spell"], (r["name"], "")), lambda g, r=r: g.delve_spell(r),
+                   " · ".join(t for t in (DELVE_SPELLS.get(r["spell"], ("", ""))[1].upper(), r["who"]) if t))
+            for r in best.values()]
     return out + [Action("cast", "Cast", "c", Game.cast), Action("use", "Use", "u", Game.use),
                   Action("level", "Level", "v", Game.open_levelup)]
 
