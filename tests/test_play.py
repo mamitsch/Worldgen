@@ -6,7 +6,7 @@ import pytest
 
 from worldgen import WorldConfig, generate_world
 from worldgen.play import (CITY_ROOMS, GameClock, ServiceBook, Shop, ShopError, ambush_chance, camp, pay, pool_gold,
-                           services_for, settlement_tier, share_gold, shop_kind_of, sleep, total_gold)
+                           services_for, settlement_tier, share_gold, shop_kind_of, sleep, supplies, total_gold)
 from worldgen.play.shops import MAX_ITEM_LEVEL, bundle_of, held, item_level
 from worldgen.rpg import ITEMS, create_party
 from worldgen.rpg import rules as R
@@ -683,3 +683,80 @@ def test_a_master_opens_the_tier_that_practice_cannot(world, party):
     assert hero.skill_tier("sword") == GRANDMASTER and hero.skill_ceiling("sword") == 100 and hero.skill_points == 0
     with pytest.raises(ShopError):
         school.teach(party, hero, "sword")                  # the highest tier is open
+
+
+# ------------------------------------------------------------- supplies ----
+def test_a_full_rest_outside_uses_one_portion_per_living_member(party):
+    assert supplies.outfit(party, 3) == 12
+    party.members[3].hp = 0
+    party.members[3].add_condition("dead", 9999)
+    hurt(party)
+    party.members[3].hp = 0
+    r = camp(party, GameClock(), danger=0, rng=random.Random(1))
+    assert (r.portions, r.fed) == (3, 1.0) and supplies.portions(party) == 9
+    assert camp(party, GameClock(), 1, danger=0, rng=random.Random(1)).portions == 1       # a nap takes its share
+    assert sleep(party, GameClock(), safe=True).portions == 0 and supplies.portions(party) == 8     # board is included
+
+
+def test_supplied_camp_restores_what_it_always_did(party):
+    supplies.outfit(party, 1)
+    hurt(party)
+    r = camp(party, GameClock(), danger=0, rng=random.Random(1))
+    fed = [(m.hp, {k: v[0] for k, v in m.sp.items()}) for m in party.members]
+    hurt(party)
+    sleep(party, GameClock(), safe=True)
+    assert r.fed == 1.0 and fed == [(m.hp, {k: v[0] for k, v in m.sp.items()}) for m in party.members]
+
+
+def test_without_supplies_rest_stops_half_way_but_never_takes_anything(party):
+    for m in party.members:
+        m.max_hp = 40
+    hurt(party)
+    clock = GameClock()
+    for _ in range(12):
+        assert camp(party, clock, danger=0, rng=random.Random(1)).fed == 0
+    for m in party.members:
+        assert m.hp == 20 and m.stamina == m.max_stamina
+        assert all(cur == -(-top // 4) for cur, top in m.sp.values())
+        m.hp = 35
+    camp(party, clock, danger=0, rng=random.Random(1))
+    assert all(m.hp == 35 for m in party.members)
+    hurt(party)
+    supplies.stow(party, item("supplies"), 2)                 # half of what four need: half way between
+    r = camp(party, clock, danger=0, rng=random.Random(1))
+    assert r.fed == 0.5 and r.portions == 2 and supplies.portions(party) == 0
+
+
+def test_hours_lost_to_an_ambush_stay_paid(party):
+    near = lambda radius: [SimpleNamespace(species="giant_hare", level=2, awake=True)]
+    for i in range(40):
+        supplies.outfit(party, 1)
+        clock = GameClock(22 * 60)
+        r = camp(party, clock, danger=20, hostiles_near=near, rng=random.Random(i))
+        if r.ambush and r.hours >= 2:
+            break
+        supplies.eat(party, 99)
+    assert supplies.portions(party) == 0 and clock.fed_hours == r.remaining_hours
+    again = camp(party, GameClock.from_dict(clock.to_dict()), r.remaining_hours, danger=20, hostiles_near=near)
+    assert again.fed == 1.0 and again.portions == 0
+
+
+def test_stores_sell_supplies_to_the_whole_party_until_the_packs_are_full(party):
+    shop = Shop("t:general", "general", "Store", tier=1, seed=3)
+    brenna = party.members[0]
+    text = shop.buy(party, brenna, "supplies").text
+    assert supplies.portions(party) == 6 and sum(m.count("supplies") > 0 for m in party.members) > 1 and "6 portions, 1 night" in text
+    shop.stock["supplies"] = 99
+    with pytest.raises(ShopError, match="full"):
+        for _ in range(99):
+            shop.buy(party, brenna, "supplies")
+    assert all(m.load <= m.carrying_capacity for m in party.members) and 0 <= supplies.room(party) < 6
+
+
+def test_food_from_the_land_costs_only_time(party):
+    clock = GameClock()
+    assert "1 portion" in supplies.forage(party, clock)
+    assert supplies.portions(party) == 1 and clock.minutes == 8 * 60 + supplies.FORAGE_MINUTES
+    supplies.stow(party, item("supplies"), 999)
+    before = clock.minutes
+    assert "full" in supplies.forage(party, clock) and clock.minutes == before

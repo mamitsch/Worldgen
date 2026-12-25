@@ -79,6 +79,10 @@ class Route:
         rest = self.hours - self.rules.push_on_hours
         return max(0, math.ceil(rest / self.rules.hours_per_day - 1e-9))
 
+    def supplies(self, party) -> int:
+        """Portions of supplies the nights will take, if nothing goes wrong."""
+        return self.nights * sum(1 for m in (party.members if hasattr(party, "members") else party) if m.alive)
+
     @property
     def text(self) -> str:
         n = self.nights
@@ -234,7 +238,8 @@ class Journey:
         while True:
             if self._night_left:
                 hours, self._night_left = self._night_left, 0
-                log += sleep(self.party, self.clock, hours, safe=True, place="camp", rules=self.rest_rules).log
+                log += sleep(self.party, self.clock, hours, safe=True, place="camp", supplied=False,
+                             rules=self.rest_rules).log
             if self.leg >= len(self.route.legs):
                 self._over = True
                 log.append(f"The party arrives after {self._since()} on the road.")

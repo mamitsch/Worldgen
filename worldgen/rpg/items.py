@@ -30,7 +30,7 @@ from .monsters import guess_size
 from .rules import Dice
 
 SLOTS = ("weapon", "offhand", "head", "torso", "legs", "hands", "feet", "cloak", "accessory", "accessory2")
-KINDS = ("weapon", "armor", "shield", "ammo", "accessory", "potion", "bomb", "scroll", "wand", "instrument", "trophy", "material", "misc")
+KINDS = ("weapon", "armor", "shield", "ammo", "accessory", "potion", "bomb", "scroll", "wand", "instrument", "trophy", "material", "supply", "misc")
 AMMO_FAMILIES = ("arrow", "bolt", "stone", "shot")
 # item level by price, for items that do not state one
 _LEVEL_BY_VALUE = ((40, 1), (100, 2), (200, 3), (350, 4), (600, 6), (1000, 8), (1800, 10), (3500, 12),
@@ -94,8 +94,8 @@ class Item:
 
     @property
     def stackable(self) -> bool:
-        """Held as a count, not as single pieces: ammunition, thrown weapons, trophies and materials."""
-        return self.kind in ("ammo", "trophy", "material") or self.skill == "throwing"
+        """Held as a count, not as single pieces: ammunition, thrown weapons, trophies, materials and supplies."""
+        return self.kind in ("ammo", "trophy", "material", "supply") or self.skill == "throwing"
 
     @property
     def magical(self) -> bool:
@@ -405,6 +405,9 @@ ITEMS += TROPHY_OF.values()
 # --- materials: ores, hides, herbs, essences; what the crafts are worked with
 ITEMS += [Item(m.key, m.name, "material", None, m.weight, m.value, level=m.level, trade=m.trade, bundle=5,
                description=m.text or f"{m.family}, for crafting") for m in MATERIALS]
+# --- supplies: one portion is what one sleeper needs for a night outside, see ``play/supplies.py``
+ITEMS.append(Item("supplies", "Supplies", "supply", None, 5, 2, bundle=6, level=1,
+                  description="food, firewood and salve for one member of the party and one night outside an inn"))
 LISTED = {i.key: i for i in ITEMS}
 assert len(LISTED) == len(ITEMS), "duplicate item key"
 
