@@ -9,10 +9,10 @@ from dataclasses import dataclass
 from worldgen import rpg
 
 FIGHT, PARRY, SPELL, USE, RUN = "fight", "parry", "spell", "use", "run"
-HIDE, BERSERK, BREATHE, DISPEL = "hide", "berserk", "breathe", "dispel"
-VERBS = (FIGHT, PARRY, SPELL, USE, RUN, HIDE, BERSERK, BREATHE, DISPEL)
+HIDE, BERSERK, BREATHE, DISPEL, SWITCH = "hide", "berserk", "breathe", "dispel", "switch"
+VERBS = (FIGHT, PARRY, SPELL, USE, RUN, SWITCH, HIDE, BERSERK, BREATHE, DISPEL)
 LABELS = {FIGHT: "Fight", PARRY: "Parry", SPELL: "Spell", USE: "Use", RUN: "Run", HIDE: "Hide", BERSERK: "Berserk",
-          BREATHE: "Breathe", DISPEL: "Dispel"}
+          BREATHE: "Breathe", DISPEL: "Dispel", SWITCH: "Switch"}
 ONGOING, WON, LOST, FLED = "ongoing", "won", "lost", "fled"
 _STATE = {None: ONGOING, "party": WON, "monsters": LOST, "fled": FLED}
 MAX_GROUPS, MAX_PER_GROUP = 4, 9
@@ -54,6 +54,7 @@ class Pending:
     power: int = 1
     max_power: int = 1
     groups: tuple = ()              # the groups that can be picked
+    aim: str = ""                   # whom the order is for, by the rules: "one", "group", "ally", "self", ...
 
 
 class Battle:
@@ -117,7 +118,7 @@ class Battle:
             return []
         have = {FIGHT: bool(o["attack_groups"]), PARRY: True, SPELL: bool(o["spells"]), USE: bool(o["items"]),
                 RUN: o["flee"], HIDE: o["hide"], BERSERK: o["berserk"] and bool(o["attack_groups"]),
-                BREATHE: o["breathe"], DISPEL: o["dispel"]}
+                BREATHE: o["breathe"], DISPEL: o["dispel"], SWITCH: bool(o.get("equip"))}
         return [v for v in VERBS if have[v]]
 
     def _reachable(self, o: dict) -> tuple:
@@ -156,9 +157,14 @@ class Battle:
             return self._ask(Pending(SPELL, sp.name, "power", spell=sp, max_power=top, groups=everyone))
         if verb == USE:
             if item not in o["items"]:
-                return ["Pick a potion, scroll or instrument in the Inventory tab first."]
+                if len(set(o["items"])) != 1:
+                    return ["Pick a potion, scroll, bomb or wand in the Inventory tab first."]
+                item = o["items"][0]                      # only one thing to use: no need to pick it
             it = rpg.ITEM_BY_KEY[item]
-            return self._ask(Pending(USE, f"Use {it.name}", "", spell=rpg.SPELL_BY_KEY[it.spell], item=it, groups=everyone))
+            return self._ask(Pending(USE, f"Use {it.name}", "", item=it, groups=everyone, aim=it.use_target or "self"))
+        if verb == SWITCH:
+            key = item if item in o["equip"] else o["equip"][0]     # the rules list the best spare weapon first
+            return self._accept(f"Ready {rpg.ITEM_BY_KEY[key].name}", rpg.Equip(key))
         return []
 
     def _ask(self, p: Pending) -> list[str]:
@@ -169,7 +175,7 @@ class Battle:
                 return []
             p.ask = ""
         if p.ask == "":
-            target = p.spell.target if p.spell is not None else "group"
+            target = p.aim or (p.spell.target if p.spell is not None else "group")
             p.ask = "group" if target in _AT_GROUP else "ally" if target == "ally" else "none"
         if p.ask == "group":
             if len(p.groups) > 1:
@@ -249,6 +255,16 @@ class Battle:
                 break
             texts.append("Nobody in the party can act.")
         return texts
+
+    def spoils(self) -> list[str]:
+        """What a won fight brought in, one line each: experience, gold, and who picked up what."""
+        r = self.enc.result
+        if self.state != WON or r is None:
+            return []
+        lines = [f"{r.xp_each} experience each" + (f", {r.gold} gold" if getattr(r, "gold", 0) else "") + "."]
+        for it, n, who in getattr(r, "loot", []):
+            lines.append(f"{who.name}: {it.name}" + (f" x{n}" if n > 1 else ""))
+        return lines
 
     def slain(self) -> list:
         """The placed creatures that did not survive."""

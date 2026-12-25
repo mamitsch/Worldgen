@@ -54,6 +54,11 @@ class Action:
     run: Callable[["Game"], None]
 
 
+def _sentence(err) -> str:
+    text = str(err)
+    return text[:1].upper() + text[1:] + ("" if text.endswith(".") else ".")
+
+
 class Game:
     def __init__(self, world: World, party: "rpg.Party | None" = None, start_tile: tuple[int, int] | None = None,
                  create: bool = False):
@@ -680,21 +685,39 @@ class Game:
         item = c.inventory[min(self.selected_item, len(c.inventory) - 1)]
         if not item.key:
             self.say(f"{c.name} turns the {item.name} over. Nothing happens.")
+        elif item.kind == "ammo":
+            try:
+                m.load_ammo(item.key)
+                self.say(f"{c.name} will shoot the {item.name} from now on.")
+            except ValueError as err:
+                self.say(_sentence(err))
         elif item.equipped:
-            m.unequip(item.slot.lower())
-            self.say(f"{c.name} puts away the {item.name}.")
+            try:
+                m.unequip(item.slot.lower())
+                self.say(f"{c.name} puts away the {item.name}.")
+            except ValueError as err:                    # cursed things stay on
+                self.say(_sentence(err))
         elif item.slot:
             try:
-                m.equip(next(i for i in m.inventory if i.key == item.key))
+                m.equip(item.key)
                 self.say(f"{c.name} equips the {item.name}.")
             except ValueError as err:
-                self.say(str(err).capitalize() + ".")
+                self.say(_sentence(err))
+        elif not item.usable:
+            self.say(f"{c.name} cannot do anything with the {item.name} here.")
         else:
-            hurt = min((p for p in self.rpg.members if p.alive), key=lambda p: p.hp / max(1, p.max_hp), default=m)
+            alive = [p for p in self.rpg.members if p.alive]
+            if rpg.ITEM_BY_KEY[item.key].effect == "mana":      # the drinker, if a caster; else whoever is driest
+                pool = {id(p): [sum(v[k] for v in self.party[n].spell_points.values()) for k in (0, 1)]
+                        for n, p in enumerate(self.rpg.members)}
+                casters = [p for p in alive if pool[id(p)][1] > 0]
+                to = m if m in casters else min(casters, key=lambda p: pool[id(p)][0] / pool[id(p)][1], default=m)
+            else:
+                to = min(alive, key=lambda p: p.hp / max(1, p.max_hp), default=m)
             try:
-                events = rpg.use_item_outside_combat(m, item.key, target=hurt, party=self.rpg)
+                events = rpg.use_item(m, item.key, target=to, party=self.rpg)
             except ValueError as err:
-                self.say(str(err).capitalize() + ".")
+                self.say(_sentence(err))
             else:
                 self.pass_time(1)
                 self.say(f"{c.name} uses the {item.name}.")

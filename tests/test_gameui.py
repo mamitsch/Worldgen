@@ -136,6 +136,11 @@ def test_camping_passes_the_night_and_may_be_ambushed(game):
         assert "Ambush" in " ".join(game.log) and game.battle.groups and game.minutes < start + 8 * 60
 
 
+def _carried(member) -> int:
+    """Pieces in the pack; ammunition and thrown weapons are stacks."""
+    return sum(row["count"] for row in member.sheet()["inventory"])
+
+
 def test_town_inn_and_shops(game):
     assert game.town_here() is not None                      # the party starts in a settlement
     game.open_town()
@@ -150,10 +155,10 @@ def test_town_inn_and_shops(game):
     shop = town.shops[0]
     game.town_service = shop.id
     buyer = game.member
-    row = next(r for r in shop.listing(buyer) if r["affordable"] and r["usable"])
-    gold, carried = game.party_gold(), len(buyer.inventory)
+    row = next(r for r in shop.listing(buyer) if r["affordable"] and r["usable"] and r["pieces"] == 1)   # single stones resell for nothing
+    gold, carried = game.party_gold(), _carried(buyer)
     game.trade(row["key"])
-    assert game.party_gold() == gold - row["price"] and len(buyer.inventory) > carried
+    assert game.party_gold() == gold - row["price"] and _carried(buyer) > carried
     game.town_selling = True
     offer = next(r for r in shop.buying(buyer) if r["key"] == row["key"])
     gold = game.party_gold()
@@ -400,11 +405,11 @@ def test_town_screen_draws_and_trades_by_click(game):
         game.town_service = shop.id
         app.draw()
         row = next(r for r in shop.listing(game.member) if r["affordable"] and r["usable"])
-        carried = len(game.member.inventory)
+        carried = _carried(game.member)
         game.trade(row["key"])
         game.town_selling = True
         app.draw()
-        assert len(game.member.inventory) > carried
+        assert _carried(game.member) > carried
         game.clock.advance(14 * 60)                      # night: the map is drawn dimmed afterwards
         _key(pygame, app, pygame.K_ESCAPE)
         assert game.town is None and app.running
@@ -445,3 +450,69 @@ def test_creation_and_level_up_screens(world):
         app.draw()
     finally:
         pygame.quit()
+
+
+def test_ammunition_stacks_show_and_load(game):
+    from worldgen import rpg
+
+    archer = next(i for i, c in enumerate(game.party) if c.ammo)
+    game.active = archer
+    c, m = game.character, game.member
+    stack = next(i for i, it in enumerate(c.inventory) if it.kind == "ammo")
+    assert c.inventory[stack].qty > 1 and str(c.inventory[stack].qty) in c.ammo
+    other = next(it for it in rpg.items_of(("ammo",)) if it.ammo == rpg.ITEM_BY_KEY[c.inventory[stack].key].ammo
+                 and it.key != c.inventory[stack].key)
+    m.give(other.key, 5)
+    game.refresh()
+    game.selected_item = next(i for i, it in enumerate(game.character.inventory) if it.key == other.key)
+    game.use()
+    loaded = [it for it in game.character.inventory if it.loaded]
+    assert [it.key for it in loaded] == [other.key] and other.name in game.character.ammo
+
+
+def test_mana_potion_and_cursed_items_outside_combat(game):
+    from worldgen import rpg
+
+    caster = next(i for i, c in enumerate(game.party) if any(top for _cur, top in c.spell_points.values()))
+    game.active = caster
+    m = game.member
+    realm = next(r for r, (_cur, top) in game.character.spell_points.items() if top)
+    m.sp[realm.lower()][0] = 0
+    game.refresh()
+    before = game.character.spell_points[realm][0]
+    m.give("mana_potion")
+    game.refresh()
+    game.selected_item = next(i for i, it in enumerate(game.character.inventory) if it.key == "mana_potion")
+    assert game.character.inventory[game.selected_item].usable
+    game.use()
+    assert not any(it.key == "mana_potion" for it in game.character.inventory)
+    assert game.character.spell_points[realm][0] > before == 0
+
+    cursed = next((it for it in rpg.ITEM_BY_KEY.values() if it.cursed and it.slot and m.can_use(it)), None)
+    if cursed is not None:
+        m.give(cursed.key)
+        m.equip(cursed.key)
+        game.refresh()
+        game.selected_item = next(i for i, it in enumerate(game.character.inventory) if it.key == cursed.key)
+        game.use()                                             # tries to take it off
+        assert any(it.key == cursed.key and it.equipped and it.cursed for it in game.character.inventory)
+
+
+def test_battle_offers_weapon_switch_and_lists_spoils(game):
+    from gameui import combat
+
+    archer = next(i for i, c in enumerate(game.party) if c.ammo)
+    game.fight(_foes("kobold"))
+    b = game.battle
+    while b.current is not None and b.current < archer:
+        b.choose(combat.PARRY)
+    assert b.current == archer and combat.SWITCH in b.verbs()
+    b.choose(combat.SWITCH)
+    assert b.orders[archer][0].startswith("Ready ")
+    for _ in range(200):
+        if b.state != combat.ONGOING:
+            break
+        game.battle_events(b.play())
+    assert b.state != combat.ONGOING
+    if b.state == combat.WON:
+        assert "experience each" in b.spoils()[0]
