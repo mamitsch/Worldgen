@@ -257,3 +257,51 @@ def test_areas_dock_across_the_date_line():
         step = np.abs(east.surface[-1].astype(int) - west.surface[0].astype(int)).max()
         assert step <= np.abs(np.diff(east.surface.astype(int), axis=0)).max() + 1
     assert w.voxel(-1, 500, 5) == w.voxel(cfg.world_voxels_x - 1, 500, 5)
+
+
+def _plain_noise(x, y, z, seed, period=None):
+    """The definition of ``noise3``, one point at a time."""
+    from math import floor
+
+    from worldgen.core import _lattice
+    x0, y0, z0 = floor(x), floor(y), floor(z)
+    fx, fy, fz = x - x0, y - y0, z - z0
+    sx, sy, sz = (f * f * (3 - 2 * f) for f in (fx, fy, fz))
+    out = 0.0
+    for dz, wz in ((0, 1 - sz), (1, sz)):
+        for dy, wy in ((0, 1 - sy), (1, sy)):
+            for dx, wx in ((0, 1 - sx), (1, sx)):
+                ix = x0 + dx if period is None else (x0 + dx) % period
+                out = out + wx * wy * wz * float(_lattice(*(np.array([i]) for i in (ix, y0 + dy, z0 + dz)), seed)[0])
+    return out
+
+
+@pytest.mark.parametrize("period", [None, 5])
+def test_every_way_to_compute_noise_gives_the_same_bits(period):
+    from worldgen.core import noise3
+    x, y, z = np.linspace(-3.3, 9.1, 11), np.linspace(-2.0, 4.7, 7), np.linspace(0.0, 6.5, 5)
+    box = noise3(x[:, None, None], y[None, :, None], z[None, None, :], 77, period)
+    full = noise3(*np.meshgrid(x, y, z, indexing="ij"), 77, period)
+    mixed = noise3(x[:, None, None] + np.zeros((1, 7, 1)), y[None, :, None], z[None, None, :], 77, period)
+    assert box.shape == full.shape == (11, 7, 5)
+    assert np.array_equal(box, full) and np.array_equal(box, mixed)
+    for i, j, k in ((0, 0, 0), (3, 2, 1), (10, 6, 4), (5, 0, 4)):
+        assert box[i, j, k] == _plain_noise(x[i], y[j], z[k], 77, period)
+        assert float(noise3(x[i], y[j], z[k], 77, period)) == box[i, j, k]
+
+
+def test_chunks_do_not_depend_on_the_order_or_on_the_cache():
+    from worldgen import model
+    cfg = WorldConfig.preset("pocket", seed=5)
+    spots = [(100 + i, 90 + j) for i in range(3) for j in range(3)]
+    a, b = generate_world(cfg), generate_world(cfg)
+    first = {p: a.chunk(*p) for p in spots}
+    second = {p: b.chunk(*p) for p in reversed(spots)}
+    b._chunks.clear()
+    for p in spots:
+        for other in (second[p], b.chunk(*p)):
+            assert np.array_equal(first[p].materials, other.materials) and np.array_equal(first[p].surface, other.surface)
+            assert first[p].plants == other.plants and first[p].deposits == other.deposits
+    c = b.chunk(*spots[0])
+    assert b.chunk(*spots[0]) is c and next(reversed(b._chunks)) == spots[0]      # the most recently used stays longest
+    assert model.CHUNKS_KEPT >= 96

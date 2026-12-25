@@ -269,7 +269,7 @@ class LifeSim:
         stand[LAND] = np.where(stands, surf + 1, -1)
         stand[WATER] = np.where(swims, surf + 1, -1)
         stand[AIR] = surf
-        for layer, floor in fauna._cavern_floors(self.world, mat, surf).items():
+        for layer, floor in (area.cavern_floors or fauna._cavern_floors(self.world, mat, surf)).items():
             if 1 <= layer <= 3:
                 stand[2 + layer] = floor
         x0, y0 = area.origin
