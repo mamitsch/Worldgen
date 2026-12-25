@@ -221,7 +221,7 @@ def populate(world: World, area) -> list[Creature]:
     wv = cfg.world_voxels_x
     ncx = wv // SPAWN_CELL if cfg.wrap_x else None
     world_h = cfg.region_height * cfg.chunk_size
-    floors = _cavern_floors(world, mat, surf)
+    floors = area.cavern_floors = _cavern_floors(world, mat, surf)
     ii = np.arange(nx)[:, None], np.arange(ny)[None, :]
     above = mat[ii[0], ii[1], np.minimum(surf + 1, Z - 1)]
     ground = mat[ii[0], ii[1], surf]

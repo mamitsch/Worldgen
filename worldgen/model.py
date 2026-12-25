@@ -316,6 +316,8 @@ class Voxel:
     cls: str
 
 
+CHUNKS_KEPT = 160                       # chunks in memory at once (1.6 MB each): a cell and the ring around it are 144
+
 class World:
     def __init__(self, config: WorldConfig):
         self.config = config
@@ -420,12 +422,14 @@ class World:
         if self.config.wrap_x:
             cx %= self.config.region_width
         key = (cx, cy)
-        if key not in self._chunks:
+        chunk = self._chunks.pop(key, None)
+        if chunk is None:
             from .voxel import generate_chunk
-            if len(self._chunks) > 96:
+            chunk = generate_chunk(self, cx, cy)
+            while len(self._chunks) >= CHUNKS_KEPT:
                 self._chunks.pop(next(iter(self._chunks)))
-            self._chunks[key] = generate_chunk(self, cx, cy)
-        return self._chunks[key]
+        self._chunks[key] = chunk                          # most recently used last
+        return chunk
 
     def area(self, rx: int, ry: int, width: int | None = None, height: int | None = None,
              level: float | None = None, haven=None):
