@@ -1041,7 +1041,7 @@ class App:
                 self.text(f"level {r['level']}, fallen", (row.x + 6, row.y + 22), "small", DIM)
                 yy += 44
             self.paragraph("The whole party pays. The raised wake with half their hit points." if rows else
-                           "Nobody in the party has fallen. The priests raise the dead for 100 gold a level.",
+                           f"Nobody in the party has fallen. {town.temple.terms}",
                            x2, yy + 6, w2, "small", DIM)
             return
         if g.town_service == "portal":

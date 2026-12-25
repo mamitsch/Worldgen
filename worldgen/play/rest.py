@@ -48,7 +48,7 @@ class RestRules:
     ambush_night: float = 1.5           # multiplier in the dark
     ambush_near: float = 10.0           # added when hostile creatures are already close
     ambush_settled: float = 0.25        # multiplier inside a settlement (sleeping in the street)
-    ambush_per_night: float = 50.0      # percent: the hourly chance never adds up to more than this per full rest
+    ambush_per_night: float = 40.0      # percent: the hourly chance never adds up to more than this per full rest
     ambush_pause: int = 12              # hours without another ambush after one: at most one per night
     near_radius: int = 24               # voxels: how far "close" reaches
     max_pack: int = 8                   # creatures in one ambush

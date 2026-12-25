@@ -82,7 +82,8 @@ SHOP_KINDS = {k.key: k for k in (
 # by settlement tier (1 village, 2 town, 3 city)
 MAX_ITEM_LEVEL = {1: 4, 2: 10, 3: 20}
 MARKUP = {1: 1.25, 2: 1.1, 3: 1.0}
-PURSE = {1: 400, 2: 2000, 3: 8000}
+PURSE = {1: 300, 2: 800, 3: 1500}         # gold a shop has to buy with; no single piece fetches more
+PURSE_PER_DAY = {1: 150, 2: 400, 3: 500}  # how fast an emptied purse fills up again
 PRESENCE = {1: 0.6, 2: 0.75, 3: 0.9}      # chance that a non-staple item is on the shelf this week
 RARE = 0.3                                # ... times this for an enchanted one
 BASICS_LEVEL = 2                          # a general store also carries everything up to this level
@@ -273,7 +274,8 @@ class Shop:
             for key, n in shelf.items():                  # new day: the staples are refilled
                 if is_staple(catalogue.item(key)):
                     self.stock[key] = max(self.stock.get(key, 0), n)
-        self.gold = max(self.gold, PURSE[self.tier])
+        if self.gold < PURSE[self.tier]:                  # what the party paid in stays, the rest comes back slowly
+            self.gold = min(PURSE[self.tier], self.gold + PURSE_PER_DAY[self.tier] * max(0, day - self._day))
         self._day = day
 
     def refresh(self) -> None:
@@ -296,14 +298,17 @@ class Shop:
         return max(1, math.ceil(it.value * pieces * MARKUP[self.tier] * self.haggle(buyer)))
 
     def offer(self, it, seller=None, pieces: int = 1) -> int:
-        """Gold the shop pays for ``pieces`` of an item; 0 if it does not want it."""
+        """Gold the shop pays for ``pieces`` of an item; 0 if it does not want it.
+
+        A piece never fetches more than the full purse of the shop, so great finds sell best in cities."""
         it = catalogue.item(it) if isinstance(it, str) else it
         kind = SHOP_KINDS[self.kind]
         if getattr(it, "cursed", False) or it.value <= 0:
             return 0
         if kind.buys and shop_kind_of(it) not in kind.buys:
             return 0
-        return int(it.value * pieces * kind.buy_rate * (2.0 - self.haggle(seller)))
+        each = it.value * kind.buy_rate * (2.0 - self.haggle(seller))
+        return int(min(each, PURSE[self.tier]) * pieces)
 
     def listing(self, buyer=None, party=None) -> list[dict]:
         """The shelf as plain data for a user interface, cheapest first within each kind.
@@ -389,7 +394,7 @@ class Shop:
             raise ShopError(f"{self.name} does not deal in {it.name}.")
         self.refresh()
         if gold > self.gold:
-            raise ShopError(f"{self.name} has only {self.gold} gold left today.")
+            raise ShopError(f"{self.name} has only {self.gold} gold left. It takes in more every day.")
         _take(seller, it, count)
         seller.gold += gold
         self.gold -= gold
@@ -414,7 +419,7 @@ class Shop:
             if n > 0:
                 receipts.append(self.sell(party, m, it.key, n))
         if not receipts:
-            raise ShopError(f"{self.name} has only {self.gold} gold left today.")
+            raise ShopError(f"{self.name} has only {self.gold} gold left. It takes in more every day.")
         return receipts
 
     # ----------------------------------------------------------- service
