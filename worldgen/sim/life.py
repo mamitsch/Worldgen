@@ -29,7 +29,7 @@ creature, tick), so the same calls give the same world on any machine.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 
 import numpy as np
 
@@ -103,6 +103,7 @@ class _Cell:
     depth: np.ndarray                   # (nx, ny) water voxels above the bed
     capacity: np.ndarray                # automaton grid: forage the land can carry
     fields: dict                        # automaton fields of this cell while it is not on the canvas
+    haven: object = None                # tame land the area was calculated with (stages.fauna.Haven)
     lx: int = 0                         # origin on the canvas
     ly: int = 0
 
@@ -113,6 +114,7 @@ class _Asleep:
     key: tuple[int, int, int, int]
     level: float
     fields: dict
+    haven: object = None
 
 
 _AGENT_FIELDS = (("uid", np.int64), ("sp", np.int32), ("gx", np.int64), ("gy", np.int64), ("uz", np.float64),
@@ -210,7 +212,7 @@ class LifeSim:
         if key in self.dormant:
             cell, agents = self.dormant[key]
             if isinstance(cell, _Asleep):
-                fields, area = cell.fields, self.world.area(*key, level=cell.level)
+                fields, area = cell.fields, self.world.area(*key, level=cell.level, haven=cell.haven)
                 cell = self._derive(key, area)
                 cell.fields = fields
                 self._recall(key, cell, area)
@@ -278,7 +280,7 @@ class LifeSim:
         capacity = (0.15 + 0.85 * veg) * open_ground
         zero = np.zeros_like(capacity)
         return _Cell(key, float(area.level), x0, y0, stand, depth, capacity,
-                     {"forage": capacity.copy(), "prey": zero.copy(), "threat": zero.copy()})
+                     {"forage": capacity.copy(), "prey": zero.copy(), "threat": zero.copy()}, haven=area.haven)
 
     def _adopt(self, cell: _Cell, area) -> dict:
         """The generated creatures of an area as simulation state."""
@@ -830,7 +832,8 @@ class LifeSim:
             return {k: v.tolist() for k, v in a.items()}
 
         def cell(c):
-            return {"key": list(c.key), "level": c.level, "fields": {k: v.round(4).tolist() for k, v in c.fields.items()}}
+            return {"key": list(c.key), "level": c.level, "haven": asdict(c.haven) if c.haven else None,
+                    "fields": {k: v.round(4).tolist() for k, v in c.fields.items()}}
         return {"tick": self.tick, "night": self.night, "minutes": self._minutes, "time": self.time,
                 "losses": [[p, t] for p, t in sorted(self._losses.items())], "packs": list(self._packs), "pack_size": list(self._pack_size), "actors": [list(t) for t in self.actors],
                 "agents": agents(self._a), "cells": [cell(c) for c in self.cells.values()],
@@ -841,15 +844,19 @@ class LifeSim:
         """The simulation as ``state()`` gave it. Working out the ground of a cell takes seconds, so sleeping
         cells are only put down as such. ``awake``: keys of the cells that go on at once, the other active
         ones fall asleep too; None keeps them all active."""
+        from ..stages.fauna import Haven
         sim = cls(world, config)
         wc = world.config
 
         def agents(d):
             return {k: np.array(d.get(k, d["uid"]) if k == "slot" else d[k], dtype=t) for k, t in _AGENT_FIELDS}
 
+        def haven(d):
+            return Haven(**d["haven"]) if d.get("haven") else None
+
         def cell(d):
             key = tuple(d["key"])
-            area = world.area(*key, level=d["level"])
+            area = world.area(*key, level=d["level"], haven=haven(d))
             c = sim._derive(key, area)
             sim._recall(key, c, area)
             c.fields = {k: np.array(v) for k, v in d["fields"].items()}
@@ -862,7 +869,7 @@ class LifeSim:
         sim._losses = {int(p): t for p, t in state.get("losses", [])}
 
         def asleep(d):
-            return _Asleep(tuple(d["key"]), d["level"], {k: np.array(v) for k, v in d["fields"].items()})
+            return _Asleep(tuple(d["key"]), d["level"], {k: np.array(v) for k, v in d["fields"].items()}, haven(d))
         a = agents(state["agents"])
         for d in state["cells"]:
             key = tuple(d["key"])

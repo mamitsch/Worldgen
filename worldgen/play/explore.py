@@ -10,8 +10,8 @@ asleep after a while and wake exactly as they were.
 The ground of a cell is a pure function of the world seed, so a new cell joins
 every neighbour that exists without a seam, whichever was calculated first. What
 a ``Frontier`` adds is the part that is *not* given by the seed: the monster
-level each cell was given when it was first calculated, and when the party found
-it. Both are kept, so a cell is the same on every later visit.
+level each cell was given when it was first calculated, the tame land around the
+start, and when the party found a cell. All are kept, so a cell is the same on every later visit.
 
     frontier = Frontier(world, sim, clock)
     frontier.start(gx, gy)                 # the home cell, at the start level
@@ -21,7 +21,8 @@ it. Both are kept, so a cell is the same on every later visit.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+import math
+from dataclasses import asdict, dataclass, field
 
 import numpy as np
 
@@ -35,6 +36,9 @@ class ExploreRules:
     level_step: float = 1.5        # monster level a cell gains per cell of distance from home ...
     #                                ... until that reaches the wild level of the land; from there on cells are wild
     active_cells: int = 9          # cells the simulation keeps awake around the party
+    haven_radius: float = 48.0     # voxels around the inn of the start town that have the start level at least ...
+    haven_margin: float = 12.0     # ... and this far beyond its farthest shop
+    haven_fade: float = 64.0       # voxels over which the level then climbs to that of the land
     wake_neighbours: bool = False  # also calculate the eight cells around a cell the party enters
 
 
@@ -100,6 +104,7 @@ class Frontier:
         self.cells_y = self.cfg.region_height // self.cfg.embark_size
         self.records: dict[tuple[int, int], CellRecord] = {}
         self.home: tuple[int, int] | None = None
+        self.haven = None                   # stages.fauna.Haven: the tame land around the start, set by ``start``
         self.here: tuple[int, int] | None = None
         self._awake: dict[tuple[int, int], tuple] = {}                  # cell -> simulation key, least recently used first
         self.revision = 0                                               # bumped whenever the set of awake cells changes
@@ -195,17 +200,19 @@ class Frontier:
         return self.record(cell).level
 
     def danger_at(self, gx: int, gy: int) -> float:
-        """Monster level of a voxel column: the cell's level in its middle, the wild level at its edge."""
+        """Monster level of a voxel column: the cell's level in its middle, the wild level at its edge,
+        and the start level all around the inn the game began at."""
         from ..stages import fauna
         cell = self.cell_of(gx, gy)
         x = cell[0] * self.side + int(gx) % self.side           # the column inside the cell, whatever lap x is on
-        return float(fauna.level_at(self.world, np.array([x]), np.array([gy]), self.rect(cell), self.level_of(cell))[0])
+        return float(fauna.level_at(self.world, np.array([x]), np.array([gy]), self.rect(cell), self.level_of(cell),
+                                    self.haven)[0])
 
     # ------------------------------------------------------------- waking ----
     def area(self, cell: tuple[int, int]):
         """The cell in full detail (``worldgen.voxel.Area``), calculated with the level it was given."""
         e = self.cfg.embark_size
-        return self.world.area(*self.region(cell), e, e, level=self.level_of(cell))
+        return self.world.area(*self.region(cell), e, e, level=self.level_of(cell), haven=self.haven)
 
     def is_awake(self, cell: tuple[int, int]) -> bool:
         return cell in self._awake
@@ -253,11 +260,43 @@ class Frontier:
             self.sim.deactivate(key)
         self.revision += 1
 
+    def depart(self) -> None:
+        """The party sets out on a long journey: every cell falls asleep until ``move`` tells where it arrives."""
+        for cell in list(self._awake):
+            self.sleep(cell)
+        self.here = None
+
     # ------------------------------------------------------------ the party ----
     def start(self, gx: int, gy: int) -> Crossing:
-        """Begin the game at a voxel column: its cell is the home cell and has the start level."""
+        """Begin the game at a voxel column: its cell is the home cell and has the start level.
+
+        So has the land around the inn of a town there, or else around the column itself, even where
+        that reaches into the next cell. Call it before any cell is calculated.
+        """
         self.home = self.cell_of(gx, gy)
+        self.haven = self._make_haven(gx, gy)
         return self._enter(self.home, "start")
+
+    def _make_haven(self, gx: int, gy: int):
+        """Tame land that holds the start column and every inn and shop of the town it lies in."""
+        from ..stages.fauna import Haven
+        from .services import _buildings, settlement_tier
+        r, w = self.rules, self.cfg.world_voxels_x
+        gx = gx % w if self.cfg.wrap_x else gx
+        v = self.cfg.voxels_per_tile
+        middle, radius = (gx, gy), r.haven_radius
+        towns = [s for s in self.world.sites if (s.x, s.y) == (gx // v, gy // v) and settlement_tier(s) > 0]
+        if towns:
+            town = max(towns, key=lambda s: (settlement_tier(s), -s.id))
+            built = _buildings(self.world, town)
+            inn = built.get("inn")
+            if inn is not None:
+                x, y = inn.x + inn.w // 2, inn.y + inn.h // 2
+                corners = [(cx, cy) for st in built.values() for cx in (st.x, st.x + st.w) for cy in (st.y, st.y + st.h)]
+                reach = max(math.hypot(cx - x, cy - y) for cx, cy in corners)
+                if math.hypot(gx - x, gy - y) <= max(radius, reach):        # the game does start in this town
+                    middle, radius = (x, y), max(radius, reach + r.haven_margin)
+        return Haven(int(middle[0]), int(middle[1]), float(radius), r.haven_fade, float(self.cfg.start_level))
 
     def move(self, gx: int, gy: int, via: str = "walk") -> Crossing | None:
         """Tell the frontier where the party stands now. Returns a ``Crossing`` when that is another cell.
@@ -337,16 +376,19 @@ class Frontier:
     def to_dict(self) -> dict:
         """Plain data for a save game. Pair it with ``LifeSim.state()`` for the creatures."""
         return {"home": list(self.home) if self.home else None, "here": list(self.here) if self.here else None,
+                "haven": asdict(self.haven) if self.haven else None,
                 "awake": [list(c) for c in self._awake], "cells": [r.to_dict() for r in self.records.values()]}
 
     def load(self, data: dict) -> None:
         """Restore from ``to_dict``. With a restored simulation the awake cells are taken over as they are."""
+        from ..stages.fauna import Haven
         self.records = {}
         for d in data.get("cells", []):
             cell = tuple(d["cell"])
             self.records[cell] = CellRecord(cell, d["level"], d["danger"], d.get("ring", 0), d.get("found", 0),
                                             d.get("entered"), d.get("visits", 0), d.get("via", "sight"))
         self.home = tuple(data["home"]) if data.get("home") else None
+        self.haven = Haven(**data["haven"]) if data.get("haven") else None
         self.here = tuple(data["here"]) if data.get("here") else None
         self._awake = {}
         for c in data.get("awake", []):

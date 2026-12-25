@@ -246,6 +246,10 @@ jump = net.travel(party, here, city_id)     # Jump: .position (dort steht die Gr
 - **Stufe neuer Zellen.** Die Heimatzelle hat `start_level`. Mit jeder Zelle Abstand steigt die Stufe um
   `ExploreRules.level_step` (1,5), bis sie die Wildnisstufe des Landes erreicht; ab dort ist eine Zelle
   einfach Wildnis. Die Stufe wird bei der ersten Berechnung festgelegt und bleibt.
+- **Sicherer Start.** `frontier.start` legt zusätzlich eine zahme Zone (`stages.fauna.Haven`) um das Gasthaus der
+  Startstadt: Startstufe bis mindestens 48 Voxel und über den letzten Laden hinaus, danach steigt sie über 64 Voxel
+  auf die Stufe des Landes. Die Zone hängt nur vom Ort ab und darf über die Zellgrenze reichen; alle Zellen
+  werden mit derselben Zone berechnet (`world.area(..., haven=)`), deshalb bleibt die Naht geschlossen.
 - **Portale.** Jede Großstadt hat eines (Gebäude mit der Rolle `portal`). Ein Portal muss einmal zu Fuß
   berührt werden, das der Startstadt gilt als berührt, sobald das Spiel `attune` ruft. Zwischen berührten
   Portalen kostet ein Sprung 10 Gold plus 1 Gold je Weltkachel für die ganze Gruppe und dauert 10 Minuten.
@@ -300,6 +304,31 @@ book.to_dict(); book.load(data, party)      # Spielstand
   die Falle einer Truhe und irrt nie, Detect Secret zeigt Geheimtüren und Fallen in der Nähe, Levitate trägt über Gruben.
 - **Brunnen** heilen, füllen Zauberpunkte oder Ausdauer auf, reinigen, vergiften oder schläfern ein. Was einer tut, zeigt
   erst der erste Schluck; nach drei bis sechs Schlucken ist er trocken.
+
+## Reisen über die Weltkarte
+
+`worldgen/play/travel.py` führt die Gruppe zu Fuß über die Weltkarte, mit Lagern und Begegnungen.
+
+```python
+from worldgen.play import Journey, TravelError, plan_route
+
+route = plan_route(world, here, goal)       # Weltkacheln; TravelError mit lesbarem Text, wenn kein Landweg hinführt
+route.text, route.hours, route.nights       # "31 hours on foot, 3 nights in camp"
+journey = Journey(world, party, clock, route, frontier)       # die verlassenen Zellen schlafen ein
+stop = journey.go()                         # läuft bis zum nächsten Halt: "encounter" oder "arrived"
+while stop.kind == "encounter":             # stop.creatures, stop.at_night, stop.log
+    ...                                     # kämpfen; nach einer Niederlage journey.stop()
+    stop = journey.go()
+# Gruppe in stop.tile absetzen, dann frontier.move(gx, gy, via="travel")
+```
+
+- **Weg.** Schnellster Weg über Land, 6 Stunden je Weltkachel, in Sumpf, Dschungel, Sand und Schnee das
+  Anderthalbfache, im Gebirge das Doppelte. Meer und Seen sind nicht begehbar, andere Landmassen erreicht man nur per Portal.
+- **Tage.** 12 Stunden Marsch, dann Lager bis 6 Uhr nach den Regeln von `play.rest`. Nach einem Überfall schläft
+  die Gruppe den Rest der Nacht ungestört.
+- **Begegnungen.** Je Marschstunde 1 % plus 0,5 % je Monsterstufe des Landes (höchstens 6 %), in Kacheln mit einer
+  Siedlung ein Viertel davon, nach einem Kampf 6 Stunden Ruhe. Die Truppgröße begrenzt `RestRules.pack_budget`.
+  Zahlen in `TravelRules`.
 
 ## Maßstab (wie Dwarf Fortress)
 
