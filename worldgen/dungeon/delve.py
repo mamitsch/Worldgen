@@ -45,9 +45,11 @@ SEARCH_BONUS = 20                 # looking on purpose is easier than noticing i
 WANDER_CHANCE = 0.012             # per step
 FULL_PARTY = 6                    # encounters are sized for this many; smaller parties meet fewer monsters
 BOSS_HP, TITAN_HP = 1.5, 2.5      # times the hit points of a unique monster
-TITAN_ACTIONS = (0, 8, 22)        # a titan acts twice a round, and once more from each of the later levels
+TITAN_ACTIONS = (0, 8)            # a titan acts twice a round, and a third time from the later level
 TITAN_AIM = 1.5                   # percent per level that its blows hit more often: armour alone does not stop it
 TITAN_RESOLVE, LEADER_RESOLVE = 60, 25      # percent per round to throw off sleep, paralysis and fear
+BOSS_RETREAT = 25                 # percent added to the chance to run: a boss does not leave its hall
+CONTENTS = 2                      # raise it when a seed fills its floors differently, see ``Delve._restock``
 POISON_STEPS = 40                 # poison of traps and fountains wears off after this many steps or rounds
 POISON_BITE = 5                   # ... and costs a hit point every so many steps, but never the last one
 APTITUDE_PRIMARY, APTITUDE_CLASS = 25, 12    # percent: the skill is a main skill of the class / open to the class
@@ -84,6 +86,7 @@ class _FloorState:
     tasted: set = field(default_factory=set)         # fountain ids whose effect is known
     divined: set = field(default_factory=set)        # chest ids whose trap a spell has named: ``inspected`` is certain
     passed: set = field(default_factory=set)         # secret doors already walked past (one passive check each)
+    warned: set = field(default_factory=set)         # rooms at whose door the party has stopped for a warning
 
     def to_dict(self) -> dict:
         out = {}
@@ -248,6 +251,8 @@ class Delve:
                 feats.append({"kind": "fountain", "x": x, "y": y, "dry": st.sips.get(fo.id, 0) >= fo.sips,
                               "effect": fo.kind if fo.id in st.tasted else None})
         for (x, y) in st.known_traps - st.spent_traps:
+            if (x, y) not in f.traps:
+                continue
             feats.append({"kind": "trap", "x": x, "y": y, "name": FLOOR_TRAPS[f.traps[(x, y)].kind][0]})
         for at, kind in ((f.up, "stair_up"), (f.down, "stair_down")):
             if at and at in st.seen:
@@ -458,6 +463,9 @@ class Delve:
                 st.known_traps.add(to)
                 return [Note("trap_found", f"{scout.name} stops the party: a {FLOOR_TRAPS[trap.kind][0]} ahead.",
                              {"at": to, "trap": trap.kind, "who": scout.name})]
+        warning = self._boss_door(to)
+        if warning:
+            return [warning]
         self.prev, self.pos = self.pos, to
         self.steps += 1
         self._tick(STEP_MINUTES)
@@ -489,6 +497,19 @@ class Delve:
             notes += self._wanderers(0.6)
         return notes
 
+    def _boss_door(self, to: tuple[int, int]) -> Note | None:
+        """The party stops once before it enters the hall of a living boss, and learns what level it takes."""
+        f, st = self.floor, self.here
+        hall = f.rooms[f.boss] if f.boss is not None else None
+        if hall is None or not hall.inside(*to) or hall.inside(*self.pos) or hall.id in st.cleared | st.warned:
+            return None
+        st.warned.add(hall.id)
+        level, need = party_level(self.party), self.dungeon.recommended(self.depth)
+        ready = level is None or level >= need
+        return Note("boss_door", f"The hall of a boss lies ahead: recommended from level {need}. "
+                    + ("One more step wakes it." if ready else f"The party is only level {int(level)}. One more step wakes it."),
+                    {"at": to, "recommended_level": need, "party_level": level, "ready": ready})
+
     def _enter_room(self) -> list[Note]:
         f, st = self.floor, self.here
         room = f.room_at(*self.pos)
@@ -500,6 +521,7 @@ class Delve:
         groups = spawn_pack(pack, self.rng, len(self.alive), share)
         self.fight = Encounter(self.party, groups, rng=random.Random(self.rng.getrandbits(48)),
                                dark=pack.kind != BOSS)          # a boss's hall is lit
+        self.fight.flee_bonus = BOSS_RETREAT * (pack.kind == BOSS)
         self.fight_pack = pack
         count = sum(len(g) for g in groups)
         if pack.kind == BOSS:
@@ -1031,7 +1053,7 @@ class Delve:
 
     # ---------------------------------------------------------------- saving
     def to_dict(self) -> dict:
-        return {"site_id": self.dungeon.site_id, "seed": self.dungeon.seed, "depth": self.depth, "pos": list(self.pos),
+        return {"contents": CONTENTS, "site_id": self.dungeon.site_id, "seed": self.dungeon.seed, "depth": self.depth, "pos": list(self.pos),
                 "prev": list(self.prev), "over": self.over, "steps": self.steps, "floating": self.floating,
                 "floors": {str(d): s.to_dict() for d, s in self.state.items()}}
 
@@ -1041,9 +1063,25 @@ class Delve:
         self.over, self.steps = data["over"], data["steps"]
         self.floating = data.get("floating", 0)
         self.state = {int(d): _FloorState.from_dict(s) for d, s in data["floors"].items()}
+        if data.get("contents", 1) != CONTENTS:
+            self._restock()
         self.fight = self.fight_pack = None
         self.rng = py_rng("delve", self.dungeon.seed, "loaded", self.steps)
         return self
+
+    def _restock(self) -> None:
+        """The save is from a version that put other monsters, chests, fountains and traps on the same floors.
+        The map stays as the party knows it, and so do its victories over bosses; the rest starts afresh."""
+        for depth, old in self.state.items():
+            f = self.dungeon.floor(depth)
+            new = self.state[depth] = _FloorState(seen=old.seen, secrets=old.secrets, unlocked=old.unlocked, passed=old.passed)
+            if f.boss is not None and f.boss in old.cleared:
+                new.cleared.add(f.boss)
+                hall = f.rooms[f.boss]
+                new.opened |= {c.id for at, c in f.chests.items() if hall.inside(*at)}      # its hoard was theirs already
+        here = self.floor.room_at(*self.pos)
+        if here is not None and here.id != self.floor.boss:
+            self.here.cleared.add(here.id)                  # nothing springs up around the party
 
     # ------------------------------------------------------------- pathing
     def path_to(self, target: tuple[int, int], through_unknown: bool = False) -> list[tuple[int, int]]:

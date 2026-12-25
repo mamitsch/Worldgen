@@ -34,6 +34,7 @@ STANDARD, HORDE, UNIQUE, BOSS = "standard", "horde", "unique", "boss"
 BOSS_EVERY = 3
 BOSS_LEVELS_ABOVE = 2                   # a boss stands this many levels above the tier of its floor
 TITAN_LEVELS_ABOVE = 3                  # and more, where it fights alone
+TITAN_FADES_FROM, TITAN_FADE = 17, 0.008        # its level alone outgrows a party: from this tier it loses this share per tier
 LIEUTENANT_LEVELS, GUARD_LEVELS = 2, 1  # levels of the followers against the tier, one less down to EARLY
 EARLY = 8                               # up to this tier parties have few answers: bosses are gentler
 EARLY_MIGHT = 0.8                       # share of a boss's strength at tier 1, rising to all of it
@@ -314,7 +315,8 @@ def make_boss(rng, pid: int, room: int, tier: int, theme: str, variant: str | No
     early = tier <= EARLY
     might = round(t.might * min(1.0, EARLY_MIGHT + (1 - EARLY_MIGHT) * (tier - 1) / EARLY), 2)
     if variant == TITAN:
-        return Pack(pid, room, BOSS, [(s.key, tier + TITAN_LEVELS_ABOVE, 1)], name, variant, might=might)
+        return Pack(pid, room, BOSS, [(s.key, tier + TITAN_LEVELS_ABOVE, 1)], name, variant,
+                    might=round(might * (1 - TITAN_FADE * min(20, max(0, tier - TITAN_FADES_FROM))), 2))
     top = tier + BOSS_LEVELS_ABOVE
     if variant == WARLORD:
         aide = _species(rng, tier - 1, tier + 1, theme, solo=True)
