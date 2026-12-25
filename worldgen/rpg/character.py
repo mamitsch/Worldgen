@@ -6,6 +6,7 @@
 """
 from __future__ import annotations
 
+import math
 import random
 from dataclasses import dataclass, field
 
@@ -15,13 +16,14 @@ from .actor import Actor, AttackProfile
 from .branches import BRANCH_BY_KEY, Branch, branches_of
 from .classes import CLASS_BY_KEY, CharacterClass, character_class
 from .dao import (CHANGE_PRICE, ELEMENT_BY_KEY, ELEMENT_LEVEL, ELEMENTS, PATH_BY_KEY, PATH_DISCOUNT, PATH_LEVEL,
-                  PATH_PRACTICE, PATHS, WEAK_ROOT_PRACTICE, HIGHER_DAOS, Element, HigherDao, Path, roll_roots)
+                  PATH_PRACTICE, PATHS, WEAK_ROOT_PRACTICE, HIGHER_BY_PAIR, HIGHER_DAOS, Element, HigherDao, Path,
+                  merge_mods, roll_roots)
 from .items import ITEM_BY_KEY, SLOTS, STARTING_KIT, STARTING_STACKS, Item, item as get_item
 from .legends import LEGENDS
 from .races import RaceProfile, profile as race_profile
 from .rules import ATTRIBUTES, DEFAULT_RULES, REALMS, Dice, Rules, clamp, stat_bonus
-from .skills import PERSONAL_SKILL_LEVEL, SKILL_BY_KEY, SKILLS
-from .spells import SPELL_BY_KEY, Spell, spell as get_spell, spells_of
+from .skills import FAMILIES, PERSONAL_SKILL_LEVEL, SKILL_BY_KEY, SKILLS
+from .spells import SPELL_BY_KEY, SPELLBOOKS, Spell, families_of, spell as get_spell, spells_of
 from .tiers import (EXPERT, GRANDMASTER, HIDE_AND_STRIKE, IN_COMBAT, LEGENDARY, MASTER, STEALTH_START, TIERS, Tier,
                     tier_for)
 
@@ -39,8 +41,11 @@ _FIRST_SPELLS = {
 # spells without use in a fight that every party wants in a dungeon; the automatic choice picks them too
 _EXPLORING_SPELLS = ("knock_knock", "divine_trap", "detect_secret", "levitate")
 # successes a level usually brings in play, for characters that start out experienced (``rise_to``)
-_PRACTICE = {"weapon": 45, "shield": 35, "book": 35, "oratory": 45, "other": 6}
+_PRACTICE = {"weapon": 45, "shield": 35, "spell": 35, "oratory": 45, "other": 6}
 
+
+# how the casts of a level fall on the families, the favourite first
+_FAMILY_SHARE = (0.45, 0.2, 0.15, 0.1, 0.05)
 
 # what a Divine Mind Control and the Dao of the Mountain shrug off
 _OF_THE_MIND = frozenset({R.ASLEEP, R.AFRAID, R.CHARMED, R.INSANE})
@@ -155,7 +160,7 @@ class Character(Actor):
         return self.skills.get(key, 0)
 
     def regen(self) -> int:
-        return super().regen() + self.worn_mod("regen")
+        return super().regen() + self.worn_mod("regen") + self.dao_mod("regen")
 
     def worn_mod(self, key: str) -> int:
         """Sum of a modifier (``str``, ``resist_fire``, ``regen``, ``ac`` ...) over everything worn."""
@@ -204,7 +209,7 @@ class Character(Actor):
         ac -= self.skill("reflexion") // 20 + 2 * self.legend("reflexion")
         if "ninja_ac" in self.abilities and not heavy:
             ac -= self.level // 3 + self.skill("ninjutsu") // 20
-        return ac + self.encumbrance_ac + self.worn_mod("ac")
+        return ac + self.encumbrance_ac + self.worn_mod("ac") - self.dao_mod("ac")
 
     def base_resist(self, realm: str) -> int:
         r = self.profile.resist.get(realm, 0) + 2 * self.level + max(0, self.attr("kar") - 12)
@@ -235,7 +240,7 @@ class Character(Actor):
         attacks = 1 + (self.level + 2 * stat_bonus(self.attr("spd")) > self.cls.attack_rate)
         reach = self.attr("dex") + self.level // 2
         swings = 1 + (reach >= 18) + (reach >= 26)
-        return min(attacks, rules.max_attacks), min(swings, rules.max_swings) + (self.legend(skill) > 0)
+        return min(attacks, rules.max_attacks), min(swings, rules.max_swings) + (self.legend(skill) > 0) + self.dao_mod("swings")
 
     def killing_blow(self, helpless: bool = False, hidden: bool = False) -> int:
         """Kirijutsu: a fifth of a percent per point, 20 % at 100; the Ninja has 5 % more. Basic works
@@ -243,7 +248,7 @@ class Character(Actor):
         tier = self.skill_tier("kirijutsu")
         if "critical" not in self.abilities or not (helpless or tier >= MASTER or (hidden and tier >= EXPERT)):
             return 0
-        return self.skill("kirijutsu") // 5 + (5 if "ninja_crit" in self.abilities else 0)
+        return self.skill("kirijutsu") // 5 + (5 if "ninja_crit" in self.abilities else 0) + self.dao_mod("crit")
 
     @property
     def stealth(self) -> int:
@@ -349,8 +354,14 @@ class Character(Actor):
         return w.modes if w else ("punch", "kick")
 
     # ------------------------------------------------------------------- magic
-    def book_skill(self, spell: Spell) -> int:
-        return max((self.skill(b) for b in spell.books), default=0)
+    @property
+    def families(self) -> tuple[str, ...]:
+        """The spell families the class can learn, as skills."""
+        return tuple(f for f in FAMILIES if self.cls.may_learn(f))
+
+    def mixes(self, spell: Spell) -> bool:
+        return "alchemy" in spell.books and any("alchemy" in CLASS_BY_KEY[c].spellbooks
+                                                for c in (self.cls_key, *(c for c, _ in self.past_classes)))
 
     def power_limit(self, spell: Spell) -> int:
         """Highest power level the caster may use (1..7), 0 when the spell is unknown.
@@ -359,9 +370,17 @@ class Character(Actor):
             return 0
         return int(clamp(self.level - spell.level + 1, 1, self.rules.max_power))
 
-    def book_level(self, book: str) -> int:
-        """Highest spell level the skill in a spellbook opens: 18 for level 2, then 36, 54, 72, 90, 98."""
-        return sum(1 for t in self.rules.spell_level_thresholds if self.skill(book) >= t)
+    def family_level(self, family: str) -> int:
+        """Highest spell level the skill in a family opens: 18 for level 2, then 36, 54, 72, 90, 98."""
+        return sum(1 for t in self.rules.spell_level_thresholds if self.skill(family) >= t)
+
+    def _open_level(self, family: str) -> int:
+        """Spell level open in a family. A master of one family is not lost in the others: they lag behind the
+        best one by ``Rules.family_lag`` levels at most, and the first spell of a family by one, so there is
+        always something to practise with."""
+        best = max((self.family_level(f) for f in self.families), default=0)
+        entry = min((s.level for b in self.cls.spellbooks for s in spells_of(b) if s.family == family), default=8)
+        return max(self.family_level(family), best - self.rules.family_lag, entry if entry < best else 0)
 
     def max_power(self, spell: Spell) -> int:
         return min(self.power_limit(spell), self.sp[spell.realm][0] // spell.cost)
@@ -388,9 +407,10 @@ class Character(Actor):
         """Spells of the class's books that skill (and, for hybrids, level) allow and that are not known."""
         top = self.cls.spell_level(self.level)
         out = {}
+        level = {f: min(top, self._open_level(f)) for f in self.families}
         for book in self.cls.spellbooks:
-            for s in spells_of(book, min(top, self.book_level(book))):
-                if s.key not in self.spells:
+            for s in spells_of(book, top):
+                if s.key not in self.spells and s.level <= level[s.family]:
                     out[s.key] = s
         return sorted(out.values(), key=lambda s: (s.level, s.name))
 
@@ -500,9 +520,12 @@ class Character(Actor):
         return t
 
     def tier_price(self, skill: str) -> int:
-        """Level-up points for the next tier; the skills of the character's path come a fifth cheaper."""
+        """Level-up points for the next tier: spell families cost half, skills of the character's path a fifth less."""
         t = self.next_tier(skill)
-        return 0 if t is None else round(t.price * (PATH_DISCOUNT if self.on_path(skill) else 1))
+        if t is None:
+            return 0
+        return math.ceil(t.price * (self.rules.family_price if skill in FAMILIES else 1)
+                         * (PATH_DISCOUNT if self.on_path(skill) else 1) - 1e-9)
 
     # --------------------------------------------------------------------- dao
     def on_path(self, skill: str) -> bool:
@@ -511,10 +534,23 @@ class Character(Actor):
     def dao_mod(self, key: str) -> int:
         if self.element is None:
             return 0
-        return ELEMENT_BY_KEY[self.element].mods.get(key, 0) * (2 if self.element == self.roots[0] else 1)
+        v = ELEMENT_BY_KEY[self.element].mods.get(key, 0) * (2 if self.element == self.roots[0] else 1)
+        h = self._higher()
+        return v + h.mods[key] if h and key in h.mods and self.higher_dao else v
+
+    @property
+    def dao_strike(self) -> tuple:
+        h = self._higher()
+        return h.strike if h and h.strike[0] and self.higher_dao else (None, 0)
 
     def _higher(self) -> HigherDao | None:
-        return next((h for h in HIGHER_DAOS if (h.element, h.path) == (self.element, self.path)), None)
+        return HIGHER_BY_PAIR.get((self.element, self.path))
+
+    def higher_options(self, element: str) -> list[HigherDao]:
+        """What an element can grow into, with the path already chosen or one that suits the class: skills that
+        everybody can study do not count."""
+        paths = {self.path} if self.path else {p.key for p in PATHS if set(p.skills) & set(self.cls.skills)}
+        return [h for h in HIGHER_DAOS if h.element == element and h.path in paths]
 
     @property
     def higher_dao(self) -> str | None:
@@ -582,11 +618,9 @@ class Character(Actor):
         return self.branches.get(skill)
 
     def spell_mods(self, spell: Spell) -> dict:
-        mods = {}
-        for book in spell.books:
-            if book in self.branches:
-                mods.update(BRANCH_BY_KEY[self.branches[book]].mods)
-        return mods
+        mods = BRANCH_BY_KEY[self.branches[spell.family]].mods if spell.family in self.branches else {}
+        h = self._higher()
+        return merge_mods(mods, h.spell_mods) if h and spell.family in h.families and self.higher_dao else mods
 
     def use_skill(self, key: str, rng, rules: Rules | None = None, lessons: int = 1) -> bool:
         """Practice: skills that grow by use may improve by one per lesson. True if one did."""
@@ -596,9 +630,10 @@ class Character(Actor):
             return False
         improved = False
         pace = (PATH_PRACTICE if self.on_path(key) else 1) * (WEAK_ROOT_PRACTICE if self.element == self.roots[1] else 1)
+        gift = max(self.attributes["int"], self.attributes["pie"]) if key in FAMILIES else self.attributes[s.attribute]
         for _ in range(lessons):
             cur = self.skill(key)
-            chance = ((rules.skill_cap - cur) / rules.skill_gain_divisor + (self.attributes[s.attribute] - 10)) * pace
+            chance = ((rules.skill_cap - cur) / rules.skill_gain_divisor + (gift - 10)) * pace
             if cur < min(rules.skill_cap, self.skill_ceiling(key)) and rng.random() * 100 < chance:
                 self.skills[key] = cur + 1
                 improved = True
@@ -617,15 +652,18 @@ class Character(Actor):
         before = dict(self.skills)
         w = self.equipment["weapon"]
         mine = [s for s in self.cls.primary if s in SKILL_BY_KEY and self.may_learn(s)]
-        mine += [s for s in ((w.skill if w else "hands_feet"), *self.cls.spellbooks) if s not in mine and self.may_learn(s)]
+        full = self.cls.spell_start == 1                   # hybrids keep to their two best families
+        mine += [s for s in ((w.skill if w else "hands_feet"), *self._best_families(3 if full else 2))
+                 if s not in mine and self.may_learn(s)]
         mine += [s for s in (("oratory",) if self.cls.spell_start == 1 and self.cls.spellbooks else ())
                  + (("shield",) if self.skill("shield") >= TIERS[0].cap else ()) if s not in mine and self.may_learn(s)]
         if self.element is None and self.element_options():
             self.choose_element(self.roots[0])
         if trainer and self.path is None and self.path_options():      # needs a temple, so not in the middle of a fight
-            craft = {*self.cls.primary, *self.cls.spellbooks}       # the calling counts before the weapon in hand
+            calling = next(s for s in self.cls.primary if s in SKILL_BY_KEY)
             self.choose_path(max(self.path_options(), key=lambda p: (
-                sum(s in craft for s in p.skills), sum(self.cls.may_learn(s) for s in p.skills))).key)
+                calling in p.skills, sum(s in self.cls.skills and s in FAMILIES for s in p.skills),
+                sum(self.skill(s) for s in p.skills))).key)
         if trainer and self.path is not None:
             self.insights |= {f"{t.key}:{s}" for t in TIERS[LEGENDARY:] if self.highest_level >= t.level
                               for s in PATH_BY_KEY[self.path].skills}
@@ -648,17 +686,23 @@ class Character(Actor):
             self.train(rng.choice(pool), 1)
         return {k: v - before.get(k, 0) for k, v in self.skills.items() if v != before.get(k, 0)}
 
+    def _best_families(self, n: int = 6) -> list[str]:
+        """The families the character knows spells of, those of the calling first, then the most practised."""
+        known = {SPELL_BY_KEY[k].family for k in self.spells}
+        return sorted((f for f in self.families if f in known), key=lambda f: (f not in self.cls.primary, -self.skill(f)))[:n]
+
     def _seasoned(self, rng) -> None:
         """The practice a level brings, for a character whose fights nobody played."""
         w, off = self.equipment["weapon"], self.equipment["offhand"]
         self.use_skill(w.skill if w else "hands_feet", rng, lessons=_PRACTICE["weapon"])
         if off is not None and off.kind == "shield":
             self.use_skill("shield", rng, lessons=_PRACTICE["shield"])
-        books = [b for b in self.cls.spellbooks if self.spells]
         full = self.cls.spell_start == 1                   # hybrids cast now and then
-        for b in books:
-            self.use_skill(b, rng, lessons=_PRACTICE["book"] // (1 if full else 4))
-        if books:
+        ranked = self._best_families() if self.spells else []
+        for i, f in enumerate(ranked):
+            share = _FAMILY_SHARE[min(i, len(_FAMILY_SHARE) - 1)]
+            self.use_skill(f, rng, lessons=round(_PRACTICE["spell"] * share * self.rules.lessons_spell / (1 if full else 4)))
+        if ranked:
             self.use_skill("oratory", rng, lessons=_PRACTICE["oratory"] // (1 if full else 4))
         for s in self.cls.primary:
             if s in SKILL_BY_KEY and SKILL_BY_KEY[s].category == "physical":
@@ -751,10 +795,13 @@ class Character(Actor):
             if helpful and sum(s.combat for s in known) > 3 * sum(not s.combat for s in known):
                 picks.append(min(helpful, key=lambda s: (s.level, _EXPLORING_SPELLS.index(s.key))).key)
             for _ in range(n - len(picks)):
+                combat = [s for s in combat if s.key not in picks]
                 if not combat:
                     break
-                lowest = min(s.level for s in combat)
-                pick = rng.choice([s for s in combat if s.level <= lowest + 1])
+                # half of the time the best there is, otherwise what was left behind
+                lowest, top = min(s.level for s in combat), max(s.level for s in combat)
+                strong = rng.random() < 0.5
+                pick = rng.choice([s for s in combat if (s.level == top if strong else s.level <= lowest + 1)])
                 picks.append(pick.key)
                 combat.remove(pick)
         for key in picks:
@@ -774,6 +821,19 @@ class Character(Actor):
     def rules_sex_locked(self) -> bool:
         return self.rules.valkyrie_female_only
 
+    def adopt_families(self) -> None:
+        """For characters from before there were spell families: what they knew of a spellbook, tier and insight
+        included, counts for every family in it. The version is theirs to choose again."""
+        for book in SPELLBOOKS:
+            value, tier = self.skills.pop(book, None), self.tiers.pop(book, 0)
+            self.branches.pop(book, None)
+            seen = {i for i in self.insights if i.endswith(f":{book}")}
+            self.insights -= seen
+            for f in families_of(book) if value is not None else ():
+                self.skills[f] = max(self.skill(f), value)
+                self.tiers[f] = max(self.tiers.get(f, 0), tier)
+                self.insights |= {f"{i.split(':')[0]}:{f}" for i in seen}
+
     def change_class(self, cls: str) -> None:
         """Wizardry's profession change: back to level 1 with the new class's minimum
         attributes, keeping hit points, skills, spells and spell points."""
@@ -789,8 +849,8 @@ class Character(Actor):
             self.attributes[a] = max(base[a], new.requirements.get(a, 0))
         self.cls_key = cls
         self.level, self.xp = 1, 0
-        for book in new.spellbooks:
-            self.skills.setdefault(book, 1)
+        for family in self.families:
+            self.skills.setdefault(family, 1)
         for slot, it in list(self.equipment.items()):
             if it and not it.usable_by(new, self.profile):
                 self.inventory.append(it)
@@ -1058,8 +1118,8 @@ def create_character(name: str, race: str, cls: str, sex: str = "female", seed=N
     for s in c.primary:
         if s in SKILL_BY_KEY:
             ch.skills[s] = 6 + rng.randint(1, 8)
-    for book in c.spellbooks:
-        ch.skills[book] = max(ch.skill(book), 8 + rng.randint(1, 8))
+    for family in ch.families:
+        ch.skills[family] = max(ch.skill(family), 8 + rng.randint(1, 8))
     for s in ("oratory",):
         if c.spellbooks and c.may_learn(s):
             ch.skills[s] = max(ch.skill(s), 5 + rng.randint(1, 6))

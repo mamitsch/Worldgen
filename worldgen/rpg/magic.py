@@ -37,13 +37,11 @@ class Event:
 
 def fizzle_chance(caster: Actor, spell: Spell, power: int) -> int:
     """Percent chance that the spell is misspoken. Alchemy is mixed, not spoken."""
-    if not caster.is_character or "alchemy" in spell.books and caster.skill("alchemy") >= max(
-            (caster.skill(b) for b in spell.books), default=0):
+    if not caster.is_character or caster.mixes(spell):
         return 0
     if caster.legend("oratory"):
         return 0
-    book = max((caster.skill(b) for b in spell.books), default=0)
-    v = spell.level * 6 + power * 4 - caster.skill("oratory") // 2 - book // 4 - caster.level * 2
+    v = spell.level * 6 + power * 4 - caster.skill("oratory") // 2 - caster.skill(spell.family) // 4 - caster.level * 2
     return clamp(v, 0, 60)
 
 
@@ -51,12 +49,12 @@ def resist_chance(target: Actor, caster: Actor, spell: Spell, power: int, base: 
     if spell.realm == "mental" and target.level < caster.level and caster.higher_dao == "still_water":
         return 0
     v = base + _resistance(target, caster, spell) + 2 * (target.level - caster.level) - 4 * power
-    v -= RESIST_LESS * (_book_legend(caster, spell) > 0)
+    v -= RESIST_LESS * (_family_legend(caster, spell) > 0)
     return clamp(v, 0, 95)
 
 
-def _book_legend(caster: Actor, spell: Spell) -> int:
-    return max((caster.legend(b) for b in spell.books), default=0)
+def _family_legend(caster: Actor, spell: Spell) -> int:
+    return caster.legend(spell.family)
 
 
 def _resistance(target: Actor, caster: Actor, spell: Spell) -> int:
@@ -138,9 +136,8 @@ def cast(caster: Actor, spell: Spell, power: int, targets: list[Actor], rng, rul
         # words spoken outside a fight, or against weaklings, teach nothing
         worthy = encounter is not None and encounter.is_worthy_fight(caster)
         if worthy:
-            for b in spell.books:
-                if caster.use_skill(b, rng, rules):
-                    ev.append(Event("skill", caster, None, 1, f"{caster.name} improves in {b.capitalize()}.", b))
+            if caster.use_skill(spell.family, rng, rules, lessons=rules.lessons_spell):
+                ev.append(Event("skill", caster, None, 1, f"{caster.name} improves in {spell.realm} magic.", spell.family))
         if worthy and caster.use_skill("oratory", rng, rules):
             ev.append(Event("skill", caster, None, 1, f"{caster.name} improves in Oratory.", "oratory"))
     ev.append(Event("cast", caster, None, power, f"{caster.name} casts {spell.name}" + (f" (power {power})" if power > 1 else "") + ".", spell.key))
@@ -150,7 +147,7 @@ def cast(caster: Actor, spell: Spell, power: int, targets: list[Actor], rng, rul
     if kind in ("damage", "drain"):
         dice = Dice.parse(p["dice"])
         strength = mods.get("damage", 1) * (mods.get("single", 1) if spell.target == "one" else 1)
-        strength *= BOOK_POWER if not free and _book_legend(caster, spell) > 1 else 1
+        strength *= BOOK_POWER if not free and _family_legend(caster, spell) > 1 else 1
         pierce = mods.get("pierce", 1) if spell.target == "one" or "damage" in mods else 1
         for t in list(targets) + list(splash):
             if not t.alive:
@@ -179,6 +176,9 @@ def cast(caster: Actor, spell: Spell, power: int, targets: list[Actor], rng, rul
                     cond = rng.choice(RANDOM_MALADIES)
                 if rng.randint(1, 100) > resist_chance(t, caster, spell, power, 15):
                     inflict(t, cond, Dice.parse("1d4+1").roll(rng), power, caster, ev)
+            left, chance = mods.get("leaves", (None, 0))            # what the caster's way with the family adds
+            if left and t.alive and rng.randint(1, 100) <= chance and rng.randint(1, 100) > resist_chance(t, caster, spell, power, 15):
+                inflict(t, left, Dice.parse("1d4+1").roll(rng), power, caster, ev)
 
     elif kind == "condition":
         for t in targets:
@@ -209,7 +209,7 @@ def cast(caster: Actor, spell: Spell, power: int, targets: list[Actor], rng, rul
 
     elif kind == "heal":
         dice = Dice.parse(p["dice"])
-        strength = mods.get("heal", 1) * (BOOK_POWER if not free and _book_legend(caster, spell) > 1 else 1)
+        strength = mods.get("heal", 1) * (BOOK_POWER if not free and _family_legend(caster, spell) > 1 else 1)
         for t in targets:
             n = t.heal(round(dice.roll(rng, power) * strength))
             if t.alive:
@@ -245,10 +245,10 @@ def cast(caster: Actor, spell: Spell, power: int, targets: list[Actor], rng, rul
                 ev.append(Event("cure", caster, t, text=f"{t.name} is no longer {cond}.", detail=cond))
 
     elif kind == "buff":
-        turns = Dice.parse(p["turns"]).roll(rng) + power
+        turns = Dice.parse(p["turns"]).roll(rng) + power + mods.get("buff_turns", 0)
         for t in targets:
             if t.alive:
-                t.add_condition(p["condition"], turns, p.get("per_power", 1) * power)
+                t.add_condition(p["condition"], turns, p.get("per_power", 1) * power + mods.get("buff", 0))
                 if p["condition"] == R.HASTED:
                     t.cure(R.SLOWED)
                 ev.append(Event("buff", caster, t, turns, f"{t.name} is {p['condition'].replace('_', ' ')}.", p["condition"]))

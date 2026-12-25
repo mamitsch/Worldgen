@@ -6,7 +6,7 @@ import pytest
 from worldgen.core import py_rng
 from worldgen.data import fauna
 from worldgen.data.races import RACES
-from worldgen.rpg import (BRANCH_BY_KEY, CLASSES, DIVINE, ELEMENT_BY_KEY, ELEMENTS, GRANDMASTER, LEGENDARY, LEGENDS,
+from worldgen.rpg import (BRANCH_BY_KEY, CLASSES, DIVINE, HIGHER_DAOS, ELEMENT_BY_KEY, ELEMENTS, GRANDMASTER, LEGENDARY, LEGENDS,
                           PATH_BY_KEY, PATHS, cast, ITEM_BY_KEY, ITEMS, PLAYABLE, PROFILE_BY_KEY, SAMPLE_MONSTERS, SKILL_BY_KEY,
                           SPELL_BY_KEY, SPELLS, Attack, Breathe, Cast, Defend, Dice, Dispel, Encounter, Flee, Hide,
                           MASTER, TIERS, Monster, MonsterTemplate, Party, UseItem, cast_outside_combat, create_character,
@@ -148,7 +148,7 @@ def test_level_up_by_hand():
     before = ch.skill("artifacts")
     assert ch.train("artifacts", 3) == 3 and ch.skill("artifacts") == before + 3 * ch.rules.study_per_point
     with pytest.raises(ValueError):
-        ch.train("thaumaturgy", 1)              # a spellbook grows by casting
+        ch.train("fire_magic", 1)               # a spell family grows by casting
     with pytest.raises(ValueError):
         ch.train("sword", 1)                    # mages do not learn the sword
     with pytest.raises(ValueError):
@@ -170,11 +170,13 @@ def test_spell_levels_and_power():
     assert [samurai.cls.spell_level(n) for n in (1, 2, 3, 5)] == [0, 0, 1, 2]
     assert create_character("N", "human", "ninja", seed=2).cls.spell_level(4) == 0
     assert {SPELL_BY_KEY[k].books[0] for k in bishop.spells} >= {"theology"}
-    # the skill in the spellbook opens the spell levels: 18, 36, 54, 72, 90, 98
+    # the skill in a family opens its spell levels: 18, 36, 54, 72, 90, 98
     for skill, top in ((0, 1), (17, 1), (18, 2), (54, 4), (97, 6), (98, 7)):
-        mage.skills["thaumaturgy"] = skill
-        assert mage.book_level("thaumaturgy") == top
-        assert max(s.level for s in mage.learnable_spells()) == top
+        mage.skills["fire_magic"] = skill
+        assert mage.family_level("fire_magic") == top
+        fire = [s.level for s in SPELLS if s.family == "fire_magic" and "thaumaturgy" in s.books and s.level <= top]
+        assert max(s.level for s in mage.learnable_spells() + [SPELL_BY_KEY[k] for k in mage.spells]
+                   if s.family == "fire_magic") == max(fire)
     # a spell of level X at power Y needs character level X + Y - 1
     eb, fireball = SPELL_BY_KEY["energy_blast"], SPELL_BY_KEY["fireball"]
     mage.learn_spell("fireball", force=True)
@@ -221,12 +223,12 @@ def test_equipment():
 def test_class_change():
     ch = create_character("Odo", "gnome", "priest", seed=3)
     ch.gain_xp(ch.cls.xp_for_level(8))
-    spells, hp, theology = set(ch.spells), ch.max_hp, ch.skill("theology")
+    spells, hp, divine = set(ch.spells), ch.max_hp, ch.skill("divine_magic")
     for a in ("str", "int", "vit", "dex", "spd", "pie", "per"):
         ch.attributes[a] = 18
     ch.change_class("lord")
     assert ch.cls_key == "lord" and ch.level == 1 and ch.xp == 0
-    assert ch.spells == spells and ch.max_hp == hp and ch.skill("theology") == theology
+    assert ch.spells == spells and ch.max_hp == hp and ch.skill("divine_magic") == divine
     assert ch.attributes["per"] == 14 and ch.attributes["str"] == 12      # back to the new minimums
     assert ch.past_classes == [("priest", 8)]
     with pytest.raises(ValueError):
@@ -410,7 +412,7 @@ def test_damage_spell_scales_with_power_and_resistance():
     for m in party:
         m.branches.clear()                      # no ripostes, no stronger spells
     sil = party.members[3]
-    sil.skills.update(thaumaturgy=100, oratory=100)
+    sil.skills.update(fire_magic=100, oratory=100)
     sil.sp["fire"] = [500, 500]
     weak, tough = dummy(1, resist={"fire": 0}), dummy(1, resist={"fire": 100})
     fight = Encounter(party, [[weak], [tough]], seed=5)
@@ -428,8 +430,8 @@ def test_kill_spells_clouds_and_summons():
     party = party_at(14)
     brenna, kara, tok, sil, odo, miu = party.members
     for m in (sil, odo):
-        for book in m.cls.spellbooks:
-            m.skills[book] = 100
+        for family in m.families:
+            m.skills[family] = 100
         m.skills["oratory"] = 100
         for r in R.REALMS:
             m.sp[r] = [900, 900]
@@ -624,17 +626,17 @@ def test_automatic_casters_reach_the_dungeon_spells():
         ch.rise_to(level)
         return ch
     assert SPELL_BY_KEY["levitate"].level == 5 and SPELL_BY_KEY["levitate"].cost == 12
-    mage = grown("mage", "elf", 6)
-    assert {"knock_knock", "detect_secret"} <= mage.spells and mage.book_level("thaumaturgy") >= 2
+    mage = grown("mage", "elf", 8)
+    assert {"knock_knock", "detect_secret"} <= mage.spells and mage.family_level("fire_magic") >= 2
     assert "divine_trap" in grown("priest", "gnome", 6).spells
-    assert "levitate" in grown("mage", "elf", 18).spells
-    # who casts a lot and opens the tiers of the spellbook first, as a player can, has it by level 11
+    assert "levitate" in grown("mage", "elf", 22).spells
+    # who casts a lot and opens the tiers of a family first, as a player can, has it by level 11
     hero = create_character("H", "elf", "mage", bonus=12, seed=3)
     while "levitate" not in hero.spells and hero.level < 11:
-        hero.use_skill("thaumaturgy", random.Random(hero.level), lessons=60)
+        hero.use_skill("air_magic", random.Random(hero.level), lessons=60)
         hero.level_up(auto_train=False, auto_spells=False)
-        if hero.tier_obstacle("thaumaturgy") is None:
-            hero.open_tier("thaumaturgy")
+        if hero.tier_obstacle("air_magic") is None:
+            hero.open_tier("air_magic")
         if any(s.key == "levitate" for s in hero.learnable_spells()):
             hero.learn_spell("levitate")
     assert "levitate" in hero.spells
@@ -883,7 +885,7 @@ def test_spell_versions():
     hero = mage("blast")
     hero.learn_spell("fireball", force=True)
     hero.level, hero.sp["fire"] = 9, [99, 99]
-    hero.skills["oratory"] = hero.skills["thaumaturgy"] = 100
+    hero.skills["oratory"] = hero.skills["fire_magic"] = 100
     enc = Encounter(Party([hero]), [[a], [b]], seed=1)
     enc.round({hero: Cast("fireball", 3, 0)})
     assert 0 < b.max_hp - b.hp < a.max_hp - a.hp
@@ -900,7 +902,7 @@ def test_dao_tables_are_consistent():
     for e in ELEMENTS:
         assert ELEMENT_BY_KEY[e.opposed].opposed == e.key and e.wound in R.AILMENTS
     every = [s for p in PATHS for s in p.skills]
-    assert sorted(every) == sorted(SKILL_BY_KEY) and len(set(every)) == len(every)     # each skill on one path
+    assert set(every) == set(SKILL_BY_KEY) and len(every) == len(set(every)) + 1       # only air is on two paths
     for p in PATHS:
         assert all(p.key in PATH_BY_KEY[q].compatible for q in p.compatible)
     # nobody may bring both Ninjutsu and Kirijutsu to the top by turning
@@ -1054,7 +1056,7 @@ def test_a_legend_of_ninjutsu_ambushes_and_stays_hidden():
 def test_legendary_words_books_and_items():
     from worldgen.rpg.magic import fizzle_chance, item_power, play_chance, read_chance, resist_chance
     word = get_spell("fireball")
-    a, b = legend("mage", "flame", thaumaturgy=GRANDMASTER), legend("mage", "flame", "fire", thaumaturgy=DIVINE, scribe=DIVINE)
+    a, b = legend("mage", "flame", fire_magic=GRANDMASTER), legend("mage", "flame", "fire", fire_magic=DIVINE, scribe=DIVINE)
     foe = dummy(30, 1000)
     assert resist_chance(foe, b, word, 1) < resist_chance(foe, a, word, 1)
     assert b.higher_dao == "sun" and a.higher_dao is None
@@ -1073,14 +1075,14 @@ def test_higher_daos_of_body_mind_and_blade():
     assert monk.higher_dao == "mountain" and not monk.add_condition(R.PARALYZED, 3) and monk.add_condition(R.BLINDED, 3)
     psi = legend("psionic", "mind", "water", mind_control=DIVINE)
     assert not psi.add_condition(R.ASLEEP, 3) and psi.add_condition(R.PARALYZED, 3)
-    sharp, dull = legend("fighter", "blade", "metal", sword=LEGENDARY), legend("fighter", "blade", "fire", sword=LEGENDARY)
+    sharp, dull = legend("fighter", "blade", "metal", sword=LEGENDARY), legend("fighter", "blade", "wind", sword=LEGENDARY)
     for ch in (sharp, dull):
         ch.equipment["weapon"] = ITEM_BY_KEY["long_sword"]
     foe = dummy(20, 100, ac=-10)
     enc = Encounter([sharp, dull], [[foe]], seed=1)
     chances = [enc.penetrate_chance(c, foe, c.attack_profiles()[0]) for c in (sharp, dull)]
     assert chances[0] > chances[1] + sharp.dao_mod("pierce")
-    sharp.element = "fire"
+    sharp.element = "wind"
     assert sharp.higher_dao is None
 
 
@@ -1094,3 +1096,127 @@ def test_storm_and_silent_lightning():
     for seed in range(12):
         enc = Encounter([swift], [[dummy(50)]], seed=seed, surprised=True)
         assert next(e for e in enc.round({swift: Attack(0)}) if e.actor).actor is swift
+
+
+# ----------------------------------------------------------- spell families
+def test_each_family_has_its_own_tier():
+    from worldgen.rpg.skills import FAMILIES
+    mage = create_character("Sil", "elf", "mage", seed=2)
+    assert mage.families == FAMILIES
+    mage.skills.update({f: 10 for f in FAMILIES}, fire_magic=25)
+    mage.highest_level, mage.skill_points = 3, 10
+    assert mage.tier_price("fire_magic") == 3 and mage.tier_price("oratory") == 5        # families cost half
+    mage.open_tier("fire_magic")
+    assert mage.skill_ceiling("fire_magic") == 50 and mage.skill_ceiling("water_magic") == 25
+    with pytest.raises(ValueError):
+        mage.open_tier("water_magic")
+
+
+def test_casting_practises_only_the_family_of_the_spell():
+    mage = create_character("Sil", "elf", "mage", seed=2)
+    mage.sp["fire"] = [500, 500]
+    before = dict(mage.skills)
+    enc = Encounter([mage], [[dummy(1, 10 ** 6)]], seed=1)
+    for _ in range(40):
+        mage.stamina = mage.max_stamina
+        cast(mage, SPELL_BY_KEY["energy_blast"], 1, enc.monsters.standing, random.Random(mage.sp["fire"][0]), encounter=enc)
+    assert mage.skill("fire_magic") > before["fire_magic"]
+    assert all(mage.skill(f) == before[f] for f in ("water_magic", "air_magic", "mental_magic", "divine_magic"))
+
+
+def test_no_family_is_ever_out_of_reach():
+    """The first spell of a family opens a level late at worst, so a caster can begin to practise it."""
+    for cls, family in (("priest", "fire_magic"), ("mage", "air_magic"), ("alchemist", "fire_magic"), ("psionic", "divine_magic")):
+        ch = create_character("C", "human", cls, bonus=30, seed=1)
+        ch.skills[ch.cls.primary[2]] = 98
+        found = [s for s in ch.learnable_spells() if s.family == family]
+        assert found and max(s.level for s in found) in (3, 4, 5)           # two levels behind the best
+        assert max(s.level for s in ch.learnable_spells()) == 7
+
+
+def test_an_alchemist_mixes_and_never_misspeaks():
+    alchemist, mage = create_character("A", "human", "alchemist", bonus=30, seed=1), create_character("M", "human", "mage", bonus=30, seed=1)
+    assert alchemist.mixes(SPELL_BY_KEY["heal_wounds"]) and not alchemist.mixes(SPELL_BY_KEY["fireball"])
+    assert not mage.mixes(SPELL_BY_KEY["stink_bomb"])
+    from worldgen.rpg.magic import fizzle_chance
+    assert fizzle_chance(alchemist, SPELL_BY_KEY["stink_bomb"], 7) == 0 < fizzle_chance(mage, SPELL_BY_KEY["stink_bomb"], 7)
+
+
+def test_spellbook_skills_of_old_saves_become_families():
+    ch = create_character("B", "human", "priest", bonus=30, seed=1)
+    ch.skills = {"theology": 80, "oratory": 30}
+    ch.tiers, ch.branches, ch.insights = {"theology": GRANDMASTER}, {"theology": "mercy"}, {"legendary:theology"}
+    ch.adopt_families()
+    assert ch.skill("divine_magic") == ch.skill("fire_magic") == 80 and "theology" not in ch.skills
+    assert ch.skill_tier("divine_magic") == GRANDMASTER and "legendary:divine_magic" in ch.insights
+    assert {b.key for b in ch.branch_options("divine_magic")} == {"mercy", "wrath"} and not ch.branches
+
+
+def test_versions_of_the_new_families():
+    foe = dummy(1, 10 ** 5)
+    mage = create_character("Sil", "elf", "mage", bonus=30, seed=2)
+    mage.branches = {"water_magic": "frost", "earth_magic": "ramparts"}
+    for i in range(30):
+        cast(mage, SPELL_BY_KEY["chilling_touch"], 1, [foe], random.Random(i), free=True)
+    assert foe.has(R.SLOWED)
+    cast(mage, SPELL_BY_KEY["armor_shield"], 2, [mage], random.Random(1), free=True)
+    assert mage.strength("armored") == 3
+
+
+# ----------------------------------------------------- practice and the party
+def test_a_fast_learner_is_measured_by_the_party():
+    ahead, friend = create_character("A", "human", "thief", bonus=30, seed=1), create_character("B", "human", "ranger", bonus=30, seed=1)
+    ahead.level, friend.level = 20, 10
+    foe, weak = dummy(13), dummy(12)
+    alone, together = Encounter([ahead], [[foe]], seed=1), Encounter([ahead, friend], [[foe, weak]], seed=1)
+    assert not alone.is_worthy(ahead, foe) and together.is_worthy(ahead, foe) and not together.is_worthy(ahead, weak)
+    assert together.is_worthy(friend, dummy(8)) and not together.is_worthy(friend, dummy(7))    # below the average: the own level
+
+
+# --------------------------------------------------------------- higher daos
+def test_every_path_leads_to_three_higher_daos():
+    from collections import Counter
+    from worldgen.rpg.branches import BRANCHES
+    assert Counter(h.path for h in HIGHER_DAOS) == {p.key: 3 for p in PATHS}
+    assert len({(h.element, h.path) for h in HIGHER_DAOS}) == len({h.key for h in HIGHER_DAOS}) == 27
+    assert {h.element for h in HIGHER_DAOS} == set(ELEMENT_BY_KEY)
+    for h in HIGHER_DAOS:
+        assert set(h.families) <= set(PATH_BY_KEY[h.path].skills)       # it strengthens what the path is about
+    fighter = create_character("F", "human", "fighter", seed=1)
+    assert "white_flame" not in {h.key for h in fighter.higher_options("lightning")}
+    assert {h.key for h in fighter.higher_options("metal")} >= {"sharpness", "severance"}
+
+
+def test_plain_higher_daos_change_the_numbers():
+    def gain(cls, path, element, read, **tiers):
+        ch = legend(cls, path, element, **tiers)
+        with_it = read(ch)
+        ch.tiers = {k: GRANDMASTER for k in ch.tiers}
+        return with_it - read(ch)
+    assert gain("fighter", "blade", "earth", lambda c: c.dao_mod("guard"), shield=LEGENDARY) == 4
+    assert gain("fighter", "blade", "fire", lambda c: c.dao_mod("damage"), shield=LEGENDARY) == 20
+    assert gain("ninja", "edge", "metal", lambda c: c.dao_mod("crit"), wand_dagger=LEGENDARY) == 4
+    assert gain("thief", "shadow", "wind", lambda c: -c.armor_class(), throwing=LEGENDARY) == 4
+    assert gain("monk", "body", "water", lambda c: c.regen(), reflexion=LEGENDARY) == 4
+    assert gain("monk", "body", "wind", lambda c: c.attack_profiles()[0].swings, reflexion=LEGENDARY) == 1
+    assert gain("priest", "heaven", "water", lambda c: c.spell_mods(get_spell("heal_wounds")).get("heal", 1), oratory=LEGENDARY) \
+        == pytest.approx(0.4)
+    mage = legend("mage", "flame", "wind", fire_magic=LEGENDARY)
+    assert mage.spell_mods(get_spell("fireball")) == {"splash": 0.75} and not mage.spell_mods(get_spell("iceball"))
+
+
+def test_a_higher_dao_leaves_its_mark_on_the_foe():
+    ch = legend("thief", "shadow", "water", ninjutsu=LEGENDARY)
+    ch.equipment["weapon"] = ITEM_BY_KEY["dagger"]
+    foe = dummy(20, 10 ** 6)
+    enc = Encounter([ch], [[foe]], seed=1)
+    for _ in range(12):
+        ch.hp, ch.stamina = ch.max_hp, ch.max_stamina
+        enc.round({ch: Attack(0)})
+    assert foe.has(R.POISONED) or any(e.detail == R.POISONED for e in enc.events)
+
+
+def test_spell_modifiers_add_up():
+    from worldgen.rpg.dao import merge_mods
+    assert merge_mods({"damage": 1.2, "splash": 0.5, "turns": 1}, {"damage": 1.25, "splash": 0.75, "turns": 2, "cloud": 3}) \
+        == {"damage": 1.5, "splash": 0.75, "turns": 3, "cloud": 3}

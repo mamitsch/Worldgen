@@ -6,6 +6,8 @@ read where the skill applies (``combat``, ``magic``, ``character``, ``dungeon.de
 """
 from __future__ import annotations
 
+from .skills import FAMILIES
+
 _WEAPON = ("every attack gets one more swing", "blows never glance off")
 _BOOK = ("its spells are 15 % harder to resist", "its damage and healing are two fifths stronger")
 _FINDER = ("15 % better chances in dungeons", "chances in dungeons never fall below 90 %")
@@ -13,7 +15,7 @@ _FINDER = ("15 % better chances in dungeons", "chances in dungeons never fall be
 LEGENDS: dict[str, tuple[str, str]] = {
     **{k: _WEAPON for k in ("sword", "axe", "mace_flail", "wand_dagger", "pole_staff", "throwing", "sling", "bow",
                             "hands_feet", "firearms")},
-    **{k: _BOOK for k in ("thaumaturgy", "theology", "alchemy", "theosophy")},
+    **{k: _BOOK for k in FAMILIES},
     **{k: _FINDER for k in ("scouting", "skulduggery")},
     "shield": ("armour class 2 better behind a shield", "armour class 4 better behind a shield"),
     "reflexion": ("armour class 2 better", "armour class 4 better"),

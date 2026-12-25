@@ -1203,15 +1203,15 @@ class App:
         g, c, m = self.game, self.game.character, self.game.member
         self.text(f"The Dao of {c.name}", (x, y), "bold", ACCENT)
         y += 24
-        rows = [("path", p.key, f"Path of {p.name}", ", ".join(rpg.SKILL_BY_KEY[s].name for s in p.skills)
-                 + next((f". With {c.element} it can become {h.name}" for h in rpg.HIGHER_DAOS
-                         if (h.element, h.path) == (m.element, p.key)), "")) for p in m.path_options()]
+        rows = [("path", p.key, f"Path of {p.name}", ", ".join(rpg.SKILL_BY_KEY[s].name for s in p.skills),
+                 rpg.HIGHER_BY_PAIR.get((m.element, p.key))) for p in m.path_options()]
         if c.element is None or not rows:
             self.paragraph("The shrine is silent. An element is chosen at level 4, on the level-up screen, and a path "
                            "here from level 8 on.", x, y, w, "small", DIM)
             return
         if c.path is not None:
-            rows += [("element", e.key, f"Dao of {e.name}", e.text) for e in m.element_options()]
+            rows += [("element", e.key, f"Dao of {e.name}", e.text, rpg.HIGHER_BY_PAIR.get((e.key, m.path)))
+                     for e in m.element_options()]
             y = self.paragraph(f"{c.element} and {c.path}. Turning to another path or element costs {rpg.CHANGE_PRICE} skill "
                                f"points; {c.name} has {c.skill_points}.", x, y, w, "small", DIM) + 4
         else:
@@ -1219,13 +1219,16 @@ class App:
         if c.higher_hint:
             y = self.paragraph(c.higher_hint, x, y, w, "small", ACCENT) + 4
         rh = max(20, min(38, (bottom - y - 6) // len(rows)))
-        for kind, key, name, text in rows:
+        for kind, key, name, text, higher in rows:
             row = pygame.Rect(x, y, w, rh - 2)
             self.list_row(row, False, lambda _pos, kind=kind, key=key: g.follow(kind, key))
             self.text(name, (row.x + 6, row.y + 1), "body", TEXT if c.path is None or c.skill_points >= rpg.CHANGE_PRICE else DIM)
             if rh >= 36:
                 self.text(text, (row.x + 6, row.y + 18), "small", DIM, max_width=w - 12)
+                if higher:
+                    self.text(f"can become {higher.name}", (row.right - 6, row.y + 2), "small", ACCENT, "right")
             else:
+                text = f"{higher.name}. {text}" if higher else text
                 self.text(text, (row.x + 170, row.y + 3), "small", DIM, max_width=w - 176)
             y += rh
 
@@ -1257,16 +1260,25 @@ class App:
             self.text("The other version stays closed.", (x2, y2), "small", DIM)
         elif c.element_waits:
             self.text("Choose an elementary Dao", (x2, y), "bold", ACCENT)
-            y2 = y + 24
+            y2 = self.paragraph("With a path (level 8): the higher Dao",
+                                x2, y + 20, half, "small", DIM) + 1
+            paths = {p.key: p.name for p in rpg.PATHS}
             for e in m.element_options():
-                row = pygame.Rect(x2, y2, half, 38)
+                pairs = [f"{paths[h.path]}: {h.name}" for h in m.higher_options(e.key)]
+                name = e.name + (" (strong: double)" if e.key == m.roots[0] else " (weak: slow)" if e.key == m.roots[1] else "")
+                lines = [(line, ACCENT) for line in self.wrap(", ".join(pairs), half - 16, "small")] if pairs else []
+                beside = self.fonts["body"].size(name)[0] + self.fonts["small"].size(e.text)[0] + 24 <= half
+                if not beside:
+                    lines.insert(0, (e.text, TEXT))
+                row = pygame.Rect(x2, y2, half, 19 + 14 * len(lines))
                 self.list_row(row, False, lambda _pos, key=e.key: g.follow("element", key))
-                self.text(e.name, (row.x + 8, row.y + 1), "body", ACCENT)
-                root = "strong root: double bonus" if e.key == m.roots[0] else "weak root: slow practice" if e.key == m.roots[1] else ""
-                self.text(root, (row.right - 6, row.y + 2), "small", ACCENT if e.key == m.roots[0] else DIM, "right")
-                self.text(e.text, (row.x + 8, row.y + 19), "small", TEXT, max_width=half - 12)
-                y2 += 40
-            self.paragraph("It can be joined with a path in a temple from level 8 on.", x2, y2 + 4, half, "small", DIM)
+                self.text(name, (row.x + 8, row.y), "body", TEXT)
+                if beside:
+                    self.text(e.text, (row.right - 6, row.y + 2), "small", TEXT, "right")
+                for i, (line, colour) in enumerate(lines):
+                    self.text(line, (row.x + 8, row.y + 17 + 14 * i), "small", colour, max_width=half - 12)
+                y2 = row.bottom + 2
+            self.elements_end = y2
         else:
             self.text("New spells", (x2, y), "bold", ACCENT)
             self.text(f"{c.spell_picks} picks", (x2 + half, y), "body", ACCENT if c.spell_picks else DIM, "right")

@@ -618,7 +618,7 @@ use_item_outside_combat(vi, "heal_potion")           # Trank oder Schriftrolle i
 | `rpg/branches.py` | zwei Versionen je Skill auf Master |
 | `rpg/dao.py` | Wurzeln, Elemente, Pfade und höhere Daos |
 | `rpg/legends.py` | was Legendär und Göttlich je Skill bewirken |
-| `rpg/spells.py` | 96 Zauber in 6 Reichen und 4 Zauberbüchern, Machtstufen 1 bis 7 |
+| `rpg/spells.py` | 96 Zauber in 6 Familien (Reichen) und 4 Zauberbüchern, Machtstufen 1 bis 7 |
 | `rpg/items.py` | Waffen, Rüstungen, Munition, Tränke, Bomben, Schriftrollen, Stäbe, Schmuck; Startausrüstung je Klasse |
 | `rpg/loot.py` | Beute der Besiegten und Schatztruhen nach Stufe |
 | `rpg/character.py` | `Character`, `Party`: Erschaffung, Stufenaufstieg, Klassenwechsel, Ausrüstung, Rast |
@@ -646,7 +646,10 @@ Trefferpunkte, Skills, Zauber und Fehlchance bleiben, und bis zur alten Höchsts
 nur 1 Trefferpunkt.
 
 **Magie.** Ein Zauber kostet Grundkosten mal Machtstufe aus dem Punktevorrat seines Reichs (Feuer, Wasser,
-Luft, Erde, Geist, Göttlich). Der Skill im Zauberbuch öffnet die Zauberstufen (18, 36, 54, 72, 90, 98);
+Luft, Erde, Geist, Göttlich). Jedes Reich ist eine **Zauberfamilie** mit eigenem Skill (Fire,
+Water, Air, Earth, Mental und Divine Magic; die heiligen Zauber sind Divine). Er wächst nur, wenn man Zauber dieser
+Familie spricht, und öffnet ihre Zauberstufen (18, 36, 54, 72, 90, 98); eine vernachlässigte Familie bleibt höchstens
+zwei Zauberstufen hinter der besten. Die vier Zauberbücher sagen nur noch, welche Zauber eine Klasse lernen kann;
 ein Zauber der Stufe X lässt sich mit Machtstufe Y erst ab Charakterstufe X + Y - 1 sprechen. Mischklassen
 lernen ab Stufe 3, der Ninja ab Stufe 5. Nur eine beschworene Gruppe je Seite.
 Gesprochene Zauber können misslingen oder zurückschlagen, dagegen hilft Oratory; Alchemie wird nicht
@@ -679,9 +682,11 @@ Gepäck, damit sie auch aus der hinteren Reihe angreifen.
 **Skill-Stufen.** Jeder Skill hat Stufen (`rpg/tiers.py`): Basic bis 25, Expert bis 50, Master bis 75,
 Grandmaster bis 100. Innerhalb der Stufe wächst er durch Gebrauch, ist er voll, öffnen Skillpunkte die nächste
 Stufe (5, 10, 20 Punkte, ab Charakterstufe 3, 6, 12; `Character.open_tier`). Grandmaster öffnet nur ein Lehrer für
-1.000 Gold: `play/trainers.py` verteilt alle 34 Skills nach Volk auf die Städte, jeden auf mindestens zwei. Waffen, Schild, Zauberbücher und
+1.000 Gold: `play/trainers.py` verteilt alle Skills nach Volk auf die Städte, jeden auf mindestens zwei. Waffen, Schild, Zauberfamilien und
 Oratory wachsen nur durch Gebrauch, Wissens- und persönliche Skills, Ninjutsu und Kirijutsu nur durch Lernen
-(ein Punkt bringt 3), selten gebrauchte wie Skulduggery durch beides. `gain_xp` bringt keine Übung;
+(ein Punkt bringt 3), selten gebrauchte wie Skulduggery durch beides. Stufen einer Zauberfamilie
+kosten die Hälfte, und ein Zauber übt doppelt (`Rules.family_price`, `lessons_spell`), weil Zauberer sich auf mehrere
+Familien verteilen. `gain_xp` bringt keine Übung;
 `Character.rise_to(stufe)` macht eine Figur mit der üblichen Übung erfahren.
 
 **Verstecken und tödlicher Treffer.** Ninjutsu ist eine Leiter: Basic versteckt sich vor dem Kampf nur im
@@ -692,8 +697,9 @@ Versteckte am Rundenende entdecken. Kirijutsu wirkt auf Basic nur gegen Hilflose
 Versteck, ab Master gegen jeden.
 
 **Verzweigungen** (`rpg/branches.py`). Auf Master wählt die Figur eine von zwei Versionen, die andere bleibt zu:
-Sword (Duelist, Cleaver), Ninjutsu (Assassin, Ghost), Kirijutsu (Headsman, Nerve Strike), Thaumaturgy (Blast,
-Lance), Theology (Mercy, Wrath), Alchemy (Lingering, Caustic), Theosophy (Dominion, Mindblade).
+Sword (Duelist, Cleaver), Ninjutsu (Assassin, Ghost), Kirijutsu (Headsman, Nerve Strike), Fire Magic (Blast,
+Lance), Water Magic (Frost, Undertow), Air Magic (Lingering, Caustic), Earth Magic (Shatter, Ramparts), Mental Magic
+(Dominion, Mindblade), Divine Magic (Mercy, Wrath).
 
 **Dao** (`rpg/dao.py`). Jede Figur hat eine starke und eine schwache Wurzel, bei der Erschaffung gewürfelt nach Volk
 und Attributen. Ab Stufe 4 wählt sie eins von acht Elementen mit kleinem Bonus: Die starke Wurzel verdoppelt ihn, unter
@@ -709,11 +715,12 @@ meditiert man in der Halle des letzten Bosses, sobald er tot ist. Für Göttlich
 über der Figur und mit drei Schatten an der Seite, und muss ihn besiegen. Legerdemain, Swimming, Climbing, Mythology,
 Mapping und Diplomacy enden bei Grandmaster, bis es Regeln für sie gibt.
 Passen Element und Pfad zusammen, werden sie mit dem ersten legendären Skill des Pfads zu einem **höheren Dao**, etwa
-Metall und Blade zu Sharpness (`HIGHER_DAOS` in `rpg/dao.py`).
+Metall und Blade zu Sharpness. Jeder Pfad hat drei davon, 27 insgesamt (`HIGHER_DAOS` in `rpg/dao.py`); schon bei der
+Wahl des Elements steht dabei, mit welchem Pfad es zu welchem höheren Dao wird.
 
 **Automatischer Aufstieg.** Er öffnet zuerst Stufen und spart auf die nächste. Reine Zauberer lernen
 neben Kampfzaubern auch Knock-Knock, Divine Trap, Detect Secret und Levitate. Levitate ist wie im Original
-ein Zauber der Stufe 5: automatisch um Charakterstufe 14, wer viel zaubert und das Buch zuerst öffnet, um Stufe 10.
+ein Zauber der Stufe 5: automatisch um Charakterstufe 18 bis 24, wer viel Luftmagie zaubert und deren Stufen zuerst öffnet, um Stufe 10.
 
 **Herkunft der Zahlen.** Geprüft gegen die Wizardry-VI-FAQ von Stephen S. Lee (stützt sich auf den
 Editor Cosmic Forge und eigene Tests) und das Handbuch von Wizardry Gold: Startwerte und Resistenzen der
@@ -729,8 +736,8 @@ Die Wizardry-Namen sind Platzhalter wie im übrigen Projekt.
 **Bosse und Übung.** Bosse und einzigartige Monster (`MonsterTemplate.deathless`) sterben nicht am tödlichen
 Treffer, an Todeszaubern oder am Bannen: Sie erleiden eine schwere Wunde (dreifacher Schaden, bei Zaubern ein
 Fünftel der vollen Trefferpunkte) und sind einige Runden geschwächt, mit Kirijutsu länger. Skills wachsen nur
-durch erfolgreichen Gebrauch gegen Gegner, die höchstens zwei Stufen unter der Figur liegen
-(`Rules.worthy_levels`); der Schild übt an abgewehrten Schlägen, Schlösser und Fallen zählen je Erfolg doppelt.
+durch erfolgreichen Gebrauch gegen Gegner, die höchstens zwei Stufen unter dem Durchschnitt der
+Gruppe liegen (`Rules.worthy_levels`; wer unter dem Durchschnitt ist, wird an der eigenen Stufe gemessen); der Schild übt an abgewehrten Schlägen, Schlösser und Fallen zählen je Erfolg doppelt.
 
 ## Gegenstände, Munition und Beute
 
