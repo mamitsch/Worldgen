@@ -160,6 +160,15 @@ wird die nächste Zelle berechnet und im Protokoll angesagt, ihre Monsterstufe s
 Heimat. In Großstädten öffnet die Portalhalle (O) oder die Zeile `Portal` im Stadtbildschirm die Liste der
 Ziele mit Zoll (`play.PortalNetwork`); ein Klick springt dorthin. Das Portal der Startstadt gilt als berührt.
 
+**Speichern.** Je Welt ein Spielstand unter `~/.worldgen/saves/` (Umgebungsvariable `WORLDGEN_SAVES` ändert den Ort),
+geschrieben nach jeder Rast, mit `F5` und beim Beenden; `F9` lädt. `Esc` fragt nach, bevor es beendet. Im Kampf wird nicht
+gespeichert. Beim Start bietet die UI den Spielstand der Welt an, `python -m gameui --continue` setzt den neuesten fort.
+Eine neue Gruppe schiebt den alten Stand einmal nach `-old`. Gespeichert wird nur, was das Spiel verändert hat
+(`gameui/save.py`); ändert sich der Generator, passt der Stand nicht mehr und wird mit Hinweis abgelehnt.
+
+**Stadt und Preise.** `Town` (Taste `N`) wirkt nur bis 30 Schritte vom nächsten Gebäude, sonst nennt es Richtung und
+Entfernung. Läden rechnen mit dem Gold der ganzen Gruppe und nennen, wer mitbezahlt hat.
+
 **Dungeons.** Eine Treppe auf der Karte markiert den Eingang, das Journal nennt den nächsten. `Enter` (Taste `E`)
 führt hinein, statt der Karte erscheint die bekannte Ebene mit Türen, Truhen, Brunnen, entdeckten Fallen und
 Treppen (`dungeon.DungeonBook`, `Delve.view`). Die Knöpfe folgen `Delve.actions()`; ein Klick auf ein bekanntes

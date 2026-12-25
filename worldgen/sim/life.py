@@ -105,6 +105,14 @@ class _Cell:
     ly: int = 0
 
 
+@dataclass
+class _Asleep:
+    """A sleeping cell of a loaded game. Its ground is worked out again when it wakes, not before."""
+    key: tuple[int, int, int, int]
+    level: float
+    fields: dict
+
+
 _AGENT_FIELDS = (("uid", np.int64), ("sp", np.int32), ("gx", np.int64), ("gy", np.int64), ("uz", np.float64),
                  ("dom", np.int8), ("lift", np.int8), ("hx", np.int64), ("hy", np.int64), ("hunger", np.float64),
                  ("heading", np.int8), ("pack", np.int32), ("mood", np.int8))
@@ -193,7 +201,11 @@ class LifeSim:
                 raise ValueError(f"cell {key} overlaps the cell {other}")
         self._stash()
         if key in self.dormant:
-            cell, agents = self.dormant.pop(key)
+            cell, agents = self.dormant[key]
+            if isinstance(cell, _Asleep):
+                fields, cell = cell.fields, self._derive(key, self.world.area(*key, level=cell.level))
+                cell.fields = fields
+            del self.dormant[key]
         else:
             area = area if area is not None else self.world.area(rx, ry, width, height, level)
             cell = self._derive(key, area)
@@ -717,8 +729,12 @@ class LifeSim:
                 "dormant": [dict(cell(c), agents=agents(a)) for c, a in self.dormant.values()]}
 
     @classmethod
-    def restore(cls, world: World, state: dict, config: SimConfig | None = None) -> "LifeSim":
+    def restore(cls, world: World, state: dict, config: SimConfig | None = None, awake=None) -> "LifeSim":
+        """The simulation as ``state()`` gave it. Working out the ground of a cell takes seconds, so sleeping
+        cells are only put down as such. ``awake``: keys of the cells that go on at once, the other active
+        ones fall asleep too; None keeps them all active."""
         sim = cls(world, config)
+        wc = world.config
 
         def agents(d):
             return {k: np.array(d[k], dtype=t) for k, t in _AGENT_FIELDS}
@@ -732,14 +748,26 @@ class LifeSim:
         sim._packs, sim._pack_size = list(state["packs"]), list(state["pack_size"])
         sim._pack_ix = {k: i for i, k in enumerate(sim._packs)}
         sim.actors = [tuple(t) for t in state["actors"]]
+
+        def asleep(d):
+            return _Asleep(tuple(d["key"]), d["level"], {k: np.array(v) for k, v in d["fields"].items()})
+        a = agents(state["agents"])
         for d in state["cells"]:
-            c = cell(d)
-            sim.cells[c.key] = c
+            key = tuple(d["key"])
+            if awake is None or key in awake:
+                sim.cells[key] = cell(d)
+                continue
+            S = wc.region_tile_voxels
+            dx, dy = a["gx"] - key[0] * S, a["gy"] - key[1] * S
+            if wc.wrap_x:
+                dx = dx % wc.world_voxels_x
+            inside = (dx >= 0) & (dx < key[2] * S) & (dy >= 0) & (dy < key[3] * S)
+            sim.dormant[key] = (asleep(d), {k: v[inside] for k, v in a.items()})
+            a = {k: v[~inside] for k, v in a.items()}
         for d in state["dormant"]:
-            c = cell(d)
-            sim.dormant[c.key] = (c, agents(d["agents"]))
+            sim.dormant[tuple(d["key"])] = (asleep(d), agents(d["agents"]))
         sim._canvas(sim.cells.values())
-        sim._a = agents(state["agents"])
+        sim._a = a
         return sim
 
 
