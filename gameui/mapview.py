@@ -107,7 +107,7 @@ class LocalMap:
         if full is None:
             north, west = game.ground(cx, cy - 1), game.ground(cx - 1, cy)
             full = pygame.surfarray.make_surface(art.ground(g, game.cfg.z_sea, None if north is None else north.surface[:, -1],
-                                                            None if west is None else west.surface[-1]))
+                                                            None if west is None else west.surface[-1], laid_on(game, cx, cy)))
             self._paint_structures(full, game.structures(cx, cy), cx * s, cy * s)
             if len(self._base) > 24:
                 self._base.pop(next(iter(self._base)))
@@ -300,6 +300,7 @@ class LocalMap:
         if not self.retro:
             self._draw_entrances(screen, rect, ox, oy)
         upright = self._plants_in_view(rect, ox, oy) if self.retro else []
+        self._foes = []
         if game.cursor is not None:
             cx_, cy_ = game.cursor
             # the cursor is stored wrapped; draw it at the copy nearest to the party
@@ -331,6 +332,8 @@ class LocalMap:
             shade.fill((8, 10, 30, dark))
             screen.blit(shade, rect.topleft)
         centre = (rect.centerx - z // 2 + z // 2, rect.centery - z // 2 + z // 2)
+        for foe, px, foot in self._foes if self.retro else ():       # dangers stay visible in the dark
+            self._ring(screen, creature_colour(foe), px, foot)
         if self.retro and self._draw_party(screen, centre):
             screen.set_clip(clip)
             return
@@ -344,10 +347,10 @@ class LocalMap:
     @property
     def sprite_size(self) -> int:
         """Figures are two columns wide, so that they can be recognised."""
-        return max(12, 2 * self.zoom)
+        return max(16, 2 * self.zoom)
 
     def _plants_in_view(self, rect: pygame.Rect, ox: int, oy: int) -> list:
-        """(row, column, plant, order) of all plants on the screen."""
+        """(row, column, plant, order) of all plants on the screen; none grows through a roof."""
         game, z, s = self.game, self.zoom, self.game.cfg.chunk_size
         if z < 8:
             return []
@@ -361,8 +364,11 @@ class LocalMap:
                 g = game.ground(cx, cy)
                 if g is None:
                     continue
+                roofed = built_on(game, cx, cy)
                 for (lx, ly), p in g.plants.items():
                     gx, gy = cx * s + lx, cy * s + ly
+                    if roofed[lx, ly]:
+                        continue
                     if x_lo <= gx <= x_hi and y_lo <= gy <= y_hi and not g.water[lx, ly] and (game.wrap(gx), gy) not in game.gathered:
                         out.append((gy, gx, p, 0))
         return out
@@ -376,17 +382,40 @@ class LocalMap:
                 self._draw_creature(screen, what, px, foot - self.zoom // 2)
                 return
             if what.kind != "animal":                     # those who may attack stand in a ring with the colour of their level
-                pygame.draw.ellipse(screen, creature_colour(what), (px - n * 0.42, foot - n * 0.26, n * 0.84, n * 0.3), max(1, n // 20))
+                self._ring(screen, creature_colour(what), px, foot)
+                self._foes.append((what, px, foot))
         else:
             tall = what.kind in ("tree", "fungus_tree")
             image = art.plant(what, n + n // 4 if tall else n * 3 // 4)
+            if tall and image is not None:
+                shade = art.shadow(n * 3 // 4)
+                screen.blit(shade, shade.get_rect(center=(px, foot - n // 12)))
+                if self._in_the_way(what):
+                    image = art.faded(image)
         if image is not None:
             screen.blit(image, (px - image.get_width() // 2, foot - image.get_height() + image.get_height() // 10))
+
+    def _ring(self, screen: pygame.Surface, colour: tuple, px: int, foot: int) -> None:
+        n = self.sprite_size
+        pygame.draw.ellipse(screen, colour, (px - n * 0.42, foot - n * 0.26, n * 0.84, n * 0.3), max(1, n // 20))
+
+    def _in_the_way(self, tree) -> bool:
+        """Whether a tree would hide the party, or the front of a house or a way down north of it."""
+        game, s = self.game, self.game.cfg.chunk_size
+        if game.x - 1 <= tree.x <= game.x + 1 and game.y < tree.y <= game.y + 2:
+            return True
+        for dy in (1, 2):
+            cx, lx = tree.x // s, tree.x % s
+            cy, ly = (tree.y - dy) // s, (tree.y - dy) % s
+            if built_on(game, cx, cy)[lx, ly]:
+                return True
+        v = game.cfg.voxels_per_tile
+        return any(abs(gx - tree.x) <= 2 and 0 <= tree.y - gy <= 2 for gx, gy in game.entrances_in({(tree.x // v, tree.y // v)}))
 
     def _draw_party(self, screen: pygame.Surface, centre: tuple[int, int]) -> bool:
         """The leader stands for the party, in a golden ring."""
         lead = next((c for c in [self.game.character, *self.game.party] if c is not None and c.alive and c.look), None)
-        n = max(20, self.sprite_size)
+        n = max(24, self.sprite_size)
         image = art.figure(lead.look, n) if lead is not None else None
         if image is None:
             return False
@@ -399,6 +428,7 @@ class LocalMap:
         for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
             screen.blit(rim, (at[0] + dx, at[1] + dy))
         screen.blit(image, at)
+        draw_pointer(screen, centre[0], at[1] - 3)
         return True
 
     def _draw_creature(self, screen: pygame.Surface, c, px: int, py: int) -> None:
@@ -413,6 +443,49 @@ class LocalMap:
             r += 1
             pygame.draw.polygon(screen, (20, 16, 12), [(px, py - r - 2), (px + r + 2, py), (px, py + r + 2), (px - r - 2, py)])
             pygame.draw.polygon(screen, colour, [(px, py - r), (px + r, py), (px, py + r), (px - r, py)])
+
+
+def draw_pointer(screen: pygame.Surface, x: int, y: int) -> None:
+    """A golden arrow over the head of the party's leader, as large at every zoom."""
+    pygame.draw.polygon(screen, (24, 16, 8), [(x - 9, y - 12), (x + 9, y - 12), (x, y + 2)])
+    pygame.draw.polygon(screen, (255, 214, 90), [(x - 6, y - 10), (x + 6, y - 10), (x, y - 1)])
+
+
+def built_on(game: Game, cx: int, cy: int) -> np.ndarray:
+    """[x, y] of a chunk: whether a house or a wall stands on the column."""
+    s, cfg = game.cfg.chunk_size, game.cfg
+    structures = game.structures(cx, cy)
+    key = (cx % cfg.region_width if cfg.wrap_x else cx, cy)
+    kept = _BUILT.get(key)
+    if kept is not None and kept[0] is structures:
+        return kept[1]
+    out = np.zeros((s, s), bool)
+    for st in structures:
+        if st.kind in ("building", "wall"):
+            x = st.x - key[0] * s
+            if cfg.wrap_x and x > s:
+                x -= cfg.world_voxels_x
+            y = st.y - cy * s
+            out[max(0, x):max(0, x + st.w), max(0, y):max(0, y + st.h)] = True
+    if len(_BUILT) > 200:
+        _BUILT.clear()
+    _BUILT[key] = structures, out
+    return out
+
+
+_BUILT: dict[tuple[int, int], tuple[list, np.ndarray]] = {}
+
+
+def laid_on(game: Game, cx: int, cy: int) -> tuple[int, float] | None:
+    """Snow on glaciers and cold land, loose stones in rocky deserts; the ground itself knows only its material."""
+    s, v, f = game.cfg.chunk_size, game.cfg.voxels_per_tile, game.world.fields
+    tx, ty = (cx * s + s // 2) // v, (cy * s + s // 2) // v
+    biome, cold = Biome(int(f["biome"][ty, tx])), float(f["temperature"][ty, tx])
+    if biome == Biome.GLACIER:
+        return art.SNOW, 0.96
+    if cold < 0 and biome not in (Biome.LAKE, Biome.OCEAN_ARCTIC, Biome.OCEAN_TEMPERATE):
+        return art.SNOW, round(min(0.85, 0.15 - cold * 0.05), 1)
+    return (art.STONES, 0.4) if biome == Biome.DESERT_ROCK else None
 
 
 def creature_colour(c) -> tuple[int, int, int]:
@@ -788,7 +861,7 @@ class BattleView:
         ground = _BIOME_COLOUR.get(Biome(int(game.world.fields["biome"][ty, tx])), (110, 120, 80))
         clip = screen.get_clip()
         screen.set_clip(rect)
-        horizon = rect.y + int(rect.h * 0.42)
+        horizon = rect.y + int(rect.h * (0.36 if self.retro else 0.42))
         night = game.clock.is_night
         if battle.indoors:
             night, ground = False, (128, 112, 90)
@@ -815,9 +888,9 @@ class BattleView:
             h = int(rect.h * (0.27 - 0.13 * depth))
             h = min(h, int((rect.w * 0.8) / (len(alive) * 1.5)))       # a large pack still fits side by side
             front = floor - 22
-            base = int(front - (front - horizon - rect.h * 0.04) * depth)
+            base = int(front - (front - horizon - rect.h * (0.02 if self.retro else 0.04)) * depth)
             step = int(h * 1.5)
-            shift = int(rect.w * 0.1) * (0 if n == 1 else (-1 if rank % 2 == 0 else 1))
+            shift = int(rect.w * (0.1 if n < 3 or not self.retro else 0.17)) * (0 if n == 1 else (-1 if rank % 2 == 0 else 1))
             x0 = rect.centerx - step * (len(alive) - 1) // 2 + shift
             box = pygame.Rect(x0 - step // 2, base - int(h * 1.3), step * len(alive), int(h * 1.3) + 26)
             if highlight and box.collidepoint(mouse) and not self.retro:
@@ -849,7 +922,7 @@ class BattleView:
     def _pack(self, screen: pygame.Surface, rect: pygame.Rect, g, rank: int, base: int, shift: int, mouse) -> pygame.Rect:
         """A monster group as pictures, larger for large creatures and smaller in the back. Returns where it stands."""
         count = len(g.members)
-        full = _PICTURE_SIZE.get(g.members[0].template.size, 96) * (1.0, 0.88, 0.76, 0.66)[min(rank, 3)]
+        full = _PICTURE_SIZE.get(g.members[0].template.size, 96) * (1.0, 0.84, 0.7, 0.6)[min(rank, 3)] * (0.86 if len(self.game.battle.groups) > 2 else 1.0)
         n = max(32, min(int(full), int((rect.w - 16) * 1.25 / count)) // 16 * 16)       # shoulders may overlap a little
         step = min(int(n * 1.12), (rect.w - 16 - n) // max(1, count - 1)) if count > 1 else n
         wide = n + step * (count - 1)

@@ -54,6 +54,7 @@ class Ground:
     water: np.ndarray               # bool: open water above it
     ice: np.ndarray                 # bool: ice above it
     plants: dict                    # (local x, local y) -> Plant standing on the surface
+    level: np.ndarray               # z of what is seen from above: the water or ice where there is any, else the ground
 
 
 @dataclass
@@ -302,7 +303,12 @@ class Game:
             above = np.take_along_axis(ch.materials, np.minimum(surf + 1, zmax)[:, :, None], axis=2)[:, :, 0]
             ox, oy = ch.origin
             plants = {(p.x - ox, p.y - oy): p for p in ch.plants if p.layer == 0}
-            g = Ground(top, ch.surface, above == _WATER, above == _ICE, plants)
+            wet = (above == _WATER) | (above == _ICE)
+            level = ch.surface.copy()
+            if wet.any():
+                deep = ch.materials[wet]
+                level[wet] = zmax - ((deep == _WATER) | (deep == _ICE))[:, ::-1].argmax(1)
+            g = Ground(top, ch.surface, above == _WATER, above == _ICE, plants, level)
             if len(self._ground) > 80:
                 self._ground.pop(next(iter(self._ground)))
             self._ground[key] = g
