@@ -218,6 +218,7 @@ class Dungeon:
     floors: list
     site_id: int | None = None
     entrance: tuple[int, int] | None = None      # voxel column on the surface
+    trials: dict = field(default_factory=dict)   # tier -> skills it is earned for in the last boss's hall
 
     @property
     def depth(self) -> int:
@@ -599,6 +600,8 @@ def site_dungeon(world, site, surface_level: int | None = None) -> Dungeon:
     d = generate_dungeon(mix(cfg.seed, "dungeon", site.id), surface_level, floors,
                          theme_of(site) if name.startswith("Depths") else "crypt", name)
     d.site_id = site.id
+    from .trials import trials
+    d.trials = trials(world).get(site.id, {})
     d.entrance = entrance_of(world, site)
     return d
 

@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 
 from . import rules as R
 from .actor import Actor, Condition
+from .legends import BOOK_POWER, ITEM_POWER, RESIST_LESS
 from .rules import DEFAULT_RULES, Dice, Rules, clamp
 from .spells import RANDOM_MALADIES, Spell
 
@@ -39,14 +40,28 @@ def fizzle_chance(caster: Actor, spell: Spell, power: int) -> int:
     if not caster.is_character or "alchemy" in spell.books and caster.skill("alchemy") >= max(
             (caster.skill(b) for b in spell.books), default=0):
         return 0
+    if caster.legend("oratory"):
+        return 0
     book = max((caster.skill(b) for b in spell.books), default=0)
     v = spell.level * 6 + power * 4 - caster.skill("oratory") // 2 - book // 4 - caster.level * 2
     return clamp(v, 0, 60)
 
 
 def resist_chance(target: Actor, caster: Actor, spell: Spell, power: int, base: int = 0) -> int:
-    v = base + target.resist(spell.realm) + 2 * (target.level - caster.level) - 4 * power
+    if spell.realm == "mental" and target.level < caster.level and caster.higher_dao == "still_water":
+        return 0
+    v = base + _resistance(target, caster, spell) + 2 * (target.level - caster.level) - 4 * power
+    v -= RESIST_LESS * (_book_legend(caster, spell) > 0)
     return clamp(v, 0, 95)
+
+
+def _book_legend(caster: Actor, spell: Spell) -> int:
+    return max((caster.legend(b) for b in spell.books), default=0)
+
+
+def _resistance(target: Actor, caster: Actor, spell: Spell) -> int:
+    r = target.resist(spell.realm)
+    return r // 2 if r > 0 and spell.realm == "fire" and caster.higher_dao == "sun" else r
 
 
 def kill(target: Actor, caster: Actor, ev: list, why: str, rng, rules: Rules = DEFAULT_RULES):
@@ -135,6 +150,7 @@ def cast(caster: Actor, spell: Spell, power: int, targets: list[Actor], rng, rul
     if kind in ("damage", "drain"):
         dice = Dice.parse(p["dice"])
         strength = mods.get("damage", 1) * (mods.get("single", 1) if spell.target == "one" else 1)
+        strength *= BOOK_POWER if not free and _book_legend(caster, spell) > 1 else 1
         pierce = mods.get("pierce", 1) if spell.target == "one" or "damage" in mods else 1
         for t in list(targets) + list(splash):
             if not t.alive:
@@ -143,7 +159,7 @@ def cast(caster: Actor, spell: Spell, power: int, targets: list[Actor], rng, rul
                 ev.append(Event("no_effect", caster, t, text=f"{spell.name} does nothing to {t.name}."))
                 continue
             dmg = max(1, round(dice.roll(rng, power) * strength * (mods.get("splash", 1) if t in splash else 1)))
-            r = t.resist(spell.realm)
+            r = _resistance(t, caster, spell)
             if r >= 100:
                 ev.append(Event("resist", caster, t, text=f"{t.name} is unharmed.", detail=spell.key))
                 continue
@@ -193,10 +209,14 @@ def cast(caster: Actor, spell: Spell, power: int, targets: list[Actor], rng, rul
 
     elif kind == "heal":
         dice = Dice.parse(p["dice"])
+        strength = mods.get("heal", 1) * (BOOK_POWER if not free and _book_legend(caster, spell) > 1 else 1)
         for t in targets:
-            n = t.heal(round(dice.roll(rng, power) * mods.get("heal", 1)))
+            n = t.heal(round(dice.roll(rng, power) * strength))
             if t.alive:
                 ev.append(Event("heal", caster, t, n, f"{t.name} recovers {n} hit points.", spell.key))
+                harm = next((c for c in t.conditions if c in R.AILMENTS), None) if caster.higher_dao == "dawn" else None
+                if harm and t.cure(harm):
+                    ev.append(Event("cure", caster, t, text=f"{t.name} is no longer {harm}.", detail=harm))
 
     elif kind == "stamina":
         dice = Dice.parse(p["dice"])
@@ -311,11 +331,11 @@ def use_item_outside_combat(user, item, target: Actor | None = None, party=None,
     if it.kind == "instrument":
         if "songs" not in user.abilities:
             raise ValueError(f"{user.name} cannot play the {it.name}")
-        ok = rng.randint(1, 100) <= clamp(40 + user.skill("music") + user.level * 2, 5, 97)
+        ok = rng.randint(1, 100) <= play_chance(user)
         if not ok:
             return [Event("fizzle", user, None, text=f"{user.name} plays a sour note.", detail=it.key)]
     elif it.kind == "scroll" and sp is not None:
-        if rng.randint(1, 100) > clamp(50 + user.skill("scribe") + user.level * 3 - sp.level * 5, 5, 97):
+        if rng.randint(1, 100) > read_chance(user, sp):
             inv.remove(it)
             return [Event("fizzle", user, None, text=f"{user.name} misreads the {it.name}.", detail=it.key)]
     ev.append(Event("use", user, target, text=f"{user.name} uses {it.name}.", detail=it.key))
@@ -324,17 +344,31 @@ def use_item_outside_combat(user, item, target: Actor | None = None, party=None,
         return ev + item_effect(user, it, [target or user])
     members = list(party.members if hasattr(party, "members") else party or [user])
     targets = members if sp.target == "party" else [target or user] if sp.target == "ally" else [user]
-    return ev + cast(user, sp, it.power, targets, rng, rules, free=True)
+    return ev + cast(user, sp, item_power(user, it, rules), targets, rng, rules, free=True)
 
 
 use_item = use_item_outside_combat
+
+
+def play_chance(user) -> int:
+    return 100 if user.legend("music") else clamp(40 + user.skill("music") + user.level * 2, 5, 97)
+
+
+def read_chance(user, spell: Spell) -> int:
+    return 100 if user.legend("scribe") else clamp(50 + user.skill("scribe") + user.level * 3 - spell.level * 5, 5, 97)
+
+
+def item_power(user, it, rules: Rules = DEFAULT_RULES) -> int:
+    """The power level of an item's spell; a Divine reader, player or invoker draws more from it."""
+    skill = {"scroll": "scribe", "instrument": "music", "wand": "artifacts"}.get(it.kind, "")
+    return min(rules.max_power, it.power + ITEM_POWER) if user.legend(skill) > 1 else it.power
 
 
 def wear_out(user, it, rng, ev: list) -> None:
     """Take a used item out of the pack: consumables always, wands with their ``breaks`` chance."""
     if it.consumable:
         user.inventory.remove(it)
-    elif it.breaks and rng.randint(1, 100) <= it.breaks:
+    elif it.breaks and not user.legend("artifacts") and user.higher_dao != "living_metal" and rng.randint(1, 100) <= it.breaks:
         user.inventory.remove(it)
         ev.append(Event("item_broke", user, None, text=f"The {it.name} crumbles to dust.", detail=it.key))
 

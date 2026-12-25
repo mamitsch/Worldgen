@@ -16,6 +16,7 @@ class Tier:
     price: int              # level-up points to open the tier
     level: int              # lowest character level (the highest ever reached counts)
     trainer: bool = False   # only a master can open it, see ``worldgen.play.trainers``
+    insight: bool = False   # only for skills of the character's path, after a trial, see ``dungeon.trials``
 
 
 TIERS: tuple[Tier, ...] = (
@@ -23,8 +24,10 @@ TIERS: tuple[Tier, ...] = (
     Tier("expert", "Expert", 50, 5, 3),
     Tier("master", "Master", 75, 10, 6),
     Tier("grandmaster", "Grandmaster", 100, 20, 12, True),
+    Tier("legendary", "Legendary", 100, 30, 20, insight=True),
+    Tier("divine", "Divine", 100, 40, 30, insight=True),
 )
-BASIC, EXPERT, MASTER, GRANDMASTER = range(4)
+BASIC, EXPERT, MASTER, GRANDMASTER, LEGENDARY, DIVINE = range(6)
 
 
 # Ninjutsu ladder: what a tier lets a hider do. A class can start further up (``STEALTH_START``),

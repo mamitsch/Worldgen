@@ -1194,3 +1194,22 @@ def test_the_dao_is_chosen_on_the_level_up_screen_and_in_a_temple(game):
     app.draw()
     assert game.character.path == first.name
     game.town = None
+
+
+def test_the_level_up_screen_names_the_trial(game):
+    from gameui.app import App
+    m, app = game.member, App(game)
+    m.highest_level, m.skill_points = 20, 40
+    m.element, m.path = "metal", "blade"
+    m.skills["sword"], m.tiers["sword"] = 100, rpg.GRANDMASTER
+    game.refresh()
+    assert "Sharpness" in game.character.higher_hint
+    assert "meditate in its hall. Dungeon of " in game.trial_hint("sword")
+    game.open_levelup()
+    app.draw()
+    m.insights.add("legendary:sword")
+    game.train("sword")
+    game.refresh()
+    assert game.character.higher_dao == "Sharpness" and "Legendary" in " ".join(str(x) for x in game.log[-3:])
+    app.draw()
+    game.close_levelup()

@@ -533,7 +533,7 @@ class App:
             self.bar(pygame.Rect(r.x + 96, ya + 4, col - 96 - 34, 10), v, 20, ACCENT)
             self.text(str(v), (r.x + col, ya), "body", TEXT, "right")
             ya += 20
-        dao = "none yet" if not c.element else c.element + (f" and {c.path}" if c.path else "")
+        dao = "none yet" if not c.element else c.higher_dao or c.element + (f" and {c.path}" if c.path else "")
         for label, value in (("Dao", dao), ("Roots", f"{c.roots[0]}, weak in {c.roots[1]}" if c.roots else "")):
             self.text(label, (r.x, ya), "body", DIM)
             self.text(value, (r.x + col, ya), "body", TEXT, "right", max_width=col - 50)
@@ -1143,7 +1143,9 @@ class App:
         g, c, m = self.game, self.game.character, self.game.member
         self.text(f"The Dao of {c.name}", (x, y), "bold", ACCENT)
         y += 24
-        rows = [("path", p.key, f"Path of {p.name}", ", ".join(rpg.SKILL_BY_KEY[s].name for s in p.skills)) for p in m.path_options()]
+        rows = [("path", p.key, f"Path of {p.name}", ", ".join(rpg.SKILL_BY_KEY[s].name for s in p.skills)
+                 + next((f". With {c.element} it can become {h.name}" for h in rpg.HIGHER_DAOS
+                         if (h.element, h.path) == (m.element, p.key)), "")) for p in m.path_options()]
         if c.element is None or not rows:
             self.paragraph("The shrine is silent. An element is chosen at level 4, on the level-up screen, and a path "
                            "here from level 8 on.", x, y, w, "small", DIM)
@@ -1154,6 +1156,8 @@ class App:
                                f"points; {c.name} has {c.skill_points}.", x, y, w, "small", DIM) + 4
         else:
             y = self.paragraph("The skills of a path cost a fifth less and grow half again as fast.", x, y, w, "small", DIM) + 4
+        if c.higher_hint:
+            y = self.paragraph(c.higher_hint, x, y, w, "small", ACCENT) + 4
         rh = max(20, min(38, (bottom - y - 6) // len(rows)))
         for kind, key, name, text in rows:
             row = pygame.Rect(x, y, w, rh - 2)
@@ -1224,10 +1228,11 @@ class App:
             self.text(f"{s.value} / {s.cap}", (row.right - 120, row.y + 1), font, TEXT, "right")
             self.text(note, (row.right - 6, row.y + 1), font if opens or studies else "small",
                       ACCENT if opens or studies else DIM, "right", max_width=110)
-        waiting = [s for s in skills if s.obstacle == "needs a trainer"]
+        waiting = [s for s in skills if s.obstacle in ("needs a trainer", "needs a trial")]
         yy = y + len(skills) * rh + 6
         for s in waiting[:max(0, (area.bottom - yy) // 34)]:
-            yy = self.paragraph(f"{s.name}: a master lives in {g.trainer_hint(s.key)}.", x + 6, yy, half - 6, "small", ACCENT) + 2
+            hint = f"a master lives in {g.trainer_hint(s.key)}" if s.obstacle == "needs a trainer" else g.trial_hint(s.key)
+            yy = self.paragraph(f"{s.name}: {hint}.", x + 6, yy, half - 6, "small", ACCENT) + 2
         if choice is not None or c.element_waits:
             return
         spells = m.learnable_spells()

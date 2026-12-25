@@ -26,8 +26,10 @@ from ..core import py_rng
 from . import rules as R
 from .actor import Actor, AttackProfile, Condition
 from .items import ITEM_BY_KEY, Item
+from .legends import FULL_FORCE, MERCY_SHARE, STAY_HIDDEN
 from .loot import hand_out, roll_loot, stack_name
-from .magic import Event, apply_damage, cast, grievous_wound, inflict, item_effect, kill, wear_out
+from .magic import Event, apply_damage, cast, grievous_wound, inflict, item_effect, item_power, kill, \
+    play_chance, read_chance, wear_out
 from .monsters import Monster, MonsterTemplate
 from .rules import DEFAULT_RULES, Dice, Rules, clamp
 from .spells import Spell, spell as get_spell
@@ -173,13 +175,23 @@ class Encounter:
         self.result: Result | None = None
         self._ev: list[Event] = []
         self._riposted: set[int] = set()    # who has struck back this round
+        self._volleyed: set[int] = set()    # whose second shot has flown this round
+        self.ambushed = False               # the foes cannot act in the first round
         self.dark = dark and not any(LIGHT_BEARERS & t.kinds for t in self.monsters.actors)
         if not surprised:
             for m in members:
                 if m.can_act and getattr(m, "stealth", -1) >= (IN_DARKNESS if self.dark else BEFORE_COMBAT):
                     self._hide(m, opening=True)
+            self._ambush()
         self.opening = self._ev             # what happened before the first round
         self.events += self._ev
+
+    def _ambush(self) -> None:
+        """A legend of Ninjutsu brings the party close unseen: the foes miss the first round."""
+        guide = next((m for m in self.members if m.can_act and m.legend("ninjutsu")), None)
+        self.ambushed = guide is not None
+        if guide:
+            self._say("ambush", guide, text=f"{guide.name} leads the party into an ambush. The foes are taken unawares.")
 
     # ------------------------------------------------------------- geometry
     def side_of(self, actor: Actor) -> Side:
@@ -237,7 +249,7 @@ class Encounter:
             "attack_groups": [i for i, g in enumerate(groups)
                               if any(self.distance(actor, t) <= reach for t in g if t.in_fight)],
             "attack_modes": list(actor.weapon_modes()) if actor.is_character else [p.mode for p in profiles],
-            "spells": [] if actor.has(R.SILENCED) else
+            "spells": [] if actor.has(R.SILENCED) and actor.legend("oratory") < 2 else
                       [{"key": s.key, "name": s.name, "max_power": actor.max_power(s), "target": s.target,
                         "cost": s.cost} for s in actor.castable() if s.combat and actor.max_power(s) > 0],
             "items": [it.key for it in getattr(actor, "inventory", []) if it.usable],
@@ -274,15 +286,17 @@ class Encounter:
         self.round_no += 1
         self._ev = []
         self._riposted.clear()
+        self._volleyed.clear()
         orders = dict(orders or {})
         plan = []
         for actor in self.party.actors + self.monsters.actors:
-            if not actor.in_fight:
+            if not actor.in_fight or (self.ambushed and self.round_no == 1 and actor not in self.members):
                 continue
             action = orders.get(actor)
             if action is None:
                 action = self.auto_action(actor)
-            plan.append((actor.initiative(self.rng, self.rules), self.rng.random(), actor, action))
+            first = 100 * (self.round_no == 1 and actor.higher_dao == "silent_lightning")
+            plan.append((actor.initiative(self.rng, self.rules) + first, self.rng.random(), actor, action))
             if isinstance(action, Defend):
                 actor.add_condition(R.DEFENDING, 1)
         plan.sort(key=lambda t: (-t[0], t[1]))
@@ -434,19 +448,27 @@ class Encounter:
         v -= 30 * actor.has(R.BLINDED) + 15 * actor.has(R.IRRITATED) + 10 * actor.has(R.AFRAID) \
             + 10 * actor.strength(R.WEAKENED)
         v += 20 * actor.has(R.HIDDEN)
-        v -= rules.to_hit_per_ac * (10 - target.armor_class())
+        v -= rules.to_hit_per_ac * self._armour(actor, target)
         if prof.reach >= R.THROWN:
             v -= target.strength("missile_shield")
         if "flying" in target.kinds or "flying" in target.abilities:
             v -= 0 if prof.reach >= R.THROWN else 5
         return int(clamp(v, rules.to_hit_min, rules.to_hit_max))
 
+    @staticmethod
+    def _armour(actor: Actor, target: Actor) -> float:
+        """How well armoured the target is against this attacker, in points of armour class below 10."""
+        v = 10 - target.armor_class()
+        return v * 2 / 3 if v > 0 and actor.higher_dao == "sharpness" else v
+
     def penetrate_chance(self, actor: Actor, target: Actor, prof: AttackProfile, mode: str | None = None) -> int:
         """The second roll of a swing (manual: to hit, to penetrate, damage): does the blow get
         through armour or hide? The manual gives the modifiers of the attack modes, not the roll."""
         rules = self.rules
+        if actor.legend(prof.skill or "") > 1 or (prof.skill == "firearms" and actor.higher_dao == "living_metal"):
+            return 100
         step = R.ATTACK_MODES.get(mode or prof.mode, (0, 0, 0))[1] + actor.strength(R.ENCHANTED)
-        v = 100 - rules.penetrate_per_ac * (10 - target.armor_class()) + R.MODE_STEP * step + actor.dao_mod("pierce")
+        v = 100 - rules.penetrate_per_ac * self._armour(actor, target) + R.MODE_STEP * step + actor.dao_mod("pierce")
         return int(clamp(v, rules.penetrate_min, 100))
 
     def _attack(self, actor: Actor, action: Attack, friendly_fire: bool = False) -> None:
@@ -518,7 +540,8 @@ class Encounter:
                         self._parried(target, actor)
                         continue
                     dmg = prof.dice.roll(rng) + mode_dmg
-                    if actor.skill("power_strike") and rng.randint(1, 100) <= actor.skill("power_strike") // 2:
+                    force = max(actor.skill("power_strike") // 2, FULL_FORCE[actor.legend("power_strike")])
+                    if force and rng.randint(1, 100) <= force:
                         dmg = prof.dice.maximum + mode_dmg
                     dmg = max(1, dmg)
                     mult = 1
@@ -530,6 +553,8 @@ class Encounter:
                         mult *= rules.backstab_damage + (actor.branch("ninjutsu") == "assassin")
                     if berserk:
                         mult *= 2
+                    if prof.reach >= R.THROWN and actor.legend("eagle_eye") > 1 and rng.random() < 0.25:
+                        mult *= 2
                     dmg = max(1, dmg * mult - target.dao_mod("guard"))
                     self._say("hit", actor, target, dmg, f"{actor.name} {_verb(mode)} {target.name} for {dmg}.", mode)
                     if prof.skill and actor.is_worthy(target, rules) and actor.use_skill(prof.skill, rng, rules):
@@ -537,9 +562,11 @@ class Encounter:
                     crit = prof.crit + actor.killing_blow(helpless, backstab) - target.level // 2
                     if crit > 0 and actor.branch("kirijutsu") == "headsman" and target.hp < target.max_hp // 2:
                         crit += 5
-                    roll = rng.randint(1, 100) if crit > 0 and not getattr(target, "crit_immune", False) else 101
+                    sever = actor.legend("kirijutsu")
+                    immune = getattr(target, "crit_immune", False) and not sever
+                    roll = rng.randint(1, 100) if crit > 0 and not immune else 1000
                     critical = roll <= crit
-                    if critical and not target.deathless:
+                    if critical and (not target.deathless or sever > 1 and target.hp < target.max_hp * MERCY_SHARE):
                         target.die()
                         self._say("critical", actor, target, text=f"{actor.name} kills {target.name} with a single blow!")
                         self._say("death", actor, target, text=f"{target.name} dies.")
@@ -560,8 +587,24 @@ class Encounter:
                     near = [t for t in self.reachable(actor, prof.reach) if t is not target]
                     if near:
                         self._extra_blow(actor, rng.choice(near), prof, "cleave", f"{actor.name}'s blow carries on.")
+            if target is not None and prof.reach >= R.THROWN:
+                self._second_shot(actor, target, prof)
         if backstab:
-            actor.cure(R.HIDDEN)
+            stay = STAY_HIDDEN * (actor.higher_dao == "night") + STAY_HIDDEN // (2 if actor.higher_dao == "night" else 1) \
+                * (actor.legend("ninjutsu") > 1)
+            if stay and rng.randint(1, 100) <= stay:
+                self._say("hide", actor, text=f"{actor.name} is gone again before the blow is understood.")
+            else:
+                actor.cure(R.HIDDEN)
+
+    def _second_shot(self, actor: Actor, target: Actor, prof: AttackProfile) -> None:
+        """The Dao of the Storm: once a round another foe is shot at as well."""
+        if actor.higher_dao != "storm" or actor.uid in self._volleyed or not actor.can_act:
+            return
+        others = [t for t in self.reachable(actor, prof.reach) if t is not target]
+        if others and (not prof.uses or actor.spend_shot(prof.uses)):
+            self._volleyed.add(actor.uid)
+            self._extra_blow(actor, self.rng.choice(others), prof, "volley", f"{actor.name} looses a second shot.")
 
     def _extra_blow(self, actor: Actor, target: Actor, prof: AttackProfile, kind: str, text: str) -> None:
         """One plain swing outside the order of the round: a riposte, or a blow that carries on."""
@@ -659,7 +702,7 @@ class Encounter:
         sp = get_spell(action.spell) if isinstance(action.spell, str) else action.spell
         power = power or action.power
         if not free:
-            if actor.has(R.SILENCED) and not (actor.is_character and "alchemy" in sp.books and actor.skill("alchemy")):
+            if actor.has(R.SILENCED) and actor.legend("oratory") < 2 and not (actor.is_character and "alchemy" in sp.books and actor.skill("alchemy")):
                 return self._say("lost", actor, text=f"{actor.name} cannot speak the spell.", detail=R.SILENCED)
             power = min(power, actor.max_power(sp))
             if power < 1:
@@ -745,20 +788,18 @@ class Encounter:
         if it.kind == "instrument":
             if "songs" not in actor.abilities:
                 return self._say("lost", actor, text=f"{actor.name} cannot play the {it.name}.")
-            chance = clamp(40 + actor.skill("music") + actor.level * 2, 5, 97)
-            ok = self.rng.randint(1, 100) <= chance
+            ok = self.rng.randint(1, 100) <= play_chance(actor)
             if not ok:
                 return self._say("fizzle", actor, text=f"{actor.name} plays a sour note.")
             if self.is_worthy_fight(actor):
                 actor.use_skill("music", self.rng, self.rules)
         elif it.kind == "scroll":
-            chance = clamp(50 + actor.skill("scribe") + actor.level * 3 - sp.level * 5, 5, 97)
-            if self.rng.randint(1, 100) > chance:
+            if self.rng.randint(1, 100) > read_chance(actor, sp):
                 inv.remove(it)
                 return self._say("fizzle", actor, text=f"{actor.name} misreads the {it.name}.")
         self._say("use", actor, text=f"{actor.name} uses {it.name}.", detail=it.key)
         wear_out(actor, it, self.rng, self._ev)
-        self._cast(actor, Cast(sp, it.power, action.target), free=True)
+        self._cast(actor, Cast(sp, item_power(actor, it, self.rules), action.target), free=True)
 
     def _spare_weapons(self, actor: Actor) -> list[Item]:
         """Weapons in the pack the character could draw now, best first."""
@@ -903,7 +944,7 @@ class Encounter:
         if not actor.can_act:
             return Defend()
         allies = [a for a in self.allies_of(actor).actors if a.alive and not a.fled]
-        spells = [] if actor.has(R.SILENCED) else [s for s in actor.castable() if s.combat and actor.max_power(s) > 0]
+        spells = [] if actor.has(R.SILENCED) and actor.legend("oratory") < 2 else [s for s in actor.castable() if s.combat and actor.max_power(s) > 0]
         profiles = actor.attack_profiles(self.rules)
         can_hit = any(self.reachable(actor, p.reach) for p in profiles)
         foes = self.foes_of(actor)

@@ -5,6 +5,7 @@ import itertools
 from dataclasses import dataclass, field
 
 from . import rules as R
+from .legends import FIRST_STRIKE
 from .rules import DEFAULT_RULES, Dice, Rules, clamp
 
 _uid = itertools.count(1)
@@ -108,6 +109,14 @@ class Actor:
         """Bonus of the elementary Dao, see ``dao``."""
         return 0
 
+    def legend(self, skill: str) -> int:
+        """0, or 1 for Legendary and 2 for Divine, see ``legends``."""
+        return 0
+
+    @property
+    def higher_dao(self) -> str | None:
+        return None
+
     @property
     def wound(self) -> str:
         """The harm this actor's killing blow leaves on a foe that survives it."""
@@ -182,7 +191,7 @@ class Actor:
 
     def initiative(self, rng, rules: Rules = DEFAULT_RULES) -> int:
         v = 2 * self.attr("spd") + self.attr("dex") + self.level // 2 + rng.randint(1, 10)
-        v += self.skill("snake_speed") // 10
+        v += self.skill("snake_speed") // 10 + FIRST_STRIKE[self.legend("snake_speed")]
         v += 10 * self.has(R.HASTED) - 10 * self.has(R.SLOWED)
         return v
 

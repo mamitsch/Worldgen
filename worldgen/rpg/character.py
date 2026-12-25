@@ -15,13 +15,15 @@ from .actor import Actor, AttackProfile
 from .branches import BRANCH_BY_KEY, Branch, branches_of
 from .classes import CLASS_BY_KEY, CharacterClass, character_class
 from .dao import (CHANGE_PRICE, ELEMENT_BY_KEY, ELEMENT_LEVEL, ELEMENTS, PATH_BY_KEY, PATH_DISCOUNT, PATH_LEVEL,
-                  PATH_PRACTICE, PATHS, WEAK_ROOT_PRACTICE, Element, Path, roll_roots)
+                  PATH_PRACTICE, PATHS, WEAK_ROOT_PRACTICE, HIGHER_DAOS, Element, HigherDao, Path, roll_roots)
 from .items import ITEM_BY_KEY, SLOTS, STARTING_KIT, STARTING_STACKS, Item, item as get_item
+from .legends import LEGENDS
 from .races import RaceProfile, profile as race_profile
 from .rules import ATTRIBUTES, DEFAULT_RULES, REALMS, Dice, Rules, clamp, stat_bonus
 from .skills import PERSONAL_SKILL_LEVEL, SKILL_BY_KEY, SKILLS
 from .spells import SPELL_BY_KEY, Spell, spell as get_spell, spells_of
-from .tiers import EXPERT, IN_COMBAT, MASTER, STEALTH_START, TIERS, Tier, tier_for
+from .tiers import (EXPERT, GRANDMASTER, HIDE_AND_STRIKE, IN_COMBAT, LEGENDARY, MASTER, STEALTH_START, TIERS, Tier,
+                    tier_for)
 
 # realm that resists what a weapon or its ammunition inflicts
 _CONDITION_REALM = {R.POISONED: "air", R.STONED: "earth", R.PARALYZED: "water", R.BLINDED: "fire",
@@ -38,6 +40,11 @@ _FIRST_SPELLS = {
 _EXPLORING_SPELLS = ("knock_knock", "divine_trap", "detect_secret", "levitate")
 # successes a level usually brings in play, for characters that start out experienced (``rise_to``)
 _PRACTICE = {"weapon": 45, "shield": 35, "book": 35, "oratory": 45, "other": 6}
+
+
+# what a Divine Mind Control and the Dao of the Mountain shrug off
+_OF_THE_MIND = frozenset({R.ASLEEP, R.AFRAID, R.CHARMED, R.INSANE})
+_OF_THE_BODY = frozenset({R.PARALYZED, R.SLOWED})
 
 
 @dataclass
@@ -105,6 +112,7 @@ class Character(Actor):
         self.roots = roll_roots(py_rng("roots", name, race, cls, sex), race, self.attributes)     # (strong, weak)
         self.element: str | None = None         # the Dao, see ``dao``
         self.path: str | None = None
+        self.insights: set[str] = set()         # trials passed, "legendary:sword"; opens the tiers above Grandmaster
         self.spells: set[str] = set()
         self.sp: dict[str, list[int]] = {r: [0, 0] for r in REALMS}
         self.equipment: dict[str, Item | None] = {s: None for s in SLOTS}
@@ -189,11 +197,11 @@ class Character(Actor):
                 continue
             bonus = it.ac + it.bonus
             if it.kind == "shield":
-                bonus += self.skill("shield") // 34
+                bonus += self.skill("shield") // 34 + 2 * self.legend("shield")
             ac -= bonus
             heavy = heavy or it.armor in ("mail", "plate") or it.kind == "shield"
         ac -= stat_bonus(self.attr("dex")) + stat_bonus(self.attr("spd"))
-        ac -= self.skill("reflexion") // 20
+        ac -= self.skill("reflexion") // 20 + 2 * self.legend("reflexion")
         if "ninja_ac" in self.abilities and not heavy:
             ac -= self.level // 3 + self.skill("ninjutsu") // 20
         return ac + self.encumbrance_ac + self.worn_mod("ac")
@@ -202,8 +210,13 @@ class Character(Actor):
         r = self.profile.resist.get(realm, 0) + 2 * self.level + max(0, self.attr("kar") - 12)
         r += self.worn_mod("resist_" + realm) + self.worn_mod("resist_all") + self.dao_mod("resist_" + realm)
         if realm == "mental":
-            r += self.skill("mind_control") // 4
+            r += self.skill("mind_control") // 4 + 25 * (self.legend("mind_control") > 0)
         return r
+
+    def add_condition(self, cond: str, turns: int, strength: int = 1) -> bool:
+        if cond in _OF_THE_MIND and self.legend("mind_control") > 1 or cond in _OF_THE_BODY and self.higher_dao == "mountain":
+            return False
+        return super().add_condition(cond, turns, strength)
 
     def initiative(self, rng, rules: Rules = DEFAULT_RULES) -> int:
         return super().initiative(rng, rules) - 3 * self.encumbrance
@@ -217,12 +230,12 @@ class Character(Actor):
         s = self.attr("str")
         return stat_bonus(s) if s >= 15 else -1 if s < 6 else 0
 
-    def _counts(self, skill: int, rules: Rules) -> tuple[int, int]:
+    def _counts(self, skill: str, rules: Rules) -> tuple[int, int]:
         """Primary attacks (level and speed) and swings per attack (dexterity and level)."""
         attacks = 1 + (self.level + 2 * stat_bonus(self.attr("spd")) > self.cls.attack_rate)
         reach = self.attr("dex") + self.level // 2
         swings = 1 + (reach >= 18) + (reach >= 26)
-        return min(attacks, rules.max_attacks), min(swings, rules.max_swings)
+        return min(attacks, rules.max_attacks), min(swings, rules.max_swings) + (self.legend(skill) > 0)
 
     def killing_blow(self, helpless: bool = False, hidden: bool = False) -> int:
         """Kirijutsu: a fifth of a percent per point, 20 % at 100; the Ninja has 5 % more. Basic works
@@ -238,17 +251,17 @@ class Character(Actor):
         if "hide" not in self.abilities:
             return -1
         tier = self.skill_tier("ninjutsu")
-        return max(tier, min(IN_COMBAT, tier + STEALTH_START.get(self.cls_key, 0)))
+        return min(HIDE_AND_STRIKE, max(tier, min(IN_COMBAT, tier + STEALTH_START.get(self.cls_key, 0))))
 
     def _weapon_profile(self, w: Item, rules: Rules, offhand=False) -> AttackProfile:
         skill = self.skill(w.skill)
-        attacks, swings = self._counts(skill, rules)
+        attacks, swings = self._counts(w.skill, rules)
         if offhand:     # secondary attacks need speed or experience and weapon skill (manual)
             attacks = min(rules.max_secondary, 1 + (attacks > 1 and skill >= 40) + ("four_arms" in self.abilities))
             swings = 1
         to_hit = w.to_hit + 5 * w.bonus + skill // 3 - (10 if offhand else 0)
         if w.reach >= R.THROWN:
-            to_hit += self.skill("eagle_eye") // 5 + self.dao_mod("ranged")
+            to_hit += self.skill("eagle_eye") // 5 + self.dao_mod("ranged") + 10 * (self.legend("eagle_eye") > 0)
         crit = w.crit
         plus = w.damage.bonus + w.bonus + self.damage_bonus()
         cond, chance, uses = w.condition, w.chance, None
@@ -310,7 +323,7 @@ class Character(Actor):
 
     def _unarmed_profile(self, rules: Rules) -> AttackProfile:
         skill = self.skill("hands_feet")
-        attacks, swings = self._counts(skill, rules)
+        attacks, swings = self._counts("hands_feet", rules)
         if "unarmed" in self.abilities:
             dice = Dice(1 + self.level // 6, 4, 1 + self.level // 3 + self.damage_bonus())
         else:
@@ -441,7 +454,7 @@ class Character(Actor):
 
     def next_tier(self, skill: str) -> Tier | None:
         i = self.skill_tier(skill) + 1
-        return TIERS[i] if i < len(TIERS) else None
+        return TIERS[i] if i < len(TIERS) and (i <= GRANDMASTER or skill in LEGENDS) else None
 
     def tier_obstacle(self, skill: str, trainer: bool = False) -> str | None:
         """What still keeps the next tier shut, as a short text; None when it can be opened now.
@@ -451,6 +464,8 @@ class Character(Actor):
             return "the highest tier is open"
         if not self.may_learn(skill):
             return f"a {self.cls.name} cannot learn it"
+        if t.insight and not self.on_path(skill):
+            return "not on this path"
         if self.skill(skill) < self.skill_ceiling(skill):
             return f"needs skill {self.skill_ceiling(skill)}"
         if self.highest_level < t.level:
@@ -459,7 +474,20 @@ class Character(Actor):
             return f"needs {self.tier_price(skill)} points"
         if t.trainer and not trainer:
             return "needs a trainer"
+        if t.insight and f"{t.key}:{skill}" not in self.insights:
+            return "needs a trial"
         return None
+
+    def trial_open(self, skill: str) -> Tier | None:
+        """The tier above Grandmaster whose trial the character is ready for (points can still be missing)."""
+        t = self.next_tier(skill)
+        if t is None or not t.insight or not self.on_path(skill) or f"{t.key}:{skill}" in self.insights \
+                or self.skill(skill) < self.skill_ceiling(skill) or self.highest_level < t.level:
+            return None
+        return t
+
+    def legend(self, skill: str) -> int:
+        return max(0, self.tiers.get(skill, 0) - GRANDMASTER)
 
     def open_tier(self, skill: str, trainer: bool = False) -> Tier:
         """Pay the points for the next tier of a full skill. The master's gold is the trainer's business."""
@@ -484,6 +512,15 @@ class Character(Actor):
         if self.element is None:
             return 0
         return ELEMENT_BY_KEY[self.element].mods.get(key, 0) * (2 if self.element == self.roots[0] else 1)
+
+    def _higher(self) -> HigherDao | None:
+        return next((h for h in HIGHER_DAOS if (h.element, h.path) == (self.element, self.path)), None)
+
+    @property
+    def higher_dao(self) -> str | None:
+        """Element and path become one with the first Legendary skill of the path, if the pair fits."""
+        h = self._higher()
+        return h.key if h and any(self.legend(s) for s in PATH_BY_KEY[self.path].skills) else None
 
     @property
     def wound(self) -> str:
@@ -586,8 +623,12 @@ class Character(Actor):
         if self.element is None and self.element_options():
             self.choose_element(self.roots[0])
         if trainer and self.path is None and self.path_options():      # needs a temple, so not in the middle of a fight
-            fit = {p.key: sum(s in p.skills for s in mine) for p in self.path_options()}
-            self.choose_path(max(fit, key=fit.get))
+            craft = {*self.cls.primary, *self.cls.spellbooks}       # the calling counts before the weapon in hand
+            self.choose_path(max(self.path_options(), key=lambda p: (
+                sum(s in craft for s in p.skills), sum(self.cls.may_learn(s) for s in p.skills))).key)
+        if trainer and self.path is not None:
+            self.insights |= {f"{t.key}:{s}" for t in TIERS[LEGENDARY:] if self.highest_level >= t.level
+                              for s in PATH_BY_KEY[self.path].skills}
         others = [s.key for s in SKILLS if s.by_study and self.may_learn(s.key) and s.key not in mine]
         while True:
             for s in mine:
@@ -596,7 +637,7 @@ class Character(Actor):
                 if self.branch_options(s):
                     self.choose_branch(rng.choice(self.branch_options(s)).key)
             # keep the price of the gate the character will stand at soon
-            soon = [self.tier_price(s) for s in mine if (t := self.next_tier(s)) and self.highest_level >= t.level - 1
+            soon = [self.tier_price(s) for s in mine if (t := self.next_tier(s)) and (not t.insight or self.on_path(s)) and self.highest_level >= t.level - 1
                     and self.skill(s) >= self.skill_ceiling(s) - 6]
             if self.skill_points <= min(soon, default=0):
                 break
@@ -912,6 +953,7 @@ class Character(Actor):
         t = self.next_tier(key)
         return {"tier": TIERS[self.skill_tier(key)].name, "cap": self.skill_ceiling(key),
                 "by_study": SKILL_BY_KEY[key].by_study, "next_tier": t.name if t else None,
+                "legend": LEGENDS[key][self.skill_tier(key) - GRANDMASTER] if t and t.insight else None,
                 "next_price": self.tier_price(key), "obstacle": self.tier_obstacle(key),
                 "branch": BRANCH_BY_KEY[self.branches[key]].name if key in self.branches else None,
                 "branch_options": [{"key": b.key, "name": b.name, "text": b.text} for b in self.branch_options(key)]}
@@ -949,6 +991,8 @@ class Character(Actor):
             "conditions": sorted(self.conditions),
             "abilities": sorted(self.abilities),
             "past_classes": list(self.past_classes),
+            "higher_dao": {"name": h.name, "text": h.text, "open": self.higher_dao is not None}
+            if (h := self._higher()) else None,
             "roots": [ELEMENT_BY_KEY[k].name for k in self.roots],
             "element": ELEMENT_BY_KEY[self.element].name if self.element else None,
             "path": PATH_BY_KEY[self.path].name if self.path else None,

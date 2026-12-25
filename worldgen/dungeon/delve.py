@@ -31,10 +31,12 @@ from ..rpg.loot import Loot, hand_out, stack_name, treasure_chest
 from ..rpg.monsters import MonsterTemplate
 from ..rpg.magic import cast_outside_combat, use_item_outside_combat
 from ..rpg.rules import Dice, clamp
+from ..rpg.legends import FINDER_BONUS, FINDER_FLOOR
 from ..rpg.skills import SKILL_BY_KEY
 from ..rpg.spells import spell as get_spell
 from .gen import (BOSS, CHEST_TRAPS, DOOR, FLOOR, FLOOR_TRAPS, FOUNTAINS, HORDE, LOCKED, PASSABLE, SECRET, STANDARD,
                   UNIQUE, WALL, Chest, Dungeon, Floor, Pack, Trap)
+from .trials import ECHOES, SPIRIT_LEVELS_ABOVE
 
 STEP_MINUTES, SEARCH_MINUTES, LOCK_MINUTES = 1, 10, 5
 SEARCH_RADIUS = 2
@@ -155,6 +157,7 @@ class Delve:
         self.over: str | None = None          # "left" or "defeat"
         self.steps = 0
         self.floating = 0                     # steps left of a Levitate spell
+        self.trial: list = []                 # (member, insight) at stake in the fight with a spirit
         self._look()
 
     # ------------------------------------------------------------------ read
@@ -257,6 +260,8 @@ class Delve:
             out.append("disarm trap")
         if self._near(lambda p: f.tile(*p) == LOCKED and p not in st.unlocked):
             out += ["pick door", "force door"]
+        if self._seekers():
+            out.append("meditate")
         if self.pos == f.up:
             out.append("ascend")
         if self.pos == f.down:
@@ -269,7 +274,7 @@ class Delve:
                  "open chest": self.open_chest, "disarm chest": self.disarm_chest, "pick lock": self.pick_lock,
                  "force lock": self.force_lock, "drink": self.drink, "disarm trap": self.disarm_trap,
                  "pick door": self.pick_door, "force door": self.force_door, "ascend": self.ascend,
-                 "descend": self.descend}
+                 "descend": self.descend, "meditate": self.meditate}
         if action in DIRECTIONS:
             return self.move(*DIRECTIONS[action])
         if action in ("drink", "inspect chest", "disarm chest", "pick lock", "force lock", "disarm trap",
@@ -305,8 +310,9 @@ class Delve:
                 continue
             apt = APTITUDE_PRIMARY if skill in m.cls.primary else APTITUDE_CLASS if learns else 0
             v = apt + m.skill(skill) + m.attr(SKILL_BY_KEY[skill].attribute) + 2 * m.level
-            best = max(best, (v, skill))
-        return clamp(round(best[0] + bonus - 0.7 * (rating - 35)), 2, 98), best[1]
+            best = max(best, (v + FINDER_BONUS * (m.legend(skill) > 0), skill))
+        floor = FINDER_FLOOR if m.legend(best[1]) > 1 else 2
+        return clamp(round(best[0] + bonus - 0.7 * (rating - 35)), floor, 98), best[1]
 
     def _roll(self, m, task: str, rating: int, bonus: int = 0) -> int:
         """Margin of an attempt: 0 or more is a success, from which the skill used may improve."""
@@ -476,6 +482,10 @@ class Delve:
         if fight.winner is None:
             return [Note("fight", "The fight is not over.")]
         self.fight = self.fight_pack = None
+        trial, self.trial = self.trial, []
+        if trial and fight.winner == "party":
+            return [Note("victory", "The spirit bows and fades.", {"pack": pack.id, "kind": pack.kind})] \
+                + [self._insight(m, t, s) for m, t, s in trial if m.alive]
         if fight.winner == "party":
             notes = [Note("victory", "The way is clear.", {"pack": pack.id, "kind": pack.kind})]
             if pack.room >= 0:
@@ -485,12 +495,49 @@ class Delve:
                 notes.append(Note("boss_slain", f"{pack.name.split(',')[0]} is dead. "
                                   + ("Its hoard is yours." if last else "The stair down lies open."),
                                   {"depth": self.depth, "last": last}))
+                skills = sorted({SKILL_BY_KEY[s].name for held in self.dungeon.trials.values() for s in held}) if last else []
+                if skills:
+                    notes.append(Note("trial", f"The hall is full of old mastery. Here legends are made in {', '.join(skills)}."))
             return notes
         if fight.winner == "monsters" or not self.alive:
             self.over = "defeat"
             return [Note("defeat", "The party has fallen in the dark.")]
         self.pos = self.prev
         return [Note("fled", "The party runs back the way it came.", {"position": self.pos})]
+
+    # ---------------------------------------------------------------- trials
+    def _seekers(self) -> list:
+        """(member, tier, skill) of everybody whom this hall can raise above Grandmaster, see ``trials``."""
+        f = self.floor
+        if not self.dungeon.trials or self.depth != self.dungeon.depth or f.boss is None or f.boss not in self.here.cleared:
+            return []
+        room = f.room_at(*self.pos)
+        if room is None or room.id != f.boss:
+            return []
+        return [(m, t, s) for m in self.alive if m.can_act for s in m.skills
+                if (t := m.trial_open(s)) and s in self.dungeon.trials.get(t.key, ())]
+
+    def _insight(self, m, tier, skill: str) -> Note:
+        m.insights.add(f"{tier.key}:{skill}")
+        return Note("insight", f"{m.name} sees what lies beyond mastery: {SKILL_BY_KEY[skill].name} can become {tier.name}.",
+                    {"who": m.name, "skill": skill, "tier": tier.key})
+
+    def meditate(self) -> list[Note]:
+        """Seek insight in the hall of the last boss. Those who are legends already must face its spirit."""
+        found = self._seekers()
+        if not found:
+            return [Note("nothing", "The hall is silent.")]
+        self._tick(60)
+        calm = [x for x in found if x[1].key == "legendary"]
+        if calm:
+            return [self._insight(*x) for x in calm]
+        self.trial = found
+        boss = self.floor.packs[self.floor.boss]
+        top, key = max(m.level for m, _, _ in found), boss.groups[0][0]
+        level = max(boss.level, SPIRIT_LEVELS_ABOVE + top)
+        name = boss.name.split(",")[0]
+        notes = self._start_fight(Pack(-1, -1, BOSS, [(key, level, 1), (key, top, ECHOES)], f"Spirit of {name}"))
+        return [Note("trial", f"The spirit of {name} answers.")] + notes
 
     # -------------------------------------------------------------- searching
     def _notice_secrets(self) -> list[Note]:

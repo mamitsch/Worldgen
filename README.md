@@ -553,7 +553,8 @@ use_item_outside_combat(vi, "heal_potion")           # Trank oder Schriftrolle i
 | `rpg/skills.py` | 34 Skills: Waffen, Körper, Wissen, persönliche Skills |
 | `rpg/tiers.py` | Skill-Stufen: Obergrenze, Preis, Mindeststufe |
 | `rpg/branches.py` | zwei Versionen je Skill auf Master |
-| `rpg/dao.py` | Wurzeln, Elemente und Pfade |
+| `rpg/dao.py` | Wurzeln, Elemente, Pfade und höhere Daos |
+| `rpg/legends.py` | was Legendär und Göttlich je Skill bewirken |
 | `rpg/spells.py` | 96 Zauber in 6 Reichen und 4 Zauberbüchern, Machtstufen 1 bis 7 |
 | `rpg/items.py` | Waffen, Rüstungen, Munition, Tränke, Bomben, Schriftrollen, Stäbe, Schmuck; Startausrüstung je Klasse |
 | `rpg/loot.py` | Beute der Besiegten und Schatztruhen nach Stufe |
@@ -637,6 +638,15 @@ der schwachen wächst Übung nur halb so schnell. Das Element bestimmt auch, was
 hinterlässt. Ab Stufe 8 kommt im Tempel einer von neun Pfaden dazu: Seine Skills öffnen Stufen um ein Fünftel
 billiger und wachsen anderthalbmal so schnell. Wechseln kostet 10 Skillpunkte, geht beim Element nicht zum
 Gegenpol und beim Pfad nur zu einem verwandten; Shadow (Ninjutsu) und Severing Edge (Kirijutsu) sind es nie.
+
+**Legendär und Göttlich** (`rpg/legends.py`, `dungeon/trials.py`). Über Grandmaster hinaus kommen nur Skills des eigenen
+Pfads, ab Stufe 20 (30 Punkte) und 30 (40 Punkte), und jede der beiden Stufen gibt eine neue Wirkung. Davor steht eine
+Prüfung: Zu jedem Skill gehört je Stufe ein Dungeon der Welt, der Aufstiegsbildschirm nennt ihn. Für Legendär
+meditiert man in der Halle des letzten Bosses, sobald er tot ist. Für Göttlich ruft man dort seinen Geist, drei Stufen
+über der Figur und mit drei Schatten an der Seite, und muss ihn besiegen. Legerdemain, Swimming, Climbing, Mythology,
+Mapping und Diplomacy enden bei Grandmaster, bis es Regeln für sie gibt.
+Passen Element und Pfad zusammen, werden sie mit dem ersten legendären Skill des Pfads zu einem **höheren Dao**, etwa
+Metall und Blade zu Sharpness (`HIGHER_DAOS` in `rpg/dao.py`).
 
 **Automatischer Aufstieg.** Er öffnet zuerst Stufen und spart auf die nächste. Reine Zauberer lernen
 neben Kampfzaubern auch Knock-Knock, Divine Trap, Detect Secret und Levitate. Levitate ist wie im Original
