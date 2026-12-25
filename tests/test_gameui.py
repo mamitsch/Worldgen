@@ -350,10 +350,10 @@ def test_level_up_is_taken_on_its_own_screen(game):
     assert m.level == 1 and game.character.owes_choices
     game.open_levelup()
     assert m.level == 2 and game.levelup is not None and game.busy
-    skill = next(s for s in game.character.skills if s.trainable)
+    skill = next(s for s in game.character.skills if s.trainable and s.studied and s.obstacle)
     points = m.skill_points
     game.train(skill.key)
-    assert m.skill_points == points - 1 and m.skill(skill.key) == skill.value + 1
+    assert m.skill_points == points - 1 and m.skill(skill.key) == min(skill.cap, skill.value + 3)
     if m.spell_picks and m.learnable_spells():
         known = len(m.spells)
         game.learn(m.learnable_spells()[0].key)
@@ -1107,3 +1107,20 @@ def test_a_stair_down_shows_the_level_of_the_next_floor(game):
         assert notes[0][0].startswith("Floor 2: recommended from level") and not notes[0][1]
     finally:
         pygame.quit()
+
+
+def test_a_skill_tier_is_opened_on_the_level_up_screen(game):
+    m = game.member
+    key = next(k for k in ("sword", "axe", "bow", "mace_flail", "pole_staff") if m.may_learn(k))
+    m.gain_xp(m.cls.xp_for_level(3), auto=False)
+    while m.can_level_up:
+        m.level_up(auto_train=False, auto_spells=False)
+    m.skills[key], m.skill_points = 25, 6
+    game.refresh()
+    assert game.character.owes_choices
+    game.open_levelup()
+    game.train(key)
+    row = next(s for s in game.character.skills if s.key == key)
+    assert (row.tier, row.cap, m.skill_points) == ("Expert", 50, 1)
+    game.train(key)                                     # the rest of the way is practice
+    assert m.skill_points == 1 and m.skill(key) == 25

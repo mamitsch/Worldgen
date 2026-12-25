@@ -1,7 +1,7 @@
 """Player characters: creation, attributes, skills, spells, equipment, levels.
 
     hero = create_character("Vi", "felpurr", "samurai", sex="female", seed=7)
-    hero.gain_xp(5000)            # levels up, trains skills, learns spells
+    hero.gain_xp(5000)            # levels up, opens skill tiers, learns spells
     hero.sheet()                  # everything as plain data
 """
 from __future__ import annotations
@@ -18,6 +18,7 @@ from .races import RaceProfile, profile as race_profile
 from .rules import ATTRIBUTES, DEFAULT_RULES, REALMS, Dice, Rules, clamp, stat_bonus
 from .skills import PERSONAL_SKILL_LEVEL, SKILL_BY_KEY, SKILLS
 from .spells import SPELL_BY_KEY, Spell, spell as get_spell, spells_of
+from .tiers import TIERS, Tier, tier_for
 
 # realm that resists what a weapon or its ammunition inflicts
 _CONDITION_REALM = {R.POISONED: "air", R.STONED: "earth", R.PARALYZED: "water", R.BLINDED: "fire",
@@ -32,7 +33,8 @@ _FIRST_SPELLS = {
 }
 # spells without use in a fight that every party wants in a dungeon; the automatic choice picks them too
 _EXPLORING_SPELLS = ("knock_knock", "divine_trap", "detect_secret", "levitate")
-BOOK_SHARE = 0.5           # of a pure caster's skill points, when they are spent automatically
+# successes a level usually brings in play, for characters that start out experienced (``rise_to``)
+_PRACTICE = {"weapon": 45, "shield": 35, "book": 35, "oratory": 45, "other": 6}
 
 
 @dataclass
@@ -95,6 +97,7 @@ class Character(Actor):
         self.xp = 0
         self.attributes = dict(race_profile(race).attributes, kar=10)
         self.skills: dict[str, int] = {}
+        self.tiers: dict[str, int] = {}         # tier opened per skill, see ``tiers``; missing: the first
         self.spells: set[str] = set()
         self.sp: dict[str, list[int]] = {r: [0, 0] for r in REALMS}
         self.equipment: dict[str, Item | None] = {s: None for s in SLOTS}
@@ -398,14 +401,56 @@ class Character(Actor):
         return self.cls.may_learn(skill)
 
     def train(self, skill: str, points: int = 1) -> int:
-        """Spend level-up points on a skill. Returns the points actually spent."""
+        """Study: spend level-up points on a skill, up to the cap of its tier. Returns the points spent."""
         if not self.may_learn(skill):
             raise ValueError(f"a {self.cls.name} of level {self.level} cannot study {SKILL_BY_KEY[skill].name}")
-        points = min(points, self.skill_points, self.rules.skill_cap - self.skill(skill))
+        if not SKILL_BY_KEY[skill].by_study:
+            raise ValueError(f"{SKILL_BY_KEY[skill].name} grows by use, not by study")
+        each = self.rules.study_per_point
+        room = self.skill_ceiling(skill) - self.skill(skill)
+        points = min(points, self.skill_points, -(-room // each))
         if points > 0:
-            self.skills[skill] = self.skill(skill) + points
+            self.skills[skill] = self.skill(skill) + min(room, points * each)
             self.skill_points -= points
         return max(0, points)
+
+    # ------------------------------------------------------------------- tiers
+    def skill_tier(self, skill: str) -> int:
+        """Index into ``TIERS``. A value from before there were tiers keeps the tier it needs."""
+        return max(self.tiers.get(skill, 0), tier_for(self.skill(skill)))
+
+    def skill_ceiling(self, skill: str) -> int:
+        """How far the skill can grow before the next tier has to be opened."""
+        return min(self.rules.skill_cap, TIERS[self.skill_tier(skill)].cap)
+
+    def next_tier(self, skill: str) -> Tier | None:
+        i = self.skill_tier(skill) + 1
+        return TIERS[i] if i < len(TIERS) else None
+
+    def tier_obstacle(self, skill: str) -> str | None:
+        """What still keeps the next tier shut, as a short text; None when it can be opened now."""
+        t = self.next_tier(skill)
+        if t is None:
+            return "the highest tier is open"
+        if not self.may_learn(skill):
+            return f"a {self.cls.name} cannot learn it"
+        if self.skill(skill) < self.skill_ceiling(skill):
+            return f"needs skill {self.skill_ceiling(skill)}"
+        if self.highest_level < t.level:
+            return f"needs level {t.level}"
+        if self.skill_points < t.price:
+            return f"needs {t.price} points"
+        return None
+
+    def open_tier(self, skill: str) -> Tier:
+        """Pay for the next tier of a full skill."""
+        why = self.tier_obstacle(skill)
+        if why:
+            raise ValueError(f"{SKILL_BY_KEY[skill].name}: {why}")
+        t = self.next_tier(skill)
+        self.skill_points -= t.price
+        self.tiers[skill] = self.skill_tier(skill) + 1
+        return t
 
     def use_skill(self, key: str, rng, rules: Rules | None = None, lessons: int = 1) -> bool:
         """Practice: skills that grow by use may improve by one per lesson. True if one did."""
@@ -417,7 +462,7 @@ class Character(Actor):
         for _ in range(lessons):
             cur = self.skill(key)
             chance = (rules.skill_cap - cur) / rules.skill_gain_divisor + (self.attributes[s.attribute] - 10)
-            if cur < rules.skill_cap and rng.random() * 100 < chance:
+            if cur < min(rules.skill_cap, self.skill_ceiling(key)) and rng.random() * 100 < chance:
                 self.skills[key] = cur + 1
                 improved = True
         return improved
@@ -431,31 +476,56 @@ class Character(Actor):
         return ok
 
     def _auto_train(self, rng) -> dict:
+        """Spend the points as a sensible player would: open tiers first, save for the next one, study the rest."""
         before = dict(self.skills)
-        primary = [s for s in self.cls.primary if s in SKILL_BY_KEY and self.may_learn(s)]
         w = self.equipment["weapon"]
-        if w and w.skill not in primary and self.may_learn(w.skill):
-            primary.append(w.skill)
-        others = [s.key for s in SKILLS if self.may_learn(s.key) and s.key not in primary
-                  and (self.skill(s.key) > 0 or not s.by_use)]
-        # the spellbook opens the spell levels, so casters put half their points there first
-        books = [b for b in self.cls.spellbooks if self.skill(b) < self.rules.skill_cap]
-        if books and self.cls.spell_start == 1:
-            for _ in range(int(self.skill_points * BOOK_SHARE + 0.5)):
-                self.train(min(books, key=self.skill), 1)
-        guard = 0
-        while self.skill_points > 0 and guard < 400:
-            guard += 1
-            pool = primary if (primary and rng.random() < 0.7) or not others else others
-            pool = [s for s in pool if self.skill(s) < self.rules.skill_cap]
+        mine = [s for s in self.cls.primary if s in SKILL_BY_KEY and self.may_learn(s)]
+        mine += [s for s in ((w.skill if w else "hands_feet"), *self.cls.spellbooks) if s not in mine and self.may_learn(s)]
+        mine += [s for s in (("oratory",) if self.cls.spell_start == 1 and self.cls.spellbooks else ())
+                 + (("shield",) if self.skill("shield") >= TIERS[0].cap else ()) if s not in mine and self.may_learn(s)]
+        others = [s.key for s in SKILLS if s.by_study and self.may_learn(s.key) and s.key not in mine]
+        while True:
+            for s in mine:
+                while self.tier_obstacle(s) is None:
+                    self.open_tier(s)
+            # keep the price of the gate the character will stand at soon
+            soon = [t.price for s in mine if (t := self.next_tier(s)) and self.highest_level >= t.level - 1
+                    and self.skill(s) >= self.skill_ceiling(s) - 6]
+            if self.skill_points <= min(soon, default=0):
+                break
+            pools = [[s for s in p if SKILL_BY_KEY[s].by_study and self.skill(s) < self.skill_ceiling(s)] for p in (mine, others)]
+            pool = pools[0] if pools[0] and (rng.random() < 0.7 or not pools[1]) else pools[1]
             if not pool:
-                primary = [s for s in primary if self.skill(s) < self.rules.skill_cap]
-                others = [s for s in others if self.skill(s) < self.rules.skill_cap]
-                if not primary and not others:
-                    break
-                continue
+                break
             self.train(rng.choice(pool), 1)
         return {k: v - before.get(k, 0) for k, v in self.skills.items() if v != before.get(k, 0)}
+
+    def _seasoned(self, rng) -> None:
+        """The practice a level brings, for a character whose fights nobody played."""
+        w, off = self.equipment["weapon"], self.equipment["offhand"]
+        self.use_skill(w.skill if w else "hands_feet", rng, lessons=_PRACTICE["weapon"])
+        if off is not None and off.kind == "shield":
+            self.use_skill("shield", rng, lessons=_PRACTICE["shield"])
+        books = [b for b in self.cls.spellbooks if self.spells]
+        full = self.cls.spell_start == 1                   # hybrids cast now and then
+        for b in books:
+            self.use_skill(b, rng, lessons=_PRACTICE["book"] // (1 if full else 4))
+        if books:
+            self.use_skill("oratory", rng, lessons=_PRACTICE["oratory"] // (1 if full else 4))
+        for s in self.cls.primary:
+            if s in SKILL_BY_KEY and SKILL_BY_KEY[s].category == "physical":
+                self.use_skill(s, rng, lessons=_PRACTICE["other"])
+
+    def rise_to(self, level: int, rng=None) -> list[LevelUp]:
+        """An experienced character: the levels up to ``level`` with the practice they usually bring.
+        ``gain_xp`` alone gives the levels but no practice, since that comes from fighting."""
+        rng = rng or py_rng("rise", self.name, self.race, self.cls_key, level)
+        ups = []
+        while self.level < min(level, self.rules.max_level):
+            self._seasoned(rng)
+            self.xp = max(self.xp, self.xp_next)
+            ups.append(self.level_up(rng))
+        return ups
 
     # ------------------------------------------------------------------ levels
     def _hp_gain(self, rng, first=False) -> int:
@@ -731,6 +801,12 @@ class Character(Actor):
         super().die()
 
     # ------------------------------------------------------------------ export
+    def _tier_row(self, key: str) -> dict:
+        t = self.next_tier(key)
+        return {"tier": TIERS[self.skill_tier(key)].name, "cap": self.skill_ceiling(key),
+                "by_study": SKILL_BY_KEY[key].by_study, "next_tier": t.name if t else None,
+                "next_price": t.price if t else 0, "obstacle": self.tier_obstacle(key)}
+
     def sheet(self) -> dict:
         """The character as plain data, for a user interface or JSON."""
         return {
@@ -743,7 +819,7 @@ class Character(Actor):
             "attributes": dict(self.attributes),
             "resist": {r: self.resist(r) for r in REALMS},
             "spell_points": {r: list(v) for r, v in self.sp.items()},
-            "skills": [{"key": s.key, "name": s.name, "category": s.category, "value": self.skill(s.key)}
+            "skills": [{"key": s.key, "name": s.name, "category": s.category, "value": self.skill(s.key), **self._tier_row(s.key)}
                        for s in SKILLS if self.skill(s.key) > 0 or self.cls.may_learn(s.key)],
             "skill_points": self.skill_points, "spell_picks": self.spell_picks,
             "can_level_up": self.can_level_up,

@@ -551,6 +551,7 @@ use_item_outside_combat(vi, "heal_potion")           # Trank oder Schriftrolle i
 | `rpg/races.py` | Startwerte, Resistenzen und Fähigkeiten der 22 spielbaren Völker |
 | `rpg/classes.py` | die 14 Klassen: Mindestwerte, Trefferwürfel, Zauberbücher, Skills, Erfahrungstabelle |
 | `rpg/skills.py` | 34 Skills: Waffen, Körper, Wissen, persönliche Skills |
+| `rpg/tiers.py` | Skill-Stufen: Obergrenze, Preis, Mindeststufe |
 | `rpg/spells.py` | 96 Zauber in 6 Reichen und 4 Zauberbüchern, Machtstufen 1 bis 7 |
 | `rpg/items.py` | Waffen, Rüstungen, Munition, Tränke, Bomben, Schriftrollen, Stäbe, Schmuck; Startausrüstung je Klasse |
 | `rpg/loot.py` | Beute der Besiegten und Schatztruhen nach Stufe |
@@ -609,9 +610,16 @@ von drei. Ein Stufenaufstieg braucht rund 15 bis 25 solcher Kämpfe. Magier, Pri
 Psioniker und Bischöfe beginnen mit Schleuder und 40 Steinen in der Hand und der Nahkampfwaffe im
 Gepäck, damit sie auch aus der hinteren Reihe angreifen.
 
-**Automatischer Aufstieg.** Reine Zauberer stecken die Hälfte ihrer Skillpunkte ins Zauberbuch und lernen
+**Skill-Stufen.** Jeder Skill hat Stufen (`rpg/tiers.py`): Basic bis 25, Expert bis 50, Master bis 75,
+Grandmaster bis 100. Innerhalb der Stufe wächst er durch Gebrauch, ist er voll, öffnen Skillpunkte die nächste
+Stufe (5, 10, 20 Punkte, ab Charakterstufe 3, 6, 12; `Character.open_tier`). Waffen, Schild, Zauberbücher und
+Oratory wachsen nur durch Gebrauch, Wissens- und persönliche Skills, Ninjutsu und Kirijutsu nur durch Lernen
+(ein Punkt bringt 3), selten gebrauchte wie Skulduggery durch beides. `gain_xp` bringt keine Übung;
+`Character.rise_to(stufe)` macht eine Figur mit der üblichen Übung erfahren.
+
+**Automatischer Aufstieg.** Er öffnet zuerst Stufen und spart auf die nächste. Reine Zauberer lernen
 neben Kampfzaubern auch Knock-Knock, Divine Trap, Detect Secret und Levitate. Levitate ist wie im Original
-ein Zauber der Stufe 5: automatisch um Charakterstufe 14, mit allen Punkten im Buch um Stufe 10.
+ein Zauber der Stufe 5: automatisch um Charakterstufe 14, wer viel zaubert und das Buch zuerst öffnet, um Stufe 10.
 
 **Herkunft der Zahlen.** Geprüft gegen die Wizardry-VI-FAQ von Stephen S. Lee (stützt sich auf den
 Editor Cosmic Forge und eigene Tests) und das Handbuch von Wizardry Gold: Startwerte und Resistenzen der

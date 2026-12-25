@@ -19,7 +19,7 @@ def party_at(level=1, seed=1):
     party = create_party(PARTY, seed=seed)
     rng = py_rng("test", seed, level)
     for m in party:
-        m.gain_xp(m.cls.xp_for_level(level), rng)
+        m.rise_to(level, rng)
     return party
 
 
