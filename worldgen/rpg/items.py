@@ -22,11 +22,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from ..data.trophies import build as build_trophies
 from . import rules as R
+from .monsters import guess_size
 from .rules import Dice
 
 SLOTS = ("weapon", "offhand", "head", "torso", "legs", "hands", "feet", "cloak", "accessory", "accessory2")
-KINDS = ("weapon", "armor", "shield", "ammo", "accessory", "potion", "bomb", "scroll", "wand", "instrument", "misc")
+KINDS = ("weapon", "armor", "shield", "ammo", "accessory", "potion", "bomb", "scroll", "wand", "instrument", "trophy", "misc")
 AMMO_FAMILIES = ("arrow", "bolt", "stone", "shot")
 # item level by price, for items that do not state one
 _LEVEL_BY_VALUE = ((40, 1), (100, 2), (200, 3), (350, 4), (600, 6), (1000, 8), (1800, 10), (3500, 12),
@@ -78,6 +80,7 @@ class Item:
     mods: tuple = ()                # (("str", 1), ("resist_fire", 20), ("resist_all", 5), ("regen", 1)) while worn
     cursed: bool = False            # cannot be taken off until the curse is lifted
     effect: str | None = None       # use effect that is not a spell: "mana" restores 4 * power points per realm
+    trade: str | None = None        # trophies: the kind of shop that deals in it besides the general store
     breaks: int = 0                 # percent chance that a reusable item crumbles when used
     level: int = 0                  # 1..20: how deep into the game it belongs; 0 = from the price
 
@@ -88,8 +91,8 @@ class Item:
 
     @property
     def stackable(self) -> bool:
-        """Held as a count, not as single pieces: ammunition and thrown weapons."""
-        return self.kind == "ammo" or self.skill == "throwing"
+        """Held as a count, not as single pieces: ammunition, thrown weapons and trophies."""
+        return self.kind in ("ammo", "trophy") or self.skill == "throwing"
 
     @property
     def magical(self) -> bool:
@@ -375,6 +378,12 @@ def _enchanted(base: Item, plus: int) -> Item:
 # plain weapons, armour and shields also exist enchanted: long_sword_plus1 ... tower_shield_plus3
 ITEMS += [_enchanted(b, n) for b in list(ITEMS) for n in (1, 2, 3)
           if b.kind in ("weapon", "armor", "shield") and not b.magical and not b.stackable]
+
+# --- trophies: one per species that has no purse, only good for selling
+TROPHY_OF = {species: Item(t.key, t.name, "trophy", None, t.weight, t.value, level=t.level, trade=t.trade,
+                           description="a trophy of the hunt, worth its price to a trader")
+             for species, t in build_trophies(guess_size).items()}
+ITEMS += TROPHY_OF.values()
 ITEM_BY_KEY = {i.key: i for i in ITEMS}
 assert len(ITEM_BY_KEY) == len(ITEMS), "duplicate item key"
 
