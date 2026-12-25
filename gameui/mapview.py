@@ -244,7 +244,11 @@ class LocalMap:
             for q in game.quests.dens((tx, ty)):
                 box = spot(*game.quests.den_of(q))
                 pygame.draw.circle(screen, (30, 22, 18), box.center, box.w // 2)
-                draw_quest(screen, box.center, max(5, box.w // 3))
+                pet = art.creature(q.look, box.w) if q.look else None
+                if pet is not None:
+                    screen.blit(pet, box)
+                else:
+                    draw_quest(screen, box.center, max(5, box.w // 3))
 
     def _draw_signs(self, screen: pygame.Surface, rect: pygame.Rect, ox: int, oy: int) -> None:
         """A letter on the roof of each inn, shop and temple in view."""
@@ -542,8 +546,9 @@ class WorldMap:
             pygame.draw.polygon(screen, (16, 24, 34), [(c[0], c[1] - s - 2), (c[0] + s + 2, c[1]), (c[0], c[1] + s + 2), (c[0] - s - 2, c[1])])
             pygame.draw.polygon(screen, (110, 224, 255), [(c[0], c[1] - s), (c[0] + s, c[1]), (c[0], c[1] + s), (c[0] - s, c[1])])
         for q in game.quests.open:
-            tile = (game.world.sites[q.payer].x, game.world.sites[q.payer].y) if q.done else q.tile
-            draw_quest(screen, centre(*tile), max(6, int(tw * 0.5)), q.done)
+            ready = game.quests.ready(q, game.rpg)
+            tile = (game.world.sites[q.payer].x, game.world.sites[q.payer].y) if ready else q.tile
+            draw_quest(screen, centre(*tile), max(6, int(tw * 0.5)), ready)
         if game.world_cursor is not None:
             tx, ty = game.world_cursor
             pygame.draw.rect(screen, (250, 240, 200), (int(r.x + tx * tw) - 1, int(r.y + ty * th) - 1, int(tw) + 3, int(th) + 3), 2)

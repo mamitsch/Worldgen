@@ -18,7 +18,7 @@ from . import combat
 from worldgen import rpg
 from worldgen.play import (Frontier, GameClock, Journey, ServiceBook, ShopError, TravelError, Waystone, Waystones, teachers_of,
                            camp, plan_route, supplies, total_gold)
-from worldgen.quests import CLEAR, CULL, HUNT, LETTER, QuestBook
+from worldgen.quests import CULL, FETCH, HUNT, LETTER, RESCUE, STRAY, QuestBook
 from worldgen.sim import LifeSim
 from worldgen.dungeon import DungeonBook, dungeon_sites, trial_site
 
@@ -427,7 +427,8 @@ class Game:
             if q.id not in self._scouted:
                 self._scouted.add(q.id)
                 steps, dx, dy = self.quests.gap(q, self.x, self.y)
-                self.say(f"Tracks lead to the den of {q.name}, {steps} steps {direction(dx, dy)}.")
+                what = f"to the den of {q.name}" if q.kind == HUNT else f"after {q.name}"
+                self.say(f"Tracks lead {what}, {steps} steps {direction(dx, dy)}.")
 
     def creatures_in_cell(self, cell: tuple[int, int]) -> dict:
         """Animals and monsters on the surface of a cell right now, by voxel column."""
@@ -601,6 +602,7 @@ class Game:
         d = self.delve
         st = d.here
         for dx, dy in d.path_to((x, y)):
+            self.quests.check()
             to = (d.pos[0] + dx, d.pos[1] + dy)
             if to in st.known_traps and to not in st.spent_traps:
                 self.say("A known trap lies in the way. Disarm it, or step on it yourself.")
@@ -655,7 +657,7 @@ class Game:
             for q in self.quests.slain(self.tile_xy, fallen):
                 if not q.done:
                     self.say(f"{q.title}: {q.progress} of {q.count}.")
-        if b.quest is not None and any(m.name == b.quest.name for m in fallen):
+        if b.quest is not None and (b.state == combat.WON or any(m.name == b.quest.name for m in fallen)):
             self.quests.beaten(b.quest)
         self._by_cell = None
         if b.state == combat.WON:
@@ -1115,18 +1117,30 @@ class Game:
     def quest_news(self, q, what: str) -> None:
         """The quest book tells what became of a quest."""
         if what == "done":
-            self.say(f"{q.title}: done. The quest board of {self.world.sites[q.payer].name} pays for it.")
+            self.say(f"{q.title}: done. {self.payer_name(q)} pays for it.")
+        elif what == "found":
+            self.say(f"The party finds {q.name} and three friends, starved but alive. Now lead them out.")
         elif what == "failed":
             self.say(f"{q.title}: too late. The quest is lost.")
 
+    def payer_name(self, q) -> str:
+        where = self.world.sites[q.payer].name
+        return f"{q.person.split(',')[0]} in {where}" if q.person else f"The quest board of {where}"
+
     def _look_at_board(self) -> None:
-        due = self.quests.due(self.town.settlement)
+        due = self.quests.due(self.town.settlement, self.rpg)
         if due:
-            self.say(f"The quest board owes the party a reward: {', '.join(q.title for q in due)}.")
+            self.say(f"A reward is waiting here: {', '.join(q.title for q in due)}.")
+        elif self.callers():
+            self.say("Somebody here is looking for help.")
 
     def notices(self) -> list:
         """What hangs on the board of the open town."""
         return self.quests.board(self.town.settlement, self.rpg) if self.town is not None else []
+
+    def callers(self) -> list:
+        """What the people of the open town ask for."""
+        return self.quests.people(self.town.settlement, self.rpg) if self.town is not None else []
 
     def take_quest(self, quest_id) -> None:
         if self.town is None:
@@ -1157,29 +1171,36 @@ class Game:
             self.say(f"The party gives up a quest: {q.title}.")
 
     def meet(self, q) -> None:
-        """The party has come to the den of a monster it hunts."""
+        """The party has come to the den of a monster it hunts, or to an animal it looks for."""
+        if q.kind == STRAY and not q.species:
+            self.say(f"{q.name} sits there, frightened but unhurt, and comes along.")
+            self.quests.beaten(q)
+            return
         self.encounters += 1
         seed = hash((self.cfg.seed, self.x, self.y, self.encounters)) & 0x7FFFFFFF
         self.battle = combat.Battle.of(self.rpg, self.quests.encounter(q, self.rpg, seed, self.clock.is_dark))
         self.battle.indoors, self.battle.quest = False, q
-        self.say(f"{q.name} comes out of its den!")
+        self.say(f"{q.name} comes out of its den!" if q.kind == HUNT else f"{q.name} is there, and something has cornered it!")
         self.battle_events(self.battle.opening())
 
     def quest_state(self, q) -> str:
         """Where a quest stands and where to go next, in one line."""
         payer = self.world.sites[q.payer]
-        if q.done:
-            return f"Done. Collect the reward at the quest board of {self._whereabouts(payer)}."
-        text = f"{q.progress} of {q.count} {'slain' if q.kind == CULL else 'done'}. " if q.count > 1 else ""
-        if q.kind == HUNT and q.tile == self.tile_xy and self.delve is None and self.journey is None:
+        have = self.quests.carried(q, self.rpg) if q.kind == FETCH else 0
+        if q.kind != LETTER and self.quests.ready(q, self.rpg):
+            return ("Done. " if q.done else f"The party has all {q.count}. ") + "Collect the reward " + (
+                f"from {q.person.split(',')[0]} in" if q.person else "at the quest board of") + f" {self._whereabouts(payer)}."
+        text = f"{have} of {q.count} in the packs. " if q.kind == FETCH else "Found. Lead them out. " if q.kind == RESCUE and q.progress \
+            else f"{q.progress} of {q.count} {'slain' if q.kind == CULL else 'done'}. " if q.count > 1 and q.kind != RESCUE else ""
+        if q.kind in (HUNT, STRAY) and q.tile == self.tile_xy and self.delve is None and self.journey is None:
             steps, dx, dy = self.quests.gap(q, self.x, self.y)
-            text += f"The den is {steps} steps {direction(dx, dy)}."
-        elif q.kind == CLEAR and q.tile == self.tile_xy:
+            text += f"{'The den' if q.kind == HUNT else q.name} is {steps} steps {direction(dx, dy)}."
+        elif q.dungeon is not None and q.tile == self.tile_xy:
             near = self.dungeons.entrance(self.world.sites[q.dungeon])
             w = self.cfg.world_voxels_x
             dx = (near[0] - self.x + w // 2) % w - w // 2 if self.cfg.wrap_x else near[0] - self.x
             dy = near[1] - self.y
-            text += "The party is there." if self.delve is not None else f"The entrance is {max(abs(dx), abs(dy))} steps {direction(dx, dy)}."
+            text += ("" if q.progress else f"Look on floor {q.depth}.") if self.delve is not None else f"The entrance is {max(abs(dx), abs(dy))} steps {direction(dx, dy)}."
         else:
             way = self.quests.way(self.tile_xy, q.tile)
             text += f"Go {way}." if way else "Hand it in at the quest board." if q.kind == LETTER else "The party is there."
@@ -1353,7 +1374,7 @@ class Game:
         if shop is None:
             return
         try:
-            for receipt in shop.sell_trophies(self.rpg):
+            for receipt in shop.sell_trophies(self.rpg, self.quests.wanted()):
                 self.say(receipt.text)
         except ShopError as err:
             self.say(str(err))

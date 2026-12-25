@@ -7,7 +7,7 @@ import pytest
 from worldgen import WorldConfig, generate_world
 from worldgen.data import fauna
 from worldgen.play import ShopError, settlement_tier
-from worldgen.quests import CLEAR, CULL, HUNT, KINDS, LETTER, QUEST_RULES
+from worldgen.quests import BOARD_KINDS, CLEAR, CULL, FETCH, HUNT, LETTER, PEOPLE_KINDS, QUEST_RULES, RELIC, RESCUE, STRAY
 from gameui import combat, save
 from gameui.game import Game
 
@@ -39,7 +39,7 @@ def _take(game, kind):
     for _ in range(6):
         for site in game.world.sites:
             if settlement_tier(site):
-                for n in q.board(site, game.rpg):
+                for n in q.board(site, game.rpg) + q.people(site, game.rpg):
                     if n.kind == kind:
                         return q.take(n.id)
         game.clock.minutes += 7 * DAY
@@ -77,7 +77,7 @@ def test_boards_offer_work_that_exists_and_can_be_reached(world, game):
                 assert q.payer != site.id and game.quests.has_board(q.payer)
             if q.kind == CLEAR:
                 assert world.sites[q.dungeon] and q.level == game.dungeons.dungeon(world.sites[q.dungeon]).recommended(q.depth)
-    assert kinds == set(KINDS)
+    assert kinds == set(BOARD_KINDS)
 
 
 def test_no_two_boards_send_the_party_to_the_same_target(world, game):
@@ -103,7 +103,7 @@ def test_new_notices_go_up_every_week_and_taken_quests_stay(game):
 
 def test_a_party_can_only_carry_so_many(game):
     q, sites = game.quests, [s for s in game.world.sites if settlement_tier(s)]
-    ids = [n.id for s in sites for n in q.board(s, game.rpg)]
+    ids = [n.id for s in sites for n in q.board(s, game.rpg) if n.kind != LETTER]
     for i in ids[:QUEST_RULES.max_open]:
         q.take(i)
     with pytest.raises(ShopError):
@@ -167,10 +167,88 @@ def test_a_dungeon_quest_is_done_with_its_boss(game):
 
 def test_a_letter_is_paid_where_it_goes(game):
     q = _take(game, LETTER)
-    assert not game.quests.due(q.giver) and game.quests.due(q.payer) == [q]
+    assert not game.quests.due(q.giver, game.rpg) and game.quests.due(q.payer, game.rpg) == [q]
     game.town = game.book.at(q.payer)
     game.claim_quest(q.id)
     assert not game.quests.open
+
+
+def test_goods_are_counted_kept_from_the_shop_and_handed_over(game):
+    q, (a, b) = _take(game, FETCH), game.rpg.members[:2]
+    payer = game.world.sites[q.payer]
+    a.give(q.goods, q.count - 1)
+    assert not game.quests.due(payer, game.rpg)
+    b.give(q.goods, 3)
+    assert game.quests.due(payer, game.rpg) == [q] and str(q.count) in game.quest_state(q)
+    shop = next(sh for sh in game.town_here().shops if sh.kind == "general")
+    shop.gold = 10 ** 6
+    shop.sell_trophies(game.rpg, game.quests.wanted())
+    assert game.quests.carried(q, game.rpg) == q.count                 # only what is left over was sold
+    a.give(q.goods, 1)
+    game.quests.claim(q.id, payer, game.rpg)
+    assert sum(m.count(q.goods) for m in game.rpg.members) == 1
+
+
+def _down(game, q):
+    site = game.world.sites[q.dungeon]
+    game.x, game.y = game.dungeons.entrance(site)
+    game.enter_dungeon()
+    return game.delve
+
+
+@pytest.mark.parametrize("by_boss", [False, True])
+def test_a_relic_lies_in_its_chest_or_in_the_hoard(game, by_boss):
+    q = _take(game, RELIC)
+    d = _down(game, q)
+    assert any(c.id == q.room for c in d.dungeon.floor(q.depth).chests.values()) and not q.done
+    if by_boss:
+        d.passages[d._who] = (q.depth + 2) // 3 * 3
+    else:
+        d.state[q.depth].opened.add(q.room)
+    game.delve_notes([])
+    assert q.done
+
+
+def test_a_lost_party_is_found_and_led_out(game):
+    q = _take(game, RESCUE)
+    assert q.person and q not in game.quests.board(q.giver, game.rpg)
+    d = _down(game, q)
+    d.enter(q.depth)
+    game.delve_notes([])
+    assert q.progress == 0
+    d.pos = d.floor.rooms[q.room].center
+    game.delve_notes([])
+    assert q.progress == 1 and not q.done and q.name in game.log[-1]
+    back = json.loads(json.dumps(game.quests.to_dict()))
+    assert back["open"][0]["progress"] == 1
+    d.over = "left"
+    game.delve_notes([])
+    assert q.done and game.delve is None and q.person.split(",")[0] in " ".join(game.log[-3:])
+
+
+@pytest.mark.parametrize("cornered", [False, True])
+def test_a_stray_is_found_and_freed(game, cornered):
+    q = _take(game, STRAY)
+    q.species, q.guards = ("wolf", 2) if cornered else ("", 0)
+    game.place_in_tile(*q.tile)
+    game.meet(q)
+    assert (game.battle is not None) == cornered and q.done != cornered
+    if cornered:
+        assert not any(g.given for g in game.battle.groups)
+        _win(game)
+    assert q.done and not game.quests.dens(q.tile)
+
+
+def test_people_ask_for_what_no_board_prints(world, game):
+    asked = []
+    for week in range(4):
+        for s in world.sites:
+            found = game.quests.people(s, game.rpg)
+            assert not found or settlement_tier(s)
+            assert game.quests.people(s, game.rpg) is found
+            asked += found
+        game.clock.minutes += 7 * DAY
+    assert {q.kind for q in asked} == set(PEOPLE_KINDS) and all(q.person and q.payer == q.giver for q in asked)
 
 
 def test_an_urgent_quest_is_lost_when_its_days_are_over_and_others_wait(game):
@@ -218,6 +296,7 @@ def test_a_save_keeps_boards_and_quests(game, world):
     cull = _take(game, CULL)
     cull.progress = 1
     game.quests.board(home, game.rpg)
+    game.quests.people(home, game.rpg)
     back = save.load(save.save(game), world)
     assert back.quests.to_dict() == game.quests.to_dict()
     assert back.quests.open == game.quests.open
@@ -256,6 +335,9 @@ def test_the_board_and_the_quest_log_draw_and_take_clicks(game, size):
         app.draw()
         app.dialog_key(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_k, mod=0))
         assert game.quests.open == [first]
+        app.open_service("people")
+        app.draw()
+        app.open_service("quests")
         first.payer = game.town.settlement
         game.quests.advance(first, first.count)
         app.draw()
@@ -264,6 +346,11 @@ def test_the_board_and_the_quest_log_draw_and_take_clicks(game, size):
         assert not game.quests.open
         game.leave_town()
         hunt = _take(game, HUNT)
+        for kind in (FETCH, RELIC, RESCUE, STRAY):
+            _take(game, kind)
+        for n in range(6):
+            app.quest_scroll = n
+            app.draw()
         game.toggle_map()
         app.draw()
         game.toggle_map()

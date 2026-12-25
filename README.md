@@ -251,8 +251,8 @@ if night.ambush:                            # Überfall: night.ambush.creatures,
 
 ## Aufträge
 
-Jedes Dorf, jede Kleinstadt und jede Großstadt hat ein Questboard (`worldgen/quests.py`): im Dorf 2 Aushänge, in der
-Kleinstadt 4, in der Großstadt 5. In der Stadtansicht steht es als `Quest board`, ein Klick nimmt einen Aushang an. Der Reiter
+Jedes Dorf, jede Kleinstadt und jede Großstadt hat ein Questboard (`worldgen/quests.py`): im Dorf 3 Aushänge, in der
+Kleinstadt 4, in der Großstadt 6. In der Stadtansicht steht es als `Quest board`, ein Klick nimmt einen Aushang an. Der Reiter
 `Quests` zeigt angenommene Aufträge mit Richtung, Stand und Frist, die Karten markieren Ziele mit einem Ausrufezeichen.
 
 ```python
@@ -260,7 +260,8 @@ from worldgen.quests import QuestBook
 
 quests = QuestBook(world, dungeons, clock)      # dungeons: DungeonBook; im Spiel Game.quests
 quests.board(site, party)                       # Aushänge, für die Stufe der Gruppe geschrieben, eine Woche lang gleich
-quests.take(q.id); quests.drop(q.id)            # annehmen (höchstens 6 zugleich), aufgeben
+quests.people(site, party)                      # wer im Ort diese Woche Hilfe sucht, oft niemand
+quests.take(q.id); quests.drop(q.id)            # annehmen (höchstens 8 zugleich), aufgeben
 quests.claim(q.id, site, party)                 # Belohnung am Board abholen
 quests.give("defend", site, id="defend:12:1", title="...", text="...", level=12, gold=500, xp=9000,
             deadline=clock.minutes + 4320, can_drop=False, data={})      # Auftrag ohne Board, auch mit eigener Art
@@ -274,6 +275,13 @@ quests.subscribe(lambda q, was: ...)            # "taken", "done", "paid", "fail
 | `cull` | eine Anzahl beliebiger Monster in einer Weltkachel und den acht darum erschlagen, nicht in Dungeons |
 | `clear` | den nächsten unbesiegten Boss eines Dungeons besiegen |
 | `letter` | einen Brief in eine andere Siedlung bringen, bezahlt wird dort |
+| `fetch` | Monsterteile abliefern (Felle, Giftdrüsen ...), egal woher sie stammen; `Sell all trophies` behält sie zurück |
+| `relic` | einen Gegenstand aus einer Truhe eines Dungeons holen; ist der Boss darunter tot, liegt er in dessen Hort |
+| `stray` | nur von Leuten: ein entlaufenes Tier finden, oft in Bedrängnis |
+| `rescue` | nur von Leuten: eine verschollene Gruppe in einem Dungeon finden und hinausführen |
+
+- **Leute.** Besondere Aufträge hängen nicht am Board. Sucht jemand Hilfe, zeigt die Stadtansicht die Zeile `People`; dort
+  gibt es verlorene Tiere, verschollene Gruppen und Jagden aus persönlichen Gründen. Bezahlt wird bei derselben Person.
 
 - **Ziele.** Alle liegen zu Fuß erreichbar im Umkreis von 25 Kacheln. Bevorzugt wird, was nahe liegt und zur Stufe der Gruppe
   passt; keine zwei Boards schicken in dieselbe Jagd oder denselben Dungeon.

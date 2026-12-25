@@ -1,12 +1,20 @@
 """Quest boards: small jobs a settlement pays for, generated from the land around it.
 
 Every living place with an inn has a board. Its notices are drawn from what is really there: the danger zones,
-the creatures of the land, the dungeons and the other settlements within reach on foot. There are four kinds:
+the creatures of the land, the dungeons and the other settlements within reach on foot. The board has the everyday kinds:
 
 * ``hunt``: a monster with a name of its own has its den in a world tile; find it and slay it,
 * ``cull``: slay a number of monsters in and around a world tile,
 * ``clear``: beat the next boss of a dungeon, and with it the three floors above,
-* ``letter``: carry a letter to another settlement, which pays on arrival.
+* ``letter``: carry a letter to another settlement, which pays on arrival,
+* ``fetch``: bring so many pieces of an item, such as pelts or venom glands,
+* ``relic``: bring back a thing that lies in a chest of a dungeon.
+
+Now and then somebody in a settlement needs help as well (``people``). They ask for what no board would print:
+
+* ``stray``: find an animal that ran away, and drive off what has cornered it,
+* ``rescue``: find a party that is lost in a dungeon, and bring it out,
+* or a ``hunt``, for a reason of their own.
 
 The targets follow the level of the party that reads the board, the rewards follow the level of the target.
 Experience is shared among the living as after a fight, so a small party gets more of it each.
@@ -47,21 +55,28 @@ from .play.shops import ShopError
 from .play.travel import TravelError, plan_route
 from .play.waystones import _dry
 from .rpg.combat import Encounter
-from .rpg.items import ITEM_BY_KEY
+from .rpg.items import ITEM_BY_KEY, TROPHY_OF
 from .rpg.loot import hand_out, random_item, stack_name
 from .rpg.monsters import MonsterTemplate
 from .rpg.rules import xp_share
 from .stages.danger import HEADS, dry_land, heads_of, landmass
 
-HUNT, CULL, CLEAR, LETTER = KINDS = ("hunt", "cull", "clear", "letter")
+HUNT, CULL, CLEAR, LETTER, FETCH, RELIC = BOARD_KINDS = ("hunt", "cull", "clear", "letter", "fetch", "relic")
+STRAY, RESCUE = "stray", "rescue"
+PEOPLE_KINDS = (STRAY, RESCUE, HUNT)
+_PETS = (("dog", "attack_dog", ("Bramble", "Rusk", "Old Tom", "Button", "Ash")), ("goat", "mountain_goat", ("Clover", "Thistle", "Butter", "Nettle")),
+         ("horse", "horse", ("Chestnut", "Barley", "Swift", "Duchess")))       # what it is, its picture, names
+_FOLK = ("a farmer", "a widow", "a tanner", "a baker's child", "an old soldier", "a midwife", "a pedlar", "a miller", "a ferryman", "a novice of the temple")
+_RELICS = ("silver chalice", "signet ring", "prayer book", "bronze mask", "marriage crown", "ledger", "ivory flute", "map case", "funeral urn", "seal of office")
 _COMPASS = ("east", "south-east", "south", "south-west", "west", "north-west", "north", "north-east")
 _WEEK = 7 * 24 * 60
 
 
 @dataclass(frozen=True)
 class QuestRules:
-    notices: tuple[int, ...] = (0, 2, 4, 5)      # on the board of a hamlet (none), village, town, city
-    max_open: int = 6                            # quests a party can carry at once
+    notices: tuple[int, ...] = (0, 3, 4, 6)      # on the board of a hamlet (none), village, town, city
+    callers: tuple[float, ...] = (0, 0.6, 1.0, 1.6)     # people who need help in a week, on average, in the same places
+    max_open: int = 8                            # quests a party can carry at once
     reach: int = 25                              # world tiles within which a board looks for work
     # which target a board prefers: the lowest sum of these wins
     per_level: float = 1.5                       # per level between target and party
@@ -74,14 +89,20 @@ class QuestRules:
     cull: tuple[int, int] = (6, 9)               # monsters to slay, more where packs are larger
     cull_around: int = 1                         # tiles around the target tile that count as well
     # rewards: gold = base + per level; experience in ordinary monsters of the quest's level
-    gold: tuple[tuple[str, int, int], ...] = ((HUNT, 40, 25), (CULL, 30, 20), (CLEAR, 80, 50), (LETTER, 15, 5))
+    gold: tuple[tuple[str, int, int], ...] = ((HUNT, 40, 25), (CULL, 30, 20), (CLEAR, 80, 50), (LETTER, 15, 5),
+                                                 (FETCH, 20, 5), (RELIC, 60, 35), (STRAY, 20, 15), (RESCUE, 80, 45))
+    goods_price: float = 1.2                     # of the value of the goods, on top; a shop pays half of it
+    fetch: tuple[int, int] = (3, 6)              # pieces
     gold_per_hour: float = 2.0                   # of the way a letter goes
-    monsters: tuple[tuple[str, int], ...] = ((HUNT, 8), (CULL, 6), (CLEAR, 15), (LETTER, 3))
+    monsters: tuple[tuple[str, int], ...] = ((HUNT, 8), (CULL, 6), (CLEAR, 15), (LETTER, 3),
+                                                (FETCH, 4), (RELIC, 10), (STRAY, 5), (RESCUE, 13))
     # urgent quests, by kind: chance; the days follow the distance (``QuestBook._days``), and the gold is better
-    urgent: tuple[tuple[str, float], ...] = ((HUNT, 0.4), (CULL, 0.4), (CLEAR, 0.0), (LETTER, 0.6))
+    urgent: tuple[tuple[str, float], ...] = ((HUNT, 0.4), (CULL, 0.4), (CLEAR, 0.0), (LETTER, 0.6),
+                                              (FETCH, 0.3), (RELIC, 0.0), (STRAY, 0.5), (RESCUE, 0.5))
     urgent_days: int = 5
     urgent_gold: float = 1.5
-    item_chance: tuple[tuple[str, float], ...] = ((HUNT, 0.35), (CULL, 0.0), (CLEAR, 1.0), (LETTER, 0.0))
+    item_chance: tuple[tuple[str, float], ...] = ((HUNT, 0.35), (CULL, 0.0), (CLEAR, 1.0), (LETTER, 0.0),
+                                                   (FETCH, 0.0), (RELIC, 0.5), (STRAY, 0.0), (RESCUE, 0.6))
 
 
 QUEST_RULES = QuestRules()
@@ -100,15 +121,19 @@ class Quest:
     xp: int                            # for the whole party, see ``QuestBook.shares``
     item: tuple[str, int] | None = None            # (item key, pieces) on top
     tile: tuple[int, int] = (0, 0)     # world tile to go to
-    species: str = ""                  # hunt: what the monster is ...
-    name: str = ""                     # ... and what it is called
+    person: str = ""                   # who asks for it, where it is not the board
+    species: str = ""                  # hunt: what the monster is; stray: what has cornered the animal
+    name: str = ""                     # what the monster, the animal or the leader of the lost party is called
+    look: str = ""                     # stray: species whose picture the animal has
+    goods: str = ""                    # fetch: key of the item
     foe_level: int = 0
     guards: int = 0                    # how many of its kind are with it
     den: tuple[int, int] | None = None             # voxel column of the den, once the party has been near
     count: int = 1                     # what has to be done ...
     progress: int = 0                  # ... and what is
-    dungeon: int | None = None         # clear: site of the dungeon
-    depth: int = 0                     # clear: floor of the boss
+    dungeon: int | None = None         # clear, relic, rescue: site of the dungeon
+    depth: int = 0                     # and the floor: of the boss, the chest or the lost party
+    room: int = 0                      # relic: id of the chest; rescue: id of the room
     days: int | None = None            # urgent: days the party has once it takes the quest
     deadline: int | None = None        # and the minute of the clock at which they are over
     can_drop: bool = True              # whether the party may give it up
@@ -116,8 +141,8 @@ class Quest:
 
     @property
     def done(self) -> bool:
-        """The deed is done; only a letter is never done before it is handed over."""
-        return self.kind != LETTER and self.progress >= self.count
+        """The deed is done; only letters and goods are never done before they are handed over."""
+        return self.kind not in (LETTER, FETCH) and self.progress >= self.count
 
 
 @dataclass
@@ -133,6 +158,7 @@ class QuestBook:
         self.world, self.cfg, self.dungeons, self.rules = world, world.config, dungeons, rules
         self.clock = clock or GameClock()
         self.boards: dict[int, _Board] = {}
+        self.callers: dict[int, _Board] = {}             # the people who need help, by settlement
         self.open: list[Quest] = []                      # taken and not paid yet, oldest first
         self.finished = 0                                # how many the party has been paid for
         self._next = 1
@@ -161,20 +187,39 @@ class QuestBook:
         b = self.boards.get(site.id)
         if b is None or b.week != self.week:
             b = self.boards[site.id] = _Board(self.week)          # empty while it is written, see ``_busy``
-            b.notices = self._write(site, party)
+            rng = py_rng(self.cfg.seed, "quest-board", site.id, self.week)
+            b.notices = self._write(site, party, rng, self._board_kinds(rng), self.rules.notices[settlement_tier(site)])
         return b.notices
 
-    def _write(self, site, party) -> list[Quest]:
-        rng = py_rng(self.cfg.seed, "quest-board", site.id, self.week)
+    def people(self, site, party) -> list[Quest]:
+        """What the people of a settlement ask for this week; often nothing."""
+        site = self._site(site)
+        b = self.callers.get(site.id)
+        if b is None or b.week != self.week:
+            b = self.callers[site.id] = _Board(self.week)
+            rng = py_rng(self.cfg.seed, "quest-people", site.id, self.week)
+            mean = self.rules.callers[settlement_tier(site)]
+            n = int(mean) + (rng.random() < mean % 1)
+            b.notices = self._write(site, party, rng, rng.sample(PEOPLE_KINDS, len(PEOPLE_KINDS)), n) if n else []
+            language = self.world.language(site.race) if site.race else None
+            for q, folk in zip(b.notices, rng.sample(_FOLK, len(b.notices))):
+                q.person = f"{language.person(rng)[0]}, {folk}" if language is not None else folk
+                if q.kind == HUNT:
+                    q.text += " " + rng.choice(("It killed my brother.", "It took my child's father. I want to hear that it is dead.",
+                                                "The watch does nothing. I pay out of my own pocket."))
+        return b.notices
+
+    def _board_kinds(self, rng) -> list[str]:
         first = rng.choice((HUNT, CULL))                          # something to fight close by comes first
-        rest = [k for k in KINDS if k != first]
+        rest = [k for k in BOARD_KINDS if k != first]
         rng.shuffle(rest)
-        order = [first] + rest
+        return [first] + rest
+
+    def _write(self, site, party, rng, order: list[str], wanted: int) -> list[Quest]:
         level = party_level(party) or 1.0
         dry = dry_land(self.world)
         land = landmass(self.world, dry, [(site.x, site.y)], np.zeros_like(dry))
         out: list[Quest] = []
-        wanted = self.rules.notices[settlement_tier(site)]
         for k in range(2 * wanted):                               # where one kind finds nothing the next takes its place
             if len(out) == wanted:
                 break
@@ -185,7 +230,10 @@ class QuestBook:
 
     def _busy(self, notices: list[Quest]) -> list[Quest]:
         """All quests that already have a target: taken, on other boards, or written a moment ago."""
-        return self.open + [q for b in self.boards.values() if b.week == self.week for q in b.notices] + notices
+        return self.open + [q for b in self._lists() if b.week == self.week for q in b.notices] + notices
+
+    def _lists(self) -> list[_Board]:
+        return [*self.boards.values(), *self.callers.values()]
 
     # ------------------------------------------------------ where to go ----
     def _offset(self, a: tuple[int, int], b: tuple[int, int]) -> tuple[int, int]:
@@ -209,7 +257,7 @@ class QuestBook:
     def _wilds(self, site, level: float, land, rng, notices, above: int) -> list[tuple[int, int]]:
         """Wild tiles within reach on foot, the best target first. ``above``: levels of the foe above the land."""
         lived_in = {(s.x, s.y) for s in self.world.sites if settlement_tier(s)}
-        taken = {q.tile for q in self._busy(notices) if q.kind in (HUNT, CULL)}
+        taken = {q.tile for q in self._busy(notices) if q.kind in (HUNT, CULL, STRAY)}
         wild, found = self.world.fields["wild_level"], []
         for y, x in np.argwhere(land).tolist():
             if (x, y) in lived_in or (x, y) in taken or math.hypot(*self._offset((site.x, site.y), (x, y))) > self.rules.reach:
@@ -308,11 +356,9 @@ class QuestBook:
         s, d = self.world.sites[sid], self.dungeons.dungeon(self.world.sites[sid])
         floor = d.floor(depth)
         boss = floor.packs[floor.boss].name.split(",")[0]
-        way = self.way((site.x, site.y), (s.x, s.y))
-        where = f"{way} of here" if way else "right below this town" if s.id == site.id else "close by"
-        name = d.name[:1].lower() + d.name[1:] if d.name.startswith("The ") else f"the {d.name}"
-        text = f"{boss} rules floor {depth} of {name}, {where}. Clear the way down and slay it."
-        return self._quest(CLEAR, site, d.recommended(depth), party, rng, title=f"Clear {name}", text=text, tile=(s.x, s.y),
+        name = self._where(site, s, d)
+        text = f"{boss} rules floor {depth} of {name}. Clear the way down and slay it."
+        return self._quest(CLEAR, site, d.recommended(depth), party, rng, title=f"Clear {name.rsplit(', ', 1)[0]}", text=text, tile=(s.x, s.y),
                            name=boss, dungeon=sid, depth=depth)
 
     def _letter(self, site, party, level, land, rng, notices) -> Quest | None:
@@ -339,14 +385,95 @@ class QuestBook:
                                title=f"Carry a letter to {s.name}", text=text, tile=(s.x, s.y))
         return None
 
+    def _fetch(self, site, party, level, land, rng, notices) -> Quest | None:
+        taken = {q.goods for q in self._busy(notices) if q.kind == FETCH}
+        for tile in self._wilds(site, level, land, rng, notices, above=0)[:8]:
+            wild = float(self.world.fields["wild_level"][tile[1], tile[0]])
+            found = self.world.fauna(*tile, level=max(1.0, wild)).get("land", [])
+            pool = [(fauna.BY_KEY[k], share) for k, share in found if k in TROPHY_OF and TROPHY_OF[k].key not in taken]
+            if not pool:
+                continue
+            species = rng.choices([s for s, _ in pool], [share * s.level for s, share in pool])[0]
+            item, count = TROPHY_OF[species.key], rng.randint(*self.rules.fetch)
+            text = f"{rng.choice(('A trader', 'The armourer', 'An alchemist', 'A collector'))} needs {count} pieces of {item.name.lower()}. " \
+                   f"Look for the {species.key.replace('_', ' ')} in {self._region(tile)}, {self.way((site.x, site.y), tile)} of here. " \
+                   f"Where they come from does not matter."
+            return self._quest(FETCH, site, max(1, round(wild)), party, rng, gold=round(self.rules.goods_price * item.value * count),
+                               title=f"Bring {count} x {item.name}", text=text, tile=tile, goods=item.key, count=count)
+        return None
+
+    def _below(self, site, level, land, rng, notices, kind: str, pick):
+        """The best dungeon whose next three floors hold something for ``pick(floor, state)``: (site, dungeon, floor, picked)."""
+        taken = {q.dungeon for q in self._busy(notices) if q.kind == kind}
+        found = []
+        for s in dungeon_sites(self.world):
+            if s.id in taken or not land[s.y, s.x] or math.hypot(*self._offset((site.x, site.y), (s.x, s.y))) > self.rules.reach:
+                continue
+            top = self._beaten(s.id) + 1
+            if top < site_floors(self.world, s):
+                found.append((self._cost(site, (s.x, s.y), self.dungeons.surface_level(s) + top + 1, level, rng), s.id, top))
+        for _cost, sid, top in sorted(found)[:4]:
+            s = self.world.sites[sid]
+            d, delve = self.dungeons.dungeon(s), self.dungeons.delves.get(sid)
+            for depth in rng.sample((top, top + 1), 2):          # above the floor of the boss
+                options = pick(d.floor(depth), delve.state[depth] if delve is not None else None)
+                if options:
+                    return s, d, depth, rng.choice(options)
+        return None
+
+    def _where(self, site, s, d) -> str:
+        """A dungeon within a sentence, with the way there."""
+        way = self.way((site.x, site.y), (s.x, s.y))
+        name = d.name[:1].lower() + d.name[1:] if d.name.startswith("The ") else f"the {d.name}"
+        return f"{name}, " + (f"{way} of here" if way else "right below this town" if s.id == site.id else "close by")
+
+    def _relic(self, site, party, level, land, rng, notices) -> Quest | None:
+        def chests(floor, state):
+            hidden = [r for r in floor.rooms if r.kind == "secret"]
+            return [c.id for c in floor.chests.values() if (state is None or c.id not in state.opened)
+                    and not any(r.inside(c.x, c.y) for r in hidden)]
+        hit = self._below(site, level, land, rng, notices, RELIC, chests)
+        if hit is None:
+            return None
+        s, d, depth, chest = hit
+        what = rng.choice(_RELICS)
+        text = f"{_a(what).capitalize()} was lost in {self._where(site, s, d)}. It lies in a chest on floor {depth}, " \
+               f"unless the master of the place has taken it for its hoard."
+        return self._quest(RELIC, site, d.recommended(depth), party, rng, title=f"Bring back the {what}", text=text,
+                           tile=(s.x, s.y), name=what, dungeon=s.id, depth=depth, room=chest)
+
+    # ---------------------------------------------------------- the people ----
+    def _stray(self, site, party, level, land, rng, notices) -> Quest | None:
+        what, look, names = rng.choice(_PETS)
+        for tile in self._wilds(site, level, land, rng, notices, above=0)[:8]:
+            wild, name = max(1, round(float(self.world.fields["wild_level"][tile[1], tile[0]]))), rng.choice(names)
+            pool = self._hostile(tile, wild) if rng.random() < 0.7 else []         # else it is only frightened
+            foe = rng.choices([s for s, _ in pool], [share for _, share in pool])[0].key if pool else ""
+            text = f"My {what} {name} has run away. Somebody saw {name} in {self._region(tile)}, " \
+                   f"{self.way((site.x, site.y), tile)} of here. Please bring {name} home."
+            return self._quest(STRAY, site, wild, party, rng, title=f"Find {name}, a lost {what}", text=text, tile=tile,
+                               name=name, look=look, species=foe, foe_level=wild, guards=rng.randint(2, 4) if foe else 0)
+        return None
+
+    def _rescue(self, site, party, level, land, rng, notices) -> Quest | None:
+        hit = self._below(site, level, land, rng, notices, RESCUE, lambda floor, state: [r.id for r in floor.rooms if r.kind == "room"])
+        if hit is None:
+            return None
+        s, d, depth, room = hit
+        name = self.world.language(site.race).person(rng)[0] if site.race else "Aldric"
+        text = f"{name} went down into {self._where(site, s, d)}, with three friends, and has not come back. " \
+               f"They wanted to reach floor {depth}. Find them and lead them out."
+        return self._quest(RESCUE, site, d.recommended(depth), party, rng, title=f"Rescue the party of {name}", text=text,
+                           tile=(s.x, s.y), name=name, dungeon=s.id, depth=depth, room=room, count=2)
+
     # -------------------------------------------------------------- taking ----
     def get(self, quest_id: int | str) -> Quest | None:
         """A quest the party has taken."""
         return next((q for q in self.open if q.id == quest_id), None)
 
     def take(self, quest_id: int | str) -> Quest:
-        """Take a notice off its board. Raises ``ShopError`` if the party has its hands full."""
-        for b in self.boards.values():
+        """Take a notice off its board, or promise somebody to help. Raises ``ShopError`` if the party has its hands full."""
+        for b in self._lists():
             for q in b.notices:
                 if q.id == quest_id:
                     if len(self.open) >= self.rules.max_open:
@@ -395,7 +522,7 @@ class QuestBook:
         return q
 
     def subscribe(self, listener) -> None:
-        """``listener(quest, what)`` hears of every quest "taken", "done", "paid", "failed" or "dropped".
+        """``listener(quest, what)`` hears of every quest "taken", "found" (a lost party), "done", "paid", "failed" or "dropped".
         Listeners are not saved: whoever listens subscribes again after loading."""
         self._listeners.append(listener)
 
@@ -410,9 +537,11 @@ class QuestBook:
 
     def advance(self, q: Quest, steps: int = 1) -> None:
         """The party has come further with a quest."""
-        was, q.progress = q.done, min(q.count, q.progress + steps)
+        was, before, q.progress = q.done, q.progress, min(q.count, q.progress + steps)
         if q.done and not was:
             self._tell(q, "done")
+        elif q.kind == RESCUE and q.progress > before:
+            self._tell(q, "found")
 
     def hours_left(self, q: Quest) -> int | None:
         """Hours until an urgent quest is lost; None if it can wait, or if it only waits to be paid."""
@@ -427,10 +556,29 @@ class QuestBook:
 
     def check(self) -> list[Quest]:
         """Look at the dungeons. Returns the quests that are done since the last look."""
-        new = [q for q in self.open if q.kind == CLEAR and not q.done and self._beaten(q.dungeon) >= q.depth]
-        for q in new:
-            self.advance(q, q.count)
+        new = []
+        for q in list(self.open):
+            if q.kind in (CLEAR, RELIC, RESCUE) and not q.done:
+                self.advance(q, self._progress_below(q) - q.progress)
+                if q.done:
+                    new.append(q)
         return new
+
+    def _progress_below(self, q: Quest) -> int:
+        """How far a quest in a dungeon has come. Once the boss below the floor is dead, what was looked for turns up
+        in its hall: the way back up is closed then."""
+        delve = self.dungeons.delves.get(q.dungeon)
+        if delve is None:
+            return q.progress
+        free = delve.beaten >= -(-q.depth // BOSS_EVERY) * BOSS_EVERY
+        if q.kind == CLEAR:
+            return q.count if free else 0
+        if q.kind == RELIC:
+            return q.count if free or q.room in delve.state[q.depth].opened else 0
+        if q.progress == 0 and (free or delve.over is None and delve.fight is None and delve.depth == q.depth
+                                and delve.floor.rooms[q.room].inside(*delve.pos)):
+            return 1
+        return 2 if q.progress and delve.over == "left" else q.progress
 
     def slain(self, tile: tuple[int, int], monsters) -> list[Quest]:
         """Monsters have fallen in a world tile, on the surface. Returns the quests this brought further."""
@@ -478,8 +626,8 @@ class QuestBook:
         return start[0] + round(far * math.cos(angle)), start[1] + round(far * math.sin(angle))
 
     def dens(self, tile: tuple[int, int]) -> list[Quest]:
-        """The hunts whose monster is still alive in a world tile."""
-        return [q for q in self.open if q.kind == HUNT and not q.done and q.tile == tuple(tile)]
+        """The hunts whose monster is still alive in a world tile, and the animals lost there."""
+        return [q for q in self.open if q.kind in (HUNT, STRAY) and not q.done and q.tile == tuple(tile)]
 
     def gap(self, q: Quest, gx: int, gy: int) -> tuple[int, int, int]:
         """(steps, dx, dy) from a voxel column to the den of a hunted monster."""
@@ -490,7 +638,7 @@ class QuestBook:
         return max(abs(dx), abs(dy)), dx, dy
 
     def near(self, gx: int, gy: int) -> Quest | None:
-        """The hunt whose monster notices a party at this voxel column."""
+        """The hunt whose monster notices a party at this voxel column, or the lost animal that does."""
         v = self.cfg.voxels_per_tile
         return next((q for q in self.dens((gx // v, gy // v)) if self.gap(q, gx, gy)[0] <= self.rules.den_reach), None)
 
@@ -498,22 +646,42 @@ class QuestBook:
         """The fight against a hunted monster and whatever keeps it company, sized for the party as in a dungeon."""
         rng = py_rng("quest-fight", seed)
         scale = pack_scale(sum(m.alive for m in party.members), len(party.members))
+        if q.kind == STRAY:                              # only what has cornered it; it fights with nobody
+            pack = monster_template(q.species, q.foe_level).spawn_group(rng, max(1, round(q.guards * scale)))
+            return Encounter(party, [pack], seed=seed, award_xp=False, dark=dark)
         beast = monster_template(q.species, q.foe_level, True, q.name, might=scale ** 0.5)
         heads = round(q.guards * scale)
         groups = [monster_template(q.species, max(1, q.foe_level - 1)).spawn_group(rng, heads)] if heads else []
         return Encounter(party, groups + [beast.spawn_group(rng, 1)], seed=seed, award_xp=False, dark=dark)
 
     def beaten(self, q: Quest) -> None:
-        """The hunted monster is dead."""
+        """The hunted monster is dead, or the lost animal safe."""
         self.advance(q, q.count)
 
     # -------------------------------------------------------------- reward ----
-    def fulfilled(self, q: Quest, site) -> bool:
-        """Whether the board of this settlement pays for the quest now."""
-        return q.payer == self._site(site).id and (q.done or q.kind == LETTER)
+    @staticmethod
+    def carried(q: Quest, party) -> int:
+        """Pieces of the wanted goods that the living carry and do not wear."""
+        return sum(m.count(q.goods) for m in party.members if m.alive)
 
-    def due(self, site) -> list[Quest]:
-        return [q for q in self.open if self.fulfilled(q, site)]
+    def ready(self, q: Quest, party) -> bool:
+        """Whether only the way to the one who pays is left."""
+        return q.done or q.kind == LETTER or q.kind == FETCH and self.carried(q, party) >= q.count
+
+    def fulfilled(self, q: Quest, site, party) -> bool:
+        """Whether this settlement pays for the quest now."""
+        return q.payer == self._site(site).id and self.ready(q, party)
+
+    def due(self, site, party) -> list[Quest]:
+        return [q for q in self.open if self.fulfilled(q, site, party)]
+
+    def wanted(self) -> dict[str, int]:
+        """Item key -> pieces that quests ask for, so that nobody sells them by accident."""
+        out: dict[str, int] = {}
+        for q in self.open:
+            if q.kind == FETCH:
+                out[q.goods] = out.get(q.goods, 0) + q.count
+        return out
 
     @staticmethod
     def shares(q: Quest, party) -> dict:
@@ -531,7 +699,7 @@ class QuestBook:
     def claim(self, quest_id: int | str, site, party) -> list[str]:
         """Collect the reward. Returns what happened, line by line. The level itself is taken by the caller."""
         q = self.get(quest_id)
-        if q is None or not self.fulfilled(q, site):
+        if q is None or not self.fulfilled(q, site, party):
             raise ShopError("There is nothing to collect for that here.")
         return self._pay(q, party)
 
@@ -547,6 +715,9 @@ class QuestBook:
         alive = [m for m in party.members if m.alive]
         if not alive:
             raise ShopError("Nobody is left to take the reward.")
+        left = q.count if q.kind == FETCH else 0
+        for m in alive if left else ():
+            left -= m.take(q.goods, left) if left else 0
         log = [f"{q.title}: done. The party receives {self.reward(q, party)}."]
         for uid, xp in self.shares(q, party).items():
             next(m for m in alive if m.uid == uid).gain_xp(xp, auto=False)
@@ -562,9 +733,10 @@ class QuestBook:
 
     # ---------------------------------------------------------------- save ----
     def to_dict(self) -> dict:
+        def boards(d: dict) -> dict:
+            return {str(k): {"week": b.week, "notices": [asdict(q) for q in b.notices]} for k, b in d.items() if b.week == self.week}
         return {"next": self._next, "finished": self.finished, "open": [asdict(q) for q in self.open],
-                "boards": {str(k): {"week": b.week, "notices": [asdict(q) for q in b.notices]}
-                           for k, b in self.boards.items() if b.week == self.week}}
+                "boards": boards(self.boards), "callers": boards(self.callers)}
 
     def load(self, data: dict) -> None:
         def quest(d: dict) -> Quest:
@@ -572,7 +744,8 @@ class QuestBook:
             return Quest(**{**d, **pairs})
         self._next, self.finished = data["next"], data["finished"]
         self.open = [quest(d) for d in data["open"]]
-        self.boards = {int(k): _Board(b["week"], [quest(d) for d in b["notices"]]) for k, b in data["boards"].items()}
+        self.boards, self.callers = ({int(k): _Board(b["week"], [quest(d) for d in b["notices"]]) for k, b in data.get(name, {}).items()}
+                                     for name in ("boards", "callers"))
 
 
 def _a(noun: str) -> str:
