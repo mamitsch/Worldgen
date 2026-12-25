@@ -60,6 +60,16 @@ class Skill:
     value: int
     key: str = ""
     trainable: bool = False
+    tier: str = "Basic"
+    cap: int = 100              # the open tier allows no more
+    by_study: bool = False      # grows with skill points, not only by use
+    next_tier: str | None = None
+    next_price: int = 0
+    obstacle: str | None = None     # what keeps the next tier shut; None: it can be opened now
+
+    @property
+    def studied(self) -> bool:
+        return self.by_study and self.value < self.cap
 
 
 @dataclass
@@ -97,8 +107,14 @@ class Character:
 
     @property
     def owes_choices(self) -> bool:
-        """A level is waiting, or points from the last one are unspent."""
-        return self.alive and (self.can_level_up or self.skill_points > 0 or self.spell_picks > 0)
+        """A level is waiting, a new skill tier can be opened or a spell chosen."""
+        return self.alive and (self.can_level_up or self.spell_picks > 0
+                               or any(s.trainable and s.obstacle is None for s in self.skills))
+
+    @property
+    def has_choices(self) -> bool:
+        """Like ``owes_choices``, but also when points are only being saved."""
+        return self.owes_choices or (self.alive and self.skill_points > 0)
 
 
 def view(ch: "rpg.Character", extra: list[Item] | None = None) -> Character:
@@ -126,7 +142,8 @@ def view(ch: "rpg.Character", extra: list[Item] | None = None) -> Character:
         s["stamina_max"], s["xp"], s["xp_next"], s["armor_class"], s["gold"], s["load"], s["carrying_capacity"],
         {ATTRIBUTE_NAMES[k]: v for k, v in s["attributes"].items()},
         {k.capitalize(): list(v) for k, v in s["spell_points"].items()},
-        [Skill(k["name"], k["category"].capitalize(), k["value"], k["key"], ch.may_learn(k["key"])) for k in s["skills"]],
+        [Skill(k["name"], k["category"].capitalize(), k["value"], k["key"], ch.may_learn(k["key"]),
+               k["tier"], k["cap"], k["by_study"], k["next_tier"], k["next_price"], k["obstacle"]) for k in s["skills"]],
         [Spell(p["name"], p["realm"].capitalize(), p["level"], p["cost"], p["description"], p["key"], p["max_power"],
                p["target"]) for p in s["spells"]],
         items + list(extra or []), worn, [nice(c) for c in s["conditions"]],

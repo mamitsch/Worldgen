@@ -122,7 +122,8 @@ def cast(caster: Actor, spell: Spell, power: int, targets: list[Actor], rng, rul
         worthy = encounter is not None and encounter.is_worthy_fight(caster)
         if worthy:
             for b in spell.books:
-                caster.use_skill(b, rng, rules)    # academic: no gain, kept for house rules
+                if caster.use_skill(b, rng, rules):
+                    ev.append(Event("skill", caster, None, 1, f"{caster.name} improves in {b.capitalize()}.", b))
         if worthy and caster.use_skill("oratory", rng, rules):
             ev.append(Event("skill", caster, None, 1, f"{caster.name} improves in Oratory.", "oratory"))
     ev.append(Event("cast", caster, None, power, f"{caster.name} casts {spell.name}" + (f" (power {power})" if power > 1 else "") + ".", spell.key))

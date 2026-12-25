@@ -8,7 +8,7 @@ from worldgen.data import fauna
 from worldgen.data.races import RACES
 from worldgen.rpg import (CLASSES, ITEM_BY_KEY, ITEMS, PLAYABLE, PROFILE_BY_KEY, SAMPLE_MONSTERS, SKILL_BY_KEY,
                           SPELL_BY_KEY, SPELLS, Attack, Breathe, Cast, Defend, Dice, Dispel, Encounter, Flee, Hide,
-                          Monster, MonsterTemplate, Party, UseItem, cast_outside_combat, create_character,
+                          MASTER, TIERS, Monster, MonsterTemplate, Party, UseItem, cast_outside_combat, create_character,
                           use_item_outside_combat,
                           create_party, eligible_classes, encounter_from_creatures, points_needed)
 from worldgen.rpg import rules as R
@@ -24,7 +24,7 @@ def party_at(level, seed=1, specs=PARTY):
     party = create_party(specs, seed=seed)
     rng = py_rng("test", seed, level)
     for m in party:
-        m.gain_xp(m.cls.xp_for_level(level), rng)
+        m.rise_to(level, rng)
     return party
 
 
@@ -128,9 +128,9 @@ def test_experience_and_level_up():
     assert ch.gain_xp(999) == [] and ch.level == 1
     ups = ch.gain_xp(1)
     assert len(ups) == 1 and ch.level == 2 and ch.max_hp == hp + ups[0].hp and ups[0].attributes
-    ups = ch.gain_xp(ch.cls.xp_for_level(10))
-    assert ch.level == 10 and len(ups) == 8 and ch.skill_points == 0
-    assert ch.skill("sword") > 20
+    ups = ch.rise_to(10)
+    assert ch.level == 10 and len(ups) == 8
+    assert ch.skill("sword") > 50 and ch.skill_tier("sword") == MASTER
     assert len(ch.attack_profiles()[0:1]) == 1 and ch.attack_profiles()[0].attacks == 2
 
 
@@ -141,8 +141,10 @@ def test_level_up_by_hand():
     assert ch.can_level_up
     up = ch.level_up(auto_train=False, auto_spells=False)
     assert up.skill_points == ch.skill_points > 0 and ch.spell_picks >= 1 and len(ch.spells) == known
-    before = ch.skill("thaumaturgy")
-    assert ch.train("thaumaturgy", 3) == 3 and ch.skill("thaumaturgy") == before + 3
+    before = ch.skill("artifacts")
+    assert ch.train("artifacts", 3) == 3 and ch.skill("artifacts") == before + 3 * ch.rules.study_per_point
+    with pytest.raises(ValueError):
+        ch.train("thaumaturgy", 1)              # a spellbook grows by casting
     with pytest.raises(ValueError):
         ch.train("sword", 1)                    # mages do not learn the sword
     with pytest.raises(ValueError):
@@ -612,18 +614,20 @@ def test_fights_per_level(level):
 def test_automatic_casters_reach_the_dungeon_spells():
     def grown(cls, race, level):
         ch = create_character("C", race, cls, bonus=12, seed=3)
-        ch.gain_xp(ch.cls.xp_for_level(level))
+        ch.rise_to(level)
         return ch
     assert SPELL_BY_KEY["levitate"].level == 5 and SPELL_BY_KEY["levitate"].cost == 12
     mage = grown("mage", "elf", 6)
     assert {"knock_knock", "detect_secret"} <= mage.spells and mage.book_level("thaumaturgy") >= 2
     assert "divine_trap" in grown("priest", "gnome", 6).spells
     assert "levitate" in grown("mage", "elf", 18).spells
-    # who puts every point into the spellbook, as a player can, has it by level 11
+    # who casts a lot and opens the tiers of the spellbook first, as a player can, has it by level 11
     hero = create_character("H", "elf", "mage", bonus=12, seed=3)
     while "levitate" not in hero.spells and hero.level < 11:
+        hero.use_skill("thaumaturgy", random.Random(hero.level), lessons=60)
         hero.level_up(auto_train=False, auto_spells=False)
-        hero.train("thaumaturgy", hero.skill_points)
+        if hero.tier_obstacle("thaumaturgy") is None:
+            hero.open_tier("thaumaturgy")
         if any(s.key == "levitate" for s in hero.learnable_spells()):
             hero.learn_spell("levitate")
     assert "levitate" in hero.spells
@@ -691,7 +695,7 @@ def test_practice_needs_a_worthy_foe():
             enc.round({ninja: Hide() if i % 2 == 0 and not ninja.has(R.HIDDEN) else Attack(foe)})
         return {k for k in ninja.skills if ninja.skills[k] > before.get(k, 0)}
 
-    assert "ninjutsu" in learned(6) and not learned(5)
+    assert learned(6) == {"hands_feet"} and not learned(5)          # hiding is never learned by use
 
 
 def test_magic_outside_a_fight_teaches_nothing():
@@ -702,3 +706,45 @@ def test_magic_outside_a_fight_teaches_nothing():
         priest.restore_stamina(50)
         cast_outside_combat(priest, SPELL_BY_KEY["heal_wounds"], rng=random.Random(_))
     assert priest.skill("oratory") == before
+
+
+# ------------------------------------------------------------------- tiers
+def test_a_tier_caps_practice_until_the_next_one_is_opened():
+    ch = create_character("Brenna", "dwarf", "fighter", seed=1)
+    rng = random.Random(1)
+    ch.use_skill("sword", rng, lessons=2000)
+    assert ch.skill("sword") == ch.skill_ceiling("sword") == 25
+    assert ch.tier_obstacle("sword") == "needs level 3"
+    for _ in range(2):
+        ch.level_up(rng, auto_train=False)
+    ch.skill_points = 4
+    assert ch.tier_obstacle("sword") == "needs 5 points"
+    with pytest.raises(ValueError):
+        ch.open_tier("sword")
+    ch.skill_points = 7
+    assert ch.open_tier("sword") is TIERS[1] and ch.skill_points == 2 and ch.skill_ceiling("sword") == 50
+    assert ch.tier_obstacle("sword") == "needs skill 50"
+    ch.use_skill("sword", rng, lessons=2000)
+    assert ch.skill("sword") == 50
+
+
+def test_study_stops_at_the_tier_and_wastes_no_points():
+    ninja = create_character("Kage", "human", "ninja", seed=3)
+    ninja.skill_points, ninja.skills["kirijutsu"] = 20, 20
+    assert ninja.train("kirijutsu", 20) == 2 and ninja.skill("kirijutsu") == 25 and ninja.skill_points == 18
+    assert ninja.train("kirijutsu") == 0
+    assert not ninja.use_skill("kirijutsu", random.Random(1), lessons=500)
+
+
+def test_a_skill_from_before_the_tiers_keeps_its_value():
+    ch = create_character("Brenna", "dwarf", "fighter", seed=1)
+    ch.skills["sword"] = 60                                 # as an old save brings it
+    assert ch.skill_tier("sword") == MASTER and ch.skill_ceiling("sword") == 75
+
+
+def test_automatic_level_ups_open_tiers_and_save_for_the_next():
+    for c in CLASSES:
+        ch = create_character("X", "human", c.key, bonus=45, seed=2)
+        ch.rise_to(13)
+        assert ch.skill_points >= 0 and all(0 <= v <= ch.skill_ceiling(k) for k, v in ch.skills.items())
+        assert max(ch.tiers.values()) >= MASTER, c.key

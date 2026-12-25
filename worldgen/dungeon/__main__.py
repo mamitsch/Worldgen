@@ -47,7 +47,7 @@ def main() -> None:
         import random
         rng = random.Random(a.seed)
         for m in party.members:
-            m.gain_xp(m.cls.xp_for_level(a.party_level), rng)
+            m.rise_to(a.party_level, rng)
         delve = Delve(dungeon, party, clock=GameClock())
         print(f"\nA party of level {a.party_level} goes in.\n")
         for n in autoplay(delve):

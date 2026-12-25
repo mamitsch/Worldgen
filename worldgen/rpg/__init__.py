@@ -21,5 +21,6 @@ from .races import PLAYABLE, PROFILE_BY_KEY, RaceProfile
 from .rules import ATTRIBUTES, DEFAULT_RULES, REALMS, Dice, Rules
 from .skills import SKILL_BY_KEY, SKILLS, Skill
 from .spells import SPELL_BY_KEY, SPELLS, Spell
+from .tiers import BASIC, EXPERT, GRANDMASTER, MASTER, TIERS, Tier
 
 __all__ = [n for n in dir() if not n.startswith("_")]

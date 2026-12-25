@@ -26,7 +26,7 @@ def main() -> None:
     rng = py_rng("demo", args.seed)
     party = create_party(PARTY, seed=args.seed)
     for m in party:
-        m.gain_xp(m.cls.xp_for_level(args.level), rng)
+        m.rise_to(args.level, rng)
         s = m.sheet()
         a = s["attributes"]
         print(f"{m.name:8} {s['race_name']:10} {s['class_name']:9} L{m.level:<2} HP {m.max_hp:3}  AC {s['armor_class']:3}  "

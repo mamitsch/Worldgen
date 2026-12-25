@@ -647,9 +647,10 @@ class App:
                 self.text("none", (x, y), "body", DIM)
             for s in skills:
                 self.text(s.name, (x, y), "body", TEXT, max_width=col - 34)
-                self.text(str(s.value), (x + col, y), "body", TEXT, "right")
-                self.bar(pygame.Rect(x, y + 20, col, 5), s.value, 100, C_XP)
-                y += 31
+                self.text(str(s.value), (x + col, y), "body", ACCENT if s.value >= s.cap else TEXT, "right")
+                self.bar(pygame.Rect(x, y + 20, col, 5), s.value, s.cap, C_XP)
+                self.text(f"{s.tier}, up to {s.cap}", (x, y + 26), "small", DIM, max_width=col)
+                y += 42
 
     def tab_journal(self, r: pygame.Rect) -> None:
         g = self.game
@@ -783,7 +784,7 @@ class App:
             for i, a in enumerate(road_actions()):
                 b = pygame.Rect(x0 + (i % 3) * 126, inner.y + (i // 3) * 62, 120, 56)
                 self.button(b, a.label, lambda _pos, a=a: self.run_action(a), hint=a.hotkey.upper(),
-                            dim=a.id == "level" and not (g.character and g.character.owes_choices))
+                            dim=a.id == "level" and not (g.character and g.character.has_choices))
             self.text("The party rests by the road. Heal up, then go on.", (x0, inner.y + 126), "small", DIM,
                       max_width=inner.right - x0)
             return
@@ -800,7 +801,7 @@ class App:
             dim = (a.id == "travel") != (g.mode == "world") and a.id in ("travel", "look", "search", "gather")
             dim = dim or (a.id == "town" and not g.town_in_reach)
             dim = dim or (a.id == "enter" and g.entrance_here() is None)
-            dim = dim or (a.id == "level" and not (g.character and g.character.owes_choices))
+            dim = dim or (a.id == "level" and not (g.character and g.character.has_choices))
             self.button(b, label, lambda _pos, a=a: self.run_action(a), hint=a.hotkey.upper(), dim=dim)
         zx = inner.right - zoom_w
         self.button(pygame.Rect(zx, inner.y, zoom_w, bh), "+", lambda _pos: self.local.change_zoom(1), hint="zoom")
@@ -819,7 +820,7 @@ class App:
         for i, a in enumerate(actions):
             b = pygame.Rect(x0 + (i % cols) * (bw + 6), inner.y + (i // cols) * (bh + 6), bw, bh)
             self.button(b, a.label, lambda _pos, a=a: self.run_action(a), hint=a.hint or a.hotkey.upper(),
-                        dim=a.id == "level" and not (g.character and g.character.owes_choices))
+                        dim=a.id == "level" and not (g.character and g.character.has_choices))
         y = inner.y + rows * (bh + 6) + 2
         if y + 16 <= inner.bottom:
             floating = g.delve.view()["floating"]
@@ -1128,18 +1129,23 @@ class App:
         self.text("New spells", (x2, y), "bold", ACCENT)
         self.text(f"{c.spell_picks} picks", (x2 + half, y), "body", ACCENT if c.spell_picks else DIM, "right")
         y += 24
-        skills = [s for s in c.skills if s.trainable]
+        # skills that grow by use only and were never used have nothing to decide here
+        skills = [s for s in c.skills if s.trainable and (s.value or s.by_study)]
         rh = max(16, min(24, (area.bottom - y - 8) // max(1, len(skills))))
         font = "body" if rh >= 20 else "small"
         for k, s in enumerate(skills):
             row = pygame.Rect(x, y + k * rh, half, rh - 2)
-            if c.skill_points:
+            opens = s.obstacle is None and s.next_tier
+            studies = c.skill_points > 0 and s.studied
+            if opens or studies:
                 self.list_row(row, False, lambda _pos, key=s.key: g.train(key))
-            self.text(s.name, (row.x + 6, row.y + 1), font, TEXT, max_width=half - 120)
-            self.text(s.category, (row.right - 60, row.y + 1), font, DIM, "right")
-            self.text(str(s.value), (row.right - 22, row.y + 1), font, TEXT, "right")
-            if c.skill_points:
-                self.text("+", (row.right - 8, row.y + 1), font, ACCENT, "right")
+            note = f"{s.next_tier}: {s.next_price}" if opens else "study: 1" if studies \
+                else "by use" if s.value < s.cap and not s.by_study \
+                else s.obstacle if s.next_tier and s.value >= s.cap else ""
+            self.text(s.name, (row.x + 6, row.y + 1), font, TEXT, max_width=half - 184)
+            self.text(f"{s.value} / {s.cap}", (row.right - 120, row.y + 1), font, TEXT, "right")
+            self.text(note, (row.right - 6, row.y + 1), font if opens or studies else "small",
+                      ACCENT if opens or studies else DIM, "right", max_width=110)
         spells = m.learnable_spells()
         if not spells:
             self.paragraph("Nothing new to learn at this level." if not c.spell_picks else "No spell is within reach yet.",

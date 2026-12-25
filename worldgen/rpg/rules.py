@@ -152,6 +152,7 @@ class Rules:
     wake_chance: int = 25
     flee_base: int = 45
     skill_gain_divisor: int = 6             # chance to learn from use = (100 - skill) / divisor
+    study_per_point: int = 3                # a level-up point spent on study raises a skill this much
     worthy_levels: int = 2                  # practice counts against foes at most this many levels below
     lessons_exploring: int = 2              # locks, traps and climbs are rare: each success teaches twice
     # a killing blow or a deadly spell only wounds a boss or a unique monster

@@ -740,8 +740,6 @@ class Encounter:
         if self.rng.randint(1, 100) <= chance:
             actor.add_condition(R.HIDDEN, 4)
             self._say("hide", actor, text=f"{actor.name} slips into the shadows.")
-            if self.is_worthy_fight(actor) and actor.use_skill("ninjutsu", self.rng, self.rules):
-                self._say("skill", actor, amount=1, text=f"{actor.name} improves in ninjutsu.", detail="ninjutsu")
         else:
             self._say("lost", actor, text=f"{actor.name} fails to hide.")
 

@@ -20,7 +20,7 @@ def party_at(level, seed=1):
     party = create_party(SPECS, seed=seed)
     rng = random.Random(seed)
     for m in party.members:
-        m.gain_xp(m.cls.xp_for_level(level), rng)
+        m.rise_to(level, rng)
     return party
 
 

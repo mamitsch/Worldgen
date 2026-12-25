@@ -637,10 +637,15 @@ class Game:
         self.refresh()
 
     def train(self, skill: str) -> None:
+        """Open the next tier of a full skill, or spend a point on studying it."""
         m = self.member
         if self.levelup is not None and m.skill_points > 0:
             try:
-                m.train(skill, 1)
+                if m.tier_obstacle(skill) is None:
+                    tier = m.open_tier(skill)
+                    self.say(f"{m.name} is now {tier.name} in {rpg.SKILL_BY_KEY[skill].name}.")
+                else:
+                    m.train(skill, 1)
             except ValueError as err:
                 self.say(str(err).capitalize() + ".")
             self.refresh()
