@@ -25,6 +25,7 @@ class GameClock:
         self.minutes = int(minutes)
         self.quiet_until = 0            # no camp is ambushed before this minute, see ``keep_quiet``
         self.alms_after = 0             # from this minute on a temple helps a party that cannot pay
+        self.fed_hours = 0.0            # hours of camp the party has used supplies for and not slept yet
         self._listeners: list[Callable[["GameClock", int], None]] = []
 
     # ------------------------------------------------------------------ read
@@ -130,7 +131,8 @@ class GameClock:
 
     # ------------------------------------------------------------------ save
     def to_dict(self) -> dict:
-        return {"minutes": self.minutes, "quiet_until": self.quiet_until, "alms_after": self.alms_after}
+        return {"minutes": self.minutes, "quiet_until": self.quiet_until, "alms_after": self.alms_after,
+                "fed_hours": self.fed_hours}
 
     @classmethod
     def from_dict(cls, data: dict) -> "GameClock":
@@ -143,6 +145,7 @@ class GameClock:
         self.minutes = int(data.get("minutes", self.minutes))
         self.quiet_until = int(data.get("quiet_until", 0))
         self.alms_after = int(data.get("alms_after", 0))
+        self.fed_hours = float(data.get("fed_hours", 0.0))
 
 
 def phase_at(hour: float) -> str:

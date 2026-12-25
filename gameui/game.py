@@ -17,7 +17,7 @@ from worldgen.stages.biomes import Biome
 from . import combat
 from worldgen import rpg
 from worldgen.play import (Frontier, GameClock, Journey, ServiceBook, ShopError, TravelError, Waystone, Waystones, teachers_of,
-                           camp, plan_route, total_gold)
+                           camp, plan_route, supplies, total_gold)
 from worldgen.quests import CLEAR, CULL, HUNT, LETTER, QuestBook
 from worldgen.sim import LifeSim
 from worldgen.dungeon import DungeonBook, dungeon_sites, trial_site
@@ -76,6 +76,8 @@ class Game:
         self.world = world
         self.cfg = world.config
         self.rpg = party if party is not None else (rpg.Party([]) if create else default_party(world.config.seed))
+        if party is None and not create:
+            supplies.outfit(self.rpg)
         self.creation: Creation | None = Creation(world.config.seed) if create and party is None else None
         self.choosing = False                             # the party is made and picks on the world map where to begin
         self._fixed_start = start_tile is not None        # the start was given: nothing to choose
@@ -216,6 +218,7 @@ class Game:
                 c.message = "Create at least one character first."
             return False
         self.rpg = rpg.Party(c.members)
+        supplies.outfit(self.rpg)
         self.creation = None
         self.active = 0
         self.refresh()
@@ -1008,6 +1011,15 @@ class Game:
             self.say("Nothing grows here that could be gathered.")
         elif plant.kind in ("tree", "fungus_tree"):
             self.say(f"The {nice(plant.species)} is too large to carry off. It needs an axe and time.")
+        elif supplies.edible(plant.species):
+            before = supplies.portions(self.rpg)
+            self.sim.set_actors([(self.x, self.y, 0)])
+            self.say(supplies.forage(self.rpg, self.clock))
+            self._by_cell = None
+            if supplies.portions(self.rpg) > before:
+                self.gathered.add((self.x, self.y))
+                self.revision += 1
+            self.refresh()
         else:
             self.gathered.add((self.x, self.y))
             self.revision += 1
@@ -1347,6 +1359,15 @@ class Game:
             self.say(str(err))
         self.refresh()
 
+    def supplies_text(self) -> str:
+        """What the packs hold for nights outside, such as "12 portions, 2 nights"."""
+        return supplies.text(self.rpg)
+
+    def camp_hint(self) -> str:
+        """For the camp button: how many nights the supplies last."""
+        n = math.floor(supplies.nights(self.rpg))
+        return f"R · {n}x" if n else "R · short" if supplies.portions(self.rpg) else "R · none"
+
     def party_gold(self) -> int:
         return total_gold(self.rpg)
 
@@ -1547,11 +1568,15 @@ class Game:
                 route = plan_route(self.world, *key[:2], level=self.party_level())
                 worst = max(route.path[1:], key=lambda t: self.world.fields["wild_level"][t[1], t[0]], default=self.tile_xy)
                 tier, fine = int(self.world.fields["danger"][worst[1], worst[0]]), self.zone_note(worst)[1]
-                note = route.text.capitalize() + f", through danger {tier} at worst.", fine
+                note = route.text.capitalize() + f", through danger {tier} at worst.", fine, route
             except TravelError as err:
-                note = str(err), False
+                note = str(err), False, None
             self._route_note = key, note
-        return self._route_note[1]
+        words, fine, route = self._route_note[1]
+        need, have = (route.supplies(self.rpg), supplies.portions(self.rpg)) if route is not None else (0, 0)
+        if need:                                          # not kept with the note: the packs change
+            words += f" The nights take {need} supplies, the party has {have}."
+        return words, fine and have >= need
 
 
 # action of a dungeon -> (button, hotkey)
@@ -1583,7 +1608,7 @@ def delve_actions(game: Game) -> list[Action]:
     out = []
     for key in game.delve.actions():
         label, hotkey = DELVE_ACTIONS.get(key, (key.capitalize(), ""))
-        out.append(Action(key, label, hotkey, lambda g, key=key: g.delve_do(key)))
+        out.append(Action(key, label, hotkey, lambda g, key=key: g.delve_do(key), game.camp_hint() if key == "camp" else ""))
     best: dict[str, dict] = {}                            # the spells that help here, each by its strongest caster
     for row in game.delve.spells():
         if row["useful"] and row["power"] > best.get(row["spell"], {"power": 0})["power"]:
