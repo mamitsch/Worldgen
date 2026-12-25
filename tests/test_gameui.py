@@ -155,9 +155,11 @@ def _beat(game):
     game.end_battle()
 
 
-def test_travel_on_the_world_map(game, world):
+def test_travel_on_the_world_map(game, world, monkeypatch):
     for m in game.rpg.members:
         m.max_hp = m.hp = 500
+    arrived = []
+    monkeypatch.setattr(game.book, "arrive", lambda x, y: arrived.append((x, y)))
     target, start = _road(game, world, 14), game.minutes
     assert "hours on foot" in game.route_note()[0]
     game.travel()
@@ -171,6 +173,7 @@ def test_travel_on_the_world_map(game, world):
         game.travel()
     assert game.mode == "local" and game.tile_xy == target and game.frontier.here is not None and game.can_save
     assert game.minutes - start >= 14 * 60
+    assert arrived == [target]                                # counts as a visit, for the way back after a defeat
 
 
 def test_the_sea_cannot_be_crossed_on_foot(game, world):

@@ -1255,6 +1255,7 @@ class Game:
                 break
         self.mode, self.cursor, self.world_cursor = "local", None, None
         self.crossed("travel")
+        self.book.arrive(*self.tile_xy)                   # after a defeat the party wakes in the town it saw last
         self.refresh()
         self.say(f"The party is in {self.place_name()}.")
         if journey.camps:
