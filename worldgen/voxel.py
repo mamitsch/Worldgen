@@ -552,6 +552,7 @@ class Chunk(VoxelBlock):
     aquifer: np.ndarray = None          # int8 [x, y] 0 = none, 1 = light, 2 = heavy
     river_level: np.ndarray = None      # int32 [x, y] z of the river's water surface, -1 = no river
     plants: list[Plant] = None          # trees, shrubs, herbs and cave fungi
+    structures: list = None             # buildings, walls, fields and ponds touching the chunk, see layout.py
 
     def to_dict(self) -> dict:
         return {"cx": self.cx, "cy": self.cy, "origin": list(self.origin), "size": list(self.materials.shape),
@@ -586,6 +587,20 @@ class Area(VoxelBlock):
     level_map: np.ndarray = None        # level of every column: the cell's level, rising or falling to the wild
     #                                     level at the border; cavern layers lie cavern_level_step higher each
     creatures: list[Creature] = None    # animals and monsters, in packs
+    structures: list = None             # buildings, walls, fields and ponds touching the area, see layout.py
+    sites: list[int] = None             # ids of the sites whose ground touches the area
+
+    def settlements(self, world: World) -> list[dict]:
+        """The places in this area: who lives there, on what, and how much of it lies inside."""
+        out = []
+        for sid in self.sites:
+            s = world.sites[sid]
+            mine = [st for st in self.structures if st.site_id == sid]
+            out.append({"id": s.id, "name": s.name, "kind": s.kind, "subtype": s.subtype, "rank": s.rank,
+                        "people": s.population, "residents": dict(s.residents), "ruined": s.ruined,
+                        "civilization": s.civ_id, "parent": s.parent,
+                        "structures_here": len(mine), "structures": len(world.structures(sid))})
+        return out
 
     def fauna_counts(self) -> dict[str, int]:
         out: dict[str, int] = {}
@@ -631,6 +646,7 @@ class Area(VoxelBlock):
                 "aquifer": self.aquifer_summary(), "river": self.river_summary(),
                 "plants": len(self.plants), "flora": self.plant_counts(),
                 "fauna": self.fauna_summary(),
+                "settlements": self.settlements(world),
                 "surface_resources": self.surface_resources(),
                 "deposits": [{"id": d.id, "mineral": d.mineral, "form": d.form, "host": d.host, "center": list(d.center)}
                              for d in self.deposits]}
@@ -669,6 +685,15 @@ def generate_area(world: World, rx: int, ry: int, width: int | None = None, heig
     area.level_map = fauna.level_at(world, gx, gy, (rx * S, ry * S, (rx + width) * S, (ry + height) * S),
                                     level).astype(np.float32)
     area.creatures = fauna.populate(world, area)
+    from . import layout
+    x0, y0, x1, y1 = rx * S, ry * S, (rx + width) * S, (ry + height) * S
+    area.structures = layout.structures_in(world, x0, y0, x1, y1)
+    area.sites = layout.sites_on(world, rx, ry, rx + width, ry + height)
+    settled = layout.settled_mask(world, x0, y0, x1 - x0, y1 - y0) if area.structures else None
+    if settled is not None:             # no wild beasts between the houses and on the fields of a living place
+        wv = cfg.world_voxels_x
+        area.creatures = [c for c in area.creatures
+                          if c.layer != 0 or not settled[(c.x - x0) % wv if cfg.wrap_x else c.x - x0, c.y - y0]]
     return area
 
 
@@ -915,9 +940,15 @@ def generate_chunk(world: World, cx: int, cy: int) -> Chunk:
         for a, b, c, name, good in zip(lx.tolist(), ly.tolist(), lz.tolist(), names, ok.tolist()):
             if good and (layer == 0 or c < surf[a, b]):
                 plants.append(Plant(name, F.BY_KEY[name].kind, ox + a, oy + b, c, layer))
+    # settlements: a living place keeps its buildings, walls and fields clear of wild growth
+    from . import layout
+    structures = layout.structures_in(world, ox, oy, ox + S, oy + S)
+    cleared = layout.settled_mask(world, ox, oy, S, S, plants=True) if structures else None
+    if cleared is not None:
+        plants = [p for p in plants if p.layer != 0 or not cleared[p.x - ox, p.y - oy]]
     plants.sort(key=lambda p: (p.x, p.y, p.z))
 
-    return Chunk(cx, cy, (ox, oy), mat, surf, placed, table, aquifer, river_level, plants)
+    return Chunk(cx, cy, (ox, oy), mat, surf, placed, table, aquifer, river_level, plants, structures)
 
 
 def _weighted(species: list, u: float, boost: bool = False):

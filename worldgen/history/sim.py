@@ -1360,6 +1360,10 @@ class Simulation:
                 for step in steps:
                     if civ.fallen is None:
                         step(civ, year)
+        if w.civilizations and all(c.fallen is not None for c in w.civilizations):
+            # no world without a living people: the survivors of the last realm gather once more
+            last = max(w.civilizations, key=lambda c: (c.fallen, c.id))
+            self.found(RACE_BY_KEY[last.race], self.cfg.history_years)
         for civ in w.civilizations:
             civ.population = sum(w.sites[s].population for s in civ.sites)
         for s in w.sites:

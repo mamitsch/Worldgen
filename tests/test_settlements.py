@@ -1,0 +1,248 @@
+"""Settlements stage: living realms, their towns, villages, farms and mines, mixed towns and local layout.
+
+Run with:  python -m pytest tests/test_settlements.py
+"""
+import os
+import sys
+from dataclasses import asdict
+
+import numpy as np
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from worldgen import WorldConfig, generate_world          # noqa: E402
+from worldgen.data import materials as M                  # noqa: E402
+from worldgen.data.races import RACES                     # noqa: E402
+from worldgen.data.relations import MIXING, compatibility, compatible   # noqa: E402
+from worldgen.export import ascii_map                     # noqa: E402
+from worldgen.history import legends                      # noqa: E402
+from worldgen.stages.biomes import Biome, CATEGORY        # noqa: E402
+
+SIZE = 65
+SEEDS = (3, 5, 7, 11)
+_cache = {}
+
+
+def world(seed=3):
+    if seed not in _cache:
+        _cache[seed] = generate_world(WorldConfig.preset(SIZE, seed=seed))
+    return _cache[seed]
+
+
+def worlds():
+    return [world(s) for s in SEEDS]
+
+
+def test_same_seed_same_settlements():
+    a, b = world(5), generate_world(WorldConfig.preset(SIZE, seed=5))
+    assert [asdict(s) for s in a.sites] == [asdict(s) for s in b.sites]
+    assert np.array_equal(a.fields["territory"], b.fields["territory"])
+
+
+def test_peoples_are_still_alive():
+    for size in ("pocket", "smaller"):
+        for seed in range(1, 9):
+            w = generate_world(WorldConfig.preset(size, seed=seed))
+            living = [c for c in w.civilizations if c.fallen is None]
+            assert living, (size, seed)
+            for c in living:
+                assert c.population > 0 and w.sites[c.capital].ruined is None
+    for w in worlds():
+        assert sum(c.fallen is None for c in w.civilizations) >= 2
+
+
+def test_every_realm_has_towns_villages_and_farms():
+    kinds = set()
+    for w in worlds():
+        cfg = w.config
+        for c in w.civilizations:
+            if c.fallen is not None:
+                continue
+            sites = [w.sites[i] for i in c.sites]
+            have = {s.kind for s in sites}
+            kinds |= have
+            assert "capital" in have and "farm" in have, (c.name, have)
+            assert c.population == sum(s.population for s in sites)
+        for s in w.sites:
+            if s.ruined is not None or s.civ_id is None:
+                assert not s.rank and not s.residents
+                continue
+            assert s.rank in ("city", "town", "village", "hamlet")
+            if s.parent is None:
+                want = ("city" if s.population >= cfg.city_population else
+                        "town" if s.population >= cfg.town_population else "village")
+                assert s.rank == want
+                assert s.kind != "town" or s.rank == "town"
+            else:
+                p = w.sites[s.parent]
+                assert s.kind in ("village", "farm", "mine") and s.subtype and s.resources
+                assert p.civ_id == s.civ_id and p.parent is None and p.ruined is None
+                assert s.founded >= p.founded or s.founded >= w.civilizations[s.civ_id].founded
+                assert s.founded <= cfg.history_years
+                dx = abs(s.x - p.x)
+                assert min(dx, cfg.width - dx) <= 6 and abs(s.y - p.y) <= 6
+    assert {"capital", "city", "town", "village", "farm", "mine"} <= kinds
+
+
+def test_one_site_per_tile_on_land_of_its_realm():
+    for w in worlds():
+        seen = set()
+        for s in w.sites:
+            assert (s.x, s.y) not in seen
+            seen.add((s.x, s.y))
+            assert CATEGORY[Biome(int(w.fields["biome"][s.y, s.x]))] not in ("ocean", "lake", "glacier")
+            if s.ruined is None and s.civ_id is not None:
+                assert int(w.fields["territory"][s.y, s.x]) == s.civ_id
+        t = w.fields["territory"]
+        assert set(np.unique(t)) <= {-1} | {c.id for c in w.civilizations if c.fallen is None}
+        assert not (t[w.fields["ocean"]] >= 0).any()
+
+
+def test_farms_and_mines_suit_people_and_land():
+    races = {r.key: r for r in RACES}
+    subtypes = set()
+    for w in worlds():
+        for s in w.sites:
+            if s.kind not in ("farm", "mine"):
+                continue
+            subtypes.add(s.subtype)
+            cat = CATEGORY[Biome(int(w.fields["biome"][s.y, s.x]))]
+            race = races[s.race]
+            if s.subtype == "fungus caverns":
+                assert race.underground
+            if s.subtype == "forest garden":
+                assert cat == "forest" and s.race in ("elf", "faerie", "trynnie")
+            if s.subtype in ("grain farm", "cattle ranch", "horse pasture"):
+                assert cat == "grassland"
+            if s.kind == "mine":
+                assert cat in ("mountain", "hills") or race.underground
+                rocks = [M.BY_KEY[l.material] for l in w.column(s.x, s.y).layers]
+                if s.subtype.endswith("quarry"):
+                    assert rocks[0].key == s.resources[0]
+                else:                                    # the rock of the tile can host what the mine digs
+                    hosted = [m for m in M.DEPOSIT_MATERIALS
+                              if any(o.form in M.UNDERGROUND_FORMS and M.host_matches(o.host, r)
+                                     for o in m.occurrences for r in rocks)]
+                    goods = {g for m in hosted for g in (m.key.replace("_", " "), *m.yields)} | {"coal"}
+                    assert set(s.resources) <= goods, (s.subtype, s.resources)
+    assert len(subtypes) >= 8
+
+
+def test_compatibility_table():
+    keys = [r.key for r in RACES if r.civilized]
+    for a in keys:
+        assert compatibility(a, a) == 1.0
+        for b in keys:
+            assert compatibility(a, b) == compatibility(b, a) and 0.0 <= compatibility(a, b) <= 1.0
+    assert compatible("human", "dwarf") and compatible("elf", "faerie") and compatible("mook", "umpani")
+    assert not compatible("umpani", "trang") and not compatible("rattkin", "trynnie")
+    assert not any(compatible("rapax", b) for b in keys if b != "rapax")
+
+
+def test_mixed_towns_only_among_compatible_peoples():
+    mixed = 0
+    for seed in range(1, 13):
+        w = world(seed)
+        for s in w.sites:
+            if not s.residents:
+                continue
+            own = w.civilizations[s.civ_id].race
+            assert sum(s.residents.values()) == s.population and next(iter(s.residents)) == own
+            assert s.residents[own] >= s.population * 0.5
+            assert s.mixed == (s.residents[own] <= s.population * 0.9)
+            for race in s.residents:
+                assert race == own or compatibility(own, race) > 0.0      # never sworn enemies
+                if race != own and race != s.race:
+                    others = [c for c in w.civilizations if c.race == race and c.fallen is None]
+                    assert others                                         # the guests have a living realm to come from
+                    assert max(compatibility(own, race) + min(0.3, w.civilizations[s.civ_id].relations.get(c.id, 0) / 400)
+                               for c in others) >= MIXING
+            if len(s.residents) > 1:
+                assert s.rank in ("city", "town")
+            mixed += s.mixed
+    assert mixed >= 5
+
+
+def test_ground_and_structures():
+    for w in worlds():
+        cfg = w.config
+        n, S = cfg.region_tiles_per_world_tile, cfg.region_tile_voxels
+        for s in w.sites:
+            assert s.x * n <= s.rx and s.rx + s.extent <= (s.x + 1) * n
+            assert s.y * n <= s.ry and s.ry + s.extent <= (s.y + 1) * n
+        for s in [t for t in w.sites if t.id % 7 == 0]:
+            sts = w.structures(s.id)
+            assert sts == w.structures(s.id) and any(st.kind == "building" for st in sts)
+            for st in sts:
+                assert s.rx * S <= st.x and st.x + st.w <= (s.rx + s.extent) * S
+                assert s.ry * S <= st.y and st.y + st.h <= (s.ry + s.extent) * S
+            if s.kind == "farm" and s.extent == 3:
+                fields = [st for st in sts if st.kind in ("field", "pond")]
+                assert len(fields) == 16
+                assert all(st.level == (-1 if s.subtype == "fungus caverns" else 0) for st in fields)
+
+
+def test_places_for_inn_shops_and_portal():
+    from worldgen.layout import ROLES, service_buildings
+    for w in worlds():
+        for s in w.sites:
+            if s.ruined is not None or s.civ_id is None or s.id % 3:
+                assert s.ruined is None or not service_buildings(w, s.id)
+                continue
+            have = service_buildings(w, s.id)
+            if s.rank == "hamlet":
+                assert not have
+            else:
+                assert "inn" in have and "shop_general" in have, (s.kind, s.rank, s.style)
+                assert set(have) == set(ROLES[s.rank]), (s.kind, s.rank, s.style, sorted(have))
+                assert ("portal" in have) == (s.rank == "city")
+                assert len({st.room for st in have.values()}) == len(have)
+
+
+def test_settlement_stands_on_dry_ground():
+    w = world(7)
+    S = w.config.chunk_size
+    for s in [t for t in w.sites if t.ruined is None][::9]:
+        k = s.extent
+        c = w.chunk(s.rx + k // 2, s.ry + k // 2)
+        lx = 0 if k % 2 == 0 else S // 2
+        z = int(c.surface[lx, lx])
+        assert int(c.materials[lx, lx, z + 1]) not in (M.mid("water"), M.mid("ice")), (s.kind, s.subtype)
+
+
+def test_areas_share_a_settlement_across_their_border():
+    w = world(7)
+    S = w.config.chunk_size
+    farm = next(s for s in w.sites if s.kind == "farm" and s.extent == 3 and s.subtype != "fungus caverns"
+                and s.style != "grove")
+    west = w.area(farm.rx - 1, farm.ry, 2, 3)            # the border runs through the farm's western fields
+    east = w.area(farm.rx + 1, farm.ry, 2, 3)
+    assert farm.id in west.sites and farm.id in east.sites
+    mine = lambda a: {st for st in a.structures if st.site_id == farm.id}
+    assert mine(west) and mine(east) and mine(west) | mine(east) == set(w.structures(farm.id))
+    whole = w.area(farm.rx - 1, farm.ry, 4, 3)           # computed last, yet it matches both halves
+    assert set(whole.structures) == set(west.structures) | set(east.structures)
+    key = lambda p: (p.x, p.y, p.z, p.species)
+    assert sorted(map(key, whole.plants)) == sorted(map(key, west.plants + east.plants))
+    assert np.array_equal(whole.materials[:2 * S], west.materials)
+    # nothing wild grows or roams on the fields and between the houses
+    ground = [st for st in whole.structures if st.level == 0]
+    assert ground
+    for p in whole.plants:
+        assert p.layer != 0 or not any(st.covers(p.x, p.y) for st in ground)
+    for c in whole.creatures:
+        assert c.layer != 0 or not any(st.covers(c.x, c.y) for st in ground)
+    info = whole.settlements(w)
+    assert info[0]["name"] == farm.name and info[0]["structures_here"] == info[0]["structures"]
+
+
+def test_reports_show_settlements():
+    w = world(7)
+    text = legends.settlements(w)
+    village = next(s for s in w.sites if s.kind == "village" and s.parent is not None)
+    assert village.name in text and village.subtype in text
+    rows = ascii_map(w).splitlines()
+    farm = next(s for s in w.sites if s.kind == "farm")
+    assert rows[farm.y][farm.x] == "f"
+    live = w.summary()["living_sites"]
+    assert live["farm"] == sum(s.kind == "farm" for s in w.sites) and live["village"] > 0
