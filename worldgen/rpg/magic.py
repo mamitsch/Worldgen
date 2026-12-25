@@ -200,6 +200,8 @@ def cast(caster: Actor, spell: Spell, power: int, targets: list[Actor], rng, rul
                     ev.append(Event("cure_failed", caster, t, text=f"{t.name} is still {cond}.", detail=cond))
                     continue
                 t.cure(cond)
+                if cond == R.STONED and t.is_character:        # manual: stoning costs a point of vitality
+                    t.attributes["vit"] = max(1, t.attributes["vit"] - 1)
                 ev.append(Event("cure", caster, t, text=f"{t.name} is no longer {cond}.", detail=cond))
 
     elif kind == "buff":

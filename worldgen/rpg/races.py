@@ -4,9 +4,12 @@ The peoples themselves (habitats, culture, history) live in
 ``worldgen.data.races``; this table adds what a *character* of that people
 starts with. Every civilised race there has a profile here, keyed the same.
 
-The eleven playable Wizardry VI/VII races carry their base attributes from
-those games (as remembered from the manuals; verify before relying on exact
-fidelity). The other peoples are not playable in Wizardry, their profiles are
+The eleven playable Wizardry VI/VII races carry the base attributes and the
+resistances of those games, after Stephen S. Lee's Wizardry VI FAQ (which
+draws on the Cosmic Forge editor). The games know twelve kinds of resistance;
+here they are folded into the six realms: cold and paralysis into water,
+poison into air, acid into earth, psionic and hypnosis into mental, magic and
+lifeforce into divine. The other peoples are not playable in Wizardry, their profiles are
 original and tuned to sit in the same range (attribute sum 55 to 64).
 """
 from __future__ import annotations
@@ -47,25 +50,25 @@ def _p(key, s, i, p, v, d, sp, pe, resist=None, **kw) -> RaceProfile:
 
 
 PROFILES: list[RaceProfile] = [
-    # --- Wizardry VI/VII playable races ---
-    _p("human", 9, 8, 8, 9, 10, 8, 8, playable_in_wizardry=True),
-    _p("elf", 7, 10, 10, 7, 9, 9, 8, {"mental": 15, "air": 10}, playable_in_wizardry=True),
-    _p("dwarf", 11, 6, 10, 12, 7, 7, 7, {"earth": 15, "divine": 10, "air": 10},
+    # --- Wizardry VI/VII playable races: attributes and resistances after S. S. Lee's FAQ ---
+    _p("human", 9, 8, 8, 9, 9, 8, 8, {"divine": 20}, playable_in_wizardry=True),
+    _p("elf", 7, 10, 10, 7, 9, 9, 8, {"mental": 20}, playable_in_wizardry=True),
+    _p("dwarf", 11, 6, 10, 12, 7, 7, 7, {"air": 20, "divine": 15},
        abilities=("infravision",), playable_in_wizardry=True),
-    _p("gnome", 10, 7, 13, 10, 6, 7, 6, {"earth": 10, "divine": 15, "mental": 5}, size="small",
+    _p("gnome", 10, 7, 13, 10, 8, 6, 6, {"divine": 15}, size="small",
        abilities=("infravision",), playable_in_wizardry=True),
-    _p("hobbit", 8, 7, 6, 9, 10, 7, 13, {"divine": 15, "earth": 10, "air": 5}, size="small",
+    _p("hobbit", 8, 7, 6, 9, 10, 7, 13, {"air": 10, "divine": 10}, size="small",
        playable_in_wizardry=True),
-    _p("faerie", 5, 11, 6, 6, 10, 14, 12, {"divine": 20, "mental": 10}, size="tiny", natural_ac=2,
+    _p("faerie", 5, 11, 6, 6, 10, 14, 12, {"water": 10, "mental": 25, "divine": 25}, size="tiny", natural_ac=1,
        abilities=("flying", "small_frame"), playable_in_wizardry=True),
-    _p("lizardman", 12, 5, 5, 14, 8, 10, 3, {"water": 15, "earth": 10, "air": 10, "mental": -10},
+    _p("lizardman", 12, 5, 5, 14, 8, 10, 3, {"water": -20, "earth": 10, "mental": 25},
        natural_ac=1, abilities=("natural_weapons",), playable_in_wizardry=True),
-    _p("dracon", 10, 7, 6, 12, 10, 8, 6, {"earth": 20, "fire": 10, "mental": 5},
+    _p("dracon", 10, 7, 6, 12, 10, 8, 6, {"water": -20, "earth": 10, "mental": 25},
        abilities=("breath_acid",), playable_in_wizardry=True),
-    _p("felpurr", 7, 10, 7, 7, 10, 12, 10, {"water": -5, "mental": 15, "air": 10},
+    _p("felpurr", 7, 10, 7, 7, 10, 12, 10, {"water": 20},
        abilities=("natural_weapons", "infravision"), playable_in_wizardry=True),
-    _p("rawulf", 8, 6, 12, 10, 8, 8, 10, {"water": 20, "divine": 10}, playable_in_wizardry=True),
-    _p("mook", 10, 10, 6, 10, 7, 7, 9, {"water": 15, "mental": 15, "divine": 5}, size="large",
+    _p("rawulf", 8, 6, 12, 10, 8, 8, 10, {"water": 20}, playable_in_wizardry=True),
+    _p("mook", 10, 10, 6, 10, 7, 7, 9, {"water": 15, "divine": 25}, size="large",
        playable_in_wizardry=True),
     # --- Dwarf Fortress peoples (original profiles) ---
     _p("goblin", 10, 7, 4, 10, 10, 10, 5, {"fire": 5, "mental": 5}, abilities=("infravision",)),

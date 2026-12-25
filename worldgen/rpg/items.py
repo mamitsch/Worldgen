@@ -138,7 +138,8 @@ class Item:
 
 def _w(key, name, skill, dmg, modes, weight, value, to_hit=0, reach="short", hands=1, **kw) -> Item:
     return Item(key, name, "weapon", "weapon", weight, value, skill=skill, damage=Dice.parse(dmg), to_hit=to_hit,
-                modes=tuple(modes.split()), reach=R.RANGE_BY_NAME[reach], hands=hands, **kw)
+                modes=tuple(modes.split()), hands=hands,
+                reach=R.THROWN if skill == "throwing" and reach == "long" else R.RANGE_BY_NAME[reach], **kw)
 
 
 def _a(key, name, slot, armor, ac, weight, value, **kw) -> Item:

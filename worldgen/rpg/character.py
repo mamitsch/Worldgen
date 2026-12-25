@@ -15,7 +15,7 @@ from .actor import Actor, AttackProfile
 from .classes import CLASS_BY_KEY, CharacterClass, character_class
 from .items import ITEM_BY_KEY, SLOTS, STARTING_KIT, STARTING_STACKS, Item, item as get_item
 from .races import RaceProfile, profile as race_profile
-from .rules import ATTRIBUTES, DEFAULT_RULES, REALMS, Dice, Rules, clamp
+from .rules import ATTRIBUTES, DEFAULT_RULES, REALMS, Dice, Rules, clamp, stat_bonus
 from .skills import PERSONAL_SKILL_LEVEL, SKILL_BY_KEY, SKILLS
 from .spells import SPELL_BY_KEY, Spell, spell as get_spell, spells_of
 
@@ -56,14 +56,25 @@ def roll_bonus_points(rng: random.Random) -> int:
     return points
 
 
-def points_needed(race: str, cls: str) -> int:
-    base = race_profile(race).attributes
+def starting_attributes(race: str, sex: str | None = None, rules: Rules = DEFAULT_RULES) -> dict[str, int]:
+    """What a new character of this race and sex starts with, before any bonus point."""
+    base = dict(race_profile(race).attributes)
+    if sex == "female" and rules.sex_modifiers:
+        base["str"] -= 2
+        base["per"] += 1
+        base["kar"] = base.get("kar", 0) + 1
+    return base
+
+
+def points_needed(race: str, cls: str, sex: str | None = None, rules: Rules = DEFAULT_RULES) -> int:
+    """Bonus points a new character of this race (and sex) must spend to enter the class."""
+    base = starting_attributes(race, sex, rules)
     return sum(max(0, need - base[a]) for a, need in character_class(cls).requirements.items())
 
 
 def eligible_classes(race: str, bonus: int, sex: str = "female", rules: Rules = DEFAULT_RULES) -> list[str]:
     """The classes a new character of this race can enter with ``bonus`` points to spend."""
-    return [c.key for c in CLASS_BY_KEY.values() if points_needed(race, c.key) <= bonus
+    return [c.key for c in CLASS_BY_KEY.values() if points_needed(race, c.key, sex, rules) <= bonus
             and not (c.sex and rules.valkyrie_female_only and sex != c.sex)]
 
 
@@ -91,6 +102,8 @@ class Character(Actor):
         self.skill_points = 0
         self.spell_picks = 0
         self.bonus_points = 0
+        self.miss_chance = 100          # Wizardry's hidden to-hit statistic: lower is better
+        self.highest_level = 1          # highest level ever reached, in any class
         self.past_classes: list[tuple[str, int]] = []
         self.max_hp = self.hp = 1
         self.max_stamina = self.stamina = 1
@@ -136,13 +149,24 @@ class Character(Actor):
 
     @property
     def carrying_capacity(self) -> float:
-        return self.attributes["str"] * 9 + self.attributes["vit"] * 5
+        """Wizardry VI/VII: 9 pounds per point of strength, 4.5 per point of vitality; faeries a third less."""
+        cap = self.attributes["str"] * 9 + self.attributes["vit"] * 4.5
+        return round(cap * 2 / 3, 1) if "flying" in self.profile.abilities else cap
 
     @property
     def encumbrance(self) -> int:
-        """0 free, 1 burdened (over two thirds), 2 overloaded."""
-        cap = self.carrying_capacity
-        return 2 if self.load > cap else 1 if self.load > cap * 2 / 3 else 0
+        """Load in the steps of the manual: 0 below half the capacity, 1 from 50 %, 2 from 67 %,
+        3 from 76 %, 4 from 91 %."""
+        share = 100 * self.load / max(1.0, self.carrying_capacity)
+        return sum(share >= t for t in (50, 67, 76, 91))
+
+    @property
+    def encumbrance_to_hit(self) -> int:
+        return (0, -5, -10, -20, -30)[self.encumbrance]
+
+    @property
+    def encumbrance_ac(self) -> int:
+        return (0, 0, 1, 2, 4)[self.encumbrance]
 
     def base_armor_class(self) -> int:
         ac = 10 - self.profile.natural_ac
@@ -155,43 +179,54 @@ class Character(Actor):
                 bonus += self.skill("shield") // 34
             ac -= bonus
             heavy = heavy or it.armor in ("mail", "plate") or it.kind == "shield"
-        ac -= max(0, self.attr("dex") - 15)
+        ac -= stat_bonus(self.attr("dex")) + stat_bonus(self.attr("spd"))
         ac -= self.skill("reflexion") // 20
         if "ninja_ac" in self.abilities and not heavy:
             ac -= self.level // 3 + self.skill("ninjutsu") // 20
-        return ac + 2 * self.encumbrance + self.worn_mod("ac")
+        return ac + self.encumbrance_ac + self.worn_mod("ac")
 
     def base_resist(self, realm: str) -> int:
-        r = self.profile.resist.get(realm, 0) + self.level + max(0, self.attr("kar") - 12)
+        r = self.profile.resist.get(realm, 0) + 2 * self.level + max(0, self.attr("kar") - 12)
         r += self.worn_mod("resist_" + realm) + self.worn_mod("resist_all")
         if realm == "mental":
             r += self.skill("mind_control") // 4
         return r
 
     def initiative(self, rng, rules: Rules = DEFAULT_RULES) -> int:
-        return super().initiative(rng, rules) - 5 * self.encumbrance
+        return super().initiative(rng, rules) - 3 * self.encumbrance
 
     # ----------------------------------------------------------------- attacks
     def to_hit_base(self, rules: Rules = DEFAULT_RULES) -> float:
-        grow = rules.to_hit_per_level * self.cls.fighting * min(self.level, rules.to_hit_level_cap)
-        return rules.base_to_hit + grow + 2 * (self.attr("dex") - 10)
+        return rules.base_to_hit + rules.to_hit_per_miss_point * (100 - self.miss_chance) \
+            + R.MODE_STEP * stat_bonus(self.attr("dex")) + self.encumbrance_to_hit
 
     def damage_bonus(self) -> int:
         s = self.attr("str")
-        return s - 15 if s > 15 else -1 if s < 6 else 0
+        return stat_bonus(s) if s >= 15 else -1 if s < 6 else 0
 
     def _counts(self, skill: int, rules: Rules) -> tuple[int, int]:
-        attacks = 1 + (self.level - 1) // self.cls.attack_rate + (self.attr("spd") >= 17)
-        swings = 1 + (self.attr("dex") >= 16 and skill >= 40) + (self.level >= 12 and skill >= 75)
+        """Primary attacks (level and speed) and swings per attack (dexterity and level)."""
+        attacks = 1 + (self.level + 2 * stat_bonus(self.attr("spd")) > self.cls.attack_rate)
+        reach = self.attr("dex") + self.level // 2
+        swings = 1 + (reach >= 18) + (reach >= 26)
         return min(attacks, rules.max_attacks), min(swings, rules.max_swings)
+
+    def _crit(self) -> int:
+        """Kirijutsu: a fifth of a percent per point, 20 % at 100; the Ninja has 5 % more."""
+        if "critical" not in self.abilities:
+            return 0
+        return self.skill("kirijutsu") // 5 + (5 if "ninja_crit" in self.abilities else 0)
 
     def _weapon_profile(self, w: Item, rules: Rules, offhand=False) -> AttackProfile:
         skill = self.skill(w.skill)
-        attacks, swings = (1 + ("four_arms" in self.abilities), 1) if offhand else self._counts(skill, rules)
+        attacks, swings = self._counts(skill, rules)
+        if offhand:     # secondary attacks need speed or experience and weapon skill (manual)
+            attacks = min(rules.max_secondary, 1 + (attacks > 1 and skill >= 40) + ("four_arms" in self.abilities))
+            swings = 1
         to_hit = w.to_hit + 5 * w.bonus + skill // 3 - (10 if offhand else 0)
-        if w.reach == R.LONG:
+        if w.reach >= R.THROWN:
             to_hit += self.skill("eagle_eye") // 5
-        crit = w.crit + (self.skill("kirijutsu") // 8 if "critical" in self.abilities else 0)
+        crit = w.crit + self._crit()
         plus = w.damage.bonus + w.bonus + self.damage_bonus()
         cond, chance, uses = w.condition, w.chance, None
         if w.ammo:
@@ -259,7 +294,7 @@ class Character(Actor):
             dice = Dice(1, 3, self.damage_bonus())
         if "natural_weapons" in self.abilities:
             dice = Dice(dice.n, dice.sides, dice.bonus + 2)
-        crit = self.skill("kirijutsu") // 8 if "critical" in self.abilities else 0
+        crit = self._crit()
         return AttackProfile("Hands & Feet", dice, "punch", "hands_feet", skill // 3, R.SHORT, attacks, swings, crit)
 
     def attack_profiles(self, rules: Rules | None = None) -> list[AttackProfile]:
@@ -283,11 +318,15 @@ class Character(Actor):
         return max((self.skill(b) for b in spell.books), default=0)
 
     def power_limit(self, spell: Spell) -> int:
-        """Highest power level the caster's study allows (1..7), 0 when the spell is unknown."""
+        """Highest power level the caster may use (1..7), 0 when the spell is unknown.
+        Wizardry VI/VII: a spell of level X at power Y needs character level X + Y - 1."""
         if spell.key not in self.spells:
             return 0
-        skill = self.book_skill(spell)
-        return sum(1 for t in self.rules.power_thresholds if skill >= t)
+        return int(clamp(self.level - spell.level + 1, 1, self.rules.max_power))
+
+    def book_level(self, book: str) -> int:
+        """Highest spell level the skill in a spellbook opens: 18 for level 2, then 36, 54, 72, 90, 98."""
+        return sum(1 for t in self.rules.spell_level_thresholds if self.skill(book) >= t)
 
     def max_power(self, spell: Spell) -> int:
         return min(self.power_limit(spell), self.sp[spell.realm][0] // spell.cost)
@@ -311,10 +350,11 @@ class Character(Actor):
         return total
 
     def learnable_spells(self) -> list[Spell]:
+        """Spells of the class's books that skill (and, for hybrids, level) allow and that are not known."""
         top = self.cls.spell_level(self.level)
         out = {}
         for book in self.cls.spellbooks:
-            for s in spells_of(book, top):
+            for s in spells_of(book, min(top, self.book_level(book))):
                 if s.key not in self.spells:
                     out[s.key] = s
         return sorted(out.values(), key=lambda s: (s.level, s.name))
@@ -336,7 +376,7 @@ class Character(Actor):
         return s
 
     def _casting_bonus(self) -> int:
-        return max(0, (max(self.attributes["int"], self.attributes["pie"]) - 10) // 3)
+        return stat_bonus(self.attributes["pie"])         # piety of 15 and more brings extra spell points
 
     def _grow_spell_points(self, rng) -> None:
         known = {}
@@ -408,10 +448,18 @@ class Character(Actor):
 
     # ------------------------------------------------------------------ levels
     def _hp_gain(self, rng, first=False) -> int:
+        """Hit points of a level: the class's dice plus the vitality bonus (15 and more)."""
         vit = self.attributes["vit"]
-        bonus = (vit - 13) // 2 if vit > 13 else -1 if vit < 6 else 0
-        die = self.cls.hit_die
-        return max(1, (die if first else rng.randint(1, die)) + bonus)
+        bonus = stat_bonus(vit) if vit >= 15 else -1 if vit < 8 else 0
+        dice = Dice.parse(self.cls.hp_start if first else self.cls.hp_level)
+        return max(1, dice.roll(rng) + bonus)
+
+    def _lower_miss_chance(self, rng) -> int:
+        if self.level > self.rules.to_hit_level_cap:
+            return 0
+        drop = min(self.miss_chance, Dice.parse(self.cls.miss_die).roll(rng))
+        self.miss_chance -= drop
+        return drop
 
     @property
     def xp_next(self) -> int:
@@ -438,22 +486,28 @@ class Character(Actor):
         with ``learn_spell`` (choices in ``learnable_spells()``)."""
         rng = rng or py_rng("levelup", self.name, self.race, self.cls_key, self.level, self.xp)
         self.level += 1
-        hp = self._hp_gain(rng)
+        if self.level > self.highest_level:
+            # new ground: full hit points, and the miss chance improves
+            self.highest_level = self.level
+            hp = self._hp_gain(rng)
+            self._lower_miss_chance(rng)
+        else:
+            hp = 1          # levels regained after a change of profession bring one hit point each
         self.max_hp += hp
         self.hp += hp
+        # one attribute rises; a coin decides whether another one does too, and so on. Never karma.
         gains = {}
         cap = self.rules.attribute_cap
-        for a in ATTRIBUTES:
-            chance = 0.5 if a in self.cls.primary else 0.25
-            if self.attributes[a] < cap and rng.random() < chance:
-                gains[a] = 1
-        if not gains:
-            open_ = [a for a in ATTRIBUTES if self.attributes[a] < cap]
-            if open_:
-                gains[rng.choice(open_)] = 1
+        while True:
+            open_ = [a for a in ATTRIBUTES[:-1] if self.attributes[a] < cap and a not in gains]
+            if not open_:
+                break
+            gains[rng.choice(open_)] = 1
+            if rng.random() < 0.5:
+                break
         for a, v in gains.items():
             self.attributes[a] += v
-        points = 5 + rng.randint(1, 6) + (self.attributes["int"] >= 15)
+        points = 4 + rng.randint(1, 6)
         self.skill_points += points
         trained = self._auto_train(rng) if auto_train else {}
         learned = []
@@ -496,6 +550,7 @@ class Character(Actor):
         if not self.meets(cls):
             raise ValueError(f"{self.name} does not meet the requirements of the {new.name}")
         self.past_classes.append((self.cls_key, self.level))
+        self.highest_level = max(self.highest_level, self.level)
         base = self.profile.attributes
         for a in ATTRIBUTES[:-1]:
             self.attributes[a] = max(base[a], new.requirements.get(a, 0))
@@ -668,7 +723,7 @@ class Character(Actor):
             "class_name": self.cls.name, "sex": self.sex, "level": self.level,
             "xp": self.xp, "xp_next": self.xp_next,
             "hp": self.hp, "hp_max": self.max_hp, "stamina": self.stamina, "stamina_max": self.max_stamina,
-            "armor_class": self.armor_class(), "gold": self.gold,
+            "armor_class": self.armor_class(), "gold": self.gold, "miss_chance": self.miss_chance,
             "load": round(self.load, 1), "carrying_capacity": self.carrying_capacity,
             "attributes": dict(self.attributes),
             "resist": {r: self.resist(r) for r in REALMS},
@@ -712,7 +767,7 @@ def create_character(name: str, race: str, cls: str, sex: str = "female", seed=N
     prof = race_profile(race)
     if c.sex and getattr(rules, "valkyrie_female_only", True) and sex != c.sex:
         raise ValueError(f"only {c.sex} characters can become a {c.name}")
-    need = points_needed(race, cls)
+    need = points_needed(race, cls, sex, rules)
     if bonus is None:
         bonus = roll_bonus_points(rng)
         tries = 0
@@ -725,6 +780,10 @@ def create_character(name: str, race: str, cls: str, sex: str = "female", seed=N
     ch = Character(name, race, cls, sex, rules)
     ch.bonus_points = bonus
     ch.attributes["kar"] = rng.randint(3, 15)
+    if rules.sex_modifiers and sex == "female":
+        ch.attributes["str"] = max(1, ch.attributes["str"] - 2)
+        ch.attributes["per"] += 1
+        ch.attributes["kar"] += 1
     left = bonus
     cap = rules.attribute_cap
     for a, v in (allocate or {}).items():
@@ -756,6 +815,7 @@ def create_character(name: str, race: str, cls: str, sex: str = "female", seed=N
             ch.skills[s] = max(ch.skill(s), 5 + rng.randint(1, 6))
     # hit points, stamina
     ch.max_hp = ch.hp = ch._hp_gain(rng, first=True)
+    ch._lower_miss_chance(rng)
     ch._refresh()
     ch.stamina = ch.max_stamina
     # spells
