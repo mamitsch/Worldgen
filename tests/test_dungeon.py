@@ -302,7 +302,7 @@ def test_leave_come_back_and_save(world):
     assert copy.view() == delve.view() and copy.to_dict() == delve.to_dict()
     again, notes = other.enter(town, party)
     assert again is copy and again.pos == again.dungeon.floor(1).up and again.over is None
-    assert again.state[1].seen >= delve.state[1].seen and not again.state[1].cleared       # the map stays, the monsters are back
+    assert again.state[1].seen >= delve.state[1].seen and again.state[1].cleared <= delve.state[1].cleared
 
 
 def test_camping_below(quiet):
@@ -795,26 +795,28 @@ def test_a_portal_opens_behind_a_slain_boss_and_the_party_comes_back_there():
     assert delve.depth == 7 and delve.do("portal") and delve.enter() and delve.depth == 7
 
 
-def test_without_the_boss_the_three_floors_start_again():
+@pytest.mark.parametrize("end", ["left", "defeat"])
+def test_without_the_boss_the_party_starts_at_the_top_and_rooms_fill_after_an_hour_per_tier(end):
     delve = deep_delve()
-    slay(delve, 3)
-    for depth in (4, 5, 6):
-        f = delve.dungeon.floor(depth)
-        delve.state[depth].cleared |= set(f.packs) - {f.boss}
-        delve.state[depth].opened |= {c.id for c in f.chests.values()}
-        delve.state[depth].warned.add(f.boss)
-    delve.depth, delve.over = 6, "defeat"
-    notes = delve.enter()
-    assert delve.depth == 4 and "refilled" in [n.kind for n in notes]
-    for depth in (4, 5, 6):
+    delve.dungeon.danger = 3
+    for depth in (1, 2):
         st = delve.state[depth]
-        assert not st.cleared and not st.warned
-        assert st.opened == {c.id for c in delve.dungeon.floor(depth).chests.values()}      # no chest twice
-    delve = deep_delve()
-    delve.state[1].cleared |= set(delve.floor.packs)
-    delve.over = "left"
-    delve.enter()
-    assert delve.depth == 1 and not delve.here.cleared
+        st.cleared |= set(delve.dungeon.floor(depth).packs)
+        st.slain_at = {r: delve.clock.minutes + 60 * (depth - 1) for r in st.cleared}       # floor 2 an hour later
+    delve.here.warned.add(1)
+    delve.depth, delve.over = 2, end
+    delve.clock.advance(179)
+    assert "refilled" not in [n.kind for n in delve.enter()]
+    assert delve.depth == 1 and delve.here.cleared == set(delve.floor.packs)                # the top again, but empty
+    assert not delve.here.warned
+    delve.over = end
+    delve.clock.advance(1)
+    assert "refilled" in [n.kind for n in delve.enter()] and not delve.here.cleared
+    delve.pos = delve.floor.down
+    delve.do("descend")
+    assert delve.depth == 2 and delve.here.cleared == set(delve.floor.packs)
+    delve.clock.advance(600)
+    assert delve.here.cleared == set(delve.floor.packs)                                     # not while the party stays
 
 
 def test_a_beaten_dungeon_leads_to_its_last_hall_and_no_further():
@@ -853,7 +855,10 @@ def test_a_boss_returns_after_its_tier_in_weeks_but_not_for_those_who_beat_it():
     assert delve.depth == 4 and boss in delve.state[3].cleared
     delve.party = others
     delve.enter()
-    assert delve.depth == 1 and boss not in delve.state[3].cleared
+    assert delve.depth == 1
+    delve.depth, delve.pos = 2, delve.dungeon.floor(2).down
+    delve.do("descend")
+    assert delve.depth == 3 and boss not in delve.state[3].cleared
     f = delve.dungeon.floor(3)
     assert not delve.state[3].opened & {c.id for at, c in f.chests.items() if f.rooms[boss].inside(*at)}
     slay(delve, 3)
