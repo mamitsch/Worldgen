@@ -23,6 +23,7 @@ class GameClock:
 
     def __init__(self, minutes: int = 8 * MINUTES_PER_HOUR):
         self.minutes = int(minutes)
+        self.quiet_until = 0            # no camp is ambushed before this minute, see ``keep_quiet``
         self._listeners: list[Callable[["GameClock", int], None]] = []
 
     # ------------------------------------------------------------------ read
@@ -118,13 +119,23 @@ class GameClock:
         self.advance(minutes)
         return minutes
 
+    def keep_quiet(self, hours: float) -> None:
+        """Nothing attacks a sleeping party for the next ``hours`` (after an ambush or a defeat)."""
+        self.quiet_until = max(self.quiet_until, self.minutes + int(round(hours * MINUTES_PER_HOUR)))
+
+    @property
+    def is_quiet(self) -> bool:
+        return self.minutes < self.quiet_until
+
     # ------------------------------------------------------------------ save
     def to_dict(self) -> dict:
-        return {"minutes": self.minutes}
+        return {"minutes": self.minutes, "quiet_until": self.quiet_until}
 
     @classmethod
     def from_dict(cls, data: dict) -> "GameClock":
-        return cls(int(data.get("minutes", 8 * MINUTES_PER_HOUR)))
+        clock = cls(int(data.get("minutes", 8 * MINUTES_PER_HOUR)))
+        clock.quiet_until = int(data.get("quiet_until", 0))
+        return clock
 
 
 def phase_at(hour: float) -> str:
