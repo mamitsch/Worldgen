@@ -166,6 +166,10 @@ gespeichert. Beim Start bietet die UI den Spielstand der Welt an, `python -m gam
 Eine neue Gruppe schiebt den alten Stand einmal nach `-old`. Gespeichert wird nur, was das Spiel verändert hat
 (`gameui/save.py`); ändert sich der Generator, passt der Stand nicht mehr und wird mit Hinweis abgelehnt.
 
+**Reisen.** Auf der Weltkarte zeigt ein Streifen Stunden und Nächte bis zur gewählten Kachel oder warum kein Weg
+dorthin führt (`plan_route`). Nach jeder Begegnung unterwegs hält die Gruppe an: Heilen, `Travel on` (`T`) oder
+`Stop here` (`X`). Auf der Reise wird nicht gespeichert, nach einer Reise mit Lager automatisch.
+
 **Stadt und Preise.** `Town` (Taste `N`) wirkt nur bis 30 Schritte vom nächsten Gebäude, sonst nennt es Richtung und
 Entfernung. Läden rechnen mit dem Gold der ganzen Gruppe und nennen, wer mitbezahlt hat. Im Tempel (T, Städte und Kleinstädte) werden
 Gefallene erweckt. Eine besiegte Gruppe erwacht in der zuletzt besuchten Siedlung und verliert die Hälfte ihres Goldes

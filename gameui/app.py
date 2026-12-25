@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 import pygame
 
-from .game import Action, Game, default_actions, delve_actions, direction, nice
+from .game import Action, Game, default_actions, delve_actions, direction, nice, road_actions
 from . import combat, save
 from .mapview import BattleView, DelveView, LocalMap, WorldMap, creature_colour
 from worldgen import rpg
@@ -185,8 +185,8 @@ class App:
             self.ask("Leave the game?", "The game is saved and goes on from here next time.",
                      [("Save and quit", pygame.K_RETURN, self.save_and_quit), ("Quit, no save", pygame.K_q, self.quit), stay])
         else:
-            self.ask("Leave the game?", "A fight cannot be saved. The game would go on from the last save." if g.battle is not None
-                     else "There is nothing to save yet: the party has not set out.", [("Quit", pygame.K_q, self.quit), stay])
+            self.ask("Leave the game?", ("A fight" if g.battle is not None else "A journey") + " cannot be saved. The game would go on from the last save."
+                     if g.battle is not None or g.journey is not None else "There is nothing to save yet: the party has not set out.", [("Quit", pygame.K_q, self.quit), stay])
 
     def write_save(self, game: Game | None = None) -> bool:
         g = game or self.game
@@ -288,12 +288,17 @@ class App:
         used = self.text(where, (rect.x + 10, rect.y + 5), "bold", ACCENT, max_width=rect.w - clock_w - 40)
         self.text(biome, (rect.x + 22 + used, rect.y + 6), "body", DIM, max_width=max(0, rect.w - clock_w - used - 50))
         self.hits.append((area, self.click_map))
-        sign = g.entrance_sign() if g.mode == "local" else None
-        if sign is not None:
+        if g.mode == "local":
+            sign = g.entrance_sign()
+            note = sign and (sign["text"], sign["ready"])
+        else:
+            note = g.route_note()
+        if note is not None:
+            words, fine = note
             strip = pygame.Rect(area.x + 8, area.bottom - 34, area.w - 16, 26)
             pygame.draw.rect(self.screen, PANEL, strip, border_radius=4)
-            pygame.draw.rect(self.screen, ACCENT if sign["ready"] else C_HP, strip, 1, border_radius=4)
-            self.text(sign["text"], strip.move(0, 4).midtop, "body", TEXT if sign["ready"] else (240, 130, 110), "center",
+            pygame.draw.rect(self.screen, ACCENT if fine else C_HP, strip, 1, border_radius=4)
+            self.text(words, strip.move(0, 4).midtop, "body", TEXT if fine else (240, 130, 110), "center",
                       max_width=strip.w - 12)
 
     def draw_battle(self, rect: pygame.Rect, area: pygame.Rect) -> None:
@@ -759,6 +764,14 @@ class App:
         if g.delve is not None:
             self.draw_delve_actions(inner, x0)
             return
+        if g.journey is not None:
+            for i, a in enumerate(road_actions()):
+                b = pygame.Rect(x0 + (i % 3) * 126, inner.y + (i // 3) * 62, 120, 56)
+                self.button(b, a.label, lambda _pos, a=a: self.run_action(a), hint=a.hotkey.upper(),
+                            dim=a.id == "level" and not (g.character and g.character.owes_choices))
+            self.text("The party rests by the road. Heal up, then go on.", (x0, inner.y + 126), "small", DIM,
+                      max_width=inner.right - x0)
+            return
         zoom_w = 44
         grid_w = inner.right - x0 - zoom_w - 8
         cols = 6
@@ -879,7 +892,7 @@ class App:
                 self.local.change_zoom(-1)
             else:
                 name = pygame.key.name(event.key)
-                for a in delve_actions(g) if g.delve is not None else self.actions:
+                for a in delve_actions(g) if g.delve is not None else road_actions() if g.journey is not None else self.actions:
                     if a.hotkey == name:
                         self.run_action(a)
                         break

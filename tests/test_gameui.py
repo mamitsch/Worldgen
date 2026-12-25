@@ -123,13 +123,103 @@ def test_far_cells_go_to_sleep(game):
     assert len(game.frontier.awake) == ACTIVE_CELLS == len(game.sim.cells) and game.frontier.is_awake(home)
 
 
+def _road(game, world, least):
+    """A goal at least so many hours away that can be reached on foot, picked on the world map."""
+    from worldgen.play import TravelError, plan_route
+
+    x0, y0 = game.tile_xy
+    for r in range(1, 12):
+        for tx, ty in ((x0 + r, y0), (x0 - r, y0), (x0, y0 + r), (x0, y0 - r)):
+            tx %= world.config.width
+            if not 0 <= ty < world.config.height:
+                continue
+            try:
+                if plan_route(world, (x0, y0), (tx, ty)).hours < least:
+                    continue
+            except TravelError:
+                continue
+            game.toggle_map()
+            game.look_world(tx, ty)
+            return tx, ty
+    raise AssertionError("no road from here")
+
+
+def _beat(game):
+    """Win the running fight without dice."""
+    for g in game.battle.groups:
+        for m in g.members:
+            m.hp = 0
+            m.add_condition("dead", 9999)
+    while game.battle.state == "ongoing":
+        game.battle_events(game.battle.play())
+    game.end_battle()
+
+
 def test_travel_on_the_world_map(game, world):
-    ys, xs = np.nonzero(~world.fields["ocean"] & (world.fields["water"] == 0))
-    target = next((int(x), int(y)) for x, y in zip(xs, ys) if (x, y) != game.tile_xy)
-    game.toggle_map()
-    game.look_world(*target)
+    for m in game.rpg.members:
+        m.max_hp = m.hp = 500
+    target, start = _road(game, world, 14), game.minutes
+    assert "hours on foot" in game.route_note()[0]
     game.travel()
-    assert game.mode == "local" and game.tile_xy == target
+    halts = 0
+    while game.journey is not None:                          # every fight on the way is won
+        assert game.battle is not None and not game.can_save
+        _beat(game)
+        assert game.mode == "world" and game.busy and not game.move(1, 0)
+        halts += 1
+        assert halts < 40
+        game.travel()
+    assert game.mode == "local" and game.tile_xy == target and game.frontier.here is not None and game.can_save
+    assert game.minutes - start >= 14 * 60
+
+
+def test_the_sea_cannot_be_crossed_on_foot(game, world):
+    ys, xs = np.nonzero(world.fields["ocean"])
+    here, before = game.tile_xy, game.minutes
+    game.toggle_map()
+    game.look_world(int(xs[0]), int(ys[0]))
+    note, fine = game.route_note()
+    assert "ship" in note and not fine
+    game.travel()
+    assert game.journey is None and game.tile_xy == here and game.minutes == before
+
+
+@pytest.mark.parametrize("lost", [False, True])
+def test_a_journey_can_end_on_the_way(game, world, monkeypatch, lost):
+    """Meeting something on the road stops the party; it can heal, walk on, or stay there. A defeat ends the journey."""
+    pygame = pytest.importorskip("pygame")
+    os.environ["SDL_VIDEODRIVER"] = "dummy"
+    from worldgen.play import Journey
+    from gameui.app import App
+
+    monkeypatch.setattr(Journey, "chance", lambda self, tile=None: 100.0)
+    home = game.tile_xy
+    app = App(game, (1280, 800))
+    try:
+        _road(game, world, 14)
+        app.draw()
+        _key(pygame, app, pygame.K_t)
+        assert game.battle is not None and game.journey is not None
+        app.draw()
+        if lost:
+            for m in game.rpg.members:
+                m.hp = 0
+                m.add_condition("dead", 9999)
+            while game.battle.state == "ongoing":
+                game.battle_events(game.battle.play())
+            game.end_battle()
+            assert game.tile_xy == home and any(m.alive for m in game.rpg.members)
+        else:
+            _beat(game)
+            app.draw()
+            _key(pygame, app, pygame.K_ESCAPE)
+            assert app.dialog is not None and "journey" in app.dialog.text.lower()
+            _key(pygame, app, pygame.K_ESCAPE)
+            _key(pygame, app, pygame.K_x)
+        assert game.journey is None and game.mode == "local" and game.frontier.here is not None and game.can_save
+        app.draw()
+    finally:
+        pygame.quit()
 
 
 def test_camping_passes_the_night_and_may_be_ambushed(game):
