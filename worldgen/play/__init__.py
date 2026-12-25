@@ -12,7 +12,7 @@
         fight = night.encounter(party)
 """
 from .clock import DAWN, DAY, DUSK, NIGHT, PHASES, GameClock
-from .rest import REST_RULES, Ambush, RestResult, RestRules, ambush_chance, camp, sleep
+from .rest import MANA_REGEN, REST_RULES, Ambush, RestResult, RestRules, ambush_chance, camp, mana_regen, sleep
 from .services import CITY_ROOMS, ROOMS, Inn, Room, ServiceBook, Services, services_for, settlement_tier
 from .shops import (SHOP_KINDS, Receipt, Shop, ShopError, ShopKind, pay, pool_gold, share_gold, shop_kind_of,
                     total_gold)
