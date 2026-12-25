@@ -11,6 +11,7 @@ from dataclasses import dataclass
 
 from .rules import DEFAULT_RULES, Rules
 from .skills import SKILL_BY_KEY, WEAPON_SKILLS
+from .spells import families_of
 
 _ALL_WEAPONS = WEAPON_SKILLS
 _COMMON = ("scouting", "swimming", "climbing", "artifacts", "mythology", "mapping", "scribe", "diplomacy",
@@ -73,7 +74,7 @@ class CharacterClass:
 
     def spell_level(self, level: int) -> int:
         """Highest spell level (1..7) the class may learn at a character level, 0 for none.
-        Pure casters are limited by their skill in the spellbook only, see ``Character``."""
+        Pure casters are limited by their skill in the spell families only, see ``Character``."""
         if not self.spellbooks or level < self.spell_start:
             return 0
         if self.spell_start == 1:
@@ -84,7 +85,7 @@ class CharacterClass:
 def _c(key, name, req, hp, miss, xp, rate, fighting, books=(), start=1, skills=(), primary=(), abilities=(), sex=None):
     req = dict(zip(("str", "int", "pie", "vit", "dex", "spd", "per"), req))
     req = {k: v for k, v in req.items() if v}
-    skills = tuple(skills) + tuple(books)
+    skills = tuple(skills) + tuple(dict.fromkeys(f for b in books for f in families_of(b)))
     for s in skills:
         assert s in SKILL_BY_KEY, s
     hp_start, hp_level = hp if isinstance(hp, tuple) else (hp, hp)
@@ -101,10 +102,10 @@ CLASSES: list[CharacterClass] = [
        skills=_W, primary=("str", "vit", "sword", "shield"), abilities=("berserk",)),
     _c("mage", "Mage", (0, 12, 0, 0, 0, 0, 0), "1d3+1", "1d3", (1250, 375000), 10, 0.4, ("thaumaturgy",),
        skills=("wand_dagger", "pole_staff", "throwing", "sling", "oratory"),
-       primary=("int", "spd", "thaumaturgy", "oratory")),
+       primary=("int", "spd", "fire_magic", "oratory")),
     _c("priest", "Priest", (0, 0, 12, 0, 0, 0, 8), "1d4+3", "1d4", (1250, 375000), 8, 0.6, ("theology",),
        skills=("mace_flail", "pole_staff", "sling", "shield", "oratory"),
-       primary=("pie", "vit", "theology", "oratory"), abilities=("dispel",)),
+       primary=("pie", "vit", "divine_magic", "oratory"), abilities=("dispel",)),
     _c("thief", "Thief", (0, 0, 0, 0, 12, 8, 0), "1d4+2", "1d4", (900, 225000), 7, 0.7,
        skills=("wand_dagger", "sword", "throwing", "sling", "bow", "shield", "legerdemain", "skulduggery", "ninjutsu"),
        primary=("dex", "spd", "skulduggery", "wand_dagger"), abilities=("hide",)),
@@ -112,22 +113,22 @@ CLASSES: list[CharacterClass] = [
        ("alchemy",), 3, skills=_W + ("oratory",), primary=("dex", "str", "bow", "scouting")),
     _c("alchemist", "Alchemist", (0, 13, 0, 0, 13, 0, 0), ("1d4+2", "1d4+3"), "1d3", (1100, 312000), 10, 0.4,
        ("alchemy",), skills=("wand_dagger", "pole_staff", "throwing", "sling"),
-       primary=("int", "dex", "alchemy", "throwing")),      # alchemy needs no oratory: it cannot be silenced
+       primary=("int", "dex", "air_magic", "throwing")),      # alchemy needs no oratory: it cannot be silenced
     _c("bard", "Bard", (0, 10, 0, 0, 12, 8, 12), ("1d4+1", "1d3+2"), "1d4", (1250, 375000), 7, 0.7,
        ("thaumaturgy",), 3,
        skills=("wand_dagger", "sword", "throwing", "sling", "bow", "shield", "music", "oratory", "legerdemain", "skulduggery"),
        primary=("per", "dex", "music", "sword"), abilities=("songs",)),
     _c("psionic", "Psionic", (10, 14, 0, 14, 0, 0, 10), "1d3+2", "1d3", (1250, 375000), 10, 0.4, ("theosophy",),
        skills=("wand_dagger", "pole_staff", "throwing", "sling", "oratory"),
-       primary=("int", "vit", "theosophy", "oratory")),
+       primary=("int", "vit", "mental_magic", "oratory")),
     _c("valkyrie", "Valkyrie", (10, 0, 11, 11, 10, 11, 8), "1d5+4", "1d4+1", (1100, 312000), 5, 0.95,
-       ("theology",), 3, skills=_W + ("oratory",), primary=("str", "vit", "pole_staff", "theology"),
+       ("theology",), 3, skills=_W + ("oratory",), primary=("str", "vit", "pole_staff", "divine_magic"),
        abilities=("cheat_death",), sex="female"),
     _c("bishop", "Bishop", (0, 15, 15, 0, 0, 0, 8), ("1d4+2", "1d3+2"), "1d3", (1500, 445000), 10, 0.45,
        ("thaumaturgy", "theology"), skills=("mace_flail", "pole_staff", "sling", "oratory"),
-       primary=("int", "pie", "thaumaturgy", "theology", "oratory"), abilities=("dispel",)),
+       primary=("int", "pie", "divine_magic", "fire_magic", "oratory"), abilities=("dispel",)),
     _c("lord", "Lord", (12, 9, 12, 12, 9, 9, 14), ("1d7+7", "1d5+5"), "1d4+1", (1400, 415000), 5, 0.95,
-       ("theology",), 3, skills=_W + ("oratory",), primary=("str", "pie", "sword", "shield", "theology"),
+       ("theology",), 3, skills=_W + ("oratory",), primary=("str", "pie", "sword", "shield", "divine_magic"),
        abilities=("dispel",)),
     _c("samurai", "Samurai", (12, 11, 0, 9, 12, 14, 8), ("2d4+5", "1d5+4"), "1d4+2", (1400, 415000), 4, 1.0,
        ("thaumaturgy",), 3,

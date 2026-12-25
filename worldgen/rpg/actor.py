@@ -114,6 +114,11 @@ class Actor:
         return 0
 
     @property
+    def dao_strike(self) -> tuple:
+        """Condition and percent chance that a higher Dao adds to the hits of a weapon."""
+        return None, 0
+
+    @property
     def higher_dao(self) -> str | None:
         return None
 
@@ -127,9 +132,13 @@ class Actor:
         """Bosses and unique monsters: no single blow or spell kills them outright, it wounds them."""
         return False
 
-    def is_worthy(self, foe: "Actor", rules: Rules = DEFAULT_RULES) -> bool:
+    def mixes(self, spell) -> bool:
+        """Is the spell mixed by an alchemist rather than spoken? Such spells never fail, silenced or not."""
+        return False
+
+    def is_worthy(self, foe: "Actor", rules: Rules = DEFAULT_RULES, level: float | None = None) -> bool:
         """Can this actor still learn from fighting ``foe``?"""
-        return foe.level >= self.level - rules.worthy_levels
+        return foe.level >= (self.level if level is None else min(level, self.level)) - rules.worthy_levels
 
     # -------------------------------------------------------------- conditions
     def has(self, cond: str) -> bool:

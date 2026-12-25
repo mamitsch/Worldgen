@@ -28,8 +28,10 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from . import rules as R
+from .skills import FAMILY_SKILLS
 
 _BOOKS = {"M": "thaumaturgy", "P": "theology", "A": "alchemy", "S": "theosophy"}
+SPELLBOOKS = tuple(_BOOKS.values())
 TARGETS = ("one", "group", "groupN", "all", "ally", "party", "self", "cloud", "none")
 
 
@@ -44,6 +46,11 @@ class Spell:
     target: str                     # see TARGETS; groupN: up to 2 + power creatures of a group
     kind: str
     params: dict = field(default_factory=dict)
+
+    @property
+    def family(self) -> str:
+        """The skill the spell is cast with and practises: one per realm."""
+        return FAMILY_SKILLS[self.realm]
 
     @property
     def hostile(self) -> bool:
@@ -217,3 +224,8 @@ def spell(key: str) -> Spell:
 
 def spells_of(book: str, max_level: int = 7) -> list[Spell]:
     return [s for s in SPELLS if book in s.books and s.level <= max_level]
+
+
+def families_of(book: str) -> tuple[str, ...]:
+    """The spell families a spellbook draws from."""
+    return tuple(f for f in FAMILY_SKILLS.values() if any(s.family == f for s in SPELLS if book in s.books))

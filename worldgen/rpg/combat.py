@@ -181,6 +181,7 @@ class Encounter:
         self.members = members
         for m in members:
             m.long_dead = not m.alive           # a lost fight brings back only those who fell in it
+        self.party_level = round(sum(m.level for m in members) / len(members)) if members else 1
         self.round_no = 0
         self.events: list[Event] = []
         self.winner: str | None = None
@@ -646,9 +647,9 @@ class Encounter:
                         mult *= 2
                     if prof.reach >= R.THROWN and actor.legend("eagle_eye") > 1 and rng.random() < 0.25:
                         mult *= 2
-                    dmg = max(1, dmg * mult - target.dao_mod("guard"))
+                    dmg = max(1, self._dao_damage(actor, target, dmg * mult))
                     self._say("hit", actor, target, dmg, f"{actor.name} {_verb(mode)} {target.name} for {dmg}.", mode)
-                    if prof.skill and actor.is_worthy(target, rules) and actor.use_skill(prof.skill, rng, rules):
+                    if prof.skill and self.is_worthy(actor, target) and actor.use_skill(prof.skill, rng, rules):
                         self._say("skill", actor, amount=1, text=f"{actor.name} improves in {prof.skill.replace('_', ' ')}.", detail=prof.skill)
                     crit = prof.crit + actor.killing_blow(helpless, backstab) - target.level // 2
                     if crit > 0 and actor.branch("kirijutsu") == "headsman" and target.hp < target.max_hp // 2:
@@ -668,6 +669,9 @@ class Encounter:
                     if target.alive and crit < roll <= crit + 10 and actor.branch("kirijutsu") == "nerve_strike" \
                             and not target.deathless:
                         inflict(target, R.PARALYZED, 1, 1, actor, self._ev)
+                    left, chance = actor.dao_strike
+                    if left and target.alive and rng.randint(1, 100) <= chance:
+                        inflict(target, left, 3, 1 + actor.level // 5, actor, self._ev)
                     if target.alive and prof.condition and rng.randint(1, 100) <= prof.chance:
                         r = clamp(target.resist(prof.realm) if prof.realm else 0, 0, 90)
                         if rng.randint(1, 100) > r:
@@ -688,6 +692,10 @@ class Encounter:
             else:
                 actor.cure(R.HIDDEN)
 
+    @staticmethod
+    def _dao_damage(actor: Actor, target: Actor, dmg: int) -> int:
+        return dmg * (100 + actor.dao_mod("damage")) // 100 - target.dao_mod("guard")
+
     def _second_shot(self, actor: Actor, target: Actor, prof: AttackProfile) -> None:
         """The Dao of the Storm: once a round another foe is shot at as well."""
         if actor.higher_dao != "storm" or actor.uid in self._volleyed or not actor.can_act:
@@ -703,7 +711,7 @@ class Encounter:
         if self.rng.randint(1, 100) > self.to_hit_chance(actor, target, prof) \
                 or self.rng.randint(1, 100) > self.penetrate_chance(actor, target, prof, prof.mode):
             return self._say("miss", actor, target, text=f"{actor.name} misses {target.name}.", detail=prof.mode)
-        dmg = max(1, prof.dice.roll(self.rng) - target.dao_mod("guard"))
+        dmg = max(1, self._dao_damage(actor, target, prof.dice.roll(self.rng)))
         self._say("hit", actor, target, dmg, f"{actor.name} {_verb(prof.mode)} {target.name} for {dmg}.", prof.mode)
         apply_damage(target, dmg, actor, self._ev, self.rng)
 
@@ -719,14 +727,19 @@ class Encounter:
         """A blow that did not get through is practice for the shield arm, and an opening for a duelist."""
         if self.side_of(target) is not self.side_of(attacker):
             self._riposte(target, attacker)
-        if target.is_character and target.can_act and target.is_worthy(attacker, self.rules):
+        if target.is_character and target.can_act and self.is_worthy(target, attacker):
             shield = target.equipment.get("offhand")
             if shield is not None and shield.kind == "shield":
                 target.use_skill("shield", self.rng, self.rules)
 
     def is_worthy_fight(self, actor: Actor) -> bool:
         """Is anyone left on the other side the actor can still learn from?"""
-        return any(actor.is_worthy(t, self.rules) for t in self.foes_of(actor).standing)
+        return any(self.is_worthy(actor, t) for t in self.foes_of(actor).standing)
+
+    def is_worthy(self, actor: Actor, foe: Actor) -> bool:
+        """Can ``actor`` learn from ``foe``? Measured by the average level of the party, so who levels fast
+        goes on learning beside slower friends; a member below the average is measured by its own."""
+        return actor.is_worthy(foe, self.rules, self.party_level if actor in self.members else None)
 
     def _area_attack(self, actor: Actor, prof: AttackProfile, wanted) -> None:
         index = wanted if isinstance(wanted, int) else None
@@ -793,7 +806,7 @@ class Encounter:
         sp = get_spell(action.spell) if isinstance(action.spell, str) else action.spell
         power = power or action.power
         if not free:
-            if actor.has(R.SILENCED) and actor.legend("oratory") < 2 and not (actor.is_character and "alchemy" in sp.books and actor.skill("alchemy")):
+            if actor.has(R.SILENCED) and actor.legend("oratory") < 2 and not actor.mixes(sp):
                 return self._say("lost", actor, text=f"{actor.name} cannot speak the spell.", detail=R.SILENCED)
             power = min(power, actor.max_power(sp))
             if power < 1:

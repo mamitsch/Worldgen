@@ -347,13 +347,14 @@ def test_every_boss_variant_can_be_beaten_but_not_for_free(variant):
 
 
 def test_an_experienced_party_can_finish_a_dungeon():
+    """About half of the parties come back from the last boss (32 of 64 measured), so a small sample says little."""
     done = 0
-    for seed in range(8):
+    for seed in range(32):
         delve = Delve(generate_dungeon(200 + seed, 1, 3), party_at(7, seed), clock=GameClock(), seed=seed)
         notes = autoplay(delve)
         assert delve.over in ("left", "defeat") and delve.fight is None
         done += any(n.kind == "boss_slain" for n in notes) and delve.over == "left"
-    assert done >= 4
+    assert done >= 10
 
 
 # ------------------------------------------------------- skills, classes, spells

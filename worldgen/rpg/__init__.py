@@ -14,7 +14,7 @@ from .character import (Character, LevelUp, Party, create_character, create_part
 from .classes import CLASS_BY_KEY, CLASSES, CharacterClass
 from .combat import (Attack, Breathe, Cast, Defend, Dispel, Encounter, Equip, Flee, Hide, Rally, Result, UseItem,
                      encounter_from_creatures)
-from .dao import CHANGE_PRICE, ELEMENT_BY_KEY, ELEMENTS, HIGHER_DAOS, PATH_BY_KEY, PATHS, Element, HigherDao, Path
+from .dao import CHANGE_PRICE, ELEMENT_BY_KEY, ELEMENTS, HIGHER_BY_PAIR, HIGHER_DAOS, PATH_BY_KEY, PATHS, Element, HigherDao, Path
 from .items import ITEM_BY_KEY, ITEMS, KINDS, Item, items_of
 from .legends import LEGENDS
 from .loot import Loot, hand_out, random_item, roll_loot, treasure_chest

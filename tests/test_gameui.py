@@ -1217,6 +1217,26 @@ def test_the_dao_is_chosen_on_the_level_up_screen_and_in_a_temple(game):
     game.town = None
 
 
+def test_the_pairings_are_shown_with_the_elements_and_fit(game):
+    """The longest list, a monk's, has to end above the lower panels."""
+    from gameui.app import App
+    m = rpg.create_character("Li", "human", "monk", bonus=40, seed=1)
+    m.highest_level = 4
+    old, game.rpg.members[game.active] = game.member, m
+    game.refresh()
+    game.open_levelup()
+    app, seen = App(game), []
+    draw = app.text
+    app.text = lambda s, *a, **k: (seen.append(s), draw(s, *a, **k))[1]
+    app.draw()
+    shown = " ".join(seen)
+    assert "Iron Body: Mountain" in shown and "Severing Edge: Severance" in shown
+    assert app.elements_end < 560                       # the note on a level gained needs up to 40 more
+    game.close_levelup()
+    game.rpg.members[game.active] = old
+    game.refresh()
+
+
 def test_the_level_up_screen_names_the_trial(game):
     from gameui.app import App
     m, app = game.member, App(game)

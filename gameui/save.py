@@ -91,6 +91,7 @@ def _revive_character(d: dict):
     d = {k: _unpack(v) for k, v in d.items()}
     ch = rpg.Character(d["name"], d["race"], d["cls_key"], d["sex"])
     vars(ch).update(d)
+    ch.adopt_families()
     return ch
 
 

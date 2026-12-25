@@ -29,8 +29,8 @@ _SPHERES = {
     "skulduggery": ("trickery", "machines"), "ninjutsu": ("night", "moon"), "swimming": ("sea", "harvest"),
     "climbing": ("earth", "sky"), "artifacts": ("machines", "knowledge"), "mythology": ("knowledge", "death"),
     "mapping": ("trade", "stars"), "scribe": ("knowledge", "stars"), "diplomacy": ("trade", "law"),
-    "alchemy": ("nature", "healing"), "theology": ("sun", "healing"), "theosophy": ("dreams", "moon"),
-    "thaumaturgy": ("stars", "knowledge"), "kirijutsu": ("death", "night"), "firearms": ("machines", "forge"),
+    "fire_magic": ("sun", "forge"), "water_magic": ("sea", "healing"), "air_magic": ("sky", "nature"),
+    "earth_magic": ("earth", "nature"), "mental_magic": ("dreams", "moon"), "divine_magic": ("sun", "healing"), "kirijutsu": ("death", "night"), "firearms": ("machines", "forge"),
     "reflexion": ("sky", "moon"), "snake_speed": ("sky", "sea"), "eagle_eye": ("hunt", "stars"),
     "power_strike": ("forge", "war"), "mind_control": ("dreams", "stars"),
 }

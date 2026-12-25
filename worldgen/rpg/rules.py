@@ -116,7 +116,7 @@ class Rules:
     party_size: int = 6
     front_row: int = 3                      # party slots 0..2 fight in the front row
     monster_row: int = 1                    # monster groups per row: group 0 is the front
-    # spells of level n need this much skill in the spellbook (Wizardry VI/VII)
+    # spells of level n need this much skill in their family (Wizardry VI/VII: in the spellbook)
     spell_level_thresholds: tuple[int, ...] = (0, 18, 36, 54, 72, 90, 98)
     max_power: int = 7
     # to-hit. A character's miss chance starts at 100 and falls by a class die per level up to
@@ -164,7 +164,10 @@ class Rules:
     flee_base: int = 45
     skill_gain_divisor: int = 6             # chance to learn from use = (100 - skill) / divisor
     study_per_point: int = 3                # a level-up point spent on study raises a skill this much
-    worthy_levels: int = 2                  # practice counts against foes at most this many levels below
+    worthy_levels: int = 2                  # practice counts against foes at most this many levels below the party's average
+    lessons_spell: int = 2                  # a spell teaches twice: casters divide their practice among the families
+    family_price: float = 0.5               # and pay this share for the tiers of a family
+    family_lag: int = 2                     # a family is at most this many spell levels behind the caster's best
     lessons_exploring: int = 2              # locks, traps and climbs are rare: each success teaches twice
     # a killing blow or a deadly spell only wounds a boss or a unique monster
     wound_damage: int = 3                   # the blow counts this many times

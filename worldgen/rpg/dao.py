@@ -58,11 +58,11 @@ PATHS: tuple[Path, ...] = (
     _P("edge", "Severing Edge", ("kirijutsu", "wand_dagger", "pole_staff", "snake_speed"), ("blade",)),
     _P("shadow", "Shadow", ("ninjutsu", "skulduggery", "legerdemain", "throwing"), ("wind",)),
     _P("body", "Iron Body", ("hands_feet", "reflexion", "mace_flail", "climbing", "swimming"), ("blade",)),
-    _P("wind", "Wind", ("bow", "sling", "eagle_eye", "scouting", "mapping"), ("shadow", "machine")),
-    _P("flame", "Flame", ("thaumaturgy", "scribe", "mythology"), ("heaven", "mind", "machine")),
-    _P("heaven", "Heaven", ("theology", "oratory", "diplomacy"), ("flame", "mind")),
-    _P("mind", "Mind", ("theosophy", "mind_control", "music"), ("flame", "heaven")),
-    _P("machine", "Machine", ("alchemy", "artifacts", "firearms"), ("wind", "flame")),
+    _P("wind", "Wind", ("bow", "sling", "eagle_eye", "scouting", "mapping", "air_magic"), ("shadow", "machine")),
+    _P("flame", "Flame", ("fire_magic", "scribe", "mythology"), ("heaven", "mind", "machine")),
+    _P("heaven", "Heaven", ("divine_magic", "oratory", "diplomacy"), ("flame", "mind")),
+    _P("mind", "Mind", ("mental_magic", "water_magic", "mind_control", "music"), ("flame", "heaven")),
+    _P("machine", "Machine", ("earth_magic", "air_magic", "artifacts", "firearms"), ("wind", "flame")),
 )
 PATH_BY_KEY = {p.key: p for p in PATHS}
 
@@ -92,23 +92,80 @@ def roll_roots(rng, race: str, attributes: dict) -> tuple[str, str]:
 
 @dataclass(frozen=True)
 class HigherDao:
-    """What the right element and path grow into once a skill of the path is Legendary."""
+    """What the right element and path grow into once a skill of the path is Legendary.
+
+    Most are plain numbers. ``mods`` adds to those of the element and knows a few more keys: ``damage``
+    (percent, weapons), ``ac``, ``regen`` (hit points a round), ``crit`` (killing blow, percent), ``swings``.
+    ``strike``: condition and chance a weapon leaves on a foe it hits. ``families`` and ``spell_mods``:
+    spells changed as by a version of the family, see ``branches``. The rest are read by key in ``combat``,
+    ``magic`` and ``character``."""
     key: str
     name: str
     element: str
     path: str
     text: str
+    mods: dict = field(default_factory=dict)
+    strike: tuple = (None, 0)
+    families: tuple[str, ...] = ()
+    spell_mods: dict = field(default_factory=dict)
 
 
 _H = HigherDao
 HIGHER_DAOS: tuple[HigherDao, ...] = (
     _H("sharpness", "Sharpness", "metal", "blade", "blows ignore a third of the armour"),
+    _H("wildfire", "Wildfire", "fire", "blade", "weapons do a fifth more damage", {"damage": 20}),
+    _H("rampart", "Rampart", "earth", "blade", "every blow taken does 4 damage less", {"guard": 4}),
     _H("silent_lightning", "Silent Lightning", "lightning", "edge", "acts first in the first round of a fight"),
+    _H("severance", "Severance", "metal", "edge", "killing blows come 4 % more often", {"crit": 4}),
+    _H("eclipse", "Eclipse", "shadow", "edge", "one hit in eight blinds", strike=(R.BLINDED, 12)),
     _H("night", "Night", "shadow", "shadow", "a strike out of hiding often leaves them hidden"),
+    _H("mirage", "Mirage", "wind", "shadow", "armour class 4 better", {"ac": 4}),
+    _H("venom", "Venom", "water", "shadow", "one hit in four poisons", strike=(R.POISONED, 25)),
     _H("mountain", "Mountain", "earth", "body", "cannot be paralysed or slowed"),
+    _H("river", "Flowing River", "water", "body", "closes 4 hit points of wounds every round", {"regen": 4}),
+    _H("whirling_leaf", "Whirling Leaf", "wind", "body", "every attack gets one more swing", {"swings": 1}),
     _H("storm", "Storm", "wind", "wind", "once a round a second shot flies at another foe"),
+    _H("thunderbolt", "Thunderbolt", "lightning", "wind", "one hit in five slows", strike=(R.SLOWED, 20)),
+    _H("falling_star", "Falling Star", "light", "wind", "shots hit 10 % more often, and what hits glances off 15 % less often",
+       {"ranged": 10, "pierce": 15}),
     _H("sun", "Sun", "fire", "flame", "fire spells ignore half of the resistance"),
+    _H("firestorm", "Firestorm", "wind", "flame", "fire that burns a group reaches the next one at three quarters strength",
+       families=("fire_magic",), spell_mods={"splash": 0.75}),
+    _H("white_flame", "White Flame", "lightning", "flame", "fire spells do a quarter more damage",
+       families=("fire_magic",), spell_mods={"damage": 1.25}),
     _H("dawn", "Dawn", "light", "heaven", "healing also lifts an ailment"),
+    _H("judgement", "Judgement", "fire", "heaven", "holy spells do a third more damage",
+       families=("divine_magic",), spell_mods={"damage": 1.33}),
+    _H("grace", "Grace", "water", "heaven", "healing is two fifths stronger",
+       families=("divine_magic",), spell_mods={"heal": 1.4}),
     _H("still_water", "Still Water", "water", "mind", "lesser foes cannot resist mental spells"),
+    _H("clear_thought", "Clear Thought", "lightning", "mind", "harm to the mind or by water is hard to resist and lasts two rounds longer",
+       families=("mental_magic", "water_magic"), spell_mods={"condition": 10, "turns": 2}),
+    _H("nightmare", "Nightmare", "shadow", "mind", "mental damage frightens four times in ten",
+       families=("mental_magic",), spell_mods={"leaves": (R.AFRAID, 40)}),
     _H("living_metal", "Living Metal", "metal", "machine", "wands never crumble and shots from firearms never glance off"),
+    _H("crucible", "Crucible", "fire", "machine", "earth and air spells do a quarter more damage",
+       families=("earth_magic", "air_magic"), spell_mods={"damage": 1.25}),
+    _H("quicksilver", "Quicksilver", "water", "machine", "clouds last three rounds longer, gases and acids leave their harm more often",
+       families=("earth_magic", "air_magic"), spell_mods={"cloud": 3, "chance": 25}),
 )
+HIGHER_BY_PAIR = {(h.element, h.path): h for h in HIGHER_DAOS}
+
+
+def merge_mods(a: dict, b: dict) -> dict:
+    """Two sets of spell modifiers together: strengths multiply, the better spread and pierce count, the rest adds up."""
+    out = dict(a)
+    for k, v in b.items():
+        if k not in out:
+            out[k] = v
+        elif k in ("damage", "heal", "single"):
+            out[k] *= v
+        elif k == "splash":
+            out[k] = max(out[k], v)
+        elif k == "pierce":
+            out[k] = min(out[k], v)
+        elif k == "leaves":
+            out[k] = max(out[k], v, key=lambda x: x[1])
+        else:
+            out[k] += v
+    return out
