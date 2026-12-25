@@ -589,6 +589,46 @@ def test_equal_level_is_a_fair_fight(level):
     assert hard_lost >= 0.2, hard_lost      # the starting bonus must not make the later game harmless
 
 
+def test_experience_curve_has_no_dip():
+    """An ordinary monster brings clearly more than one of the level below, up to the end of the doubling."""
+    xp = [MonsterTemplate.derive("x", level=n, kinds=("animal",), size="medium", group=(2, 5)).xp for n in range(1, 12)]
+    assert xp[1] >= xp[0] and all(1.6 <= b / a <= 2.4 for a, b in zip(xp[1:-1], xp[2:-1])), xp
+
+
+@pytest.mark.parametrize("level", [1, 3, 5, 8, 12])
+def test_fights_per_level(level):
+    """One pack of the party's own level at a time: 12 to 28 fights bring the next level."""
+    pool = [c for c in fauna.FAUNA if not c.benign and c.level == level]
+    each = 0
+    for trial in range(40):
+        party = party_at(level, seed=trial)
+        rng = py_rng("fights", level, trial)
+        c = rng.choice(pool)
+        each += encounter_from_creatures(party, [(c, rng.randint(c.group[0], min(c.group[1], 6)))], seed=trial).run().xp_each / 40
+    need = sum(m.cls.xp_for_level(level + 1) - m.cls.xp_for_level(level) for m in party) / len(party)
+    assert 12 <= need / each <= 28, need / each
+
+
+def test_automatic_casters_reach_the_dungeon_spells():
+    def grown(cls, race, level):
+        ch = create_character("C", race, cls, bonus=12, seed=3)
+        ch.gain_xp(ch.cls.xp_for_level(level))
+        return ch
+    assert SPELL_BY_KEY["levitate"].level == 5 and SPELL_BY_KEY["levitate"].cost == 12
+    mage = grown("mage", "elf", 6)
+    assert {"knock_knock", "detect_secret"} <= mage.spells and mage.book_level("thaumaturgy") >= 2
+    assert "divine_trap" in grown("priest", "gnome", 6).spells
+    assert "levitate" in grown("mage", "elf", 18).spells
+    # who puts every point into the spellbook, as a player can, has it by level 11
+    hero = create_character("H", "elf", "mage", bonus=12, seed=3)
+    while "levitate" not in hero.spells and hero.level < 11:
+        hero.level_up(auto_train=False, auto_spells=False)
+        hero.train("thaumaturgy", hero.skill_points)
+        if any(s.key == "levitate" for s in hero.learnable_spells()):
+            hero.learn_spell("levitate")
+    assert "levitate" in hero.spells
+
+
 @pytest.mark.parametrize("cls", ["mage", "priest", "alchemist", "psionic", "bishop"])
 def test_casters_start_with_a_sling(cls):
     ch = create_character("C", "human", cls, bonus=30, seed=1)

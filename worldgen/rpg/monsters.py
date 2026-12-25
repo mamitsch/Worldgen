@@ -55,8 +55,8 @@ _DEFAULT_KIND = dict(attacks=("bite",))
 HP_BASE, HP_PER_LEVEL = 5.0, 7.0
 DMG_BASE, DMG_PER_LEVEL = 1.2, 1.7
 TOUGH_PACK, TOUGH_MIN, TOUGH_MAX, TOUGH_DMG_MAX = 2.5, 0.7, 2.5, 1.6
-XP_SHARE = 0.09            # of the experience a fighter needs for the next level, per ordinary monster
-XP_EARLY = 2.0             # times this for monsters of level 1 and 2: their small packs left a new party 30 fights from level 2
+XP_SHARE = 0.155           # of the experience a fighter needs for the next level, per ordinary monster
+XP_EARLY = 0.18            # the same for monsters of level 1 and 2, whose packs are small
 
 
 def _xp_step(level: int, rules: Rules = DEFAULT_RULES) -> int:
@@ -161,7 +161,7 @@ class MonsterTemplate:
             key=key, name=name or key.replace("_", " ").title(), level=level, kinds=kinds, size=size,
             hp=hp, ac=ac, speed=speed, attacks=tuple(attacks), resist=resist, spells=spells,
             power=clamp(1 + level // 8, 1, 7), group=tuple(group),
-            xp=max(5, int(XP_SHARE * _xp_step(level) * mult * tough * (XP_EARLY if level <= 2 else 1.0))),
+            xp=max(5, int((XP_EARLY if level <= 2 else XP_SHARE) * _xp_step(level) * mult * tough)),
             immune=tuple(dict.fromkeys(k.get("immune", ()))), crit_immune=bool(k.get("nocrit")),
             regeneration=1 if "troll" in key else 0)
         if "hp" in override:
