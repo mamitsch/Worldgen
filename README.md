@@ -369,8 +369,7 @@ book.to_dict(); book.load(data, party)      # Spielstand
 
 - **Tiefe.** Immer ein Vielfaches von drei und höchstens dreimal die Gefahrenstufe des Orts, also 3 bis 27 Ebenen. Unter
   einem Gefahrenherd die volle Tiefe, unter Ruinen und Gewölben mindestens die Hälfte, unter lebenden Orten höchstens 9.
-  Ab Ebenenstufe 32 werden Bosse nach und nach weicher (`DEEP_FROM`, `DEEP_FADE`), weil Figuren höchstens Stufe 50
-  erreichen. In Welten ohne Gefahrenzonen: 3, 6 oder 9 Ebenen, Vorläufergewölbe und große Hauptstädte 9, Festungen,
+  Bosse behalten bis ganz unten ihre volle Stärke; Ausrüstung über Stufe 20 (siehe Handwerk) hält damit Schritt. In Welten ohne Gefahrenzonen: 3, 6 oder 9 Ebenen, Vorläufergewölbe und große Hauptstädte 9, Festungen,
   Tempel, Städte und Minen 6, alles andere 3.
 - **Stufen.** Hat die Oberfläche Stufe S, hat Ebene 1 Stufe S+1, Ebene 2 S+2 und so weiter. S ist die Stufe der Zelle, in der
   der Eingang liegt, und steht ab dem ersten Betreten fest.
@@ -859,7 +858,7 @@ Gruppe liegen (`Rules.worthy_levels`; wer unter dem Durchschnitt ist, wird an de
 ```python
 from worldgen.rpg import ITEM_BY_KEY, items_of, Equip, UseItem, use_item, roll_loot, treasure_chest, random_item
 
-items_of(("potion", "ammo"), max_level=3)            # Katalog filtern: Art, Stufe 1 bis 20, magisch, verflucht
+items_of(("potion", "ammo"), max_level=3)            # Katalog filtern: Art, Stufe, magisch, verflucht
 it = ITEM_BY_KEY["long_sword_plus1"]                 # it.kind, it.value (Preis je Stück), it.level, it.bonus, it.cursed
 
 robin.give("arrow", 20); robin.take("arrow", 5); robin.count("arrow")   # Munition und Wurfwaffen sind Stapel
@@ -873,7 +872,8 @@ use_item(sil, "mana_potion")                         # im Lager: Trank, Schriftr
 treasure_chest(6, rng); random_item(4, rng, kinds=("potion",))
 ```
 
-- **Arten** (`Item.kind`): weapon, armor, shield, ammo, accessory, potion, bomb, scroll, wand, instrument.
+- **Arten** (`Item.kind`): weapon, armor, shield, ammo, accessory, potion, bomb, scroll, wand, instrument,
+  trophy, supply, material.
   `value` ist der Preis für ein Stück, `bundle` die übliche Verkaufsmenge (20 Pfeile), `level` sagt, wie tief
   im Spiel der Gegenstand zu Hause ist. Läden und Beute wählen danach.
 - **Fernkampf:** Bogen, Armbrust, Schleuder und Muskete brauchen Munition ihrer Familie (`Item.ammo`: arrow,
@@ -895,6 +895,57 @@ treasure_chest(6, rng); random_item(4, rng, kinds=("potion",))
   50 Gold übrig, knapp einen Heiltrank.
 - **Beute:** Humanoide, echte Riesen, Untote und Dämonen lassen Gold und mit 15 % plus 2 % je
   Stufe einen Gegenstand nahe ihrer Stufe fallen, selten deutlich Besseres, Drachen einen Hort. Die Zahlen
-  stehen oben in `rpg/loot.py`.
+  stehen oben in `rpg/loot.py`. Der feste Katalog endet bei Stufe 20; darüber ist jeder vierte Fund an Waffen und Rüstung ein
+  gemachtes Stück höherer Güte, siehe Handwerk.
+- **Rüstung:** Mehr als 50 Punkte (10 minus Rüstungsklasse) zählen nur noch halb (`Rules.armour_full`).
 - Noch offen: Gegenstände sind immer erkannt (kein Identify), Fallen und Schlösser an Truhen fehlen. Preise,
   Werte und Beutechancen sind eigene Zahlen im Stil von Wizardry VII, die Namen Platzhalter wie sonst auch.
+
+## Handwerk: Sammeln, Schmieden, Leder, Alchemie, Verzaubern
+
+```python
+from worldgen.play import gather
+from worldgen.rpg import crafts
+
+gather.seams(world, x, y, gather.reach(party), around=2)     # was die Suche im Boden findet: Mineral, Tiefe, Richtung
+take = gather.mine(party, world, x, y, mined, clock)         # Take: .text, .minutes, .items, .used
+gather.found_in(world, tx, ty)                               # [(Material, Anteil, nötiger Skill)] einer Weltkachel
+
+r = crafts.recipe("smithing:long_sword:3")                   # Handwerk, Grundstück, Güte
+crafts.outlook(party, brenna, r, forge=True)                 # Chance, Zutaten, "obstacle" (was noch fehlt)
+work = crafts.craft(party, brenna, r, rng, forge=True)       # Work: .ok, .item, .text, .minutes
+crafts.craft(party, sil, crafts.recipe("enchanting:plus:2"), rng, target=crafts.find_target(party, "long_sword"))
+```
+
+Sechs neue Skills (Gruppe „Craft“) stehen allen Klassen offen. Sie wachsen durch Benutzen und durch Skillpunkte, ihre Stufen
+kosten den halben Preis, und von selbst verteilt das Spiel keine Punkte auf sie. Volk und Klasse bringen etwas mit, ein Zwerg
+etwa Bergbau und Schmieden (`CRAFT_TALENTS`).
+
+- **Bergbau** (`Dig`, `B`): Gegraben wird im echten Boden. Was in den Voxeln unter der Gruppe liegt, kommt heraus. Jedes Mineral
+  gibt ein Feld von 6 × 6 Schritten einmal her. Jeder kommt 8 Ebenen tief, je Skillpunkt eine halbe Ebene tiefer. `Search`
+  meldet Erz und Kräuter in der Nähe.
+- **Kräuterkunde** (`Gather`, `G`): Heilkräuter, Manawurzeln und Fasern um die Gruppe, in gefährlichem Land auch seltenere.
+  Bäume geben Holz. Essbares wird weiter zu Vorräten.
+- **Dungeons:** Auf jeder Ebene liegen eine bis drei Fundstellen (Ader, Kristalle, Pilze) mit Material der Ebenenstufe. Nach
+  sieben Tagen sind sie nachgewachsen.
+- **Beute:** Tiere hinterlassen Häute, magische Wesen und Bosse Essenzen, Truhen etwas von allem.
+- **Güte:** Material und Ausrüstung gibt es in sechs Güten (`data/reagents.py`), ab Stufe 1, 16, 24, 32, 40 und 48: einfach,
+  Silberstahl, Sterneneisen, Runenstahl, Adamant, Ätherstahl, entsprechend für Leder, Stoff und Holz. Läden verkaufen Material
+  bis zur zweiten Güte.
+- **Schmieden** (Metall, braucht eine Siedlung in Reichweite), **Lederverarbeitung** (Leder, Stoff, Bögen, Stäbe, Pfeile),
+  **Alchemie** (im Code `brewing`: Tränke, Bomben, sechs Stück einer Güte zu einem der nächsten). Was gut gelingt, wird Fine,
+  Superior oder Masterwork.
+- **Verzaubern:** +1 bis +5 und eine von 15 Runen in drei Rängen auf vorhandene Stücke, auch auf getragene und gefundene.
+  `Take apart` zerlegt magische Funde zu Essenz und einfache Stücke zu Material.
+- **Schwierigkeit:** 4 + 1,6 × Stufe. Bei gleichem Skill gelingen 70 %, je Punkt zwei Prozent mehr. Ein Fehlschlag kostet die
+  halben Zutaten, nie das Stück. Niemand arbeitet an Dingen, die mehr als vier Stufen über der eigenen liegen.
+- **Handwerker mieten:** In Siedlungen arbeiten andere mit dem Material der Gruppe für 5 × Stufe² Gold (Verzaubern doppelt),
+  sicher, aber ohne bessere Qualität. Im Dorf bis etwa Stufe 10, in der Stadt bis 28, in der Großstadt alles.
+
+Gemachte Stücke haben einen zusammengesetzten Schlüssel wie `long_sword~g3~q2~e4~rmight2`; `ITEM_BY_KEY` baut sie daraus,
+Spielstände speichern nur den Schlüssel (`rpg/forge.py`). `gameui/workshop.py` enthält die Werkstatt ohne Bild,
+`gameui/craftview.py` das Bild dazu.
+
+Gemessen mit zwei Gruppen, die von Stufe 1 bis 50 gespielt wurden, je 40 Kämpfe auf Stufe 50 gegen den Boss der passenden
+Ebene und den vier Ebenen tiefer: mit der Ausrüstung von früher 45 bis 50 % und 35 bis 40 % Siege, nur mit neuen Funden etwa
+90 % und 70 bis 75 %, mit Handwerk 92 bis 98 % und 78 bis 82 %.
