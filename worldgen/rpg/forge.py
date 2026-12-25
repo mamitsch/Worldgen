@@ -159,6 +159,7 @@ def _build(key: str, it: Item, p: Parts, rune: Rune | None) -> Item:
     if rune:
         gain = rune.mods[p.rank - 1]
         fields["mods"] = it.mods + tuple(m for m in gain if m[0] != "crit")
+        fields["rune"] = tuple(m for m in gain if m[0] != "crit")
         fields["crit"] = it.crit + sum(v for k, v in gain if k == "crit")
     fields["level"] = max(it.level, GRADES[up].level if up else 1, PLUS_LEVEL[p.plus] if p.plus > it.bonus else 1,
                           RUNE_LEVEL[p.rank]) + QUALITY_LEVELS * p.quality

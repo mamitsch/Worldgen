@@ -367,12 +367,12 @@ def hire(r: Recipe, tier: int) -> dict:
 # ------------------------------------------------------------------ salvage
 def salvage_of(it: Item) -> tuple[str, str, int] | None:
     """(craft, material, pieces) that a piece breaks down into, None when nothing is to be had of it.
-    Magic turns to essence; plain gear gives back a part of its stuff."""
+    Magic turns to essence, never more than an enchanter would have put in; plain gear gives back a part of its stuff."""
     grade = max(i for i, g in enumerate(GRADES, 1) if g.level <= max(1, it.level))
     if it.kind in ("scroll", "wand") or it.magical and it.kind in ("weapon", "armor", "shield", "accessory"):
         if it.stackable:
             return None
-        n = 1 if it.kind == "scroll" else 2 if it.kind == "wand" else 1 + (abs(it.bonus) + len(it.mods) + 1) // 2
+        n = 1 if it.kind == "scroll" else 2 if it.kind == "wand" else max(1, (abs(it.bonus) + 2 * len(it.mods) + 1) // 2)
         return "enchanting", of_grade("essence", grade), n
     if not (F.forgeable(it) or it.base and not it.magical):
         return None

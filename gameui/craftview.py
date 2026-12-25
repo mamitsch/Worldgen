@@ -112,7 +112,7 @@ def _detail(app, shop, r: pygame.Rect) -> None:
     if look["obstacle"] is None:
         app.text(f"{look['chance']} % to succeed, {_hours(recipe.minutes)}", (r.x, y), "body", GOOD, max_width=r.w)
         y += 20
-        y = app.paragraph("Failure costs half the materials" + (", never the piece." if target else ". Great skill makes better pieces." if recipe.gear else "."),
+        y = app.paragraph("Failure costs half the materials" + (", never the piece. Of the same rune only the strongest piece worn counts." if target else ". Great skill makes better pieces." if recipe.gear else "."),
                           r.x, y, r.w, "small", DIM)
     else:
         text = look["obstacle"]

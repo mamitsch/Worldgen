@@ -86,6 +86,7 @@ class Item:
     breaks: int = 0                 # percent chance that a reusable item crumbles when used
     level: int = 0                  # 1..20, made gear up to 50: how deep into the game it belongs; 0 = from the price
     base: str = ""                  # enchanted and made gear: key of the plain piece it was made from
+    rune: tuple = ()                # the part of ``mods`` that a rune gives; runes of a kind do not add up when worn
 
     def __post_init__(self):
         if self.level <= 0:
@@ -419,6 +420,12 @@ class _Catalogue(dict):
         from .forge import build
         it = self[key] = build(key)
         return it
+
+    def get(self, key, default=None):
+        try:
+            return self[key]
+        except KeyError:
+            return default
 
     def __contains__(self, key) -> bool:
         try:

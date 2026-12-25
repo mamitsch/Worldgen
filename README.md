@@ -936,6 +936,7 @@ etwa Bergbau und Schmieden (`CRAFT_TALENTS`).
   **Alchemie** (im Code `brewing`: Tränke, Bomben, sechs Stück einer Güte zu einem der nächsten). Was gut gelingt, wird Fine,
   Superior oder Masterwork.
 - **Verzaubern:** +1 bis +5 und eine von 15 Runen in drei Rängen auf vorhandene Stücke, auch auf getragene und gefundene.
+  Von gleichen Runen zählt nur die stärkste, die eine Figur trägt.
   `Take apart` zerlegt magische Funde zu Essenz und einfache Stücke zu Material.
 - **Schwierigkeit:** 4 + 1,6 × Stufe. Bei gleichem Skill gelingen 70 %, je Punkt zwei Prozent mehr. Ein Fehlschlag kostet die
   halben Zutaten, nie das Stück. Niemand arbeitet an Dingen, die mehr als vier Stufen über der eigenen liegen.
@@ -947,5 +948,5 @@ Spielstände speichern nur den Schlüssel (`rpg/forge.py`). `gameui/workshop.py`
 `gameui/craftview.py` das Bild dazu.
 
 Gemessen mit zwei Gruppen, die von Stufe 1 bis 50 gespielt wurden, je 40 Kämpfe auf Stufe 50 gegen den Boss der passenden
-Ebene und den vier Ebenen tiefer: mit der Ausrüstung von früher 45 bis 50 % und 35 bis 40 % Siege, nur mit neuen Funden etwa
-90 % und 70 bis 75 %, mit Handwerk 92 bis 98 % und 78 bis 82 %.
+Ebene und den vier Ebenen tiefer: mit der Ausrüstung von früher 45 bis 50 % und 35 bis 40 % Siege, nur mit neuen Funden 88 bis
+92 % und 70 bis 75 %, mit Handwerk 90 bis 98 % und 80 bis 82 %. Bosse werden deshalb in der Tiefe nicht mehr abgeschwächt.

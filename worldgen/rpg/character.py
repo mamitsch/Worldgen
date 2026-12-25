@@ -164,7 +164,12 @@ class Character(Actor):
 
     def worn_mod(self, key: str) -> int:
         """Sum of a modifier (``str``, ``resist_fire``, ``regen``, ``ac`` ...) over everything worn."""
-        return sum(v for it in self.equipment.values() if it and it.mods for k, v in it.mods if k == key)
+        total, runes = 0, []
+        for it in self.equipment.values():
+            if it and it.mods:
+                total += sum(v for k, v in it.mods if k == key)
+                runes += [v for k, v in it.rune if k == key]
+        return total - sum(runes) + max(runes) if len(runes) > 1 else total       # of the same rune only the strongest counts
 
     # ------------------------------------------------------------------ armour
     @property

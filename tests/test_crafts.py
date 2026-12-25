@@ -190,7 +190,20 @@ def test_a_rune_of_power_strengthens_spells():
         return b.hp - 1
     plain = healed()
     healer.equipment["head"] = forge.make("steel_helm", rune="power", rank=3)
-    assert healer.worn_mod("spell_power") > 0 and healed() > plain > 0
+    assert healer.worn_mod("spell_power") == 18 and healed() > plain > 0
+    healer.equipment["legs"] = forge.make("leather_leggings", rune="power", rank=2)
+    healer.equipment["feet"] = forge.make("leather_boots", rune="might", rank=1)
+    assert healer.worn_mod("spell_power") == 18 and healer.worn_mod("str") == 1      # the same rune twice: the stronger one
+
+
+def test_enchanting_and_taking_apart_gains_nothing():
+    for r in crafts.recipes("enchanting"):
+        base = rpg.ITEM_BY_KEY["long_sword" if r.change[0] == "plus" or "weapon" in forge.RUNE_BY_KEY[r.change[1]].on else "steel_helm"]
+        made = crafts.changed(r, base)
+        skill, key, n = crafts.salvage_of(made)
+        spent = sum(k * rpg.ITEM_BY_KEY[i].value for i, k in r.needs)
+        if made.magical:                                                      # a rune of the Edge leaves plain steel
+            assert skill == "enchanting" and (n + 1) * rpg.ITEM_BY_KEY[key].value <= spent, r.key
 
 
 def test_armour_beyond_fifty_counts_half():
