@@ -87,7 +87,7 @@ class App:
         self.worldmap = WorldMap(game, self.retro)
         self.battleview = BattleView(game, self.retro)
         self.first_person = save.settings().get("first_person", True)      # a dungeon through the party's eyes or its plan
-        self.delveview, self.crawl = DelveView(game, self.retro), CrawlView(game)
+        self.delveview, self.crawl = DelveView(game, self.retro), CrawlView(game, save.settings().get("small_plan", True))
         self.log_scroll = 0
         self.quest_scroll = 0                             # quests scrolled past in the quest log
         self.dialog: Dialog | None = None                 # a question that has to be answered first
@@ -334,7 +334,7 @@ class App:
         self.flat, self.iso = LocalMap(game, self.flat.zoom, self.retro), IsoMap(game, self.iso.width, self.iso.turn)
         self.worldmap = WorldMap(game, self.retro)
         self.battleview, self.delveview = BattleView(game, self.retro), DelveView(game, self.retro)
-        self.crawl = CrawlView(game)
+        self.crawl = CrawlView(game, self.crawl.show_plan)
         self.log_scroll = 0
         self._load_error = ""
 
@@ -1098,7 +1098,7 @@ class App:
             floating = g.delve.view()["floating"]
             self.text("Who should try? The best comes first, Enter picks them." if g.delve_ask is not None else
                       f"The party floats for {floating} more steps." if floating else
-                      f"Up walks, left and right turn · F8 plan · Supplies: {g.supplies_text()}." if self.crawling else
+                      f"Up walks, left and right turn · N small plan · F8 plan · Supplies: {g.supplies_text()}." if self.crawling else
                       f"Click a known tile to walk there. {'F8 first person · ' if self.retro else ''}Supplies: {g.supplies_text()}.",
                       (x0, y), "small", DIM, max_width=inner.right - x0)
 
@@ -1148,6 +1148,9 @@ class App:
             self.ask_load()
         elif event.type == pygame.KEYDOWN and event.key == pygame.K_F6:
             self.toggle_retro()
+        elif event.type == pygame.KEYDOWN and event.key == pygame.K_n and self.crawling and not g.busy and g.delve_ask is None:
+            self.crawl.show_plan = not self.crawl.show_plan
+            save.keep_setting("small_plan", self.crawl.show_plan)
         elif event.type == pygame.KEYDOWN and event.key == pygame.K_F8:
             self.toggle_eyes()
         elif event.type == pygame.KEYDOWN and event.key == pygame.K_F7:

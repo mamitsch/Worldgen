@@ -244,7 +244,12 @@ def texture(colour: tuple, style: str, seed: int = 0) -> np.ndarray:
 _STYLE = {"loam": "grass", "peat": "grass", "sand": "sand", "gravel": "pebble", "volcanic_ash": "sand", "frozen_soil": "ice",
           "slate": "layered", "schist": "layered", "gneiss": "layered", "shale": "layered", "sandstone": "layered", "magma": "lava"}
 _CLASS_STYLE = {M.ORE: "ore", M.GEM: "gem", M.ARCANE: "arcane", M.SOIL: "earth"}
-_ROCKS = (M.SEDIMENTARY, M.EXTRUSIVE, M.INTRUSIVE, M.METAMORPHIC)
+# the plain map paints stone by its class, which would give every mountain the same tan
+_STONE = {"siltstone": (150, 138, 106), "mudstone": (124, 104, 84), "shale": (94, 98, 110), "claystone": (158, 114, 92),
+          "dolomite": (172, 168, 164), "conglomerate": (138, 120, 106), "chert": (118, 108, 104), "rock_salt": (226, 206, 200),
+          "andesite": (120, 118, 124), "rhyolite": (174, 138, 132), "dacite": (144, 142, 134), "slate": (88, 98, 118),
+          "phyllite": (108, 114, 130), "schist": (112, 124, 110), "gneiss": (142, 132, 140), "quartzite": (206, 196, 192),
+          "granite": (170, 140, 134), "diorite": (152, 152, 158), "gabbro": (84, 94, 94)}
 WATER, DEEP, ICE, SNOW, STONES, MID, POOL, MIRE = (M.MAX_ID + k for k in range(1, 9))
 _block: np.ndarray | None = None
 _made: set[int] = set()
@@ -265,9 +270,7 @@ def textures(wanted) -> np.ndarray:
         else:
             m = M.BY_ID[k]
             colour, style = tuple(int(v) for v in _PALETTE[k]), _STYLE.get(m.key, _CLASS_STYLE.get(m.cls, "rock"))
-            if m.key not in _KEY_COLOUR and m.cls in _ROCKS:      # stones of one class differ a little in tone and light
-                h = _hash(m.key)
-                colour = tuple(max(0, min(255, int(v * (0.86 + 0.04 * (h % 8) + 0.03 * (h // 8 % 5 - 2) * (c - 1))))) for c, v in enumerate(colour))
+            colour = _STONE.get(m.key, colour)
         _block[k] = texture(colour, style, k)
         _made.add(k)
     return _block

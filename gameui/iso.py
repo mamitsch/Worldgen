@@ -33,6 +33,7 @@ class IsoMap:
         self.game = game
         self.width = width
         self.turn = turn
+        self._roofs: dict[int, tuple] = {}                # number of the house -> place, size, form and steepness
         self._scene: tuple | None = None                  # key and what _survey found
         self._pieces: dict[tuple, pygame.Surface] = {}
         self._masks: dict[int, tuple] = {}
@@ -248,6 +249,7 @@ class IsoMap:
 
     def _build(self, houses: list, high: np.ndarray, what: np.ndarray, wall: np.ndarray, w: int, r: int) -> list:
         """Put streets, fields, walls and houses on the land. Houses in front of the party or around it are opened."""
+        self._roofs = {}
         n = len(high)
         order = {"yard": 0, "field": 1, "pond": 1, "wall": 2, "building": 3}
         out = []
@@ -284,13 +286,80 @@ class IsoMap:
                 else:
                     # shops and halls have hipped roofs, homes and inns a gable along one side, the temple a steep spire
                     along_x = (st.x // 7 + st.y // 7) % 2 if st.w == st.h else st.w > st.h
-                    slope = ring if role in ("shop", "temple") or min(st.w, st.h) >= 9 else over_y + 0 * over_x if along_x else over_x + 0 * over_y
-                    step = _PEAK * (2.6 if role == "temple" else 1.25 if slope is not ring else 1.0)
-                    high[at] = foot + int(w * walls) + slope * max(2, int(w * step))
+                    form = "hip" if role in ("shop", "temple") or min(st.w, st.h) >= 9 else "along x" if along_x else "along y"
+                    step = max(2, int(w * _PEAK * (2.2 if role == "temple" else 1.4 if form != "hip" else 1.1)))
+                    high[at] = foot + int(w * walls)      # the eaves; what rises above them is the roof
                     what[at] = _ROOF + _ROOFS.index(mapview.roof_of(self.game, st))
-                out.append((x, y, st, inside or hides, int(high[at].max())))
+                    self._roofs[len(out) + 1] = x, y, st.w, st.h, form, step
+                peak = 0 if inside or hides else self._rise(self._roofs[len(out) + 1], st.w / 2, st.h / 2)
+                out.append((x, y, st, inside or hides, int(high[at].max() + peak)))
                 wall[at] = 0 if inside or hides else len(out)
         return out
+
+    @staticmethod
+    def _rise(roof: tuple, i: float, j: float) -> float:
+        """How far a roof is above its eaves at a corner of the grid of its house."""
+        _x, _y, w, h, form, step = roof
+        return step * min(*((i, w - i) if form != "along x" else ()), *((j, h - j) if form != "along y" else ()))
+
+    def _corners(self, house: int, a: int, b: int, r: int) -> tuple[int, int, int, int]:
+        """The roof above the four corners of a column: at the back, lower right, lower left and in front."""
+        roof = self._roofs[house]
+        out = []
+        for da, db in ((-0.5, -0.5), (0.5, -0.5), (-0.5, 0.5), (0.5, 0.5)):
+            dx, dy = self._to_map(a - r + da, b - r + db)
+            out.append(int(self._rise(roof, dx + r + 0.5 - roof[0], dy + r + 0.5 - roof[1])))
+        return tuple(out)
+
+    def _slope(self, what: int, spot: int, corners: tuple) -> pygame.Surface:
+        """A piece of roof over one column, with its lowest point where a flat top would be. It is as much higher than
+        a flat top as its highest corner."""
+        key = ("slope", self.width, what, spot, corners)
+        if key not in self._pieces:
+            w, n, top = self.width, art.TILE, max(corners)
+            h00, h10, h01, h11 = corners
+            m = w * 3                                       # points along each side of the column, enough to leave no hole
+            a, b = np.meshgrid((np.arange(m) + 0.5) / m, (np.arange(m) + 0.5) / m, indexing="ij")
+            if abs(h11 - h00) >= abs(h10 - h01):            # two flat triangles which meet in the hip or the ridge
+                first = a > b
+                ga, gb = np.where(first, h10 - h00, h11 - h01), np.where(first, h11 - h10, h01 - h00)
+                high = h00 + a * ga + b * gb
+            else:
+                first = a + b < 1
+                ga, gb = np.where(first, h10 - h00, h11 - h01), np.where(first, h01 - h00, h11 - h10)
+                high = np.where(first, h00 + a * ga + b * gb, h11 - (1 - a) * ga - (1 - b) * gb)
+            x = ((a - b + 1) * w / 2).astype(int)
+            y = ((a + b) * w / 4 + top - high).astype(int)
+            t = self._picture_of(what)
+            u, v = (a * n).astype(int) + spot % 8 * n, (b * n).astype(int) + spot // 8 * n
+            # rows of shingles run along the slope
+            tone = t[u % len(t), v % len(t)] if (abs(gb) >= abs(ga)).mean() > 0.5 else t[v % len(t), u % len(t)]
+            light = np.clip(1.0 + (0.62 * ga + 0.22 * gb) / w, 0.68, 1.18)
+            rgb, inside = np.zeros((w, w // 2 + top + 1, 3), np.float32), np.zeros((w, w // 2 + top + 1), bool)
+            order = np.argsort((a + b).ravel(), kind="stable")      # what is in front covers what is behind
+            x, y = np.clip(x.ravel()[order], 0, w - 1), np.clip(y.ravel()[order], 0, w // 2 + top)
+            rgb[x, y] = (tone * light[..., None]).reshape(-1, 3)[order]
+            inside[x, y] = True
+            self._pieces[key] = self._cut(np.clip(rgb, 0, 255), inside)
+        return self._pieces[key]
+
+    def _gable(self, right: int, back: int, front: int, wall: int) -> pygame.Surface:
+        """The part of a wall above the eaves, up to a roof which is ``back`` pixels high at one end and ``front`` at the other."""
+        key = ("gable", self.width, right, back, front, wall)
+        if key not in self._pieces:
+            w, top = self.width, max(back, front)
+            half, low = w // 2, self._shape(w)[3]
+            low = low[half:] if right else low[:half]
+            along = (np.arange(half) + 0.5) / half
+            rise = front + (back - front) * along if right else back + (front - back) * along
+            y = np.arange(w // 2 + top)[None, :] - top
+            inside = (y < low[:, None]) & (y >= low[:, None] - np.round(rise)[:, None] - 1)
+            t = self._texture((206, 200, 186), "masonry") if wall > 10 else self._texture((196, 178, 146), "earth")
+            rgb = t[(np.arange(half) * art.TILE // half)[:, None], (y + 64) % len(t)] * _SIDE_LIGHT[right] * 1.18
+            edge = y < low[:, None] - np.round(rise)[:, None] + max(1, w // 16)
+            rgb[np.broadcast_to(edge, inside.shape)] = (74, 50, 34)
+            self._pieces[key] = self._cut(np.clip(rgb, 0, 255), inside)
+        return self._pieces[key]
 
     def _paint_list(self, scene: dict, rect: pygame.Rect, night: bool) -> list:
         """What to blit for the land, from the back to the front: one list per diagonal row, with places on the screen."""
@@ -311,7 +380,11 @@ class IsoMap:
         sy = (i + j - 2 * r) * quarter + cy - quarter - (high - scene["zero"])
         scene["sx"], scene["sy"], scene["drops"] = sx, sy, (drop_l, drop_r)
         lowest = sy + half + np.maximum(np.maximum(drop_l, drop_r), 0)
-        show = (what >= 0) & (sx > -w) & (sx < rect.w) & (sy < rect.h) & (lowest > 0)
+        lift = np.zeros((n, n), np.int32)                 # how far a roof rises above its eaves
+        for a, b in np.argwhere(wall > 0).tolist():
+            lift[a, b] = sum(self._corners(int(wall[a, b]), a, b, r)) // 4
+        scene["lift"] = lift
+        show = (what >= 0) & (sx > -w) & (sx < rect.w) & (sy - lift - w // 2 < rect.h) & (lowest > 0)
         scene["lit"] = []
         rows: list[list] = [[] for _ in range(2 * n - 1)]
         level = max(4, int(w * LEVEL))
@@ -320,6 +393,7 @@ class IsoMap:
             k, x, y = int(what[a, b]), int(sx[a, b]), int(sy[a, b])
             spot, row = int(fixed[a, b]), rows[a + b]
             house = int(wall[a, b])
+            corners = self._corners(house, a, b, r) if house else None
             for right, drop in ((0, int(drop_l[a, b])), (1, int(drop_r[a, b]))):
                 if drop <= 0:
                     continue
@@ -333,6 +407,9 @@ class IsoMap:
                     if style % 10 == 4 and not (high[a + 1:a + 4, b + 1:b + 4] > high[a, b] - drop + w // 3).any():
                         scene["lit"].append((style, right, spot, drop, (left, y)))
                     row.append((self._side(k, right, spot, drop, style), (left, y)))
+                    back, front = (corners[1], corners[3]) if right else (corners[2], corners[3])
+                    if back or front:
+                        row.append((self._gable(right, back, front, style), (left, y - max(back, front))))
                     continue
                 drop = min(drop, 40 * level)
                 done = 0
@@ -340,7 +417,10 @@ class IsoMap:
                     part = min(level, drop - done) if not house and k != _BRICK else drop - done
                     row.append((self._side(k, right, spot, part), (left, y + done)))
                     done += part
-            row.append((self._top(k, spot, int(rims[a, b])), (x, y)))
+            if house:
+                row.append((self._slope(k, spot, corners), (x, y - max(corners))))
+            else:
+                row.append((self._top(k, spot, int(rims[a, b])), (x, y)))
         return rows
 
     def _spots(self, n: int) -> np.ndarray:
@@ -479,7 +559,7 @@ class IsoMap:
         r, w = scene["r"], self.width
         foot = int(scene["sx"][r, r]) + w // 2, int(scene["sy"][r, r]) + w // 4
         at = foot[0] - size // 2, foot[1] - size + size // 9
-        high, front = scene["high"], False
+        high, front = scene["high"] + scene["lift"], False
         for k in range(1, 7):
             for i, j in ((k, k), (k, k - 1), (k - 1, k)):
                 if r + i < len(high) and r + j < len(high) and high[r + i, r + j] - high[r, r] > (i + j) * w // 4 + w // 8:
@@ -580,7 +660,7 @@ class IsoMap:
         x = (px + 0.5 - scene["sx"]) / (w / 2) - 1          # -1 to 1 across the block
         dy = py + 0.5 - scene["sy"]
         depth = np.maximum(np.where(x < 0, *scene["drops"]), 0)
-        hit = np.argwhere((scene["what"] >= 0) & (abs(x) < 1) & (dy >= abs(x) * w / 4) & (dy < (2 - abs(x)) * w / 4 + depth))
+        hit = np.argwhere((scene["what"] >= 0) & (abs(x) < 1) & (dy >= abs(x) * w / 4 - scene["lift"]) & (dy < (2 - abs(x)) * w / 4 + depth))
         if not len(hit):
             return game.x, game.y
         a, b = max(hit.tolist(), key=sum)
