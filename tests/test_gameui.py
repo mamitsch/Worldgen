@@ -1507,3 +1507,22 @@ def test_a_long_note_on_the_map_is_wrapped_not_cut(game):
         assert all(app.fonts["body"].size(line)[0] <= area.w - 16 for line in shown)
     finally:
         pygame.quit()
+
+
+def test_a_party_may_be_as_small_as_one(world):
+    game = Game(world, create=True)
+    c = game.creation
+    assert not game.begin_adventure() and "One to six" in c.advice
+    c.name = "Solveig"
+    assert c.create() is not None and "Alone" in c.advice
+    c.fill()
+    assert "full party" in c.advice
+    while len(c.members) > 2:
+        c.dismiss(len(c.members) - 1)
+    game.active = 5
+    game.refresh()
+    assert "each of 2 gets 3 times" in c.advice and len(game.party) == 2 and game.active == 1
+    c.dismiss(1)
+    c.dismiss(7)
+    assert [m.name for m in c.members] == ["Solveig"] and game.begin_adventure()
+    assert game.settle() and [m.name for m in game.party] and len(game.rpg.members) == 1

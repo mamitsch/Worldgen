@@ -912,3 +912,14 @@ def test_the_sign_at_the_entrance_knows_how_far_the_party_is(world):
     slay(delve, 3)
     sign = book.sign(site, party)
     assert sign["done"] and sign["ready"] and sign["bosses_slain"] == 1 and "portal" in sign["text"]
+
+
+def test_packs_fit_the_size_of_the_party():
+    from worldgen.dungeon.delve import pack_scale
+    full = [pack_scale(n) for n in range(1, 7)]
+    assert full == sorted(full) and full[5] == 1.0 and full[0] == pytest.approx(1 / 6)
+    assert all(6 * s / n > 1.05 for n, s in enumerate(full, 1) if 1 < n < 6)          # more experience for each than among six
+    assert pack_scale(3, 6) == pytest.approx(0.5) and pack_scale(1, 2) == pytest.approx(full[1] / 2)     # the fallen count for nothing
+    pack = make_pack(random.Random(3), 0, 0, STANDARD, 5, "lair")
+    heads = [sum(len(g) for g in spawn_pack(pack, random.Random(1), n)) for n in range(1, 7)]
+    assert heads == sorted(heads) and heads[0] >= 1

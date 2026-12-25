@@ -1220,3 +1220,40 @@ def test_spell_modifiers_add_up():
     from worldgen.rpg.dao import merge_mods
     assert merge_mods({"damage": 1.2, "splash": 0.5, "turns": 1}, {"damage": 1.25, "splash": 0.75, "turns": 2, "cloud": 3}) \
         == {"damage": 1.5, "splash": 0.75, "turns": 3, "cloud": 3}
+
+
+@pytest.mark.parametrize("size", [1, 2, 3, 6])
+def test_experience_is_shared_by_the_party(size):
+    """The same fight brings each of a small party more, and nothing goes to the fallen."""
+    def fight(fallen=0):
+        party = create_party([("ABCDEF"[i], "dwarf", "fighter") for i in range(size + fallen)], seed=4)
+        for m in party.members:
+            m.max_hp = m.hp = 500
+        for m in party.members[size:]:
+            m.die()
+        rat = MonsterTemplate.derive("rat", 1, xp=600, hp="1")
+        return party, Encounter(party, [rat.spawn_group(random.Random(1), 1)], seed=2).run()
+    party, result = fight()
+    assert result.winner == "party" and [m.xp for m in party.members] == [600 // size] * size
+    if size == 3:
+        party, result = fight(fallen=2)
+        assert [m.xp for m in party.members] == [200, 200, 200, 0, 0]
+
+
+def test_a_pair_rises_faster_than_six():
+    pool = [c for c in fauna.FAUNA if not c.benign and c.level == 1]
+    def fights(specs):
+        total = 0
+        for trial in range(8):
+            party = create_party(specs, seed=trial)
+            rng = py_rng("pace", len(specs), trial)
+            while min(m.level for m in party.members) < 2:
+                for m in party.members:
+                    m.revive(1) if not m.alive else None
+                    m.rest()
+                    m.hp = m.max_hp
+                c = rng.choice(pool)
+                encounter_from_creatures(party, [(c, rng.randint(c.group[0], min(c.group[1], 6)))], seed=rng.randrange(10 ** 9)).run()
+                total += 1
+        return total / 8
+    assert fights([PARTY[0], PARTY[4]]) < 0.6 * fights(PARTY)
