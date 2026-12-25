@@ -516,3 +516,23 @@ def test_battle_offers_weapon_switch_and_lists_spoils(game):
     assert b.state != combat.ONGOING
     if b.state == combat.WON:
         assert "experience each" in b.spoils()[0]
+
+
+def test_settlement_is_on_the_map_and_buildings_are_entered_on_foot(game):
+    town = game.town_here()
+    here = game.building_at(game.x, game.y)
+    assert town is not None and (here is None or here.kind == "yard")                # the party starts in the open ...
+    assert max(abs(game.x - town.inn.position[0]), abs(game.y - town.inn.position[1])) < 40      # ... by the inn
+    s = game.cfg.chunk_size
+    assert any(st.role == "inn" for st in game.structures(town.inn.position[0] // s, town.inn.position[1] // s))
+    ix, iy = town.inn.position[:2]
+    assert "stands here" in game.describe(ix, iy) and town.inn.name in game.describe(ix, iy)
+    for _ in range(60):                                         # walk to the inn's door
+        if game.town is not None or game.battle is not None:
+            break
+        dx, dy = (ix > game.x) - (ix < game.x), (iy > game.y) - (iy < game.y)
+        assert game.move(dx, dy) or game.battle is not None
+    if game.battle is None:
+        assert game.town is town and game.town_service == "inn" and game.inside == "inn"
+        game.leave_town()
+        assert game.town is None and game.move(0, 0) and game.town is None       # standing inside does not reopen it
