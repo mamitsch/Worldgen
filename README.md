@@ -200,6 +200,7 @@ from worldgen.play import GameClock, ServiceBook, camp
 clock = GameClock()                         # Tag 1, 08:00; clock.phase: dawn, day, dusk, night; clock.light 0.15 bis 1.0
 clock.subscribe(lambda c, m: sim.advance(m, night=c.is_night))   # eine Uhr für alle, hier die Kreaturensimulation
 book = ServiceBook(world, clock)            # Gasthäuser und Läden aller Siedlungen, mit Warenbestand
+book.arrive(tx, ty)                         # Ankunft per Reise: die Siedlung der Kachel gilt als besucht (Rückkehr nach Niederlage)
 town = book.at(site)                        # Services: .inn, .shops, .portal, .listing(); book.at_position(gx, gy)
 shop = town.shop("alchemist")               # general, weapons, armor, alchemist, fletcher, magic
 shop.listing(buyer)                         # Regal: Preis, Stückzahl je Kauf, Bestand, für die Figur benutzbar
@@ -236,7 +237,7 @@ if crossing:                                # Crossing: .cell, .new, .calculated
 frontier.blocked(gx, gy)                    # True jenseits des Nord- und Südrands; Ost-West läuft um
 frontier.wake(cell); frontier.area(cell)    # Zelle in Sichtweite berechnen und beleben; ihr Area-Objekt
 frontier.level_of(cell); frontier.danger_at(gx, gy)       # Stufe der Zelle; Monsterstufe einer Säule
-frontier.explored, frontier.known, frontier.summary()     # betreten / berechnet
+frontier.known, frontier.calculated, frontier.summary()   # betretene Zellen / alle berechneten, auch nur gesehene
 frontier.to_dict(); frontier.load(data)     # Spielstand, zusammen mit LifeSim.state()
 
 net = PortalNetwork(world, clock, frontier)

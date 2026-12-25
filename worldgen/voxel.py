@@ -589,6 +589,7 @@ class Area(VoxelBlock):
     creatures: list[Creature] = None    # animals and monsters, in packs
     structures: list = None             # buildings, walls, fields and ponds touching the area, see layout.py
     sites: list[int] = None             # ids of the sites whose ground touches the area
+    cavern_floors: dict = None          # cavern layer -> z of the lowest dry floor voxel per column, -1 = closed
     haven: object = None                # stages.fauna.Haven: tame land around one spot, may reach over the border
 
     def settlements(self, world: World) -> list[dict]:
@@ -712,7 +713,9 @@ def generate_chunk(world: World, cx: int, cy: int) -> Chunk:
     surf = surface_z(world, gx, gy)
     raw_surf = surf
     tx, ty = owning_tile(world, gx, gy)
-    mat = np.zeros((S, S, Z), dtype=np.uint16)
+    mat = np.full((S, S, Z), _AIR, dtype=np.uint16)
+    ground = mat[:, :, :min(Z, int(surf.max()) + 1)]                       # nothing but air above the highest column
+    zt = np.arange(ground.shape[2])[None, :]
     flux2, align2 = f["arcane_flux"][ty, tx], f["alignment"][ty, tx]
     density = cfg.vegetation_density
     sprouts: list[tuple[np.ndarray, np.ndarray, np.ndarray, list[str], int]] = []     # lx, ly, z, species, layer
@@ -721,13 +724,14 @@ def generate_chunk(world: World, cx: int, cy: int) -> Chunk:
     for tile_x, tile_y in sorted(set(zip(tx.ravel().tolist(), ty.ravel().tolist()))):
         col = world.column(tile_x, tile_y)
         sel = (tx == tile_x) & (ty == tile_y)
-        s3 = surf[:, :, None]
-        d = _rock_depth(world, gx3, gy3, zz, s3, col.soil_thickness)
+        s2 = surf[sel][:, None]                                        # the columns of this tile only, one row each
+        d = _rock_depth(world, gx[sel][:, None], gy[sel][:, None], zt, s2, col.soil_thickness)
         ids = np.array([M.mid(l.material) for l in col.layers], dtype=np.uint16)
         cum = np.cumsum([l.fraction for l in col.layers])
         rock = ids[np.clip(np.searchsorted(cum, d, side="right"), 0, len(ids) - 1)]
-        block = np.where(zz > s3, _AIR, np.where(zz > s3 - col.soil_thickness, M.mid(col.soil_material), rock))
-        mat = np.where(sel[:, :, None], block.astype(np.uint16), mat)
+        rock[zt > s2 - col.soil_thickness] = M.mid(col.soil_material)
+        rock[zt > s2] = _AIR
+        ground[sel] = rock
 
     # --- magma sea -----------------------------------------------------------
     sc, per = _scale(cfg, 40.0)
@@ -746,7 +750,7 @@ def generate_chunk(world: World, cx: int, cy: int) -> Chunk:
         z0, z1 = max(2, int(centre.min() - half)), min(Z, int(centre.max() + half) + 2)
         zs = np.arange(z0, z1)[None, None, :]
         band = 1 - np.abs(zs - centre[:, :, None]) / half
-        n = fbm(gx3 / ps, gy3 / ps, zs / (ps * 0.45) + cav.id * 31.0, mix(cfg.seed, "cavern", cav.id), 3, period_x=pper)
+        n = fbm(gx3[:, :1] / ps, gy3[:1] / ps, zs / (ps * 0.45) + cav.id * 31.0, mix(cfg.seed, "cavern", cav.id), 3, period_x=pper)
         opened = (band > 0) & (n * (0.55 + 0.45 * band) > 0.6 - 0.22 * cav.openness) & (zs < surf[:, :, None] - 8)
         sub = mat[:, :, z0:z1]
         opened &= _IS_LAYER_ROCK[sub]
