@@ -103,6 +103,13 @@ dunkeln die Karte ab. `Camp` (Taste `R`) schlägt ein Lager auf (`play.camp`); w
 Kampf. In einer Kachel mit Siedlung öffnet `Town` (Taste `N`) die Stadt statt der Karte: Gasthaus mit
 Zimmern und die Läden mit Kaufen und Verkaufen für die gewählte Figur.
 
+**Gegenstände, Munition, Beute.** Das Inventar zeigt Stapel mit Stückzahl (Pfeile, Wurfwaffen, Tränke), `E` für
+Getragenes und `L` für die geladene Munition; magische Stücke sind blau, verfluchte rosa. `Use` (Taste `U`)
+legt an oder ab, lädt die gewählte Munition oder benutzt Tränke, Schriftrollen und Stäbe (`rpg.use_item`).
+Im Kampf wechselt `Switch` (Taste `W`) die Waffe (`rpg.Equip`, kostet die Runde), die Zeile unter den
+Befehlen nennt die Munition in der Hand. Nach einem Sieg stehen Erfahrung, Gold und Fundstücke neben
+`Continue`.
+
 Alle Regeln kommen aus `worldgen.rpg` und `worldgen.play`; die UI würfelt nichts selbst. `Use` legt Ausrüstung an oder ab und verbraucht Tränke und Schriftrollen, auch außerhalb des Kampfs. Gesammelte Pflanzen liegen vorerst nur im Gepäck der Gruppe. Neue Aktionen kommen in `default_actions()`.
 
 ## Zeit, Rasten, Gasthäuser und Läden

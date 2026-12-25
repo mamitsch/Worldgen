@@ -14,7 +14,7 @@ ATTRIBUTE_NAMES = {"str": "Strength", "int": "Intelligence", "pie": "Piety", "vi
 ATTRIBUTES = tuple(ATTRIBUTE_NAMES[k] for k in rpg.ATTRIBUTES)
 REALMS = tuple(r.capitalize() for r in rpg.REALMS)
 SKILL_CATEGORIES = ("Weaponry", "Physical", "Academic", "Personal")
-EQUIP_SLOTS = ("Weapon", "Offhand", "Head", "Torso", "Legs", "Hands", "Feet", "Cloak", "Accessory")
+EQUIP_SLOTS = ("Weapon", "Offhand", "Head", "Torso", "Legs", "Hands", "Feet", "Cloak", "Accessory", "Accessory2")
 DEFAULT_PARTY = [("Thorgrim", "dwarf", "fighter"), ("Sylwen", "elf", "ranger"), ("Skrit", "rattkin", "thief"),
                  ("Oomra", "mook", "psionic"), ("Lirael", "faerie", "mage"), ("Aldous", "human", "priest")]
 
@@ -33,6 +33,12 @@ class Item:
     equipped: bool = False
     description: str = ""
     key: str = ""                   # key of the rules item; empty for things the rules do not know (gathered plants)
+    usable: bool = False            # can be drunk, read, thrown or waved
+    can_use: bool = True            # this character may wear or wield it
+    loaded: bool = False            # the ammunition the weapon in hand shoots
+    cursed: bool = False
+    magical: bool = False
+    value: int = 0                  # gold for one piece
 
 
 @dataclass
@@ -80,6 +86,7 @@ class Character:
     equipment: dict[str, str] = field(default_factory=dict)            # slot -> item name
     conditions: list[str] = field(default_factory=list)
     attacks: list[str] = field(default_factory=list)
+    ammo: str = ""                  # what the weapon in hand shoots and how much is left; empty for melee
     skill_points: int = 0
     spell_picks: int = 0
     can_level_up: bool = False
@@ -98,8 +105,22 @@ def view(ch: "rpg.Character", extra: list[Item] | None = None) -> Character:
     """What the sheets show of one rules character. ``extra``: party things the rules do not track."""
     s = ch.sheet()
     worn = {k.capitalize(): rpg.ITEM_BY_KEY[v].name for k, v in s["equipment"].items() if v}
-    items = [Item(i["name"], i["kind"], (i["slot"] or "").capitalize(), 1, i["weight"], i["equipped"],
-                  describe_item(rpg.ITEM_BY_KEY[i["key"]]), i["key"]) for i in s["inventory"]]
+    items = [Item(i["name"], i["kind"], (i["slot"] or "").capitalize(), i.get("count", 1), i["weight"], i["equipped"],
+                  describe_item(rpg.ITEM_BY_KEY[i["key"]]), i["key"], i.get("usable", False), i.get("can_use", True),
+                  i.get("loaded", False), i.get("cursed", False), i.get("magical", False), i.get("value", 0))
+             for i in s["inventory"]]
+    shot = s.get("ammo")
+    stacked: dict = {}
+    for it in items:                                     # two potions of a kind are one row with a count
+        same = stacked.get((it.key, it.equipped))
+        if same is None:
+            stacked[it.key, it.equipped] = it
+        else:
+            same.qty += it.qty
+    items = list(stacked.values())
+    for it in items:
+        it.loaded = it.loaded or bool(shot and it.kind == "ammo" and it.key == shot["key"])
+    ammo = "" if not shot else f"{shot['name']} x{shot['count']}" if shot["name"] else "no ammunition"
     return Character(
         s["name"], nice(s["race"]).title(), s["class_name"], s["level"], s["hp"], s["hp_max"], s["stamina"],
         s["stamina_max"], s["xp"], s["xp_next"], s["armor_class"], s["gold"], s["load"], s["carrying_capacity"],
@@ -111,19 +132,33 @@ def view(ch: "rpg.Character", extra: list[Item] | None = None) -> Character:
         items + list(extra or []), worn, [nice(c) for c in s["conditions"]],
         [f"{a['name']} {a['damage']}, {a['to_hit']}% to hit" + (f", {a['attacks']} attacks" if a["attacks"] > 1 else "")
          for a in s["attacks"]],
-        s["skill_points"], s["spell_picks"], s["can_level_up"])
+        ammo, s["skill_points"], s["spell_picks"], s["can_level_up"])
 
 
 def describe_item(it) -> str:
     parts = []
-    if it.damage is not None:
+    if it.damage is not None and str(it.damage) != "0":
         parts.append(f"Damage {it.damage}" + (f", {it.hands}-handed" if it.hands == 2 else ""))
     if it.to_hit:
         parts.append(f"{it.to_hit:+d}% to hit")
     if it.ac:
         parts.append(f"armor class {-it.ac:+d}")
+    if it.bonus:
+        parts.append(f"enchanted {it.bonus:+d}")
+    if it.kind == "ammo":
+        parts.append(f"{it.ammo} for a launcher of that kind")
+    elif it.ammo:
+        parts.append(f"shoots {it.ammo}s")
+    for what, n in it.mods:
+        parts.append(f"{nice(what)} {n:+d} while worn")
     if it.spell:
         parts.append(f"releases {rpg.SPELL_BY_KEY[it.spell].name} at power {it.power}")
+    if it.effect == "mana":
+        parts.append(f"restores {4 * it.power} spell points in every realm")
+    if it.breaks:
+        parts.append("may crumble when used")
+    if it.cursed:
+        parts.append("cursed: it cannot be taken off")
     if it.value:
         parts.append(f"worth {it.value} gold")
     return (", ".join(parts) or "Nothing special").capitalize() + "."
