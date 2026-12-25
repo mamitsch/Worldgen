@@ -1051,9 +1051,11 @@ class App:
                 row = pygame.Rect(x2, yy, w2, 42)
                 self.list_row(row, False, lambda _pos, i=r["index"]: g.raise_dead(i))
                 self.text(r["name"], (row.x + 6, row.y + 3), "bold", TEXT if r["affordable"] else DIM, max_width=w2 - 110)
-                self.text(f"{r['price']} gold", (row.right - 6, row.y + 3), "body",
-                          ACCENT if r["affordable"] else (150, 70, 60), "right")
+                price = f"{r['price']} gold" if r["price"] or not r["charity"] else "free"
+                self.text(price, (row.right - 6, row.y + 3), "body", ACCENT if r["affordable"] else (150, 70, 60), "right")
                 self.text(f"level {r['level']}, fallen", (row.x + 6, row.y + 22), "small", DIM)
+                if r["charity"]:
+                    self.text(f"for all you have, instead of {r['full_price']}", (row.right - 6, row.y + 22), "small", DIM, "right")
                 yy += 44
             self.paragraph("The whole party pays. The raised wake with half their hit points." if rows else
                            f"Nobody in the party has fallen. {town.temple.terms}",

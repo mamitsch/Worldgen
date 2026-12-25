@@ -923,6 +923,29 @@ def test_town_opens_only_near_its_buildings(game):
     assert game.town is not None
 
 
+def test_temple_says_when_it_helps_for_less(game):
+    pygame = pytest.importorskip("pygame")
+    os.environ["SDL_VIDEODRIVER"] = "dummy"
+    from gameui.app import App
+
+    game.open_town()
+    if game.town.temple is None:
+        pytest.skip("no temple in the start town")
+    game.rpg.members[3].hp = 0
+    game.rpg.members[3].add_condition("dead", 9999)
+    for m in game.rpg.members:
+        m.gold = 0
+    game.town_service = "temple"
+    app = App(game, (1280, 800))
+    try:
+        shown, real = [], app.text
+        app.text = lambda s, *a, **k: (shown.append(s), real(s, *a, **k))[1]
+        app.draw()
+        assert "free" in shown and any(s.startswith("for all you have, instead of") for s in shown)
+    finally:
+        pygame.quit()
+
+
 def test_temple_raises_the_fallen(game):
     game.open_town()
     temple = game.town.temple
