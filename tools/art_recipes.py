@@ -498,6 +498,8 @@ kind_scroll       scroll/scroll
 kind_wand         wand/gem_wood
 kind_instrument   draw/lute
 kind_trophy       armour/animal_skin1
+supplies          food/bread_ration + food/apple:x=6:y=7
+kind_supply       food/bread_ration
 kind_misc         misc/misc_box
 kind_plant        draw/herb
 kind_material     misc/misc_stone

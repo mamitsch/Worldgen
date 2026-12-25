@@ -8,7 +8,7 @@ repository lists under an unknown licence are not used; `tools/build_art.py` ref
 The other animals, tools and plants (`draw/...` in `tools/art_recipes.py`) and all ground textures are drawn by the code
 of this project.
 
-The 449 tiles in use:
+The 451 tiles in use:
 
 - releases/Ancient/Oct-5-2010/UNUSED/features/rock_stairs_down.png
 - releases/Ancient/Oct-5-2010/UNUSED/features/rock_stairs_up.png
@@ -115,6 +115,8 @@ The 449 tiles in use:
 - releases/Nov-2015/item/armour/scale_mail2.png
 - releases/Nov-2015/item/armour/shadow_dragon_scale_mail.png
 - releases/Nov-2015/item/armour/swamp_dragon_hide.png
+- releases/Nov-2015/item/food/apple.png
+- releases/Nov-2015/item/food/bread_ration.png
 - releases/Nov-2015/item/food/meat_ration.png
 - releases/Nov-2015/item/gold/16.png
 - releases/Nov-2015/item/gold/19.png
