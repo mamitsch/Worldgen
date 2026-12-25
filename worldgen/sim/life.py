@@ -76,6 +76,7 @@ class SimConfig:
     hunt_success: float = 0.5           # chance per tick that a hunter next to its prey kills it
     breeding: bool = True               # well-fed grazers refill their pack up to the size it was generated with
     respawn_days: float = 3.0           # days after its last loss until a beaten pack is back (0 = never)
+    respawn_days_start: float = 1.0     # the same in a start cell, where a new party lives on the weak packs
     respawn_distance: float = 30.0      # voxels from every actor a pack must be to come back: out of sight
     birth_rate: float = 0.006           # chance per tick for a well-fed grazer in a pack below full size
 
@@ -445,7 +446,7 @@ class LifeSim:
         """Let the time of some ticks go by and bring back the packs that are due."""
         before = self.time
         self.time += ticks * self.config.minutes_per_tick
-        if self._losses and self.config.respawn_days > 0 and self.time // _RESPAWN_CHECK > before // _RESPAWN_CHECK:
+        if self._losses and self.time // _RESPAWN_CHECK > before // _RESPAWN_CHECK:
             return self._return_packs()
         return []
 
@@ -457,7 +458,12 @@ class LifeSim:
         after it wakes.
         """
         cfg, events = self.config, []
-        due = [p for p, t in self._losses.items() if self.time - t >= cfg.respawn_days * _DAY]
+        start = self._start_packs()
+        due = []
+        for p, t in self._losses.items():
+            days = cfg.respawn_days_start if p in start else cfg.respawn_days
+            if days > 0 and self.time - t >= days * _DAY:
+                due.append(p)
         if not due:
             return events
         sleeping = [a for _, a in self.dormant.values()]
@@ -500,6 +506,16 @@ class LifeSim:
             if complete:
                 del self._losses[p]
         return events
+
+    def _start_packs(self) -> set[int]:
+        """Packs with a member that was generated in a start cell (see ``stages.fauna.starter_packs``)."""
+        from ..stages.fauna import STARTER_CELL_LEVEL, WILD
+        out: set[int] = set()
+        for key, o in self._origin.items():
+            cell = self.cells.get(key) or self.dormant[key][0]
+            if cell.level != WILD and cell.level <= STARTER_CELL_LEVEL:
+                out.update(np.unique(o["pack"]).tolist())
+        return out
 
     def _in_sight(self, o: dict, i: int) -> bool:
         layer = max(0, int(o["dom"][i]) - 2)
