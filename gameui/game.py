@@ -1178,7 +1178,7 @@ class Game:
     # ------------------------------------------------------------- quests ----
     def quest_news(self, q, what: str) -> None:
         """The quest book tells what became of a quest."""
-        if what == "done":
+        if what == "done" and q.kind != "defend":         # the garrison pays on the walls, and says so
             self.say(f"{q.title}: done. {self.payer_name(q)} pays for it.")
         elif what == "found":
             self.say(f"The party finds {q.name} and three friends, starved but alive. Now lead them out.")
@@ -1187,7 +1187,8 @@ class Game:
 
     def payer_name(self, q) -> str:
         where = self.world.sites[q.payer].name
-        return f"{q.person.split(',')[0]} in {where}" if q.person else f"The quest board of {where}"
+        return f"{q.person.split(',')[0]} in {where}" if q.person else \
+            f"The garrison of {where}" if q.kind == "defend" else f"The quest board of {where}"
 
     def _look_at_board(self) -> None:
         due = self.quests.due(self.town.settlement, self.rpg)
@@ -1249,6 +1250,9 @@ class Game:
     def quest_state(self, q) -> str:
         """Where a quest stands and where to go next, in one line."""
         payer = self.world.sites[q.payer]
+        if q.kind == "defend" and q.giver in self.keeps.holds:
+            way = self.quests.way(self.tile_xy, q.tile)
+            return self.keeps.report(q.giver)["text"] + (f" Go {way}." if way else " The party is there.")
         have = self.quests.carried(q, self.rpg) if q.kind == FETCH else 0
         if q.kind != LETTER and self.quests.ready(q, self.rpg):
             return ("Done. " if q.done else f"The party has all {q.count}. ") + "Collect the reward " + (

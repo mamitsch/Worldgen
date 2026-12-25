@@ -692,7 +692,7 @@ class QuestBook:
     def reward(self, q: Quest, party) -> str:
         """The reward in words: "120 gold, 85 experience each, Long Sword"."""
         shares = self.shares(q, party).values()
-        parts = [f"{q.gold} gold", f"{round(sum(shares) / max(1, len(shares)))} experience each"]
+        parts = [f"{q.gold} gold"] + ([f"{round(sum(shares) / max(1, len(shares)))} experience each"] if q.xp else [])
         item = ITEM_BY_KEY.get(q.item[0]) if q.item else None
         return ", ".join(parts + ([stack_name(item, q.item[1])] if item is not None else []))
 
