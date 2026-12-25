@@ -162,8 +162,9 @@ def test_frontier_without_a_simulation(world):
     f = Frontier(world, rules=ExploreRules(wake_neighbours=True))
     x, y = _home(world)
     f.start(x, y)
-    assert len(f.records) == 9 and len(f.explored) == 1          # the ring around home is known, not explored
-    assert all(r.via == "sight" for r in f.known if r.cell != f.home)
+    assert len(f.records) == 9 and len(f.explored) == 1          # the ring around home is calculated, not explored
+    assert all(r.via == "sight" for r in f.calculated if r.cell != f.home)
+    assert [r.cell for r in f.known] == [f.home]
     assert 1 <= f.danger_at(x, y) <= 20
 
 
@@ -350,3 +351,28 @@ def test_the_haven_is_saved(world):
     f.sim.advance(5)
     back = f.move(x, y, via="travel")
     assert back is not None and not back.new and f.is_awake(f.home)
+
+
+def test_looking_around_after_loading_makes_no_cell_known(world):
+    f = Frontier(world, clock=GameClock())
+    x, y = _home(world)
+    f.start(x, y)
+    f.move(f.rect(f.home)[2], y)
+    g = Frontier(world, clock=GameClock())
+    data = json.loads(json.dumps(f.to_dict()))
+    g.load(dict(data, awake=[data["here"]]))                        # as gameui.save does
+    known = {r.cell for r in f.known}
+    for c in g.neighbours(g.here):                                  # what drawing the map does
+        g.wake(c)
+    assert {r.cell for r in g.known} == known and len(g.calculated) > len(known)
+
+
+def test_arriving_by_road_counts_as_a_visit(world):
+    from worldgen.play import ServiceBook
+    book = ServiceBook(world)
+    a, b = [s for s in world.sites if settlement_tier(s) == 3][:2]
+    book.visit(a)
+    assert book.arrive(b.x, b.y).settlement == b.id and book.refuge().id == b.id
+    settled = {(s.x, s.y) for s in world.sites if settlement_tier(s)}
+    empty = next((x, y) for y in range(world.config.height) for x in range(world.config.width) if (x, y) not in settled)
+    assert book.arrive(*empty) is None and book.refuge().id == b.id
