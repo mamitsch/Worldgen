@@ -442,7 +442,7 @@ Kreaturenliste `data/fauna.py`.
 
 ```bash
 python -m worldgen.rpg --seed 7 --level 3 --foes wolf:3 zombie:2   # Gruppe auswürfeln und kämpfen lassen
-python -m pytest tests/test_rpg.py                                  # 31 Tests, ca. 3 s
+python -m pytest tests/test_rpg.py                                  # 37 Tests, ca. 3 s
 ```
 
 ```python
@@ -491,7 +491,8 @@ der FAQ von Stephen S. Lee), die übrigen elf (Goblins, Kobolde, T'Rang, Umpani,
 im selben Rahmen. Das Geschlecht ändert nichts an Werten oder Klassenwahl; die Regeln des Originals (Frauen 2 Stärke
 weniger, je 1 Persönlichkeit und Karma mehr, Walküre nur weiblich) liegen abgeschaltet in
 `Rules.sex_modifiers` und `Rules.valkyrie_female_only`. Beim Aufstieg gibt es Trefferpunkte nach den Würfeln der Klasse
-(Kämpfer 1W5+5, Magier 1W3 ...) plus Vitalität ab 15, ein bis zwei Attributszuwächse, 4+1W6 Skillpunkte,
+(Kämpfer 1W5+5, Magier 1W3 ...) plus Vitalität ab 15 (bei der Erschaffung einmalig
+6 dazu, `Rules.starting_hp_bonus`, damit Stufe 1 die ersten Kämpfe übersteht), ein bis zwei Attributszuwächse, 4+1W6 Skillpunkte,
 neue Zauber und Zauberpunkte je Reich. Jede Figur hat eine verdeckte Fehlchance, die bei 100 beginnt und
 bis Stufe 20 je Aufstieg um den Würfel der Klasse sinkt (Zauberer 1W3, Kämpfer 1W4+1, Samurai und Ninja
 1W4+2); daraus entsteht der Grundwert zum Treffen. Die Erfahrungstabellen sind die des Spiels: Verdopplung
@@ -529,7 +530,9 @@ Immunitäten und Erfahrung aus Stufe, Art und Größe ab; einzelne Werte lassen 
 Einzelgänger sind zäher als Rudeltiere gleicher Stufe. Eingestellt per Simulation: eine Gruppe aus sechs
 Charakteren mit Startausrüstung und Autopilot gewinnt gegen Gegner ihrer Stufe in etwa neun von zehn Kämpfen
 und verliert dabei etwa ein Fünftel ihrer Trefferpunkte; drei Stufen darüber gewinnt sie noch etwa zwei
-von drei. Ein Stufenaufstieg braucht rund 15 bis 25 solcher Kämpfe.
+von drei. Ein Stufenaufstieg braucht rund 15 bis 25 solcher Kämpfe. Magier, Priester, Alchemisten,
+Psioniker und Bischöfe beginnen mit Schleuder und 40 Steinen in der Hand und der Nahkampfwaffe im
+Gepäck, damit sie auch aus der hinteren Reihe angreifen.
 
 **Herkunft der Zahlen.** Geprüft gegen die Wizardry-VI-FAQ von Stephen S. Lee (stützt sich auf den
 Editor Cosmic Forge und eigene Tests) und das Handbuch von Wizardry Gold: Startwerte und Resistenzen der
