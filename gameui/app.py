@@ -591,7 +591,7 @@ class App:
             self.text(f"{c.name} trades: {c.gold} gold, party {g.party_gold()} gold.", (inner.x, inner.y), "title", ACCENT,
                       max_width=inner.w)
             self.button(pygame.Rect(inner.x, inner.y + 36, 180, 48), "Leave town", lambda _pos: g.leave_town(), hint="ESC")
-            self.text("Click a row to rent, buy or sell. 1 to 6 picks who pays and carries.", (inner.x, inner.y + 96),
+            self.text("Click a row to rent, buy, sell or travel. 1 to 6 picks who pays and carries.", (inner.x, inner.y + 96),
                       "small", DIM, max_width=inner.w)
             return
         self.panel(rect)
@@ -800,8 +800,10 @@ class App:
             self.text(what, (row.x + 6, row.y + 20), "small", DIM)
             yy += 40
         if town.portal:
-            self.text("Portal", (x + 6, yy + 4), "body", DIM)
-            self.text("closed for now", (x + 6, yy + 22), "small", (100, 92, 80))
+            row = pygame.Rect(x, yy, side, 38)
+            self.list_row(row, g.town_service == "portal", lambda _pos: g.open_portal())
+            self.text("Portal", (row.x + 6, row.y + 2), "body", TEXT)
+            self.text("Travel to another city", (row.x + 6, row.y + 20), "small", DIM)
         x2, w2 = x + side + 16, area.right - 12 - (x + side + 16)
         if g.town_service == "inn":
             self.text(town.inn.name, (x2, y), "bold", ACCENT)
@@ -816,6 +818,26 @@ class App:
                 self.paragraph(room["description"], row.x + 6, row.y + 22, w2 - 12, "small", DIM)
                 yy += 66
             self.paragraph("A night here is safe. Outside, Camp (R) costs nothing, heals little and may be ambushed.",
+                           x2, yy + 6, w2, "small", DIM)
+            return
+        if g.town_service == "portal":
+            self.text(f"Portal of {town.name}", (x2, y), "bold", ACCENT)
+            self.text(f"Party: {g.party_gold()} gold", (x2 + w2, y), "body", DIM, "right")
+            yy = y + 28
+            rows = g.portal_rows()
+            if not rows:
+                self.paragraph("No other portal answers yet. Walk to another city and touch its portal.", x2, yy, w2, "body", DIM)
+            for r in rows[:max(1, (area.bottom - yy - 50) // 44)]:
+                row = pygame.Rect(x2, yy, w2, 42)
+                self.list_row(row, False, lambda _pos, city=r["id"]: g.jump(city))
+                self.text(r["name"], (row.x + 6, row.y + 3), "bold", TEXT if r["affordable"] else DIM, max_width=w2 - 110)
+                self.text(f"{r['toll']} gold", (row.right - 6, row.y + 3), "body",
+                          ACCENT if r["affordable"] else (150, 70, 60), "right")
+                known = "touched before" if r["attuned"] else "by treaty, double toll"
+                self.text(f"{r['realm']}, {r['distance']:.0f} tiles away, {known}", (row.x + 6, row.y + 22), "small", DIM,
+                          max_width=w2 - 12)
+                yy += 44
+            self.paragraph("A jump takes ten minutes and the toll pays for the whole party. Arriving touches the portal there.",
                            x2, yy + 6, w2, "small", DIM)
             return
         shop = g.town_shop()

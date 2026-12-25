@@ -113,7 +113,7 @@ def test_far_cells_go_to_sleep(game):
     game.creatures_in_cell(home)
     for k in range(1, ACTIVE_CELLS + 1):
         game.creatures_in_cell((home[0] + k, home[1]))
-    assert len(game._cells) == ACTIVE_CELLS == len(game.sim.cells) and home in game._cells
+    assert len(game.frontier.awake) == ACTIVE_CELLS == len(game.sim.cells) and game.frontier.is_awake(home)
 
 
 def test_travel_on_the_world_map(game, world):
@@ -536,3 +536,50 @@ def test_settlement_is_on_the_map_and_buildings_are_entered_on_foot(game):
         assert game.town is town and game.town_service == "inn" and game.inside == "inn"
         game.leave_town()
         assert game.town is None and game.move(0, 0) and game.town is None       # standing inside does not reopen it
+
+
+def test_walking_into_a_new_cell_calculates_it(game):
+    side = game.cfg.embark_size * game.cfg.chunk_size
+    home = game.cell_of(game.x, game.y)
+    assert game.cell_levels[home] == game.cfg.start_level
+    game.grace = 10 ** 6
+    step = next(d for d in ((1, 0), (-1, 0), (0, 1), (0, -1))
+                if all(game.walkable(game.x + d[0] * k, game.y + d[1] * k) for k in range(1, side)))
+    for _ in range(side):
+        game.grace = 10 ** 6
+        if game.cell_of(game.x, game.y) != home or game.busy:
+            break
+        game.move(*step)
+    if game.busy:
+        pytest.skip("something came in the way")
+    cell = game.frontier.cell_of(game.x, game.y)
+    assert cell != home and any(r.cell == cell for r in game.frontier.explored)
+    assert any("unexplored" in line or "enters" in line for line in game.log[-3:])
+    assert game.cell_levels[cell] >= game.cfg.start_level and game.danger_level() > 0
+
+
+def test_portal_lists_destinations_and_jumps(world):
+    from gameui.game import Game
+
+    city = next((s for s in world.sites if getattr(s, "rank", "") == "city" and s.ruined is None), None)
+    if city is None:
+        pytest.skip("no city in this world")
+    game = Game(world, start_tile=(city.x, city.y))
+    game.open_town()
+    assert game.town.portal and game.portal_here() is not None
+    game.open_portal()
+    assert game.town_service == "portal" and game.portal_here().attuned
+    rows = game.portal_rows()
+    if not rows:
+        pytest.skip("only one portal in this world")
+    for m in game.rpg.members:
+        m.gold = 500
+    gold, clock = game.party_gold(), game.minutes
+    game.jump(rows[0]["id"])
+    there = world.sites[rows[0]["id"]]
+    assert game.town is None and game.tile_xy == (there.x, there.y)
+    assert game.party_gold() == gold - rows[0]["toll"] and game.minutes == clock + 10
+    assert game.frontier.cell_of(game.x, game.y) in [r.cell for r in game.frontier.explored]
+    game.open_town()
+    game.open_portal()
+    assert any(r["id"] == city.id and r["attuned"] for r in game.portal_rows())       # the way back is open
