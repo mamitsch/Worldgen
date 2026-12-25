@@ -482,27 +482,92 @@ def test_mana_returns_by_starting_class_outside_a_good_bed(party):
 # ----------------------------------------------------- death and defeat ----
 def test_temple_raises_the_dead_for_gold(party):
     from worldgen.play import Temple
-    town, village = services_for(None, place("town")), services_for(None, place("village"))
+    town, village = services_for(None, place("town"), GameClock()), services_for(None, place("village"))
     assert isinstance(town.temple, Temple) and services_for(None, place("city")).temple and village.temple is None
     assert any(r["service"] == "temple" for r in town.listing())
     pip = party.members[3]
     with pytest.raises(ShopError, match="alive"):
         town.temple.raise_dead(party, pip)
+    prices = []
+    for pip.level in (1, 3, 5, 6, 12):
+        prices.append(town.temple.price(pip))
+    assert prices == [40, 120, 200, 600, 1200]
     pip.level = 3
     pip.die()
     vit = pip.attributes["vit"]
-    assert town.temple.listing(party) == [
-        {"index": 3, "name": "Pip", "level": 3, "price": 300, "affordable": True}]
     for m in party.members:
-        m.gold = 90
+        m.gold = 40
+    row = town.temple.listing(party)[0]
+    assert (row["index"], row["price"], row["affordable"], row["charity"]) == (3, 120, True, False)
     r = town.temple.raise_dead(party, pip)
     assert pip.alive and pip.hp >= pip.max_hp // 2 and pip.attributes["vit"] == vit - 1
-    assert r.gold == 300 == sum(r.shares.values()) and total_gold(party) == 60
+    assert r.gold == 120 == sum(r.shares.values()) and total_gold(party) == 40
+
+
+def test_temple_helps_a_broke_party_every_few_days(party):
+    clock = GameClock()
+    temple = services_for(None, place("town"), clock).temple
+    ol, pip = party.members[2], party.members[3]
+    for m in party.members:
+        m.gold = 1
+    ol.die()
     pip.die()
-    assert not town.temple.listing(party)[0]["affordable"]
-    with pytest.raises(ShopError, match="costs 300"):
-        town.temple.raise_dead(party, pip)
-    assert not pip.alive and total_gold(party) == 60
+    row = temple.listing(party)[0]
+    assert row["charity"] and row["affordable"] and row["price"] == 4 and row["full_price"] == 40
+    r = temple.raise_dead(party, ol)
+    assert ol.alive and r.gold == 4 and total_gold(party) == 0 and "pity" in r.text
+    row = temple.listing(party)[0]
+    assert not row["charity"] and not row["affordable"] and row["price"] == 40
+    clock.advance_hours(47)
+    with pytest.raises(ShopError, match="in 2 days"):
+        temple.raise_dead(party, pip)
+    clock.alms_after = GameClock.from_dict(clock.to_dict()).alms_after        # survives saving
+    clock.advance_hours(25)
+    assert temple.raise_dead(party, pip).gold == 0 and pip.alive
+
+
+def test_a_lost_fight_does_not_raise_those_who_were_dead_before(world, party):
+    from worldgen.play import defeat
+    from worldgen.rpg import encounter_from_creatures
+    book = ServiceBook(world, GameClock())
+    pip = party.members[3]
+    pip.die()
+    encounter_from_creatures(party, ["orc"], seed=1)
+    for m in party.members:
+        m.die()
+    d = defeat(party, book, tile=(0, 0))
+    assert d.still_dead == ["Pip"] and not pip.alive and len(d.raised) == 3
+    assert all(m.alive for m in party.members[:3]) and any("Pip" in line for line in d.log)
+    pip.revive(5)
+    encounter_from_creatures(party, ["orc"], seed=2)
+    for m in party.members:
+        m.die()
+    assert len(defeat(party, book, tile=(0, 0)).raised) == 4 and pip.alive
+
+
+def test_purses_limit_what_a_day_of_selling_brings(party):
+    from worldgen.play.shops import PURSE, PURSE_PER_DAY
+    clock = GameClock()
+    shop = services_for(None, place("city"), clock).shop("armor")
+    a = party.members[0]
+    a.attributes["per"] = 10
+    dear = max((i for i in ITEMS if shop_kind_of(i) == "armor"), key=lambda i: i.value)
+    plate = item("plate_mail")
+    assert shop.offer(dear, a) <= PURSE[3] and shop.offer(plate, a) == plate.value // 2
+    for _ in range(12):
+        a.give(plate)
+    sold = 0
+    for day in range(4):
+        while True:
+            try:
+                sold += shop.sell(party, a, "plate_mail").gold
+            except ShopError:
+                break
+        clock.advance(24 * 60)
+    assert PURSE[3] <= sold <= PURSE[3] + 3 * PURSE_PER_DAY[3]
+    clock.advance(10 * 24 * 60)
+    shop.refresh()
+    assert shop.gold == PURSE[3]
 
 
 def test_defeat_brings_the_party_to_the_last_settlement_for_half_its_gold(world, party):
@@ -564,7 +629,7 @@ def test_at_most_one_ambush_per_night_and_about_even_odds_at_worst(world, party)
             hit += 1
             again = camp(party, c, hours=r.remaining_hours, danger=20, world=world, tile=tile, rng=random.Random(i))
             assert not again.interrupted and r.hours + again.hours == 8
-    assert 160 < hit < 240
+    assert 120 < hit < 200                                    # at most 40 % of the nights
 
 
 def test_shop_shows_what_the_party_can_afford_together(party):

@@ -225,7 +225,8 @@ def services_for(world, settlement, clock: GameClock | None = None) -> Services:
         out.shops.append(shop)
     if tier >= TOWN:
         rng = py_rng(seed, "temple")
-        out.temple = Temple(f"{sid}:temple", f"the Temple of {name}", tier, _keeper(world, race, rng), race, sid)
+        out.temple = Temple(f"{sid}:temple", f"the Temple of {name}", tier, _keeper(world, race, rng), race, sid,
+                            clock=clock)
         _place(out.temple, built.get("temple"))
     out.portal = tier == CITY if not built else "portal" in built
     if "portal" in built:
@@ -306,9 +307,7 @@ class ServiceBook:
 
     def load(self, data: dict) -> None:
         """Restore clock and shelves from ``to_dict``; shops are rebuilt from the world first."""
-        clock = data.get("clock", {})
-        self.clock.minutes = int(clock.get("minutes", self.clock.minutes))
-        self.clock.quiet_until = int(clock.get("quiet_until", 0))
+        self.clock.load(data.get("clock", {}))
         self.last_visit = data.get("last_visit")
         for shop_id, state in data.get("shops", {}).items():
             sid = state.get("settlement")

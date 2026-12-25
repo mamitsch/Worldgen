@@ -154,6 +154,8 @@ class Encounter:
         self.party = Side("party", [g for g in (front, back) if g])
         self.monsters = Side("monsters", [g for g in monsters if g])
         self.members = members
+        for m in members:
+            m.long_dead = not m.alive           # a lost fight brings back only those who fell in it
         self.round_no = 0
         self.events: list[Event] = []
         self.winner: str | None = None
