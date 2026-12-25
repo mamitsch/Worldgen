@@ -267,7 +267,14 @@ book.to_dict(); book.load(data, party)      # Spielstand
 - **Geheimtüren** sehen wie Wand aus, bis jemand sie im Vorbeigehen oder beim Suchen findet (Scouting). Dahinter liegt
   immer eine Truhe. Kein Pflichtweg führt durch eine Geheimtür oder ein Schloss.
 - **Fallen** liegen in Gängen und in Truhen: Pfeile, Gruben, Klingen, Gas, Flammen, Alarm, Teleporter, Manaraub.
-  Scouting bemerkt sie, Skulduggery entschärft sie und öffnet Schlösser; Gewalt geht auch, löst aber die Falle aus.
+- **Fertigkeiten.** Scouting findet Geheimtüren und bemerkt Bodenfallen, bevor sie auslösen; Diebe, Barden und Ninjas
+  bemerken Fallen auch mit Skulduggery. Skulduggery untersucht Truhen (wer patzt, nennt eine falsche Falle), entschärft Fallen und
+  öffnet Schlösser an Türen und Truhen. Ein Fertigkeitspunkt ist ein Prozent; dazu kommen 25 für eine Hauptfertigkeit der
+  Klasse oder 12, wenn die Klasse sie lernen kann, das Attribut und zwei je Stufe. Wer beim Entschärfen weit danebenliegt, löst die
+  Falle aus. `delve.odds(aktion)` nennt die Chance jeder Figur.
+- **Gewalt.** Schlösser lassen sich mit Stärke aufbrechen. Das löst die Falle einer Truhe aus und macht an Türen Lärm.
+- **Zauber.** `delve.spells()` und `delve.cast(figur, zauber, macht)`: Knock-Knock öffnet Schlösser, Divine Trap nennt
+  die Falle einer Truhe und irrt nie, Detect Secret zeigt Geheimtüren und Fallen in der Nähe, Levitate trägt über Gruben.
 - **Brunnen** heilen, füllen Zauberpunkte oder Ausdauer auf, reinigen, vergiften oder schläfern ein. Was einer tut, zeigt
   erst der erste Schluck; nach drei bis sechs Schlucken ist er trocken.
 
