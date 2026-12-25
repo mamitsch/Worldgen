@@ -90,7 +90,7 @@ def test_creatures_come_from_the_generated_cell_and_then_roam(game, world):
     e = game.cfg.embark_size
     cell = game.cell_of(game.x, game.y)
     shown = game.creatures_in_cell(cell)
-    area = world.area(cell[0] * e, cell[1] * e, e, e, level=game.cfg.start_level)
+    area = world.area(cell[0] * e, cell[1] * e, e, e, level=game.cfg.start_level, haven=game.frontier.haven)
     assert set(shown) == {(c.x, c.y) for c in area.creatures if c.layer == 0}
     assert game.cell_levels == {cell: game.cfg.start_level}
     if shown:
