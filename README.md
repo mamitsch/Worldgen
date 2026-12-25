@@ -392,8 +392,9 @@ use_item_outside_combat(vi, "heal_potion")           # Trank oder Schriftrolle i
 Karma, höchstens 18). Jedes Volk hat Startwerte, die Klasse verlangt Mindestwerte, die Lücke füllen die
 gewürfelten Bonuspunkte. Die elf Wizardry-Völker haben Startwerte und Resistenzen aus den Spielen (nach
 der FAQ von Stephen S. Lee), die übrigen elf (Goblins, Kobolde, T'Rang, Umpani, Rattkin ...) eigene Werte
-im selben Rahmen. Frauen starten wie im Original mit 2 Stärke weniger und je 1 Persönlichkeit und Karma
-mehr (`Rules.sex_modifiers`, abschaltbar). Beim Aufstieg gibt es Trefferpunkte nach den Würfeln der Klasse
+im selben Rahmen. Das Geschlecht ändert nichts an Werten oder Klassenwahl; die Regeln des Originals (Frauen 2 Stärke
+weniger, je 1 Persönlichkeit und Karma mehr, Walküre nur weiblich) liegen abgeschaltet in
+`Rules.sex_modifiers` und `Rules.valkyrie_female_only`. Beim Aufstieg gibt es Trefferpunkte nach den Würfeln der Klasse
 (Kämpfer 1W5+5, Magier 1W3 ...) plus Vitalität ab 15, ein bis zwei Attributszuwächse, 4+1W6 Skillpunkte,
 neue Zauber und Zauberpunkte je Reich. Jede Figur hat eine verdeckte Fehlchance, die bei 100 beginnt und
 bis Stufe 20 je Aufstieg um den Würfel der Klasse sinkt (Zauberer 1W3, Kämpfer 1W4+1, Samurai und Ninja

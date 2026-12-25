@@ -539,7 +539,7 @@ class Character(Actor):
 
     @property
     def rules_sex_locked(self) -> bool:
-        return getattr(self.rules, "valkyrie_female_only", True)
+        return self.rules.valkyrie_female_only
 
     def change_class(self, cls: str) -> None:
         """Wizardry's profession change: back to level 1 with the new class's minimum
@@ -765,7 +765,7 @@ def create_character(name: str, race: str, cls: str, sex: str = "female", seed=N
     rng = rng or py_rng("character", name, race, cls, sex, seed if seed is not None else 0)
     c = character_class(cls)
     prof = race_profile(race)
-    if c.sex and getattr(rules, "valkyrie_female_only", True) and sex != c.sex:
+    if c.sex and rules.valkyrie_female_only and sex != c.sex:
         raise ValueError(f"only {c.sex} characters can become a {c.name}")
     need = points_needed(race, cls, sex, rules)
     if bonus is None:

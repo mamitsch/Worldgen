@@ -34,7 +34,7 @@ class CharacterClass:
     skills: tuple[str, ...] = ()        # skills the class may learn (besides the common ones)
     primary: tuple[str, ...] = ()       # attributes that grow fastest, skills trained first
     abilities: tuple[str, ...] = ()
-    sex: str | None = None              # Wizardry's Valkyrie is female only
+    sex: str | None = None              # Wizardry's Valkyrie is female only; applies when Rules.valkyrie_female_only
     # abilities understood by the engine:
     #   critical      can kill with one blow (Kirijutsu)
     #   hide          can hide in combat (Ninjutsu) and strike from the shadows
