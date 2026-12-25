@@ -526,6 +526,40 @@ Plan und Architektur stehen im Dokument "Weltgenerator: Plan und Architektur".
 
 Zahlen in `LEVELS`, `HEADS` und `DangerRules`.
 
+## Festungen
+
+Jenseits der Gefahrenstufe 3 siedelt niemand mehr. Damit Gruppen dort eine Basis haben, steht bei jedem Herz ab
+Stufe 5 eine Festung (`stages/strongholds.py`, `Site.kind == "stronghold"`), höchstens 3,5 Kacheln entfernt und in Land ab
+Stufe 4. Nahe Herzen teilen sich eine; ein Herz der Stufe 5 mitten zwischen Dörfern hat keine. Jede bietet Gasthaus,
+vier Läden, Tempel und Wegstein. Auf der Weltkarte ist sie ein kleiner Zinnenturm.
+
+```python
+from worldgen.play import Strongholds
+keeps = Strongholds(world, clock)       # Zahlen in StrongholdRules
+keeps.arrive(tile)                      # nach jedem Schritt in eine andere Kachel
+clock.subscribe(lambda c, m: keeps.tick())
+keeps.admit(site_id)                    # ShopError mit Begründung, wenn die Tore zu sind
+keeps.used(site_id)                     # nach einer Dienstleistung: das Versprechen, sie zu verteidigen
+keeps.beaten(tile, "land")              # gewonnener Kampf: "land", "dungeon" oder "boss"
+fight = keeps.wave(site_id, party)      # nächste Welle als Encounter, danach keeps.after_wave(...)
+keeps.report(site_id)                   # alles für die Anzeige
+```
+
+* **Druck**: Im Umkreis von 3 Kacheln sammeln sich Monster, 8 Punkte am Tag. Ein Rudel im Freien nimmt 6 weg, ein
+  Kampf im Dungeon 1, ein Boss 15. Bei 100 bricht ein Heer auf und wird zwei Tage vorher angekündigt.
+* **Versprechen**: Wer schläft, handelt oder heilen lässt, schuldet der Festung sieben Tage lang die Verteidigung. Bricht in
+  dieser Zeit ein Heer auf, ist sie Pflicht.
+* **Belagerung**: Ist das Heer da, schließen die Dienste. Die Gruppe hat 24 Stunden, um 3 bis 5 Wellen zu schlagen. Die
+  letzte führt ein Kriegsherr. Zwischen zwei Wellen heilen die Heiler 35 %, länger als zwei Stunden wartet keine.
+* **Ruf** von -100 bis 100: Verteidigt +20, zurückerobert +30, Wort gebrochen -30. Ab -50 bleiben die Tore zu, ab 40 sind die
+  Betten frei. Geräumte Rudel in der Nähe heben schlechten Ruf langsam bis 0. Der Wegstein bleibt immer offen.
+* **Fall**: Zwei Heere hintereinander ohne Hilfe, und die Festung fällt. Die Gruppe kann sie zurückerobern, sonst tut es
+  das Reich nach 30 Tagen.
+
+Eine Festung lebt erst, wenn die Gruppe ihr zum ersten Mal nahe kommt. Ältere Spielstände laden weiter und bekommen die
+Festungen dazu. Gemessen mit Gruppen aus simulierten Laufbahnen, die der Autopilot ohne Flucht und Tränke spielt: Auf der
+Stufe des Landes gewinnen etwa 60 bis 70 % die ganze Verteidigung, vier Stufen darüber etwa 80 bis 100 %.
+
 ## Fauna und Monsterstufe
 
 - **Kreaturen.** Jede Art hat eine Stufe von 1 (Hase, Bubbly Slime) bis 20 (Bronzekoloss), Lebensräume

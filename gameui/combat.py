@@ -83,11 +83,11 @@ class Battle:
         self.indoors = False                              # fought in a dungeon: no sky, no placed creatures
 
     @classmethod
-    def of(cls, party: "rpg.Party", enc) -> "Battle":
-        """A battle over an encounter somebody else has set up, such as a dungeon."""
+    def of(cls, party: "rpg.Party", enc, indoors: bool = True) -> "Battle":
+        """A battle over an encounter somebody else has set up, such as a dungeon or a siege."""
         b = cls.__new__(cls)
         enc.award_xp = False                              # the game hands it out, so levels wait for their screen
-        b.party, b.enc, b.sources, b.orders, b.pending, b.indoors = party, enc, {}, {}, None, True
+        b.party, b.enc, b.sources, b.orders, b.pending, b.indoors = party, enc, {}, {}, None, indoors
         return b
 
     # -------------------------------------------------------------- state ----
