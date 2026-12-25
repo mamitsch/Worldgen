@@ -551,6 +551,8 @@ class Encounter:
     def _armour(actor: Actor, target: Actor) -> float:
         """How well armoured the target is against this attacker, in points of armour class below 10."""
         v = 10 - target.armor_class()
+        if v > DEFAULT_RULES.armour_full:
+            v = (v + DEFAULT_RULES.armour_full) / 2
         return v * 2 / 3 if v > 0 and actor.higher_dao == "sharpness" else v
 
     def penetrate_chance(self, actor: Actor, target: Actor, prof: AttackProfile, mode: str | None = None) -> int:

@@ -143,11 +143,12 @@ def cast(caster: Actor, spell: Spell, power: int, targets: list[Actor], rng, rul
     ev.append(Event("cast", caster, None, power, f"{caster.name} casts {spell.name}" + (f" (power {power})" if power > 1 else "") + ".", spell.key))
     kind = spell.kind
     mods = caster.spell_mods(spell)
+    worn = 1 + caster.worn_mod("spell_power") / 100 if caster.is_character and not free else 1.0      # runes of Power
 
     if kind in ("damage", "drain"):
         dice = Dice.parse(p["dice"])
         strength = mods.get("damage", 1) * (mods.get("single", 1) if spell.target == "one" else 1)
-        strength *= BOOK_POWER if not free and _family_legend(caster, spell) > 1 else 1
+        strength *= worn * BOOK_POWER if not free and _family_legend(caster, spell) > 1 else 1
         pierce = mods.get("pierce", 1) if spell.target == "one" or "damage" in mods else 1
         for t in list(targets) + list(splash):
             if not t.alive:
@@ -209,7 +210,7 @@ def cast(caster: Actor, spell: Spell, power: int, targets: list[Actor], rng, rul
 
     elif kind == "heal":
         dice = Dice.parse(p["dice"])
-        strength = mods.get("heal", 1) * (BOOK_POWER if not free and _family_legend(caster, spell) > 1 else 1)
+        strength = worn * mods.get("heal", 1) * (BOOK_POWER if not free and _family_legend(caster, spell) > 1 else 1)
         for t in targets:
             n = t.heal(round(dice.roll(rng, power) * strength))
             if t.alive:
@@ -361,7 +362,7 @@ def read_chance(user, spell: Spell) -> int:
 def item_power(user, it, rules: Rules = DEFAULT_RULES) -> int:
     """The power level of an item's spell; a Divine reader, player or invoker draws more from it."""
     skill = {"scroll": "scribe", "instrument": "music", "wand": "artifacts"}.get(it.kind, "")
-    return min(rules.max_power, it.power + ITEM_POWER) if user.legend(skill) > 1 else it.power
+    return max(it.power, min(rules.max_power, it.power + ITEM_POWER)) if user.legend(skill) > 1 else it.power
 
 
 def wear_out(user, it, rng, ev: list) -> None:

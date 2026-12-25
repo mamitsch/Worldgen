@@ -6,6 +6,8 @@ kobolds a few coins and now and then a potion or a handful of arrows, a demon
 may drop an enchanted blade, and a dragon sleeps on a hoard. Every item has a
 ``level`` (see ``items``); a drop is picked near the monster's level, with a
 small chance of something well above it, and a smaller one of a cursed piece.
+Above level 20, where the catalogue ends, weapons and armour are made pieces (see ``forge``).
+Beasts also leave hides and creatures of magic essence, the materials of the crafts.
 
     drop = roll_loot(fallen_monsters, rng)      # Loot(gold, [(Item, count), ...])
     chest = treasure_chest(level=6, rng=rng)
@@ -15,8 +17,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from ..data.reagents import GRADES, grade_at, of_grade, pick_grade
 from ..data.trophies import carries_purse
-from .items import ITEMS, TROPHY_OF, Item
+from .forge import find_gear, find_jewel
+from .items import ITEM_BY_KEY, ITEMS, TROPHY_OF, Item
 
 # how often each kind of item turns up
 KIND_WEIGHTS = {"potion": 28, "ammo": 14, "weapon": 14, "armor": 12, "scroll": 10, "bomb": 8, "accessory": 4,
@@ -25,6 +29,11 @@ ITEM_CHANCE_BASE, ITEM_CHANCE_PER_LEVEL, ITEM_CHANCE_MAX = 15, 2, 50   # percent
 MAX_ITEMS_PER_FIGHT = 4                                                # a dragon's hoard comes on top
 JACKPOT_CHANCE = 0.05                                                  # a find 3 to 6 levels above its place
 TROPHY_CHANCE = 80                                                     # percent per fallen beast; else it is spoilt
+TOP_LEVEL = 50                                                         # highest level of a find
+MADE_FROM, MADE_SHARE = 21, 0.25                                       # so many finds of this level and more are made pieces: most the party makes itself
+RUNED_SHARE = 0.5                                                      # ... rings and amulets this often carry a rune
+HIDE_CHANCE, ESSENCE_CHANCE = 20, 25                                   # percent per fallen creature that has it
+_ESSENCE_KINDS = frozenset({"undead", "demon", "elemental", "construct", "illusion", "dragon"})
 CURSED_WEIGHT = 0.4                                                    # cursed pieces are rarer than honest ones
 
 
@@ -46,21 +55,26 @@ def stack_name(it: Item, n: int = 1) -> str:
 
 
 def random_item(level: int, rng, kinds=None, cursed: bool = True) -> tuple[Item, int]:
-    """One find suited to ``level`` (1..20): the item and how many pieces of it.
+    """One find suited to ``level`` (1..50): the item and how many pieces of it.
 
     ``kinds`` limits the choice (a tuple of item kinds); ``cursed=False`` leaves cursed things out."""
     level = max(1, int(level))
     target = level + rng.choice((-3, -2, -1, -1, 0, 0, 0, 1, 1, 2))
     if rng.random() < JACKPOT_CHANCE:
         target = level + rng.randint(3, 6)
-    target = max(1, min(20, target))
+    target = max(1, min(TOP_LEVEL, target))
     weights = {k: w for k, w in KIND_WEIGHTS.items() if kinds is None or k in kinds}
     if not weights:
         raise ValueError(f"no such item kinds: {kinds!r}")
     for _ in range(8):
         kind = rng.choices(list(weights), list(weights.values()))[0]
+        if target >= MADE_FROM:
+            if kind in ("weapon", "armor", "shield") and rng.random() < MADE_SHARE:
+                return find_gear(target, rng, (kind,)), 1
+            if kind == "accessory" and rng.random() < RUNED_SHARE:
+                return find_jewel(target, rng), 1
         # gear far below the level is junk nobody picks up; potions and ammunition stay welcome
-        floor = 1 if kind in ("potion", "ammo", "bomb", "scroll") else max(1, target - 6)
+        floor = 1 if kind in ("potion", "ammo", "bomb", "scroll") else max(1, min(20, target) - 6)
         pool = [i for i in ITEMS if i.kind == kind and floor <= i.level <= target and (cursed or not i.cursed)]
         if pool:
             break
@@ -112,7 +126,36 @@ def roll_loot(fallen, rng, items: bool = True) -> Loot:
                     ITEM_CHANCE_MAX, ITEM_CHANCE_BASE + ITEM_CHANCE_PER_LEVEL * m.level):
                 found.append(random_item(m.level, rng))
         found += hoard
+        found += _materials(fallen, rng)
     return Loot(gold, _merge(found + trophies))
+
+
+def _materials(fallen, rng) -> list:
+    """Hides of beasts and the essence of magic creatures, of the grade of their level. Bosses leave more."""
+    out = []
+    for m in fallen:
+        trophy = TROPHY_OF.get(getattr(getattr(m, "template", m), "key", ""))
+        great = 3 if getattr(m, "deathless", False) else 1
+        dragon = "dragon" in m.kinds
+        if (dragon or trophy is not None and trophy.trade == "armor") and rng.randint(1, 100) <= HIDE_CHANCE * great:
+            out.append((ITEM_BY_KEY[of_grade("hide", pick_grade(m.level, rng))], great + 2 * dragon))
+        if (great > 1 or _ESSENCE_KINDS & set(m.kinds) or trophy is not None and trophy.trade == "magic") \
+                and rng.randint(1, 100) <= ESSENCE_CHANCE * great:
+            out.append((ITEM_BY_KEY[of_grade("essence", pick_grade(m.level, rng))], great + dragon))
+    return out
+
+
+def random_material(level: int, rng, families=("ore", "hide", "herb", "essence", "gem")) -> tuple[Item, int]:
+    """A few pieces of a material that a place of this level holds."""
+    family = rng.choice(families)
+    if family == "gem":
+        return ITEM_BY_KEY["precious_gem" if level >= 20 and rng.random() < 0.5 else "gemstone"], rng.randint(1, 2)
+    grade = pick_grade(level, rng)
+    if family == "ore" and rng.random() < 0.35:                 # what the better metals are worked with
+        extra = [k for k in ("coal", "iron_ore", "silver_ore", "gold_ore", "brimstone", "saltpeter", "star_iron_ore", "adamantine_ore")
+                 if ITEM_BY_KEY[k].level < max(4, GRADES[grade_at(level) - 1].level)]
+        return ITEM_BY_KEY[rng.choice(extra)], rng.randint(2, 5)
+    return ITEM_BY_KEY[of_grade(family, grade)], rng.randint(2, 4)
 
 
 def treasure_chest(level: int, rng, rich: float = 1.0) -> Loot:
@@ -121,6 +164,7 @@ def treasure_chest(level: int, rng, rich: float = 1.0) -> Loot:
     gold = int(level * rng.randint(15, 40) * rich)
     items = [random_item(level, rng) for _ in range(rng.randint(1, 3))]
     items.append(random_item(level + 2, rng, kinds=("weapon", "armor", "shield", "accessory", "wand"), cursed=False))
+    items.append(random_material(level, rng))
     return Loot(gold, _merge(items))
 
 

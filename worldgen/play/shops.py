@@ -47,7 +47,7 @@ def is_stackable(it) -> bool:
 
 def shop_kind_of(it) -> str:
     """Which kind of shop deals in an item."""
-    if it.kind == "trophy":
+    if it.kind in ("trophy", "material"):
         return it.trade or "general"
     if getattr(it, "magical", False) or it.kind in ("scroll", "wand", "accessory", "instrument"):
         return "magic"

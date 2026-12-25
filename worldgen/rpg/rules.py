@@ -130,6 +130,8 @@ class Rules:
     # to penetrate: the second roll of every swing (formula is this engine's own)
     penetrate_per_ac: float = 1.5
     penetrate_min: int = 35
+    armour_full: int = 50                   # points of armour (10 minus armour class) that count in full; beyond, half:
+    #                                         no gear makes a target untouchable
     sex_modifiers: bool = False             # Wizardry VI/VII: women -2 strength, +1 personality, +1 karma; off by choice
     to_hit_min: int = 5
     to_hit_max: int = 97

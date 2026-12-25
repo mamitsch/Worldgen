@@ -14,7 +14,7 @@ from ..core import py_rng
 from . import rules as R
 from .actor import Actor, AttackProfile
 from .branches import BRANCH_BY_KEY, Branch, branches_of
-from .classes import CLASS_BY_KEY, CharacterClass, character_class
+from .classes import CLASS_BY_KEY, CRAFT_TALENTS, CharacterClass, character_class
 from .dao import (CHANGE_PRICE, ELEMENT_BY_KEY, ELEMENT_LEVEL, ELEMENTS, PATH_BY_KEY, PATH_DISCOUNT, PATH_LEVEL,
                   PATH_PRACTICE, PATHS, WEAK_ROOT_PRACTICE, HIGHER_BY_PAIR, HIGHER_DAOS, Element, HigherDao, Path,
                   merge_mods, roll_roots)
@@ -22,7 +22,7 @@ from .items import ITEM_BY_KEY, SLOTS, STARTING_KIT, STARTING_STACKS, Item, item
 from .legends import LEGENDS
 from .races import RaceProfile, profile as race_profile
 from .rules import ATTRIBUTES, DEFAULT_RULES, REALMS, Dice, Rules, clamp, stat_bonus
-from .skills import FAMILIES, PERSONAL_SKILL_LEVEL, SKILL_BY_KEY, SKILLS
+from .skills import CRAFT_SKILLS, FAMILIES, PERSONAL_SKILL_LEVEL, SKILL_BY_KEY, SKILLS
 from .spells import SPELL_BY_KEY, SPELLBOOKS, Spell, families_of, spell as get_spell, spells_of
 from .tiers import (EXPERT, GRANDMASTER, HIDE_AND_STRIKE, IN_COMBAT, LEGENDARY, MASTER, STEALTH_START, TIERS, Tier,
                     tier_for)
@@ -164,7 +164,12 @@ class Character(Actor):
 
     def worn_mod(self, key: str) -> int:
         """Sum of a modifier (``str``, ``resist_fire``, ``regen``, ``ac`` ...) over everything worn."""
-        return sum(v for it in self.equipment.values() if it and it.mods for k, v in it.mods if k == key)
+        total, runes = 0, []
+        for it in self.equipment.values():
+            if it and it.mods:
+                total += sum(v for k, v in it.mods if k == key)
+                runes += [v for k, v in it.rune if k == key]
+        return total - sum(runes) + max(runes) if len(runes) > 1 else total       # of the same rune only the strongest counts
 
     # ------------------------------------------------------------------ armour
     @property
@@ -520,11 +525,11 @@ class Character(Actor):
         return t
 
     def tier_price(self, skill: str) -> int:
-        """Level-up points for the next tier: spell families cost half, skills of the character's path a fifth less."""
+        """Level-up points for the next tier: spell families and crafts cost half, skills of the character's path a fifth less."""
         t = self.next_tier(skill)
         if t is None:
             return 0
-        return math.ceil(t.price * (self.rules.family_price if skill in FAMILIES else 1)
+        return math.ceil(t.price * (self.rules.family_price if skill in FAMILIES or skill in CRAFT_SKILLS else 1)
                          * (PATH_DISCOUNT if self.on_path(skill) else 1) - 1e-9)
 
     # --------------------------------------------------------------------- dao
@@ -667,7 +672,8 @@ class Character(Actor):
         if trainer and self.path is not None:
             self.insights |= {f"{t.key}:{s}" for t in TIERS[LEGENDARY:] if self.highest_level >= t.level
                               for s in PATH_BY_KEY[self.path].skills}
-        others = [s.key for s in SKILLS if s.by_study and self.may_learn(s.key) and s.key not in mine]
+        others = [s.key for s in SKILLS if s.by_study and self.may_learn(s.key) and s.key not in mine
+                  and s.key not in CRAFT_SKILLS]             # crafts are for the player to choose
         while True:
             for s in mine:
                 while self.tier_obstacle(s, trainer) is None:
@@ -1123,6 +1129,9 @@ def create_character(name: str, race: str, cls: str, sex: str = "female", seed=N
     for s in ("oratory",):
         if c.spellbooks and c.may_learn(s):
             ch.skills[s] = max(ch.skill(s), 5 + rng.randint(1, 6))
+    for known in (CRAFT_TALENTS.get(race, {}), CRAFT_TALENTS.get(cls, {})):
+        for s, v in known.items():
+            ch.skills[s] = ch.skill(s) + v
     # hit points, stamina
     ch.max_hp = ch.hp = ch._hp_gain(rng, first=True) + rules.starting_hp_bonus
     ch._lower_miss_chance(rng)

@@ -9,6 +9,7 @@
     night = town.inn.stay(party, clock, "room")           # safe, sleeps until morning
     night = camp(party, clock, world=world, tile=(tx, ty), danger=3)   # outside: may be ambushed
     supplies.portions(party), supplies.nights(party)       # what sleeping outside uses up, see supplies.py
+    gather.mine(...), gather.pick(...)        # ore and herbs for the crafts, see gather.py
     if night.ambush:
         fight = night.encounter(party)
 
@@ -20,7 +21,7 @@
     journey = Journey(world, party, clock, plan_route(world, tile, goal), frontier)   # days on the road, see travel.py
     stop = journey.go()                       # "encounter": fight, then go() again; "arrived": stop.tile
 """
-from . import supplies
+from . import gather, supplies
 from .clock import DAWN, DAY, DUSK, NIGHT, PHASES, GameClock
 from .explore import EXPLORE_RULES, CellRecord, Crossing, ExploreRules, Frontier
 from .rest import MANA_REGEN, REST_RULES, Ambush, RestResult, RestRules, ambush_chance, camp, mana_regen, sleep

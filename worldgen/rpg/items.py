@@ -5,8 +5,9 @@ follows from its skill list: who cannot learn Sword cannot use a sword.
 Armour comes in four weights; ``ARMOR_USERS`` says who may wear what.
 
 Every item has a ``kind`` (see ``KINDS``) to filter on, a ``value`` in gold
-(the price of one piece) and a ``level`` from 1 to 20 that says how deep into
-the game it belongs: loot tables and shop shelves pick by it.
+(the price of one piece) and a ``level`` that says how deep into
+the game it belongs: loot tables and shop shelves pick by it. The catalogue goes up to level 20; above that
+gear is made, by players or in the hoards of the deep, see ``forge``.
 
 Ammunition and thrown weapons are *stackable*: a character holds a count of
 them (``Character.ammo``) instead of single pieces, and shops sell them in
@@ -22,13 +23,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from ..data.reagents import MATERIALS
 from ..data.trophies import build as build_trophies
 from . import rules as R
 from .monsters import guess_size
 from .rules import Dice
 
 SLOTS = ("weapon", "offhand", "head", "torso", "legs", "hands", "feet", "cloak", "accessory", "accessory2")
-KINDS = ("weapon", "armor", "shield", "ammo", "accessory", "potion", "bomb", "scroll", "wand", "instrument", "trophy", "supply", "misc")
+KINDS = ("weapon", "armor", "shield", "ammo", "accessory", "potion", "bomb", "scroll", "wand", "instrument", "trophy", "material", "supply", "misc")
 AMMO_FAMILIES = ("arrow", "bolt", "stone", "shot")
 # item level by price, for items that do not state one
 _LEVEL_BY_VALUE = ((40, 1), (100, 2), (200, 3), (350, 4), (600, 6), (1000, 8), (1800, 10), (3500, 12),
@@ -80,9 +82,11 @@ class Item:
     mods: tuple = ()                # (("str", 1), ("resist_fire", 20), ("resist_all", 5), ("regen", 1)) while worn
     cursed: bool = False            # cannot be taken off until the curse is lifted
     effect: str | None = None       # use effect that is not a spell: "mana" restores 4 * power points per realm
-    trade: str | None = None        # trophies: the kind of shop that deals in it besides the general store
+    trade: str | None = None        # trophies and materials: the kind of shop that deals in it besides the general store
     breaks: int = 0                 # percent chance that a reusable item crumbles when used
-    level: int = 0                  # 1..20: how deep into the game it belongs; 0 = from the price
+    level: int = 0                  # 1..20, made gear up to 50: how deep into the game it belongs; 0 = from the price
+    base: str = ""                  # enchanted and made gear: key of the plain piece it was made from
+    rune: tuple = ()                # the part of ``mods`` that a rune gives; runes of a kind do not add up when worn
 
     def __post_init__(self):
         if self.level <= 0:
@@ -91,8 +95,8 @@ class Item:
 
     @property
     def stackable(self) -> bool:
-        """Held as a count, not as single pieces: ammunition, thrown weapons, trophies and supplies."""
-        return self.kind in ("ammo", "trophy", "supply") or self.skill == "throwing"
+        """Held as a count, not as single pieces: ammunition, thrown weapons, trophies, materials and supplies."""
+        return self.kind in ("ammo", "trophy", "material", "supply") or self.skill == "throwing"
 
     @property
     def magical(self) -> bool:
@@ -272,6 +276,16 @@ ITEMS: list[Item] = [
     _u("sane_mind_potion", "Potion of Sane Mind", "potion", "sane_mind", 2, 300),
     _u("haste_potion", "Potion of Haste", "potion", "haste", 2, 350),
     _u("resurrection_powder", "Resurrection Powder", "potion", "resurrection", 3, 2500),
+    # strong draughts: mixed, not sold
+    _u("superior_heal_potion", "Superior Heal Potion", "potion", "heal_wounds", 11, 900, level=16),
+    _u("supreme_heal_potion", "Supreme Heal Potion", "potion", "heal_wounds", 20, 2400, level=28),
+    _u("elixir_of_life", "Elixir of Life", "potion", "heal_wounds", 36, 6000, level=42),
+    _u("balm_of_the_company", "Balm of the Company", "potion", "healfull", 12, 4000, level=34),
+    Item("elixir_of_mana", "Elixir of Mana", "potion", None, 0.5, 4500, effect="mana", power=30, consumable=True, level=36,
+         description="restores 120 spell points in every realm"),
+    _u("draught_of_giants", "Draught of Giants", "potion", "superman", 3, 700, level=14),
+    _u("ironskin_draught", "Ironskin Draught", "potion", "armorplate", 4, 1100, level=20),
+    _u("draught_of_heroes", "Draught of Heroes", "potion", "bless", 5, 2600, level=30),
     # --- bombs and powders
     _u("fire_bomb", "Fire Bomb", "bomb", "fire_bomb", 1, 250),
     _u("stink_bomb", "Stink Bomb", "bomb", "stink_bomb", 1, 150),
@@ -279,6 +293,9 @@ ITEMS: list[Item] = [
     _u("ice_bomb", "Ice Bomb", "bomb", "iceball", 2, 450),
     _u("sneeze_powder", "Sneeze Powder", "bomb", "itching_skin", 2, 70),
     _u("holy_water", "Holy Water", "bomb", "dispel_undead", 2, 220),
+    _u("dragonfire_bomb", "Dragonfire Bomb", "bomb", "fire_bomb", 6, 1600, level=22),
+    _u("stormglass", "Stormglass", "bomb", "whirlwind", 9, 3200, level=34),
+    _u("star_bomb", "Star Bomb", "bomb", "nuclear_blast", 7, 7000, level=44),
     # --- scrolls
     _u("scroll_fireball", "Scroll of Fireball", "scroll", "fireball", 2, 300, weight=0.1),
     _u("scroll_sleep", "Scroll of Sleep", "scroll", "sleep", 2, 90, weight=0.1),
@@ -356,6 +373,8 @@ ITEMS += [
     _j("sages_circlet", "Sage's Circlet", 2000, (("int", 2),)),
     _j("holy_talisman", "Holy Talisman", 2000, (("pie", 2), ("resist_divine", 15))),
     _j("lucky_charm", "Lucky Charm", 600, (("kar", 2),)),
+    _j("silver_ring", "Silver Ring", 90, level=5),         # plain settings for the enchanter
+    _j("gold_amulet", "Gold Amulet", 260, level=10),
     # --- cursed: tempting numbers, a price to pay, and they will not come off
     _w("blade_of_frenzy", "Blade of Frenzy", "sword", "2d8+2", "swing", 6, 400, to_hit=10, bonus=2, cursed=True,
        mods=(("ac", 4), ("resist_mental", -30)), level=7),
@@ -371,7 +390,7 @@ ITEMS += [
 def _enchanted(base: Item, plus: int) -> Item:
     from dataclasses import replace
     return replace(base, key=f"{base.key}_plus{plus}", name=f"{base.name} +{plus}", bonus=plus,
-                   value=base.value * (2 + 2 * plus) + 150 * plus * plus, level=0,
+                   value=base.value * (2 + 2 * plus) + 150 * plus * plus, level=0, base=base.key,
                    description=f"enchanted, +{plus}")
 
 
@@ -384,12 +403,39 @@ TROPHY_OF = {species: Item(t.key, t.name, "trophy", None, t.weight, t.value, lev
                            description="a trophy of the hunt, worth its price to a trader")
              for species, t in build_trophies(guess_size).items()}
 ITEMS += TROPHY_OF.values()
-
+# --- materials: ores, hides, herbs, essences; what the crafts are worked with
+ITEMS += [Item(m.key, m.name, "material", None, m.weight, m.value, level=m.level, trade=m.trade, bundle=5,
+               description=m.text or f"{m.family}, for crafting") for m in MATERIALS]
 # --- supplies: one portion is what one sleeper needs for a night outside, see ``play/supplies.py``
 ITEMS.append(Item("supplies", "Supplies", "supply", None, 5, 2, bundle=6, level=1,
                   description="food, firewood and salve for one member of the party and one night outside an inn"))
-ITEM_BY_KEY = {i.key: i for i in ITEMS}
-assert len(ITEM_BY_KEY) == len(ITEMS), "duplicate item key"
+LISTED = {i.key: i for i in ITEMS}
+assert len(LISTED) == len(ITEMS), "duplicate item key"
+
+
+class _Catalogue(dict):
+    """Every item by its key. Made gear (see ``forge``) is built when its key is first asked for."""
+
+    def __missing__(self, key):
+        from .forge import build
+        it = self[key] = build(key)
+        return it
+
+    def get(self, key, default=None):
+        try:
+            return self[key]
+        except KeyError:
+            return default
+
+    def __contains__(self, key) -> bool:
+        try:
+            self[key]
+        except KeyError:
+            return False
+        return True
+
+
+ITEM_BY_KEY = _Catalogue(LISTED)
 
 # stacks handed out with the starting kit (and a sensible first purchase)
 STARTING_STACKS = {"arrow": 60, "quarrel": 30, "stone": 40, "powder_shot": 20, "throwing_knife": 8,
