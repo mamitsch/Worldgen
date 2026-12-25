@@ -321,15 +321,15 @@ def test_settlement_tiers():
     assert settlement_tier(old) == 3
     assert settlement_tier(SimpleNamespace(id=4, name="Mine", kind="mine", rank="", ruined=None)) == 0
     none = services_for(None, place("hamlet"))
-    assert none.inn is None and not none.shops and not none.portal
+    assert none.inn is None and not none.shops
 
 
 def test_services_by_size():
     village, town, city = (services_for(None, place(r)) for r in ("village", "town", "city"))
     assert [s.kind for s in village.shops] == ["general"] and village.inn.rooms == ("stable", "common")
-    assert len(town.shops) == 4 and "room" in town.inn.rooms and not town.portal
-    assert len(city.shops) == 6 and city.inn.rooms == CITY_ROOMS and city.portal
-    assert {r["service"] for r in city.listing()} >= {"inn", "shop_magic", "portal"}
+    assert len(town.shops) == 4 and "room" in town.inn.rooms
+    assert len(city.shops) == 6 and city.inn.rooms == CITY_ROOMS
+    assert {r["service"] for r in city.listing()} >= {"inn", "shop_magic", "temple"}
 
 
 def test_inn_stay_costs_gold_and_is_safe(party):

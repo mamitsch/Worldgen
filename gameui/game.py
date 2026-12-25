@@ -16,8 +16,8 @@ from worldgen.stages.biomes import Biome
 
 from . import combat
 from worldgen import rpg
-from worldgen.play import (Frontier, GameClock, Journey, PortalNetwork, ServiceBook, ShopError, TravelError, teachers_of, camp, defeat,
-                           plan_route, total_gold)
+from worldgen.play import (Frontier, GameClock, Journey, ServiceBook, ShopError, TravelError, Waystone, Waystones, teachers_of,
+                           camp, plan_route, total_gold)
 from worldgen.sim import LifeSim
 from worldgen.dungeon import DungeonBook, dungeon_sites, trial_site
 
@@ -88,8 +88,9 @@ class Game:
         self.clock = GameClock()                          # day 1, 08:00; everything that depends on time hangs on it
         self.book = ServiceBook(world, self.clock)        # inns and shops of the settlements
         self.town = None                                  # the settlement's services while the town screen is open
-        self.town_service = "inn"                         # "inn" or the id of a shop
+        self.town_service = "inn"                         # "inn", "stone", "temple", "school" or the id of a shop
         self.town_selling = False
+        self.stone: Waystone | None = None                # the stone in the wild whose screen is open
         self.log: list[str] = []
         self.cursor: tuple[int, int] | None = None        # voxel column last looked at
         self.world_cursor: tuple[int, int] | None = None  # world tile picked on the world map
@@ -109,6 +110,7 @@ class Game:
         self._nearest: tuple = (None, None)
         self._dungeon_tiles: dict | None = None
         self._announced: int | None = None
+        self._hummed: set[str] = set()                    # stones whose hum has been noticed
         self._town_gap: tuple = (None, None)
         self._awake: list = []
         self._by_cell: dict[tuple[int, int], dict] | None = None   # surface creatures by cell and column; None = stale
@@ -116,11 +118,10 @@ class Game:
         self.encounters = 0
         self.grace = 0                                    # steps during which nothing pounces
         self.game_id = uuid.uuid4().hex                   # tells the saves of different parties apart
-        self.owns_save = False                            # the save on disk is known to be this game's
+        self.has_save = False                             # a save of this party is on disk
         self._prepared: tuple | None = None               # where ``prepare`` last found nothing left to do
         self.on_wait = None                               # called with a line of text before a long calculation; set by the window
-        self.saver = None                                 # called to save by itself, after a rest; set by the window
-        self._save_due = False
+        self.fallen: str | None = None                    # when and where the whole party was beaten; the game is over then
         self.x, self.y = 0, 0
         if not place:
             return
@@ -133,22 +134,22 @@ class Game:
             self.say("Create your party: up to six characters.")
 
     def _new_land(self) -> None:
-        """Nobody has been anywhere yet: no cell calculated, no portal touched, no dungeon entered."""
+        """Nobody has been anywhere yet: no cell calculated, no waystone touched, no dungeon entered."""
         self.sim = LifeSim(self.world)                    # where the creatures are now; the generator only says who lives here
         self.frontier = Frontier(self.world, self.sim, self.clock)     # which cells are calculated, awake, and how dangerous
-        self.portals = PortalNetwork(self.world, self.clock, self.frontier)
+        self.stones = Waystones(self.world, self.clock, self.frontier)
         self.dungeons = DungeonBook(self.world, self.frontier, self.clock)
 
     def _set_out(self, tx: int, ty: int) -> None:
         """Begin the game in a world tile."""
         self.place_in_tile(tx, ty)
         self.frontier.start(self.x, self.y)                    # the home cell is the tame one
-        home = self.portals.in_tile(*self.tile_xy)
         town = self.town_here()
         if town is not None:
-            self.book.visit(town)                              # a beaten party is carried back here
+            self.book.visit(town)
+        home = self.stones.in_tile(*self.tile_xy)
         if home is not None:
-            self.portals.attune(home)                          # the portal of the start city is known
+            self.stones.touch(home)                            # the party grew up with this one
 
     # ------------------------------------------------------------ world ----
     def refresh(self) -> None:
@@ -178,18 +179,30 @@ class Game:
     @property
     def occupied(self) -> bool:
         """A screen has taken the place of the map."""
-        return self.battle is not None or self.creation is not None or self.levelup is not None or self.town is not None
+        return self.battle is not None or self.creation is not None or self.levelup is not None or self.town is not None \
+            or self.stone is not None or self.over
+
+    @property
+    def over(self) -> bool:
+        """Nobody is left to play on. Such a game is never saved."""
+        return self.creation is None and (self.fallen is not None
+                                          or bool(self.rpg.members) and not any(m.alive for m in self.rpg.members))
+
+    @property
+    def settled(self) -> bool:
+        """The party is made, up, and neither fights nor travels: a state that a save can hold."""
+        return self.battle is None and self.creation is None and self.journey is None and not self.choosing \
+            and bool(self.rpg.members) and not self.over
 
     @property
     def can_save(self) -> bool:
-        return self.battle is None and self.creation is None and self.journey is None and not self.choosing \
-            and bool(self.rpg.members)
+        """The rule of the game: it is saved at waystones only, so every way out into the wild is a decision."""
+        return self.settled and self.stone_here() is not None
 
-    def autosave(self) -> None:
-        """Save after a rest; if the rest ended in a fight, once that is over."""
-        self._save_due = not self.can_save
-        if self.can_save and self.saver is not None:
-            self.saver(self)
+    @property
+    def can_pause(self) -> bool:
+        """Leaving the game keeps the exact place, once. A fight has to be fought out."""
+        return self.settled or self.journey is not None and self.battle is None and not self.over
 
     def begin_adventure(self) -> bool:
         """Leave the creation screen with the party made there. Next it picks its starting place, see ``settle``."""
@@ -306,13 +319,11 @@ class Game:
         return min(here, key=lambda st: order.get(st.kind, 9), default=None)
 
     def service_at(self, gx: int, gy: int):
-        """(town, service id) of the inn, shop or portal whose building covers the column, or None."""
+        """(town, service id) of the inn, shop or temple whose building covers the column, or None."""
         st = self.building_at(gx, gy)
         if st is None or not st.role or st.ruined:
             return None
         town = self.book.at(st.site_id)
-        if st.role == "portal":
-            return (town, "portal") if town.portal else None
         if st.role == "temple":
             return (town, "temple") if town.temple else None
         hit = town.at(gx, gy)
@@ -401,7 +412,7 @@ class Game:
         cell = self.frontier.cell_of(self.x, self.y)
         if self.on_wait is not None and not self.frontier.is_awake(cell) and len(self._missing(cell)) > 2:
             self.on_wait("The land ahead takes shape ...")
-        crossing = self.frontier.move(self.x, self.y, via=via) if via != "portal" else None
+        crossing = self.frontier.move(self.x, self.y, via=via)
         self._by_cell = None if crossing else self._by_cell
         if crossing is not None and crossing.text:
             self.say(crossing.text)
@@ -530,15 +541,14 @@ class Game:
             self.battle = combat.Battle.of(self.rpg, d.fight)
             self.battle_events(self.battle.opening())
         elif d.over is not None:
+            if d.over == "defeat":
+                self.fall()
+                return
             self.x, self.y = self.dungeons.entrance(self._delve_site)
-            beaten = d.over == "defeat"
             self.delve = self._delve_site = None
             self._by_cell = None
             self.grace = 6                                # a few steps to look around in the daylight
-            if beaten:
-                self.come_to()
-            else:
-                self.crossed()
+            self.crossed()
         self.refresh()
 
     def delve_do(self, action: str) -> None:
@@ -550,8 +560,6 @@ class Game:
             return
         m = self.member
         self.delve_notes(self.delve.do(action, m if action == "drink" and m is not None and m.alive else None))
-        if action == "camp":
-            self.autosave()
 
     def delve_try(self, name: str) -> None:
         """The member picked for the waiting action tries it."""
@@ -590,23 +598,14 @@ class Game:
                 return
         self.refresh()
 
-    def come_to(self) -> None:
-        """After a defeat the party wakes in the last town it saw, for half its gold."""
-        self.sim.set_actors([])                           # nothing gathers around the place of the fight
-        lost = defeat(self.rpg, self.book, tile=self.tile_xy)
-        journey, self.journey = self.journey, None
-        if journey is not None:
-            tile = journey.stop().tile
-            if lost.tile is None:
-                self.place_in_tile(*tile)
-        for line in lost.log:
-            self.say(line)
-        if lost.tile is not None:
-            self.place_in_tile(*lost.tile)
-            self.cursor, self.mode = None, "local"
-        self.inside = None
-        self._by_cell = None
-        self.crossed("walk" if journey is None else "travel")
+    def fall(self) -> None:
+        """The whole party is beaten, and with it the game is lost: only an older save goes on."""
+        self.fallen = f"{self.clock.label()}, {self.place_name()}"
+        self.sim.set_actors([])
+        if self.journey is not None:
+            self.journey.stop()
+            self.journey = None
+        self.say("The party has fallen. Its story ends here.")
         self.refresh()
 
     def fight(self, foes: list, intro: str = "An encounter!", surprised: bool = False) -> None:
@@ -646,7 +645,7 @@ class Game:
                     if m.can_level_up:
                         self.say(f"{m.name} can reach level {m.level + 1}. Open Level up.")
         elif b.state == combat.LOST and not b.indoors:
-            self.come_to()
+            self.fall()
         if b.indoors and self.delve is not None:
             self.delve_notes(self.delve.after_fight())
         self.refresh()
@@ -661,8 +660,6 @@ class Game:
             if self.journey is not None:
                 self.mode, self.world_cursor = "world", self.journey.route.path[-1]
                 self.say("Travel (T) goes on, Stop here (X) leaves the road.")
-            if self._save_due and self.journey is None:
-                self.autosave()
 
     # ----------------------------------------------------------- level up ----
     def open_levelup(self) -> None:
@@ -857,6 +854,7 @@ class Game:
             return True
         if door is None:
             self.inside = None
+        self.feel_stones()
         site = self.entrance_here()
         if site is not None and site.id != self._announced:
             sign = self.entrance_sign()
@@ -890,11 +888,11 @@ class Game:
         st = self.building_at(gx, gy)
         if st is not None:
             door = self.service_at(gx, gy)
-            if door is not None and door[1] != "portal":
+            if door is not None:
                 town, sid = door
                 text += f" {(lambda n: n[:1].upper() + n[1:])(self.service_name(town, sid))} stands here."
             elif st.kind == "building":
-                text += f" A {'ruined ' if st.ruined else ''}{'portal hall' if st.role == 'portal' else nice(st.label)} of {self.world.sites[st.site_id].name}."
+                text += f" A {'ruined ' if st.ruined else ''}{nice(st.label)} of {self.world.sites[st.site_id].name}."
             elif st.kind == "yard":
                 text += f" A street of {self.world.sites[st.site_id].name}."
             else:
@@ -902,6 +900,9 @@ class Game:
         w = self.wrap(gx)
         if (w, gy) in self.entrances_in({(w // self.cfg.voxels_per_tile, gy // self.cfg.voxels_per_tile)}):
             text += " A stair leads down into the dark."
+        stone = self.stones.near(w, gy, 0)
+        if stone is not None:
+            text += f" {stone.name} stands here."
         creature = self.creature_at(gx, gy)
         if creature is not None:
             text += f" A {nice(creature.species)} is here ({nice(creature.kind)}, level {creature.level})."
@@ -1008,8 +1009,6 @@ class Game:
         if night.ambush:
             self.fight(list(night.ambush.creatures), "Ambush in the night!", surprised=True)
 
-        self.autosave()
-
     # --------------------------------------------------------------- town ----
     def town_here(self):
         return self.book.in_tile(*self.tile_xy)
@@ -1059,11 +1058,11 @@ class Game:
         self.say(f"The party enters {town.name}.")
 
     def enter(self, town, service: str) -> None:
-        """Walk into an inn, a shop or the portal hall: the town screen opens on that service."""
+        """Walk into an inn, a shop or a temple, or step up to the waystone: the town screen opens on that service."""
         self.town, self.town_service, self.town_selling = town, service, False
         self.book.visit(town)
-        if service == "portal":
-            self.open_portal()
+        if service == "stone":
+            self.open_stone()
             return
         self.say(f"The party enters {self.service_name(town, service)}.")
 
@@ -1119,42 +1118,80 @@ class Game:
         far = max(abs(dx), abs(s.y - ty))
         return f"{s.name}, " + (f"{far} tiles {direction(dx, s.y - ty)}" if far else "right here")
 
-    def portal_here(self):
-        return self.portals.at(self.town.settlement) if self.town is not None and self.town.portal else None
+    # ---------------------------------------------------------- waystones ----
+    def stone_here(self) -> Waystone | None:
+        """The waystone the party can lay hands on: that of the open town, or the one it stands at."""
+        if self.stone is not None:
+            return self.stone
+        if self.town is not None:
+            return self.stones.of(self.town.settlement)
+        if self.delve is not None or self.journey is not None or self.creation is not None:
+            return None
+        return self.stones.near(self.x, self.y)
 
-    def open_portal(self) -> None:
-        """Step up to the portal of the town: touching it attunes it, from then on it can be reached from afar."""
-        here = self.portal_here()
-        if here is None:
+    def feel_stones(self) -> None:
+        """Touch a stone the party has come close to, or feel the hum of one in the wild."""
+        stone = self.stones.near(self.x, self.y)
+        if stone is not None:
+            self._touch(stone)
             return
-        self.town_service = "portal"
-        if self.portals.attune(here):
-            self.say(f"The party touches the portal of {self.town.name}. It will answer from afar now.")
+        hum = self.stones.sense(self.x, self.y)
+        if hum is not None and hum[0].id not in self._hummed:
+            self._hummed.add(hum[0].id)
+            self.say(f"A low hum hangs in the air. It comes from the {direction(*hum[2:])}, about {hum[1]} steps away.")
+
+    def _touch(self, stone: Waystone) -> None:
+        if self.stones.touch(stone):
+            self.say(f"The party touches {stone.called}. From now on it can come back here from any waystone.")
+
+    def step_up(self) -> None:
+        """The Enter key: to the waystone within reach, or else down into the dungeon."""
+        if self.busy or self.delve is not None or self.mode != "local":
+            return
+        stone = self.stones.near(self.x, self.y)
+        if stone is None:
+            self.enter_dungeon()
+        elif stone.wild:
+            self.stone = stone
+            self._touch(stone)
         else:
-            self.say(f"The party steps up to the portal of {self.town.name}.")
+            self.enter(self.book.at(stone.site), "stone")
 
-    def portal_rows(self) -> list[dict]:
-        here = self.portal_here()
-        return self.portals.destinations(here, self.rpg) if here is not None else []
+    def open_stone(self) -> None:
+        """Walk up to the stone of the open town."""
+        stone = self.stones.of(self.town.settlement) if self.town is not None else None
+        if stone is not None:
+            self.town_service = "stone"
+            self._touch(stone)
 
-    def jump(self, city: int) -> None:
-        """Pay the toll and step through to another city."""
-        here = self.portal_here()
-        if here is None:
+    def leave_stone(self) -> None:
+        self.stone = None
+
+    def stone_rows(self) -> list[dict]:
+        """Where the party can go from the stone it stands at."""
+        here = self.stone_here()
+        return self.stones.destinations(here, self.rpg) if here is not None else []
+
+    def leap(self, stone_id: str) -> None:
+        """Pay the toll and go to another stone."""
+        here = self.stone_here()
+        if here is None or not self.settled:
             return
+        b = self.stones.by_id(stone_id)
+        if b is not None and self.on_wait is not None and len(self._missing(self.frontier.cell_of(*b.position))) > 2:
+            self.on_wait("The land ahead takes shape ...")
         try:
-            jump = self.portals.travel(self.rpg, here, city)
+            leap = self.stones.travel(self.rpg, here, stone_id)
         except ShopError as err:
             self.say(str(err))
             return
-        self.x, self.y = jump.position
-        self.town, self.inside, self.cursor, self.mode = None, "portal", None, "local"
-        town = self.town_here()
-        if town is not None:
-            self.book.visit(town)
+        self.x, self.y = leap.position
+        self.town = self.stone = self.inside = self.cursor = None
+        self.mode = "local"
+        self.book.arrive(*self.tile_xy)
         self._by_cell = None
         self.grace = 6
-        for line in jump.log:
+        for line in leap.log:
             self.say(line)
         self.refresh()
 
@@ -1180,7 +1217,6 @@ class Game:
         for line in night.log:
             self.say(line)
         self.refresh()
-        self.autosave()
 
     def trade(self, key: str) -> None:
         """Buy from the open shop, or sell to it, for the active character."""
@@ -1393,11 +1429,10 @@ class Game:
                 break
         self.mode, self.cursor, self.world_cursor = "local", None, None
         self.crossed("travel")
-        self.book.arrive(*self.tile_xy)                   # after a defeat the party wakes in the town it saw last
+        self.book.arrive(*self.tile_xy)                   # counts as a visit
         self.refresh()
         self.say(f"The party is in {self.place_name()}.")
-        if journey.camps:
-            self.autosave()
+        self.feel_stones()
 
     def route_note(self) -> tuple[str, bool] | None:
         """For the world map: the way to the picked tile in words, and whether there is one."""
@@ -1467,5 +1502,5 @@ def default_actions() -> list[Action]:
             A("attack", "Attack", "k", Game.attack), A("cast", "Cast", "c", Game.cast),
             A("use", "Use", "u", Game.use), A("wait", "Wait", ".", Game.wait),
             A("map", "World", "m", Game.toggle_map), A("travel", "Travel", "t", Game.travel),
-            A("enter", "Enter", "e", Game.enter_dungeon),
+            A("enter", "Enter", "e", Game.step_up),
             A("level", "Level", "v", Game.open_levelup), A("town", "Town", "n", Game.open_town)]

@@ -2,8 +2,8 @@
 
 Everything follows from the world seed and the settlement itself, so every
 player finds the same inn in the same town. A village has a common room and a
-general store, a town adds craftsmen, a city has every shop, a better inn and a
-place for a portal. The changing part (shelves, purses) lives in the ``Shop``
+general store, a town adds craftsmen, a city has every shop and a better inn. Each
+has a waystone, too, see ``waystones``. The changing part (shelves, purses) lives in the ``Shop``
 objects that a ``ServiceBook`` keeps for the length of a game.
 
 Settlements are read by duck typing (``worldgen.model.Site``): ``id``, ``name``,
@@ -142,8 +142,6 @@ class Services:
     tier: int
     inn: Inn | None = None
     shops: list = field(default_factory=list)
-    portal: bool = False                   # cities have a place for a portal (built by a later stage)
-    portal_position: tuple | None = None
     temple: Temple | None = None           # towns and cities; its building has the role "temple"
     school: School | None = None           # masters who teach the Grandmaster tier
 
@@ -171,9 +169,6 @@ class Services:
                          "keeper": self.temple.keeper, "position": self.temple.position})
         if self.school:
             rows.append({"service": "school", "id": self.school.id, "name": self.school.name, "keeper": "", "position": None})
-        if self.portal:
-            rows.append({"service": "portal", "id": f"{self.settlement}:portal", "name": "Portal", "keeper": "",
-                         "position": self.portal_position})
         return rows
 
 
@@ -235,10 +230,6 @@ def services_for(world, settlement, clock: GameClock | None = None) -> Services:
     taught = trainers(world).get(sid)
     if taught:
         out.school = School(f"{sid}:school", f"the Masters of {name}", taught, sid)
-    out.portal = tier == CITY if not built else "portal" in built
-    if "portal" in built:
-        s = built["portal"]
-        out.portal_position = (s.x + getattr(s, "w", 1) // 2, s.y + getattr(s, "h", 1) // 2, getattr(s, "level", 0))
     return out
 
 
@@ -260,7 +251,7 @@ class ServiceBook:
         return services
 
     def arrive(self, tx: int, ty: int) -> Services | None:
-        """The party has come to a world tile by road or portal: its largest settlement counts as visited."""
+        """The party has come to a world tile by road or waystone: its largest settlement counts as visited."""
         services = self.in_tile(tx, ty)
         return self.visit(services) if services is not None else None
 

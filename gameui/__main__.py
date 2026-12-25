@@ -16,7 +16,7 @@ def main() -> None:
     ap.add_argument("--quick", action="store_true", help="skip character creation and take the ready-made party")
     ap.add_argument("--battle", action="store_true", help="open in a fight with the nearest creatures")
     ap.add_argument("--continue", dest="resume", action="store_true",
-                    help="go on with the saved game of this world, or with the newest save if no world is named")
+                    help="go on with the newest saved game of this world, or of all worlds if none is named")
     ap.add_argument("--screenshot", help="draw one frame into this image file and quit (needs no display)")
     args = ap.parse_args()
     if args.screenshot:
@@ -45,7 +45,7 @@ def main() -> None:
     app = App(game, tuple(args.window))
     app.tab = args.tab % len(TABS)
     if args.resume:
-        if not app.load_save():
+        if not app.load_save(look_only=bool(args.screenshot)):
             ap.error(game.log[-1])
         game = app.game
     elif game.creation is not None and not args.screenshot:

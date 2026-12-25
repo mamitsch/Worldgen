@@ -74,7 +74,7 @@ world.structures(12)                 # Structure: Gebäude, Mauern, Felder, Teic
 world.structures_in(gx0, gy0, gx1, gy1, level=0)
 area.structures, area.sites, area.settlements(world)    # dasselbe für ein Startgebiet; chunk.structures je Chunk
 from worldgen.layout import service_buildings
-service_buildings(world, 12)         # {"inn": Structure, "shop_general": ..., "portal": ...} je nach Größe des Ortes
+service_buildings(world, 12)         # {"inn": Structure, "shop_general": ..., "temple": ...} je nach Größe des Ortes
 from worldgen.data.relations import compatibility      # 0..1, ab 0.55 teilen zwei Völker eine Stadt
 ```
 
@@ -156,33 +156,41 @@ Befehlen nennt die Munition in der Hand. Nach einem Sieg stehen Erfahrung, Gold 
 `Continue`.
 
 **Siedlungen.** Die Karte zeichnet Straßen, Gebäude, Mauern, Felder und Teiche der lebenden Orte
-(`world.structures_in`, nur Ebene 0). Gasthaus (I), Läden (G, W, A, P, F, M) und Portalhalle (O) tragen
+(`world.structures_in`, nur Ebene 0). Gasthaus (I), Läden (G, W, A, P, F, M) und Tempel (T) tragen
 ein Zeichen auf dem Dach; wer hineinläuft, steht im Gasthaus oder Laden. Die Gruppe beginnt neben dem
 Gasthaus. Auf der Weltkarte richtet sich die Punktgröße nach dem Rang, Höfe und Minen sind kleine Quadrate.
 
-**Neue Zellen und Portale.** `play.Frontier` führt Buch über die Zellen: Tritt die Gruppe über den Rand,
-wird die nächste Zelle berechnet und im Protokoll angesagt, ihre Monsterstufe steigt mit dem Abstand zur
-Heimat. In Großstädten öffnet die Portalhalle (O) oder die Zeile `Portal` im Stadtbildschirm die Liste der
-Ziele mit Zoll (`play.PortalNetwork`); ein Klick springt dorthin. Das Portal der Startstadt gilt als berührt.
+**Neue Zellen.** `play.Frontier` führt Buch über die Zellen: Tritt die Gruppe über den Rand, wird die nächste
+Zelle berechnet und im Protokoll angesagt, mit der Monsterstufe ihres Landes.
 
-**Speichern.** Je Welt ein Spielstand unter `~/.worldgen/saves/` (Umgebungsvariable `WORLDGEN_SAVES` ändert den Ort),
-geschrieben nach jeder Rast, mit `F5` und beim Beenden; `F9` lädt. `Esc` fragt nach, bevor es beendet. Im Kampf wird nicht
-gespeichert. Beim Start bietet die UI den Spielstand der Welt an, `python -m gameui --continue` setzt den neuesten fort.
-Eine neue Gruppe schiebt den alten Stand einmal nach `-old`. Gespeichert wird nur, was das Spiel verändert hat
-(`gameui/save.py`); ändert sich der Generator, passt der Stand nicht mehr und wird mit Hinweis abgelehnt.
+**Wegsteine.** In jedem Dorf, jeder Kleinstadt und Großstadt steht ein Wegstein in der Nähe des Gasthauses, einige
+weitere stehen in der Wildnis, nie in Dungeons (`play.Waystones`). Wer auf zwei Schritte herankommt, berührt ihn; danach
+führt von jedem Stein ein Weg gegen Gold dorthin zurück. Unberührte Steine der Wildnis summen: Das Protokoll und das
+Journal nennen ab 300 Schritten Richtung und Entfernung. `Enter` (Taste `E`) öffnet am Stein die Seite zum Speichern
+und Reisen, in einer Stadt auch die Zeile `Waystone`. Berührte Steine leuchten, auf der Weltkarte sind sie hellblaue
+Rauten.
+
+**Speichern und Niederlage.** Gespeichert wird nur an Wegsteinen, mit `F5` oder dem Knopf dort. Dazu kommt ein erster
+Stand, wenn eine neue Gruppe aufbricht. Fällt die ganze Gruppe, an Land, auf der Reise oder im Dungeon, ist das Spiel
+vorbei (`Game.over`): Man lädt einen Stand oder beginnt mit einer neuen Gruppe; ein verlorenes Spiel wird nie gespeichert.
+Wer das Spiel verlässt, darf überall eine Pause einlegen, auch im Dungeon, nur nicht im Kampf: Sie hält den genauen Ort
+fest und wird gelöscht, sobald ein Stand dieser Gruppe geladen wird, macht also keine Niederlage ungeschehen.
+Jede Gruppe hat eine eigene Datei unter `~/.worldgen/saves/` (Umgebungsvariable `WORLDGEN_SAVES` ändert den Ort), die
+Pause liegt als `...-pause` daneben. `F9` zeigt die Stände der Welt, `python -m gameui --continue` setzt den neuesten
+fort. Gespeichert wird nur, was das Spiel verändert hat (`gameui/save.py`); ändert sich der Generator, passt der Stand
+nicht mehr und wird nicht mehr angeboten. Ältere Stände behalten ihre Portale als berührte Wegsteine.
 
 **Reisen.** Auf der Weltkarte zeigt ein Streifen Stunden und Nächte bis zur gewählten Kachel oder warum kein Weg
 dorthin führt (`plan_route`). Nach jeder Begegnung unterwegs hält die Gruppe an: Heilen, `Travel on` (`T`) oder
-`Stop here` (`X`). Auf der Reise wird nicht gespeichert, nach einer Reise mit Lager automatisch.
+`Stop here` (`X`).
 
-**Neue Zellen.** Zwischen zwei Bildern rechnet `Game.prepare()` je einen Chunk der Nachbarzelle voraus, der die Gruppe
+**Vorausrechnen.** Zwischen zwei Bildern rechnet `Game.prepare()` je einen Chunk der Nachbarzelle voraus, der die Gruppe
 näher als 72 Schritte kommt. Das füllt nur den Chunk-Speicher; bekannt und wach wird eine Zelle erst beim Betreten.
-Ist nichts vorbereitet (Portal, Reise), steht ein Hinweis im Bild.
+Ist nichts vorbereitet (Wegstein, Reise), steht ein Hinweis im Bild.
 
 **Stadt und Preise.** `Town` (Taste `N`) wirkt nur bis 30 Schritte vom nächsten Gebäude, sonst nennt es Richtung und
 Entfernung. Läden rechnen mit dem Gold der ganzen Gruppe und nennen, wer mitbezahlt hat. Im Tempel (T, Städte und Kleinstädte) werden
-Gefallene erweckt. Eine besiegte Gruppe erwacht in der zuletzt besuchten Siedlung und verliert die Hälfte ihres Goldes
-(`play.defeat`).
+Gefallene erweckt.
 
 **Dungeons.** Eine Treppe auf der Karte markiert den Eingang, das Journal nennt den nächsten. `Enter` (Taste `E`)
 führt hinein, statt der Karte erscheint die bekannte Ebene mit Türen, Truhen, Brunnen, entdeckten Fallen und
@@ -206,7 +214,7 @@ clock = GameClock()                         # Tag 1, 08:00; clock.phase: dawn, d
 clock.subscribe(lambda c, m: sim.advance(m, night=c.is_night))   # eine Uhr für alle, hier die Kreaturensimulation
 book = ServiceBook(world, clock)            # Gasthäuser und Läden aller Siedlungen, mit Warenbestand
 book.arrive(tx, ty)                         # Ankunft per Reise: die Siedlung der Kachel gilt als besucht (Rückkehr nach Niederlage)
-town = book.at(site)                        # Services: .inn, .shops, .portal, .listing(); book.at_position(gx, gy)
+town = book.at(site)                        # Services: .inn, .shops, .temple, .listing(); book.at_position(gx, gy)
 shop = town.shop("alchemist")               # general, weapons, armor, alchemist, fletcher, magic
 shop.listing(buyer)                         # Regal: Preis, Stückzahl je Kauf, Bestand, für die Figur benutzbar
 shop.buy(party, buyer, "heal_potion")       # Receipt; ShopError mit lesbarem Text, wenn es nicht geht
@@ -221,18 +229,18 @@ if night.ambush:                            # Überfall: night.ambush.creatures,
 - **Schlaf.** Wie in Wizardry kommt Ausdauer schnell zurück (4 Stunden), Zauberpunkte je Stunde und Reich nach der Startklasse (Magier 3,3,2,2,2,3 für Feuer, Wasser, Luft, Erde, Geist, Göttlich; Priester 2,2,3,3,2,3; Alchemist 3,2,3,3,2,2; Psioniker 2,2,2,2,4,2; Bischof 1,1,1,1,3,3; alle anderen 1; Faerie +1, Lizardman -1, Vitalität ab 16 +1), im Zimmer und in der Suite alle über Nacht. Trefferpunkte kommen langsam: im Lager etwa ein Viertel pro Nacht, im Gemeinschaftsraum die Hälfte, im Zimmer alles. Gift und Krankheit verhindern die Heilung; die Suite der Städte kuriert beides. Wer abends einkehrt, schläft bis 7 Uhr.
 - **Überfall.** Draußen wird jede Stunde gewürfelt: 2 % plus 1 % je Monsterstufe des Orts (höchstens 12 %), nachts das Anderthalbfache, plus 10 %, wenn feindliche Kreaturen in der Nähe wach sind. Dann greift deren Rudel an, sonst ein Rudel aus der Fauna der Kachel (nachts eher Untote). Die Größe des Trupps richtet sich nach Monsterstufe und Gruppengröße (Summe der Monsterstufen höchstens 0,6 je Schläfer und Stufe), in der Startzelle also ein bis drei schwache Gegner. Wer nicht rechtzeitig aufwacht, beginnt den Kampf schlafend. Über eine ganze Nacht liegt das Risiko nie über 40 %, und nach einem Überfall bleibt die Gruppe zwölf Stunden ungestört (`clock.quiet_until`): Einfach noch einmal `camp` mit `night.remaining_hours` aufrufen. Alle Zahlen stehen in `RestRules`.
 - **Läden.** Das Sortiment kommt zur Laufzeit aus `worldgen.rpg.items`: Dorf (Gemischtwaren mit Grundausstattung, Heiltränken und Munition), Stadt (dazu Waffen, Rüstungen, Alchemist), Großstadt (dazu Bogner und Magieladen, alle Stufen). Preis = `Item.value` mal Aufschlag (Dorf 1,25, Stadt 1,1, Großstadt 1,0), Ankauf zur Hälfte, beides um bis zu 8 % je nach Persönlichkeit der Figur. Läden haben eine eigene Kasse (Dorf 300, Stadt 800, Großstadt 1500 Gold), die sich langsam füllt (150, 400, 500 je Tag); kein Stück bringt mehr als eine volle Kasse. Sie füllen Verbrauchsware täglich auf und bekommen wöchentlich neue Ware. Verfluchtes wird weder verkauft noch angekauft.
-- **Tod und Niederlage.** Kleinstädte und Städte haben einen Tempel: `town.temple.listing(party)` nennt die Toten mit Preis (bis Stufe 5 40 Gold je Stufe, darüber 100 je Stufe), `town.temple.raise_dead(party, figur)` erweckt sie mit halben Trefferpunkten. Wer den Preis nicht zahlen kann, bekommt alle drei Tage einen Toten für das ganze restliche Gold zurück (`charity` in der Liste). Fällt die ganze Gruppe, bringt `defeat(party, book, tile=(tx, ty))` sie in die zuletzt besuchte Siedlung (`book.visit(town)` bei jedem Betreten aufrufen, sonst die nächstgelegene) und nimmt die Hälfte des Goldes. Wer schon vor dem verlorenen Kampf tot war, bleibt tot und braucht den Tempel; `result.tile` sagt, wohin. Danach bleibt ein Lager 24 Stunden ungestört, und der Stall ist gratis. Jede Rückkehr aus dem Tod kostet wie in Wizardry einen Punkt Vitalität. Zahlen in `TempleRules`.
+- **Tod und Niederlage.** Kleinstädte und Städte haben einen Tempel: `town.temple.listing(party)` nennt die Toten mit Preis (bis Stufe 5 40 Gold je Stufe, darüber 100 je Stufe), `town.temple.raise_dead(party, figur)` erweckt sie mit halben Trefferpunkten. Wer den Preis nicht zahlen kann, bekommt alle drei Tage einen Toten für das ganze restliche Gold zurück (`charity` in der Liste). Das Spiel endet, wenn die ganze Gruppe fällt (siehe Spiel-UI); die mildere Regel `defeat` bleibt als Baustein erhalten, die UI nutzt sie nicht: `defeat(party, book, tile=(tx, ty))` bringt die Gruppe in die zuletzt besuchte Siedlung (`book.visit(town)` bei jedem Betreten aufrufen, sonst die nächstgelegene) und nimmt die Hälfte des Goldes. Wer schon vor dem verlorenen Kampf tot war, bleibt tot und braucht den Tempel; `result.tile` sagt, wohin. Danach bleibt ein Lager 24 Stunden ungestört, und der Stall ist gratis. Jede Rückkehr aus dem Tod kostet wie in Wizardry einen Punkt Vitalität. Zahlen in `TempleRules`.
 - **Gemeinsames Gold.** `shop.listing(figur, party)` rechnet `affordable` mit dem Gold der ganzen Gruppe; `needs_pool` heißt, dass andere mitzahlen müssen. Der Beleg nennt in `shares` und im Text, wer wie viel gegeben hat.
-- **Siedlungen.** `services_for` richtet sich nach `Site.rank` und setzt Gasthaus und Läden in die Gebäude aus `worldgen.layout.service_buildings`. Großstädte haben ein Portal, siehe nächster Abschnitt.
+- **Siedlungen.** `services_for` richtet sich nach `Site.rank` und setzt Gasthaus und Läden in die Gebäude aus `worldgen.layout.service_buildings`. Dazu gehört ein Wegstein, siehe nächster Abschnitt.
 
-## Neue Zellen erkunden und Portale
+## Neue Zellen erkunden und Wegsteine
 
 Eine Zelle ist ein Startgebiet (`embark_size` x `embark_size` Regionskacheln) auf einem festen Raster über den
 ganzen Planeten. Berechnet wird nur, wohin die Gruppe kommt. `worldgen/play/explore.py` führt darüber Buch,
-`worldgen/play/portals.py` verbindet die Städte.
+`worldgen/play/waystones.py` verbindet die Orte.
 
 ```python
-from worldgen.play import Frontier, PortalNetwork
+from worldgen.play import Frontier, Waystones
 
 frontier = Frontier(world, sim, clock)      # sim: LifeSim oder None; clock: GameClock
 frontier.start(gx, gy)                      # Heimatzelle mit der Startstufe
@@ -245,11 +253,13 @@ frontier.level_of(cell); frontier.danger_at(gx, gy)       # Stufe der Zelle; Mon
 frontier.known, frontier.calculated, frontier.summary()   # betretene Zellen / alle berechneten, auch nur gesehene
 frontier.to_dict(); frontier.load(data)     # Spielstand, zusammen mit LifeSim.state()
 
-net = PortalNetwork(world, clock, frontier)
-here = net.near(gx, gy) or net.in_tile(tx, ty)            # das Portal, an dem die Gruppe steht
-net.attune(here)                            # berühren, kostenlos; danach ist es von überall erreichbar
-net.destinations(here, party)               # Zeilen: id, name, distance, toll, attuned, linked, realm, affordable
-jump = net.travel(party, here, city_id)     # Jump: .position (dort steht die Gruppe jetzt), .cost, .crossing, .log
+stones = Waystones(world, clock, frontier)
+here = stones.near(gx, gy) or stones.in_tile(tx, ty)      # der Stein, an dem die Gruppe steht, oder None
+stones.touch(here)                          # berühren, kostenlos; danach ist er von jedem Stein aus erreichbar
+stones.sense(gx, gy)                        # unberührter Stein der Wildnis in Hörweite: (Stein, Schritte, dx, dy)
+stones.destinations(here, party)            # Zeilen: id, name, tile, wild, known, distance, toll, affordable
+leap = stones.travel(party, here, row["id"])              # Leap: .position (dort steht die Gruppe jetzt), .cost, .log
+stones.to_dict(); stones.load(data)         # Spielstand: nur, was berührt ist
 ```
 
 - **Übertritt.** Tritt die Gruppe über den Rand ihrer Zelle, wird die nächste berechnet, der Lebenssimulation
@@ -266,12 +276,12 @@ jump = net.travel(party, here, city_id)     # Jump: .position (dort steht die Gr
   Startstadt: Startstufe bis mindestens 48 Voxel und über den letzten Laden hinaus, danach steigt sie über 64 Voxel
   auf die Stufe des Landes. Die Zone hängt nur vom Ort ab und darf über die Zellgrenze reichen; alle Zellen
   werden mit derselben Zone berechnet (`world.area(..., haven=)`), deshalb bleibt die Naht geschlossen.
-- **Portale.** Jede Großstadt hat eines (Gebäude mit der Rolle `portal`). Ein Portal muss einmal zu Fuß
-  berührt werden, das der Startstadt gilt als berührt, sobald das Spiel `attune` ruft. Zwischen berührten
-  Portalen kostet ein Sprung 10 Gold plus 1 Gold je Weltkachel für die ganze Gruppe und dauert 10 Minuten.
-  Ohne Berührung erreichbar, zum doppelten Preis, sind die Hauptstadt des eigenen Reichs, Handelspartner und
-  das nächste Portal; verfeindete Reiche (Ansehen unter -50) sperren diese Verbindungen. Die Ankunft
-  berührt das Zielportal. Zahlen in `PortalRules`.
+- **Wegsteine.** Jede Siedlung ab Dorfgröße hat einen, dazu 5 % der übrigen Landkacheln; wo sie stehen, folgt aus dem
+  Seed. Zwischen berührten Steinen kostet ein Sprung 10 Gold plus 1 Gold je Weltkachel für die ganze Gruppe und dauert
+  10 Minuten. Der Stein einer Großstadt nennt zum doppelten Preis auch wenige unberührte: die Hauptstadt des eigenen
+  Reichs, Handelspartner und die nächste Großstadt; verfeindete Reiche (Ansehen unter -50) verschweigen ihre. Von jeder
+  Landmasse mit Großstädten nennt außerdem eine davon immer eine Großstadt jenseits des Meeres, sonst käme ohne Schiffe
+  niemand dorthin. Die Ankunft berührt den Zielstein. Zahlen in `WaystoneRules`.
 
 ## Dungeons
 
@@ -370,7 +380,7 @@ while stop.kind == "encounter":             # stop.creatures, stop.at_night, sto
 
 - **Weg.** Der Weg macht Umwege um Land, das für die Gruppe zu gefährlich ist, und das Spiel nennt die höchste
   Gefahr unterwegs. Sonst schnellster Weg über Land, 6 Stunden je Weltkachel, in Sumpf, Dschungel, Sand und Schnee das
-  Anderthalbfache, im Gebirge das Doppelte. Meer und Seen sind nicht begehbar, andere Landmassen erreicht man nur per Portal.
+  Anderthalbfache, im Gebirge das Doppelte. Meer und Seen sind nicht begehbar, andere Landmassen erreicht man nur per Wegstein.
 - **Tage.** 12 Stunden Marsch, dann Lager bis 6 Uhr nach den Regeln von `play.rest`. Nach einem Überfall schläft
   die Gruppe den Rest der Nacht ungestört.
 - **Begegnungen.** Je Marschstunde 1 % plus 0,5 % je Monsterstufe des Landes (höchstens 6 %), in Kacheln mit einer
@@ -484,7 +494,7 @@ Plan und Architektur stehen im Dokument "Weltgenerator: Plan und Architektur".
   Land. Unter jedem Herd liegt ein Dungeon mit voller Tiefe; fehlt dort eine Ruine, entsteht ein Schlund (`Site.kind == "lair"`).
   Hohe Herde sind selten und halten Abstand voneinander, mittlere sind häufig.
 - **Startorte.** `world.starts`: Orte mit Gasthaus auf Land der Stufe 1, der beste zuerst. Jeder hat auf dem Landweg höchstens vier
-  Kacheln weiter Land der Stufe 2 oder mehr, und von jedem kommt man zu Fuß oder über ein Portal in den Rest der Welt.
+  Kacheln weiter Land der Stufe 2 oder mehr, und von jedem kommt man zu Fuß oder über einen Wegstein in den Rest der Welt.
 - **Prüfung.** `check(world)` zählt Kacheln, Herde und Startorte und nennt Mängel: zu wenige Startorte, zu wenig zahmes Land,
   kein Herd ab Stufe 7 oder eine Lücke in den Ebenenstufen der Dungeons. `run` legt die Zonen bis zu sechsmal, je nach
   Mangel zahmer oder kühner, und behält die beste. In der kleinsten Weltgröße (`pocket`) reicht der Platz in etwa jeder

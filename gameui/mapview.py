@@ -43,9 +43,9 @@ TIER_COLOUR = ((104, 158, 92), (166, 184, 88), (222, 204, 92), (234, 164, 62), (
 _RANK_DOT = {"city": 1.0, "town": 0.8, "village": 0.6, "hamlet": 0.4}      # share of the usual dot
 _FIELD_COLOUR = {"grain": (206, 184, 96), "pasture": (134, 170, 92), "orchard": (96, 146, 70), "vegetables": (120, 156, 76),
                  "fruit": (96, 146, 70), "honey": (188, 176, 110), "livestock": (150, 164, 104), "fallow": (150, 132, 98)}
-ROLE_COLOUR = {"inn": (190, 120, 52), "shop": (72, 112, 150), "portal": (146, 88, 190), "temple": (206, 196, 150)}
+ROLE_COLOUR = {"inn": (190, 120, 52), "shop": (72, 112, 150), "temple": (206, 196, 150)}
 ROLE_SIGN = {"inn": "I", "shop_general": "G", "shop_weapons": "W", "shop_armor": "A", "shop_alchemist": "P",
-             "shop_fletcher": "F", "shop_magic": "M", "portal": "O", "temple": "T"}
+             "shop_fletcher": "F", "shop_magic": "M", "temple": "T"}
 
 
 def _palette() -> np.ndarray:
@@ -151,7 +151,7 @@ class LocalMap:
                 surf.fill(roof, box.inflate(-max(2, z // 3), -max(2, z // 3)))
 
     def _draw_entrances(self, screen: pygame.Surface, rect: pygame.Rect, ox: int, oy: int) -> None:
-        """A dark stair in a stone frame where a dungeon begins."""
+        """A dark stair in a stone frame where a dungeon begins, and the waystones."""
         game, z, v = self.game, self.zoom, self.game.cfg.voxels_per_tile
         tiles = set()
         for gx in ((rect.left - ox) // z, (rect.right - ox) // z):
@@ -159,15 +159,19 @@ class LocalMap:
                 gx_ = game.wrap(gx)
                 if gx_ is not None:
                     tiles.add((gx_ // v, gy // v))
-        w = game.cfg.world_voxels_x
+        w, size = game.cfg.world_voxels_x, max(12, 2 * z)
+        spot = lambda gx, gy: pygame.Rect(
+            ox + (game.x + (gx - game.x + w // 2) % w - w // 2 if game.cfg.wrap_x else gx) * z + z // 2 - size // 2,
+            oy + gy * z + z // 2 - size // 2, size, size)
         for gx, gy in game.entrances_in(tiles):
-            if game.cfg.wrap_x:
-                gx = game.x + (gx - game.x + w // 2) % w - w // 2
-            size = max(12, 2 * z)
-            draw_stair(screen, pygame.Rect(ox + gx * z + z // 2 - size // 2, oy + gy * z + z // 2 - size // 2, size, size), True)
+            draw_stair(screen, spot(gx, gy), True)
+        for tx, ty in tiles:
+            stone = game.stones.in_tile(tx, ty) if 0 <= ty < game.cfg.height else None
+            if stone is not None:
+                draw_waystone(screen, spot(*stone.position), stone.id in game.stones.touched)
 
     def _draw_signs(self, screen: pygame.Surface, rect: pygame.Rect, ox: int, oy: int) -> None:
-        """A letter on the roof of each inn, shop and portal hall in view."""
+        """A letter on the roof of each inn, shop and temple in view."""
         game, z, s = self.game, self.zoom, self.game.cfg.chunk_size
         if z < 6:
             return
@@ -262,6 +266,18 @@ def creature_colour(c) -> tuple[int, int, int]:
     return (236, 142, 54) if c.level <= 8 else (222, 58, 48)
 
 
+def draw_waystone(screen: pygame.Surface, box: pygame.Rect, awake: bool) -> None:
+    """A standing stone with a rune, which glows once the party has touched it."""
+    w, h = max(6, int(box.w * 0.55)), int(box.h * 1.25)
+    x, y = box.centerx - w // 2, box.bottom - h
+    shape = [(x, box.bottom), (x + w // 6, y + h // 5), (x + w // 2, y), (x + w - w // 6, y + h // 5), (x + w, box.bottom)]
+    pygame.draw.polygon(screen, (150, 150, 158), shape)
+    pygame.draw.polygon(screen, (24, 22, 26), shape, max(1, box.w // 16))
+    rune = (110, 224, 255) if awake else (78, 82, 96)
+    c, r = (x + w // 2, y + h * 6 // 11), max(2, w // 4)
+    pygame.draw.polygon(screen, rune, [(c[0], c[1] - r), (c[0] + r, c[1]), (c[0], c[1] + r), (c[0] - r, c[1])])
+
+
 def draw_star(screen: pygame.Surface, c: tuple[int, int], r: int, colour) -> None:
     pts = [(c[0] + (r if k % 2 == 0 else r * 0.45) * math.sin(k * math.pi / 5), c[1] - (r if k % 2 == 0 else r * 0.45) * math.cos(k * math.pi / 5))
            for k in range(10)]
@@ -336,6 +352,11 @@ class WorldMap:
         if game.choosing:
             for tx, ty in game.world.starts:
                 draw_star(screen, centre(tx, ty), max(6, int(tw * 0.62)), (255, 222, 96))
+        for stone in game.stones.known if not game.choosing else ():
+            c, s = centre(*stone.tile), max(3, int(tw * 0.3))         # up in the corner, so the settlement shows
+            c = (c[0] + int(tw * 0.3), c[1] - int(th * 0.3))
+            pygame.draw.polygon(screen, (16, 24, 34), [(c[0], c[1] - s - 2), (c[0] + s + 2, c[1]), (c[0], c[1] + s + 2), (c[0] - s - 2, c[1])])
+            pygame.draw.polygon(screen, (110, 224, 255), [(c[0], c[1] - s), (c[0] + s, c[1]), (c[0], c[1] + s), (c[0] - s, c[1])])
         if game.world_cursor is not None:
             tx, ty = game.world_cursor
             pygame.draw.rect(screen, (250, 240, 200), (int(r.x + tx * tw) - 1, int(r.y + ty * th) - 1, int(tw) + 3, int(th) + 3), 2)

@@ -1,11 +1,11 @@
-"""Exploring new cells and portals between cities (worldgen.play.explore, worldgen.play.portals)."""
+"""Exploring new cells and travelling between waystones (worldgen.play.explore, worldgen.play.waystones)."""
 import json
 
 import numpy as np
 import pytest
 
 from worldgen import WorldConfig, generate_world
-from worldgen.play import (ExploreRules, Frontier, GameClock, PortalNetwork, PortalRules, ShopError, settlement_tier,
+from worldgen.play import (ExploreRules, Frontier, GameClock, ShopError, Waystones, settlement_tier,
                            total_gold)
 from worldgen.rpg import create_party
 from worldgen.sim import LifeSim
@@ -26,9 +26,13 @@ def party():
 
 def _home(world):
     """A voxel column on land, in the middle of a cell, away from the edges of the world."""
-    net = PortalNetwork(world)
-    p = min(net.portals.values(), key=lambda p: p.id)
-    return p.arrival
+    return _cities(world)[0].position
+
+
+def _cities(world):
+    """The waystones of the cities."""
+    net = Waystones(world)
+    return [net.of(s) for s in world.sites if settlement_tier(s) == 3]
 
 
 @pytest.fixture(scope="module")
@@ -176,117 +180,135 @@ def test_frontier_without_a_simulation(world):
     assert 1 <= f.danger_at(x, y) <= 20
 
 
-# --------------------------------------------------------------- portals ----
-def test_every_city_has_a_portal(world):
-    net = PortalNetwork(world)
-    cities = [s for s in world.sites if settlement_tier(s) == 3]
-    assert len(net) == len(cities) >= 3
+# ------------------------------------------------------------- waystones ----
+def test_every_settlement_has_a_stone_in_the_open(world):
+    from worldgen.dungeon.gen import entrance_site_at
+    net = Waystones(world)
     v = world.config.voxels_per_tile
-    for p in net.portals.values():
+    homes = [s for s in world.sites if settlement_tier(s) > 0]
+    assert len(homes) > 10
+    for s in homes:
+        p = net.of(s)
+        assert p is not None and not p.wild and p.tile == (s.x, s.y)
         assert (p.position[0] // v, p.position[1] // v) == p.tile
-        assert net.near(*p.arrival) is p and net.in_tile(*p.tile) is p and net.at(world.sites[p.id]) is p
-        assert not p.attuned
-    assert net.near(0, 0) is None and net.at(-5) is None
+        assert net.near(*p.position) is p and net.by_id(p.id) is p
+        assert net.near(p.position[0] + net.rules.reach + 1, p.position[1]) is None
+        assert all(st.kind == "yard" for st in world.structures_in(p.position[0], p.position[1], p.position[0] + 1, p.position[1] + 1, level=0))
+        assert entrance_site_at(world, *p.position, 2) is None                 # one key press, one meaning
+    assert not net.touched
+    assert all(net.in_tile(*t) is not None for t in world.starts)
 
 
-def _pair(net):
-    """A portal and its nearest link."""
-    a = min(net.portals.values(), key=lambda p: p.id)
-    b = min(net.links(a), key=lambda q: net.distance(a, q))
-    return a, b
+def test_a_few_stones_stand_in_the_wild(world):
+    net = Waystones(world)
+    H, W = world.shape
+    homes = {(s.x, s.y) for s in world.sites if settlement_tier(s) > 0}
+    wild = [(x, y) for y in range(H) for x in range(W) if net.has_stone(x, y) and (x, y) not in homes]
+    land = int((~world.fields["ocean"].astype(bool)).sum())
+    assert 1 <= len(wild) <= 0.12 * land and not any(world.fields["ocean"][y, x] for x, y in wild)
+    again = Waystones(world)
+    for t in wild:
+        p = net.in_tile(*t)
+        if p is None:
+            continue
+        assert p.wild and p == again.in_tile(*t) and net.by_id(p.id) is p      # the seed decides, nothing else
+        stone, steps, dx, dy = net.sense(p.position[0] - 20, p.position[1])
+        assert stone is p and (steps, dx, dy) == (20, 20, 0)
+        assert net.touch(p) and not net.touch(p) and net.sense(p.position[0] - 20, p.position[1]) is None
 
 
-def test_links_and_tolls(world, party):
-    net = PortalNetwork(world)
-    a, b = _pair(net)
-    assert net.attune(a) and not net.attune(a) and net.attuned == [a]
-    rows = net.destinations(a, party)
-    assert rows and rows == sorted(rows, key=lambda r: (r["distance"], r["id"]))
-    assert {r["id"] for r in rows} == {q.id for q in net.links(a)}          # nothing attuned yet: only the links
-    assert all(not r["attuned"] and r["linked"] for r in rows) and a.id not in {r["id"] for r in rows}
-    assert not any(net.hostile(a, q) for q in net.links(a))
-    double = net.toll(a, b)
-    net.attune(b)
-    single = net.toll(a, b)
+def _village(world, net):
+    return next(net.of(s) for s in world.sites if settlement_tier(s) == 1)
+
+
+def test_only_touched_stones_answer_a_village(world, party):
+    net = Waystones(world)
+    a, b = _village(world, net), _cities(world)[0]
+    net.touch(a)
+    assert net.destinations(a, party) == [] and net.told(a) == []
+    with pytest.raises(ShopError, match="touch it first"):
+        net.travel(party, a, b.id)
+    net.touch(b)
+    (row,) = net.destinations(a, party)
+    assert row["id"] == b.id and row["known"]
     r = net.rules
-    assert single == int(np.ceil(r.base_toll + r.toll_per_tile * net.distance(a, b)))
-    assert single < double <= 2 * single
-    assert next(r for r in net.destinations(a, party) if r["id"] == b.id)["attuned"]
-
-
-def test_travel_pays_takes_time_and_calculates_the_cell(world, party):
-    clock = GameClock()
-    f = Frontier(world, None, clock)
-    net = PortalNetwork(world, clock, f)
-    a, b = _pair(net)
-    f.start(*a.arrival)
-    net.attune(a)
-    gold, t0 = total_gold(party), clock.minutes
-    cost = net.toll(a, b)
-    jump = net.travel(party, a, b.id)
-    assert jump.cost == cost and total_gold(party) == gold - cost
-    assert clock.minutes == t0 + net.rules.minutes
-    assert jump.first and b.attuned and jump.position == b.arrival and net.near(*jump.position) is b
-    assert jump.crossing is not None and jump.crossing.via == "portal" and jump.crossing.new
-    assert f.here == f.cell_of(*b.arrival) and b.name in jump.crossing.places
-    assert len(jump.log) >= 2 and json.dumps(jump.to_dict())
-    back = net.travel(party, b, a)                               # home is attuned: the plain toll
-    assert not back.first and back.cost < cost and back.crossing is not None and not back.crossing.new
-    assert f.here == f.home
-
-
-def test_travel_can_be_refused(world, party):
-    net = PortalNetwork(world, rules=PortalRules(nearest_links=0))
-    a, b = _pair(net)
-    net.attune(a)
+    assert row["toll"] == net.toll(a, b) == int(np.ceil(r.base_toll + r.toll_per_tile * net.distance(a, b)))
     with pytest.raises(ShopError, match="already there"):
-        net.travel(party, a, a)
+        net.travel(party, a, a.id)
     for m in party.members:
         m.gold = 0
+    assert not net.destinations(a, party)[0]["affordable"]
     with pytest.raises(ShopError, match="toll"):
-        net.travel(party, a, b)
-    for m in party.members:
-        m.gold = 500
-    net._links[a.id] = []                                        # a portal nobody told the party about
-    with pytest.raises(ShopError, match="on foot"):
-        net.travel(party, a, b)
-    assert total_gold(party) == 1500 and not b.attuned
-    net.attune(b)                                                # found on foot: now it answers
-    assert net.travel(party, a, b).destination is b
-    with pytest.raises(ShopError, match="no portal"):
-        net.travel(party, 10 ** 6, b)
+        net.travel(party, a, b.id)
 
 
-def test_hostile_realms_close_their_links(world):
-    net = PortalNetwork(world)
-    for a in net.portals.values():
-        for b in net.portals.values():
-            if a.civ_id != b.civ_id and a.civ_id is not None and b.civ_id is not None:
-                world_rel = world.civilizations[a.civ_id].relations
-                saved = dict(world_rel)
-                try:
-                    world_rel[b.civ_id] = -200
-                    fresh = PortalNetwork(world)
-                    assert fresh.hostile(a.id, b.id) and b.id not in {q.id for q in fresh.links(a.id)}
-                    fresh.attune(b.id)                           # a portal the party found itself always answers
-                    assert b.id in {r["id"] for r in fresh.destinations(a.id)}
-                finally:
-                    world_rel.clear()
-                    world_rel.update(saved)
-                return
-    pytest.skip("this world has only one realm with cities")
-
-
-def test_portals_survive_saving(world):
+def test_a_city_tells_of_a_few_others_at_twice_the_toll(world, party):
     clock = GameClock()
-    net = PortalNetwork(world, clock)
-    a, b = _pair(net)
-    net.attune(a)
+    f = Frontier(world, None, clock)
+    net = Waystones(world, clock, f)
+    a = next(c for c in _cities(world) if net.told(c))
+    f.start(*a.position)
+    net.touch(a)
+    rows = net.destinations(a, party)
+    assert rows and not any(r["known"] for r in rows) and all(net.by_id(r["id"]).site is not None for r in rows)
+    b = net.by_id(rows[0]["id"])
+    double, gold, t0 = net.toll(a, b), total_gold(party), clock.minutes
+    leap = net.travel(party, a, b.id)
+    assert leap.cost == double and total_gold(party) == gold - double and clock.minutes == t0 + net.rules.minutes
+    assert leap.first and b.id in net.touched and leap.position == b.position
+    assert leap.crossing is not None and leap.crossing.via == "stone" and f.here == f.cell_of(*b.position)
+    assert net.toll(a, b) < double <= 2 * net.toll(a, b)                       # from now on the plain toll
+    back = net.travel(party, b, a.id)
+    assert not back.first and f.here == f.home
+
+
+def test_every_land_with_a_city_can_be_reached():
+    from worldgen.stages.danger import dry_land, landmass
+    w = generate_world(WorldConfig.preset("smaller", seed=3))              # two continents that do not trade
+    net = Waystones(w)
+    dry = dry_land(w)
+    start = w.starts[0]
+    reached = landmass(w, dry, [start], np.zeros_like(dry))
+    assert not all(reached[p.tile[1], p.tile[0]] for p in _cities(w))
+    for _ in range(4):
+        for p in _cities(w):
+            if reached[p.tile[1], p.tile[0]]:
+                landmass(w, dry, [q.tile for q in net.told(p)], reached)
+    assert all(reached[p.tile[1], p.tile[0]] for p in _cities(w))
+
+
+def test_hostile_realms_tell_nothing(world):
+    cities = _cities(world)
+    pair = next(((a, b) for a in cities for b in Waystones(world).told(a)
+                 if None not in (world.sites[a.site].civ_id, world.sites[b.site].civ_id)
+                 and world.sites[a.site].civ_id != world.sites[b.site].civ_id), None)
+    if pair is None:
+        pytest.skip("no city of this world is told of one in another realm")
+    a, b = pair
+    relations = world.civilizations[world.sites[a.site].civ_id].relations
+    saved = dict(relations)
+    try:
+        relations[world.sites[b.site].civ_id] = -200
+        fresh = Waystones(world)
+        if b.site not in fresh._crossings.get(a.site, []):
+            assert b.id not in {s.id for s in fresh.told(a)}
+        fresh.touch(b)                                           # a stone the party found itself always answers
+        assert b.id in {r["id"] for r in fresh.destinations(a)}
+    finally:
+        relations.clear()
+        relations.update(saved)
+
+
+def test_touched_stones_survive_saving(world):
+    clock = GameClock()
+    net = Waystones(world, clock)
+    a, b = _cities(world)[0], _village(world, net)
+    net.touch(a)
     clock.advance(90)
-    net.attune(b)
-    other = PortalNetwork(world)
+    net.touch(b)
+    other = Waystones(world)
     other.load(json.loads(json.dumps(net.to_dict())))
-    assert [p.id for p in other.attuned] == [a.id, b.id] and other.at(b.id).attuned_at == b.attuned_at
+    assert other.touched == net.touched and [s.id for s in other.known] == [a.id, b.id]
 
 
 # ---------------------------------------------------------- the safe start ----
@@ -324,8 +346,7 @@ def test_a_haven_reaches_over_the_border_without_a_seam(world):
     from worldgen.stages.fauna import EDGE_STRIP, Haven
     e, side = world.config.embark_size, world.config.embark_size * world.config.chunk_size
     f = Frontier(world)
-    p = min(PortalNetwork(world).portals.values(), key=lambda p: p.id)
-    cx, cy = f.cell_of(*p.arrival)
+    cx, cy = f.cell_of(*_home(world))
     border = (cx + 1) * side
     haven = Haven(border - 10, cy * side + side // 2, 40, 64)       # ten columns from the eastern border
     a = world.area(cx * e, cy * e, level=1, haven=haven)

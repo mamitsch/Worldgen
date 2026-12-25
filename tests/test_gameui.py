@@ -165,15 +165,15 @@ def test_travel_on_the_world_map(game, world, monkeypatch):
     game.travel()
     halts = 0
     while game.journey is not None:                          # every fight on the way is won
-        assert game.battle is not None and not game.can_save
+        assert game.battle is not None and not game.settled
         _beat(game)
         assert game.mode == "world" and game.busy and not game.move(1, 0)
         halts += 1
         assert halts < 40
         game.travel()
-    assert game.mode == "local" and game.tile_xy == target and game.frontier.here is not None and game.can_save
+    assert game.mode == "local" and game.tile_xy == target and game.frontier.here is not None and game.settled
     assert game.minutes - start >= 14 * 60
-    assert arrived == [target]                                # counts as a visit, for the way back after a defeat
+    assert arrived == [target]                                # counts as a visit
 
 
 def test_the_sea_cannot_be_crossed_on_foot(game, world):
@@ -196,7 +196,6 @@ def test_a_journey_can_end_on_the_way(game, world, monkeypatch, lost):
     from gameui.app import App
 
     monkeypatch.setattr(Journey, "chance", lambda self, tile=None: 100.0)
-    home = game.tile_xy
     app = App(game, (1280, 800))
     try:
         _road(game, world, 14)
@@ -211,15 +210,18 @@ def test_a_journey_can_end_on_the_way(game, world, monkeypatch, lost):
             while game.battle.state == "ongoing":
                 game.battle_events(game.battle.play())
             game.end_battle()
-            assert game.tile_xy == home and any(m.alive for m in game.rpg.members)
+            assert game.over and game.journey is None
+            app.draw()
+            assert app.dialog.must
+            return
         else:
             _beat(game)
             app.draw()
             _key(pygame, app, pygame.K_ESCAPE)
-            assert app.dialog is not None and "journey" in app.dialog.text.lower()
+            assert app.dialog is not None
             _key(pygame, app, pygame.K_ESCAPE)
             _key(pygame, app, pygame.K_x)
-        assert game.journey is None and game.mode == "local" and game.frontier.here is not None and game.can_save
+        assert game.journey is None and game.mode == "local" and game.frontier.here is not None and game.settled
         app.draw()
     finally:
         pygame.quit()
@@ -345,7 +347,7 @@ def test_creation_follows_the_rules(world):
     game.look_world(*world.starts[-1])
     assert game.settle() and not game.busy and game.tile_xy == world.starts[-1] and game.mode == "local"
     assert game.danger_level() == game.cfg.start_level and len(game.frontier.explored) == 1
-    assert game.world.sites[game.book.last_visit] is game.site_here(*world.starts[-1]) and game.can_save
+    assert game.world.sites[game.book.last_visit] is game.site_here(*world.starts[-1]) and game.settled
     given = Game(world, create=True, start_tile=world.starts[0])
     given.creation.fill()
     assert given.begin_adventure() and not given.choosing and not given.busy
@@ -679,31 +681,75 @@ def test_walking_into_a_new_cell_calculates_it(game):
     assert game.cell_levels[cell] == 0 and game.danger_level() >= game.cfg.start_level      # it follows its zone
 
 
-def test_portal_lists_destinations_and_jumps(world):
-    from gameui.game import Game
+def _to_stone(game, stone):
+    """Put the party next to a stone, as if it had walked there."""
+    game.x, game.y = game.wrap(stone.position[0] - 1), stone.position[1]
+    game.crossed()
+    game.feel_stones()
 
-    city = next((s for s in world.sites if getattr(s, "rank", "") == "city" and s.ruined is None), None)
-    if city is None:
-        pytest.skip("no city in this world")
-    game = Game(world, start_tile=(city.x, city.y))
-    game.open_town()
-    assert game.town.portal and game.portal_here() is not None
-    game.open_portal()
-    assert game.town_service == "portal" and game.portal_here().attuned
-    rows = game.portal_rows()
-    if not rows:
-        pytest.skip("only one portal in this world")
+
+def _wild_stone(game):
+    H, W = game.world.shape
+    found = (game.stones.in_tile(x, y) for y in range(H) for x in range(W) if game.stones.has_stone(x, y))
+    return next(s for s in found if s is not None and s.wild)
+
+
+def test_waystones_are_touched_and_lead_back(game):
+    home = game.stones.in_tile(*game.tile_xy)
+    assert list(game.stones.touched) == [home.id]                   # known from the start
+    wild = _wild_stone(game)
+    game.x, game.y = game.wrap(wild.position[0] - 30), wild.position[1]
+    game.feel_stones()
+    game.feel_stones()
+    assert sum("hum" in line for line in game.log) == 1 and "east" in game.log[-1] and wild.id not in game.stones.touched
+    assert game.stone_here() is None and not game.can_save
+    _to_stone(game, wild)
+    assert wild.id in game.stones.touched and "touches" in game.log[-1] and game.can_save
+    assert wild.name in game.describe(*wild.position)
+    game.step_up()
+    assert game.stone is wild and game.busy and not game.move(1, 0) and game.can_save
     for m in game.rpg.members:
         m.gold = 500
+    row = next(r for r in game.stone_rows() if r["id"] == home.id)
     gold, clock = game.party_gold(), game.minutes
-    game.jump(rows[0]["id"])
-    there = world.sites[rows[0]["id"]]
-    assert game.town is None and game.tile_xy == (there.x, there.y)
-    assert game.party_gold() == gold - rows[0]["toll"] and game.minutes == clock + 10
-    assert game.frontier.cell_of(game.x, game.y) in [r.cell for r in game.frontier.explored]
-    game.open_town()
-    game.open_portal()
-    assert any(r["id"] == city.id and r["attuned"] for r in game.portal_rows())       # the way back is open
+    game.leap(home.id)
+    assert game.stone is None and not game.busy and game.tile_xy == home.tile and (game.x, game.y) == home.position
+    assert game.party_gold() == gold - row["toll"] and game.minutes == clock + 10
+    game.step_up()                                                  # in a settlement: the town screen, at its stone
+    assert game.town is not None and game.town_service == "stone" and [r["id"] for r in game.stone_rows() if r["known"]] == [wild.id]
+    for m in game.rpg.members:
+        m.gold = 0
+    game.leap(wild.id)
+    assert "toll" in game.log[-1] and game.tile_xy == home.tile
+
+
+def test_waystone_screens_draw_and_save(game):
+    pygame = pytest.importorskip("pygame")
+    os.environ["SDL_VIDEODRIVER"] = "dummy"
+    from gameui import save
+    from gameui.app import App
+
+    app = App(game, (1280, 800))
+    try:
+        home, wild = game.stones.in_tile(*game.tile_xy), _wild_stone(game)
+        _to_stone(game, wild)
+        app.draw()
+        _key(pygame, app, pygame.K_e)
+        app.draw()
+        assert game.stone is wild
+        _key(pygame, app, pygame.K_F5)
+        assert save.path_for(game).is_file() and save.load(save.path_for(game), game.world).stones.touched == game.stones.touched
+        _key(pygame, app, pygame.K_ESCAPE)
+        assert game.stone is None and app.dialog is None
+        _to_stone(game, home)
+        _key(pygame, app, pygame.K_e)
+        app.draw()
+        assert game.town_service == "stone"
+        _key(pygame, app, pygame.K_ESCAPE)
+        _key(pygame, app, pygame.K_m)
+        app.draw()                                               # touched stones on the world map
+    finally:
+        pygame.quit()
 
 
 def _at_entrance(game):
@@ -760,12 +806,10 @@ def test_dungeon_fight_victory_leaves_the_levels_to_the_player(game):
     assert game.delve is d and not game.busy
 
 
-def test_dungeon_defeat_wakes_the_party_outside(game):
+def _lose(game):
+    """Have the monsters of the running fight win it."""
     from gameui import combat
 
-    home, gold = game.town_here(), game.party_gold()
-    d = _dungeon_fight(game)
-    site = game._delve_site
     for m in game.rpg.members:
         m.hp = 1
     for g in game.battle.enc.monsters.groups:
@@ -775,12 +819,14 @@ def test_dungeon_defeat_wakes_the_party_outside(game):
         if game.battle.state != combat.ONGOING:
             break
         game.battle_events(game.battle.play())
-    assert game.battle.state == combat.LOST and d.over == "defeat"
-    assert game.delve is None and all(m.alive for m in game.rpg.members)
+    assert game.battle.state == combat.LOST
     game.end_battle()
-    assert not game.busy and site is not None
-    assert game.town_here().settlement == home.settlement and game.town_in_reach       # carried back to the town
-    assert game.party_gold() <= gold // 2 + 6 and any("Half of its gold" in line for line in game.log)
+
+
+def test_defeat_in_a_dungeon_is_the_end(game):
+    d = _dungeon_fight(game)
+    _lose(game)
+    assert d.over == "defeat" and game.over and game.busy and not game.settled
 
 
 def test_dungeon_screen_draws_and_takes_keys_and_clicks(game):
@@ -846,7 +892,7 @@ def test_save_and_load_bring_everything_back(game, world):
     assert back.delve is not None and back.delve.pos == d.pos and (3, 3) in back.delve.here.spent_traps
     assert back.delve.party is back.rpg and not back.busy
     old, new = save.to_dict(game), save.to_dict(back)
-    for part in ("party", "services", "portals", "dungeons", "game", "gathered"):
+    for part in ("party", "services", "stones", "dungeons", "game", "gathered"):
         assert _same(old[part], new[part]), part
     assert _same(old["frontier"]["cells"], new["frontier"]["cells"])
     uids = lambda st: sorted(u for a in [st["agents"]] + [c["agents"] for c in st["dormant"]] for u in a["uid"])
@@ -857,16 +903,17 @@ def test_save_and_load_bring_everything_back(game, world):
     assert back.delve is None and back.creatures_near(5) is not None      # the surface goes on
 
 
-def test_other_party_keeps_its_save_and_a_strange_world_is_refused(game, world, saves):
+def test_every_party_has_its_own_save_and_a_strange_world_is_refused(game, world, saves):
     from gameui import save
     from gameui.game import Game
 
     path = save.save(game)
     save.save(game)
     assert len(list(saves.iterdir())) == 1
-    save.save(Game(world))
-    assert sorted(p.name for p in saves.iterdir()) == sorted([path.name, path.name.replace(".json.gz", "-old.json.gz")])
-    assert save.newest() == path
+    os.utime(path, (1, 1))
+    other = save.save(Game(world))
+    assert other != path and save.newest() == other
+    assert [r["path"] for r in save.listing(world)] == [other, path]
     data = save.read(path)
     data["fingerprint"] += 1
     with pytest.raises(save.SaveError):
@@ -874,6 +921,9 @@ def test_other_party_keeps_its_save_and_a_strange_world_is_refused(game, world, 
     path.write_bytes(b"broken")
     with pytest.raises(save.SaveError):
         save.read(path)
+    assert [r["path"] for r in save.listing(world)] == [other]       # only what can be played is offered
+    path.replace(path.with_name(f"{world.config.width}x{world.config.height}-seed{world.config.seed}.json.gz"))
+    assert len(save.files(world.config)) == 2                        # the name of saves from before
     game.fight(_foes("kobold"))
     with pytest.raises(save.SaveError):
         save.to_dict(game)
@@ -896,20 +946,19 @@ def test_escape_asks_and_the_game_can_be_saved_and_loaded(game):
         _key(pygame, app, pygame.K_ESCAPE)
         assert app.running and app.dialog is None
         game.open_town()
-        game.stay("stable" if any(r["key"] == "stable" for r in game.town.inn.listing(game.rpg))
-                  else game.town.inn.listing(game.rpg)[0]["key"])
-        assert save.path_for(game.cfg).exists()                 # a rest saves by itself
+        _key(pygame, app, pygame.K_F5)
+        assert save.path_for(game).exists()
         _key(pygame, app, pygame.K_ESCAPE)                      # leaves the town only
         assert app.dialog is None and game.town is None
         minutes = game.minutes
         game.wait()
         _key(pygame, app, pygame.K_F9)
         _key(pygame, app, pygame.K_RETURN)
-        assert app.game is not game and app.game.minutes == minutes and app.game.saver is not None
+        assert app.game is not game and app.game.minutes == minutes
         app.draw()
         _key(pygame, app, pygame.K_ESCAPE)
-        _key(pygame, app, pygame.K_RETURN)
-        assert not app.running
+        _key(pygame, app, pygame.K_RETURN)                      # the way out keeps the place
+        assert not app.running and save.pause_path(app.game).exists()
     finally:
         pygame.quit()
 
@@ -991,25 +1040,190 @@ def test_temple_raises_the_fallen(game):
         assert game.service_at(gx, gy) == (game.town, "temple") and "Temple" in game.describe(gx, gy)
 
 
-def test_defeat_on_the_surface_leads_back_to_the_last_town(game):
-    from gameui import combat
+def test_defeat_is_the_end_and_a_save_goes_on(game, saves):
+    """Lost on the surface: no way on, nothing is saved any more, and the player loads or begins anew."""
+    pygame = pytest.importorskip("pygame")
+    os.environ["SDL_VIDEODRIVER"] = "dummy"
+    from gameui import save
+    from gameui.app import App
 
-    town = game.town_here()
-    game.x = game.wrap(game.x + 40)
-    for m in game.rpg.members:
-        m.hp, m.gold = 1, 100
-    game.fight(_foes("wolf", "giant_spider"))
-    for g in game.battle.enc.monsters.groups:
-        for monster in g:
-            monster.hp = monster.max_hp = 5000
-    for _ in range(300):
-        if game.battle.state != combat.ONGOING:
-            break
-        game.battle_events(game.battle.play())
-    assert game.battle.state == combat.LOST
-    game.end_battle()
-    assert game.party_gold() == 300 and all(m.alive and m.hp > 1 or m.max_hp < 3 for m in game.rpg.members)
-    assert game.town_here().settlement == town.settlement and game.town_in_reach
+    app = App(game, (1280, 800))
+    try:
+        app.first_save()                                         # where the party sets out
+        path = save.path_for(game)
+        first = path.read_bytes()
+        minutes = game.minutes
+        game.fight(_foes("wolf", "giant_spider"))
+        _lose(game)
+        assert game.over and not game.move(1, 0)
+        game.rest()
+        game.open_town()
+        assert game.town is None and not app.save_here() and not app.write_save()
+        app.first_save()
+        with pytest.raises(save.SaveError):
+            save.save(game)
+        assert path.read_bytes() == first and len(list(saves.iterdir())) == 1
+        app.draw()
+        assert "fallen" in app.dialog.title and len(app.dialog.rows) == 1
+        _key(pygame, app, pygame.K_ESCAPE)                       # no way around it
+        assert app.dialog is not None and app.running
+        _key(pygame, app, pygame.K_RETURN)
+        assert app.game is not game and not app.game.over and app.game.minutes == minutes
+        assert all(m.alive for m in app.game.rpg.members)
+        app.draw()
+        assert app.dialog is None
+        # once more, now with a new party
+        lost = app.game
+        lost.fight(_foes("wolf"))
+        _lose(lost)
+        app.draw()
+        _key(pygame, app, pygame.K_n)
+        app.draw()
+        assert app.game is not lost and app.game.creation is not None and app.dialog is None and path.exists()
+    finally:
+        pygame.quit()
+
+
+def test_a_party_that_dies_without_a_fight_or_a_save_is_not_stuck(game):
+    pygame = pytest.importorskip("pygame")
+    os.environ["SDL_VIDEODRIVER"] = "dummy"
+    from gameui.app import App
+
+    app = App(game, (1280, 800))
+    try:
+        for m in game.rpg.members:
+            m.hp = 0
+            m.add_condition("dead", 9999)
+        app.draw()
+        assert game.over and app.dialog.must and [c[0] for c in app.dialog.choices] == ["New party", "Quit"]
+        _key(pygame, app, pygame.K_q)
+        assert not app.running
+    finally:
+        pygame.quit()
+
+
+def test_only_waystones_save_the_game(game):
+    pygame = pytest.importorskip("pygame")
+    os.environ["SDL_VIDEODRIVER"] = "dummy"
+    from gameui import save
+    from gameui.app import App
+
+    app = App(game, (1280, 800))
+    try:
+        game.x = game.wrap(game.x + 12)                          # away from the stone of the town
+        assert game.stone_here() is None
+        app.first_save()
+        path = save.path_for(game)
+        before = path.read_bytes()
+        _key(pygame, app, pygame.K_F5)
+        assert path.read_bytes() == before and "waystone" in game.log[-1]
+        for m in game.rpg.members:
+            m.max_hp = m.hp = 500
+        game.rest()                                              # neither a camp saves ...
+        if game.battle is not None:
+            _beat(game)
+        game.open_town()
+        game.stay(game.town.inn.listing(game.rpg)[0]["key"])     # ... nor a night at an inn
+        assert path.read_bytes() == before
+        _key(pygame, app, pygame.K_F5)                           # but in a town its stone is at hand
+        assert path.read_bytes() != before and game.log[-1] == "Game saved."
+        again = save.load(path, game.world)
+        assert again.minutes == game.minutes and again.settled and not again.can_save      # stands outside again
+        game.leave_town()
+        game.x, game.y = game.dungeons.entrance(game.nearest_dungeon()[0])
+        game.enter_dungeon()
+        assert not game.can_save and game.can_pause
+    finally:
+        pygame.quit()
+
+
+@pytest.mark.parametrize("where", ["land", "dungeon"])
+def test_leaving_the_game_keeps_the_exact_place_once(game, saves, where):
+    pygame = pytest.importorskip("pygame")
+    os.environ["SDL_VIDEODRIVER"] = "dummy"
+    from gameui import save
+    from gameui.app import App
+
+    app = App(game, (1280, 800))
+    try:
+        app.first_save()
+        first = save.path_for(game).read_bytes()
+        if where == "dungeon":
+            game.x, game.y = game.dungeons.entrance(game.nearest_dungeon()[0])
+            game.enter_dungeon()
+        else:
+            game.x = game.wrap(game.x + 9)
+        _key(pygame, app, pygame.K_ESCAPE)
+        app.draw()
+        assert app.dialog.choices[0][0] == "Pause and quit"
+        _key(pygame, app, pygame.K_RETURN)
+        pause = save.pause_path(game)
+        assert not app.running and pause.is_file() and save.path_for(game).read_bytes() == first
+        os.utime(save.path_for(game), (1, 1))
+        app = App(Game(game.world, create=True), (1280, 800))
+        assert [r["paused"] for r in save.listing(game.world)] == [True, False]
+        assert app.load_save(look_only=True) and pause.is_file()
+        assert app.load_save() and not pause.exists()            # used up
+        back = app.game
+        assert (back.x, back.y, back.minutes) == (game.x, game.y, game.minutes) and (back.delve is None) == (where == "land")
+        for m in back.rpg.members:
+            m.hp = 0
+            m.add_condition("dead", 9999)
+        app.draw()
+        assert back.over and len(app.dialog.rows) == 1           # after a defeat only the waystone's save is left
+        _key(pygame, app, pygame.K_RETURN)
+        assert app.game.minutes == back.minutes and app.game.delve is None and not app.game.over
+    finally:
+        pygame.quit()
+
+
+def test_passing_over_a_pause_spends_it_and_a_fight_has_none(game, saves):
+    pygame = pytest.importorskip("pygame")
+    os.environ["SDL_VIDEODRIVER"] = "dummy"
+    from gameui import save
+    from gameui.app import App
+
+    app = App(game, (1280, 800))
+    try:
+        app.first_save()
+        save.pause(game)
+        assert app.load_save(save.path_for(game)) and not save.pause_path(game).exists()
+        app.game.fight(_foes("kobold"))
+        app.handle(pygame.event.Event(pygame.QUIT))
+        app.draw()
+        assert "fight" in app.dialog.text and [c[0] for c in app.dialog.choices] == ["Quit", "Keep playing"]
+        app.handle(pygame.event.Event(pygame.QUIT))
+        assert not app.running and len(list(saves.iterdir())) == 1
+    finally:
+        pygame.quit()
+
+
+def test_closing_the_window_twice_pauses(game):
+    pygame = pytest.importorskip("pygame")
+    os.environ["SDL_VIDEODRIVER"] = "dummy"
+    from gameui import save
+    from gameui.app import App
+
+    app = App(game, (1280, 800))
+    try:
+        app.handle(pygame.event.Event(pygame.QUIT))
+        app.handle(pygame.event.Event(pygame.QUIT))
+        assert not app.running and save.pause_path(game).is_file()
+        assert not save.load(save.pause_path(game), game.world).has_save       # so the first save is written after all
+    finally:
+        pygame.quit()
+
+
+def test_a_save_from_before_the_waystones_keeps_its_portals(game, world):
+    from gameui import save
+
+    cities = [s for s in world.sites if s.rank == "city" and s.ruined is None][:2]
+    data = save.to_dict(game)
+    del data["stones"]
+    data["portals"] = {"attuned": {str(s.id): 30 * k for k, s in enumerate(cities)}}
+    back = save.restore(data, world)
+    assert cities and back.stones.touched == {f"s{s.id}": 30 * k for k, s in enumerate(cities)}
+    assert _same(save.to_dict(back)["stones"], {"touched": back.stones.touched})
 
 
 def test_all_trophies_are_sold_at_once(game):

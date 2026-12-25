@@ -74,7 +74,7 @@ def test_routes_stay_on_land(world, ends):
 
 def test_the_sea_cannot_be_walked(world, ends):
     start, _, other = ends
-    with pytest.raises(TravelError, match="portal"):
+    with pytest.raises(TravelError, match="waystone"):
         plan_route(world, start, other)
     y, x = np.argwhere(world.fields["ocean"])[0]
     with pytest.raises(TravelError, match="ship"):
