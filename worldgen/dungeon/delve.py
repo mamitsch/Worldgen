@@ -37,7 +37,7 @@ from ..rpg.spells import spell as get_spell
 from .gen import (BOSS, BOSS_LEVELS_ABOVE, CHEST_TRAPS, DOOR, FLOOR, FLOOR_TRAPS, FOUNTAINS, HORDE, LOCKED, PASSABLE, SECRET, STANDARD,
                   UNIQUE, WALL, Chest, Dungeon, Floor, Pack, Trap)
 from .themes import QUEEN, TITAN, WARLORD
-from .trials import ECHOES, SPIRIT_LEVELS_ABOVE
+from .trials import ECHOES, SPIRIT_LEVELS_ABOVE, SPIRIT_MIGHT
 
 STEP_MINUTES, SEARCH_MINUTES, LOCK_MINUTES = 1, 10, 5
 SEARCH_RADIUS = 2
@@ -580,7 +580,8 @@ class Delve:
         top, key = max(m.level for m, _, _ in found), boss.groups[0][0]
         level = max(self.floor.tier + BOSS_LEVELS_ABOVE, SPIRIT_LEVELS_ABOVE + top)
         name = boss.name.split(",")[0]
-        notes = self._start_fight(Pack(-1, -1, BOSS, [(key, level, 1), (key, top, ECHOES)], f"Spirit of {name}", TITAN))
+        notes = self._start_fight(Pack(-1, -1, BOSS, [(key, level, 1), (key, top, ECHOES)], f"Spirit of {name}", TITAN,
+                                        might=SPIRIT_MIGHT))
         return [Note("trial", f"The spirit of {name} answers.")] + notes
 
     # -------------------------------------------------------------- searching
