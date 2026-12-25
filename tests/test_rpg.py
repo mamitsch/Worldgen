@@ -94,18 +94,27 @@ def test_creation_rules():
     assert a.sheet() == b.sheet()
     assert create_character("Vi", "felpurr", "samurai", seed=8).sheet() != a.sheet()
     with pytest.raises(ValueError):
-        create_character("Bo", "human", "valkyrie", sex="male")
-    with pytest.raises(ValueError):
         create_character("Bo", "lizardman", "bishop", bonus=5)
-    assert points_needed("human", "fighter") == 3 and points_needed("human", "fighter", "female") == 5
     assert "fighter" in eligible_classes("human", 6) and "ninja" not in eligible_classes("human", 6)
-    assert "valkyrie" not in eligible_classes("human", 30, sex="male")
     ch = create_character("Al", "human", "mage", sex="male", bonus=10, allocate={"vit": 4})
     assert ch.attributes["vit"] == 13 and ch.attributes["int"] >= 12
     assert sum(ch.attributes[a] for a in R.ATTRIBUTES[:-1]) == 59 + 10
-    # Wizardry VI/VII: women start with 2 less strength and 1 more personality and karma
+    # by default the sex changes neither the attributes nor the choice of profession
+    from worldgen.rpg import starting_attributes
+    assert points_needed("human", "fighter") == points_needed("human", "fighter", "female") == 3
+    assert starting_attributes("human", "female") == starting_attributes("human", "male")
+    assert eligible_classes("human", 30, sex="male") == eligible_classes("human", 30, sex="female")
+    assert create_character("Bo", "human", "valkyrie", sex="male").cls.key == "valkyrie"
     eve = create_character("Eve", "human", "thief", sex="female", bonus=4, allocate={"vit": 1})
     adam = create_character("Adam", "human", "thief", sex="male", bonus=4, allocate={"vit": 1})
+    assert all(eve.attributes[a] == adam.attributes[a] for a in R.ATTRIBUTES[:-1])
+    # the rules of the original stay available as switches
+    old = R.Rules(sex_modifiers=True, valkyrie_female_only=True)
+    assert points_needed("human", "fighter", "female", old) == 5
+    assert "valkyrie" not in eligible_classes("human", 30, sex="male", rules=old)
+    with pytest.raises(ValueError):
+        create_character("Bo", "human", "valkyrie", sex="male", rules=old)
+    eve = create_character("Eve", "human", "thief", sex="female", bonus=4, allocate={"vit": 1}, rules=old)
     assert eve.attributes["str"] == adam.attributes["str"] - 2 and eve.attributes["per"] == adam.attributes["per"] + 1
 
 

@@ -130,7 +130,7 @@ class Rules:
     # to penetrate: the second roll of every swing (formula is this engine's own)
     penetrate_per_ac: float = 1.5
     penetrate_min: int = 35
-    sex_modifiers: bool = True              # Wizardry VI/VII: women -2 strength, +1 personality, +1 karma
+    sex_modifiers: bool = False             # Wizardry VI/VII: women -2 strength, +1 personality, +1 karma; off by choice
     to_hit_min: int = 5
     to_hit_max: int = 97
     helpless_damage: int = 2                # damage multiplier against sleeping/paralysed targets
@@ -144,7 +144,7 @@ class Rules:
     cast_stamina: int = 2
     # experience: needed XP doubles up to this level, then grows linearly
     xp_double_until: int = 11
-    valkyrie_female_only: bool = True       # Wizardry rule; switch off for a modern server
+    valkyrie_female_only: bool = False      # Wizardry rule; off by choice: every class is open to everyone
     # conditions
     poison_tick: str = "1d3"
     wake_chance: int = 25
