@@ -72,7 +72,7 @@ def test_map_wraps_east_west(game):
 
 def test_map_actions_run_and_report(game):
     for action in default_actions():
-        if action.id in ("attack", "rest", "town"):      # these can open another screen; they have their own tests
+        if action.id in ("attack", "rest", "town", "craft"):      # these can open another screen; they have their own tests
             continue
         before = len(game.log)
         action.run(game)
@@ -90,7 +90,7 @@ def test_gather_puts_a_plant_into_the_pack(game):
     g.plants[(lx + 1, ly)] = Plant("oak", "tree", game.x + 1, game.y, int(g.surface[lx, ly]) + 1)
     game.x += 1
     game.gather()
-    assert game.plant_at(game.x, game.y) is not None        # a tree stays where it is
+    assert game.plant_at(game.x, game.y) is None and dict(rpg.materials(game.rpg))[rpg.ITEM_BY_KEY["wood"]] >= 3      # felled
 
 
 def test_supplies_are_shown_gathered_and_eaten(game, world):

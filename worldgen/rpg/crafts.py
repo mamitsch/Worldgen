@@ -11,7 +11,7 @@ other four use them up. Everybody can learn them; the materials of the whole par
 
 A recipe has a level like an item and its ``difficulty`` follows from it. The chance to succeed grows with the
 skill above it, and so does the quality of a weapon or a piece of armour. A failure costs half of the materials,
-never the piece that was to be enchanted. Work that is easy for a crafter teaches nothing.
+never the piece that was to be enchanted. Nobody can work on things far above their own level. Work that is easy for a crafter teaches nothing.
 """
 from __future__ import annotations
 
@@ -27,12 +27,16 @@ from .skills import SKILL_BY_KEY
 
 CRAFTS = ("smithing", "leatherworking", "brewing", "enchanting")
 ATTEMPT_BELOW = 20                      # a crafter can try what is at most this much too hard
+MASTERY = 4                             # nobody works on things more than this many levels above their own
 CHANCE_AT_PAR, CHANCE_PER_POINT = 70, 2     # percent when skill and difficulty are equal; per point above or below
 QUALITY_AT = (10, 25, 40)               # points above the difficulty, luck included, for fine, superior and masterwork
 QUALITY_LUCK = 20
 LOST = 0.5                              # share of the materials a failure costs
 TRANSMUTE = 6                           # pieces of one grade for one of the next
 TEACHES_WITHIN = (12, 30)               # work this far below the skill teaches fully, or a little
+HIRED_SKILL = {1: 20, 2: 50, 3: 85}    # of the craftsmen of a village, a town, a city
+HIRED_FROM = {"smithing": 1, "leatherworking": 1, "brewing": 2, "enchanting": 3}
+HIRE_PRICE = 5                          # gold times the square of the level; double for an enchantment
 GROUPS = {"gland": "any gland or venom"}    # ingredients that several things can serve as
 
 
@@ -299,6 +303,8 @@ def outlook(party, crafter, r: Recipe, forge: bool = True) -> dict:
     why = None
     if r.craft == "smithing" and not forge:
         why = "needs the forge of a settlement"
+    elif r.level > crafter.level + MASTERY:
+        why = f"{crafter.name} must be level {r.level - MASTERY}"
     elif not chance:
         why = f"needs {SKILL_BY_KEY[r.craft].name} {r.difficulty - ATTEMPT_BELOW - (able - crafter.skill(r.craft))}"
     elif lacks:
@@ -344,6 +350,18 @@ def _swap(t: Target, new: Item):
     else:
         t.owner.inventory[t.owner.inventory.index(t.item)] = new
     return t.owner
+
+
+# --------------------------------------------------------------- hired hands
+def hire(r: Recipe, tier: int) -> dict:
+    """A craftsman of a settlement (tier 1 village, 2 town, 3 city) works the party's materials for gold:
+    sure work, but never better than plain. ``obstacle`` says why nobody here can do it."""
+    why = None
+    if tier < HIRED_FROM[r.craft]:
+        why = f"no such craftsman here; {('any village', 'a town', 'a city')[HIRED_FROM[r.craft] - 1]} has one"
+    elif r.difficulty > HIRED_SKILL[tier]:
+        why = "beyond the craftsmen of this place"
+    return {"price": max(10, round(HIRE_PRICE * r.level ** 2 * (2 if r.change else 1))), "obstacle": why, "skill": HIRED_SKILL[tier]}
 
 
 # ------------------------------------------------------------------ salvage

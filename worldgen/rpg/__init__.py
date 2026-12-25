@@ -14,7 +14,7 @@ from .character import (Character, LevelUp, Party, create_character, create_part
 from .classes import CLASS_BY_KEY, CLASSES, CharacterClass
 from .combat import (Attack, Breathe, Cast, Defend, Dispel, Encounter, Equip, Flee, Hide, Rally, Result, UseItem,
                      encounter_from_creatures)
-from .crafts import (CRAFTS, RECIPES, Recipe, Target, Work, best_crafter, changed, craft, find_target, materials, outlook, recipe,
+from .crafts import (CRAFTS, RECIPES, Recipe, Target, Work, best_crafter, changed, craft, find_target, hire, materials, outlook, recipe,
                      recipes, salvage, salvage_of, targets)
 from .dao import CHANGE_PRICE, ELEMENT_BY_KEY, ELEMENTS, HIGHER_BY_PAIR, HIGHER_DAOS, PATH_BY_KEY, PATHS, Element, HigherDao, Path
 from .items import ITEM_BY_KEY, ITEMS, KINDS, Item, items_of

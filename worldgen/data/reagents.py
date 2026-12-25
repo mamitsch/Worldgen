@@ -92,6 +92,9 @@ HERB_OF: tuple[tuple[str, str], ...] = (
     ("aether", "mana_root"), ("mana", "mana_root"), ("void_essence", "ghost_orchid"), ("radiance", "ghost_orchid"),
     ("heat", "ember_moss"), ("medicine", "healing_herb"), ("fibre", "fibre"),
 )
+# plants without a use of their own that a herbalist knows better, so every kind of land has some
+FOLK_HERBS = {**{k: "healing_herb" for k in ("sagebrush", "heather", "dwarf_willow", "blade_weed")},
+              "silver_barb": "mana_root"}
 
 
 @dataclass(frozen=True)

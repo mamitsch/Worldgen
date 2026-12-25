@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 import pygame
 
 from .game import Action, Game, default_actions, delve_actions, direction, nice, road_actions
-from . import art, combat, save
+from . import art, combat, craftview, save
 from .mapview import TIER_COLOUR, BattleView, DelveView, LocalMap, WorldMap, creature_colour
 from worldgen import generate_world, rpg
 from worldgen.stages.danger import LEVELS
@@ -124,7 +124,8 @@ class App:
         pygame.draw.rect(self.screen, ACCENT if active else BORDER, rect, 1, border_radius=4)
         colour = DIM if dim else TEXT
         if hint:
-            self.text(label, (rect.centerx, rect.centery - 16), "bold", colour, "center", rect.w - 6)
+            fits = self.fonts["bold"].size(label)[0] <= rect.w - 6
+            self.text(label, (rect.centerx, rect.centery - (16 if fits else 14)), "bold" if fits else "small", colour, "center", rect.w - 4)
             self.text(hint, (rect.centerx, rect.centery + 2), "small", DIM, "center")
         else:
             h = self.fonts["bold"].get_height()
@@ -338,6 +339,9 @@ class App:
             return
         if g.battle is not None:
             self.draw_battle(rect, area)
+            return
+        if g.workshop is not None:
+            craftview.draw(self, rect, area)
             return
         if g.town is not None:
             self.draw_town(rect, area)
@@ -677,6 +681,9 @@ class App:
             if i % 2:
                 y += 20
 
+    def cycle_tab(self) -> None:
+        self.tab = (self.tab + 1) % len(TABS)
+
     def list_row(self, row: pygame.Rect, selected: bool, on_click) -> None:
         if selected:
             pygame.draw.rect(self.screen, PANEL_HI, row, border_radius=3)
@@ -772,11 +779,11 @@ class App:
             if not skills:
                 self.text("none", (x, y), "body", DIM)
             for s in skills:
-                self.text(s.name, (x, y), "body", TEXT, max_width=col - 34)
-                self.text(str(s.value), (x + col, y), "body", ACCENT if s.value >= s.cap else TEXT, "right")
+                self.text(s.name, (x, y), "body", TEXT, max_width=col)
+                used = self.text(f"{s.value}/{s.cap}", (x + col, y + 26), "small", ACCENT if s.value >= s.cap else TEXT, "right")
                 self.bar(pygame.Rect(x, y + 20, col, 5), s.value, s.cap, C_XP)
-                self.text(f"{s.tier}, {s.branch}" if s.branch else f"{s.tier}, up to {s.cap}", (x, y + 26), "small", DIM, max_width=col)
-                y += 42
+                self.text(f"{s.tier}, {s.branch}" if s.branch else s.tier, (x, y + 26), "small", DIM, max_width=col - used - 6)
+                y += 44 if len(skills) <= 9 else 42
 
     def tab_journal(self, r: pygame.Rect) -> None:
         g = self.game
@@ -897,6 +904,9 @@ class App:
         if g.battle is not None:
             self.draw_orders(rect)
             return
+        if g.workshop is not None:
+            craftview.draw_actions(self, rect)
+            return
         if g.town is not None:
             self.panel(rect)
             inner = rect.inflate(-20, -20)
@@ -942,7 +952,7 @@ class App:
             return
         zoom_w = 44
         grid_w = inner.right - x0 - zoom_w - 8
-        cols = 6
+        cols = 7
         hidden = "enter" if g.mode == "world" else "travel"          # these two share a place: one is for each map
         shown = [a for a in self.actions if a.id != hidden]
         rows = (len(shown) + cols - 1) // cols
@@ -950,7 +960,7 @@ class App:
         for i, a in enumerate(shown):
             b = pygame.Rect(x0 + (i % cols) * (bw + 6), inner.y + (i // cols) * (bh + 6), bw, bh)
             label = "Local" if a.id == "map" and g.mode == "world" else a.label
-            dim = (a.id == "travel") != (g.mode == "world") and a.id in ("travel", "look", "search", "gather")
+            dim = (a.id == "travel") != (g.mode == "world") and a.id in ("travel", "look", "search", "gather", "dig", "craft")
             dim = dim or (a.id == "town" and not g.town_in_reach)
             dim = dim or (a.id == "enter" and g.entrance_here() is None and g.stone_here() is None)
             dim = dim or (a.id == "level" and not (g.character and g.character.has_choices))
@@ -1014,6 +1024,8 @@ class App:
             pos = pygame.mouse.get_pos()
             if self.rects["log"].collidepoint(pos):
                 self.log_scroll += event.y * 2
+            elif g.workshop is not None:
+                g.workshop.scroll -= event.y * 3
             elif g.town is not None or g.stone is not None:
                 self.shop_scroll = max(0, getattr(self, "shop_scroll", 0) - event.y * 3)
             elif self.rects["map"].collidepoint(pos) and g.mode == "local" and g.delve is None:
@@ -1031,10 +1043,14 @@ class App:
                 g.leave_town()
             elif event.key == pygame.K_ESCAPE and g.stone is not None:
                 g.leave_stone()
+            elif event.key == pygame.K_ESCAPE and g.workshop is not None:
+                g.close_workshop()
             elif event.key == pygame.K_ESCAPE and g.levelup is not None:
                 g.close_levelup()
             elif event.key == pygame.K_ESCAPE and g.delve_ask is None:
                 self.ask_quit()
+            elif g.workshop is not None:
+                craftview.key(self, event)
             elif g.town is not None or g.stone is not None:
                 if pygame.K_1 <= event.key <= pygame.K_9:
                     self.select_character(event.key - pygame.K_1)

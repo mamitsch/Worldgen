@@ -25,6 +25,7 @@ from dataclasses import dataclass, field, replace
 
 from ..core import py_rng
 from ..play.clock import MINUTES_PER_DAY
+from ..play.gather import NODE_DAYS, NODE_KINDS, nodes, work_node
 from ..play.rest import _plural, camp as _camp
 from ..rpg import rules as R
 from ..rpg.combat import Encounter
@@ -90,6 +91,7 @@ class _FloorState:
     divined: set = field(default_factory=set)        # chest ids whose trap a spell has named: ``inspected`` is certain
     passed: set = field(default_factory=set)         # secret doors already walked past (one passive check each)
     warned: set = field(default_factory=set)         # rooms at whose door the party has stopped for a warning
+    worked: dict = field(default_factory=dict)       # node id -> minute at which it was gathered
     slain_at: dict = field(default_factory=dict)     # room id -> minute of the clock at which its monsters died
 
     def to_dict(self) -> dict:
@@ -220,8 +222,32 @@ class Delve:
         self.closed = 0                       # the floors down to this one stay behind on this visit
         self.steps = 0
         self.floating = 0                     # steps left of a Levitate spell
+        self._nodes: dict = {}
         self.trial: list = []                 # (member, insight) at stake in the fight with a spirit
         self._look()
+
+    # ------------------------------------------------------------- gathering
+    @property
+    def nodes(self) -> dict:
+        """What can be gathered on this floor right now: place -> ``play.gather.Node``."""
+        if self.depth not in self._nodes:
+            self._nodes[self.depth] = nodes(self.dungeon.seed, self.depth, self.floor)
+        now, worked = self.clock.minutes if self.clock is not None else 0, self.here.worked
+        return {at: n for at, n in self._nodes[self.depth].items()
+                if n.id not in worked or now - worked[n.id] >= NODE_DAYS * MINUTES_PER_DAY}
+
+    def harvest(self) -> list[Note]:
+        b = self._blocked()
+        if b:
+            return b
+        node = self.nodes.get(self.pos)
+        if node is None:
+            return [Note("nothing", "There is nothing to gather here.")]
+        take, done = work_node(self.alive, node, self.rng)
+        if done:
+            self.here.worked[node.id] = int(self.clock.minutes) if self.clock is not None else 0
+            self._tick(take.minutes)
+        return [Note("gather", take.text, {"items": [(it.key, n, m.name) for it, n, m in take.items]})]
 
     # ------------------------------------------------------------------ read
     @property
@@ -270,6 +296,9 @@ class Delve:
             if (x, y) not in f.traps:
                 continue
             feats.append({"kind": "trap", "x": x, "y": y, "name": FLOOR_TRAPS[f.traps[(x, y)].kind][0]})
+        for (x, y), n in self.nodes.items():
+            if (x, y) in st.seen:
+                feats.append({"kind": "node", "x": x, "y": y, "what": n.kind, "name": NODE_KINDS[n.kind][1]})
         up = "stair_up" if self.depth - 1 > self.closed or self.depth == 1 else None
         for at, kind in ((f.up, up), (f.down, "stair_down"), (self.portal, "portal")):
             if kind is None:
@@ -337,7 +366,7 @@ class Delve:
     def text(self) -> list[str]:
         v = self.view()
         g = [list(r) for r in v["map"]]
-        glyph = {"chest": "C", "fountain": "F", "trap": "^", "stair_up": "<", "stair_down": ">", "portal": "O"}
+        glyph = {"chest": "C", "fountain": "F", "trap": "^", "stair_up": "<", "stair_down": ">", "portal": "O", "node": "*"}
         for ft in v["features"]:
             g[ft["y"]][ft["x"]] = glyph[ft["kind"]]
         g[self.pos[1]][self.pos[0]] = "@"
@@ -357,6 +386,8 @@ class Delve:
         fo = f.fountains.get(self.pos)
         if fo and st.sips.get(fo.id, 0) < fo.sips:
             out.append("drink")
+        if self.pos in self.nodes:
+            out.append("harvest")
         if self._known_near():
             out.append("disarm trap")
         if self._near(lambda p: f.tile(*p) == LOCKED and p not in st.unlocked):
@@ -377,7 +408,7 @@ class Delve:
                  "open chest": self.open_chest, "disarm chest": self.disarm_chest, "pick lock": self.pick_lock,
                  "force lock": self.force_lock, "drink": self.drink, "disarm trap": self.disarm_trap,
                  "pick door": self.pick_door, "force door": self.force_door, "ascend": self.ascend,
-                 "descend": self.descend, "portal": self.leave, "meditate": self.meditate}
+                 "descend": self.descend, "portal": self.leave, "meditate": self.meditate, "harvest": self.harvest}
         if action in DIRECTIONS:
             return self.move(*DIRECTIONS[action])
         if action in ("drink", "inspect chest", "disarm chest", "pick lock", "force lock", "disarm trap",
@@ -542,6 +573,8 @@ class Delve:
             return notes
         if to in f.fountains:
             notes.append(Note("fountain", "A fountain bubbles here.", {"at": to}))
+        if to in self.nodes:
+            notes.append(Note("node", f"The party finds {NODE_KINDS[self.nodes[to].kind][1]}.", {"at": to}))
         if to in f.chests and f.chests[to].id not in st.opened:
             notes.append(Note("chest", "A chest stands here.", {"at": to}))
         if to == f.down:

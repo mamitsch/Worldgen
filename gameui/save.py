@@ -166,7 +166,7 @@ def to_dict(game: Game) -> dict:
     return {"version": VERSION, "config": asdict(game.cfg), "fingerprint": fingerprint(game.world),
             "label": f"{game.clock.label()}, {game.place_name()}",
             "party": [_character(m) for m in game.rpg.members],
-            "game": {k: getattr(game, k) for k in _PLAIN}, "gathered": sorted(game.gathered),
+            "game": {k: getattr(game, k) for k in _PLAIN}, "gathered": sorted(game.gathered), "mined": sorted(game.mined),
             "services": game.book.to_dict(), "sim": game.sim.state(), "frontier": game.frontier.to_dict(),
             "stones": game.stones.to_dict(), "dungeons": game.dungeons.to_dict(),
             "delve": game._delve_site.id if game.delve is not None else None}
@@ -246,6 +246,7 @@ def restore(data: dict, world: World) -> Game:
     for k in _PLAIN:
         setattr(g, k, data["game"][k])
     g.gathered = {tuple(p) for p in data["gathered"]}
+    g.mined = {tuple(p) for p in data.get("mined", ())}
     if data["delve"] is not None:
         g._delve_site = world.sites[data["delve"]]
         g.delve = g.dungeons.delves[data["delve"]]

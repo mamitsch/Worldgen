@@ -16,12 +16,13 @@ from worldgen.stages.biomes import Biome
 
 from . import combat
 from worldgen import rpg
-from worldgen.play import (Frontier, GameClock, Journey, ServiceBook, ShopError, TravelError, Waystone, Waystones, teachers_of,
+from worldgen.play import (Frontier, GameClock, Journey, ServiceBook, ShopError, TravelError, Waystone, Waystones, gather, teachers_of,
                            camp, plan_route, supplies, total_gold)
 from worldgen.sim import LifeSim
 from worldgen.dungeon import DungeonBook, dungeon_sites, trial_site
 
 from .creation import Creation
+from .workshop import Workshop
 from .party import Character, Item, default_party, view
 
 _WATER, _ICE = M.mid("water"), M.mid("ice")
@@ -33,6 +34,7 @@ MINUTES_PER_STEP = 1
 ACTIVE_CELLS = 9                        # cells the simulation keeps running around the party
 MAX_SIM_MINUTES = 15                    # of each stretch of time the creatures live through at most this much
 LOG_LIMIT = 200
+HERBS_WITHIN = gather.PICK_RADIUS         # steps
 
 
 def nice(key: str) -> str:
@@ -97,6 +99,8 @@ class Game:
         self.cursor: tuple[int, int] | None = None        # voxel column last looked at
         self.world_cursor: tuple[int, int] | None = None  # world tile picked on the world map
         self.gathered: set[tuple[int, int]] = set()
+        self.mined: set[tuple] = set()                    # seams dug out: (patch x, patch y, mineral)
+        self.workshop: Workshop | None = None             # set while the crafting screen is open
         self.revision = 0                                 # bumped when the ground changes, so views redraw
         self._ground: dict[tuple[int, int], Ground] = {}
         self._structures: dict[tuple[int, int], list] = {}
@@ -182,7 +186,7 @@ class Game:
     def occupied(self) -> bool:
         """A screen has taken the place of the map."""
         return self.battle is not None or self.creation is not None or self.levelup is not None or self.town is not None \
-            or self.stone is not None or self.over
+            or self.stone is not None or self.workshop is not None or self.over
 
     @property
     def over(self) -> bool:
@@ -970,8 +974,22 @@ class Game:
         for species, (d, dx, dy, c) in list(seen.items())[:4]:
             where = "right here" if d < 1 else f"{d:.0f} steps to the {direction(dx, dy)}"
             self.say(f"Tracks of a {nice(species)} (level {c.level}) {where}.")
+        below = gather.seams(self.world, self.x, self.y, gather.reach(self.rpg), 2, self.mined)
+        told: dict = {}
+        for q in below:
+            told.setdefault(q.mineral, q)
+        for q in list(told.values())[:5]:
+            where = "right here" if not (q.dx or q.dy) else f"{max(abs(q.dx), abs(q.dy))} steps to the {direction(q.dx, q.dy)}"
+            self.say(f"Signs of {nice(q.mineral)} {where}, " + (f"{q.depth} levels down." if q.depth > 1 else "close to the surface."))
+        herbs: dict = {}
+        for hx, hy, species in self._herbs_near(radius):
+            herbs.setdefault(species, (hx - self.x, hy - self.y))
+        for species, (dx, dy) in list(herbs.items())[:3]:
+            where = "right here" if not (dx or dy) else f"{max(abs(dx), abs(dy))} steps to the {direction(dx, dy)}"
+            self.say(f"{nice(species).capitalize()} grows {where}: {rpg.ITEM_BY_KEY[gather.material_of(species)].name}.")
+        told.update(herbs)
         if not found:
-            if not seen:
+            if not seen and not told:
                 self.say("The party searches the ground and finds nothing of value.")
             return
         for key, (d, dx, dy) in sorted(found.items(), key=lambda kv: kv[1][0]):
@@ -982,10 +1000,19 @@ class Game:
         if self.busy or self.delve is not None:
             return
         plant = self.plant_at(self.x, self.y)
+        if plant is None or gather.material_of(plant.species) is None and not supplies.edible(plant.species):
+            near = self._herbs_near()
+            if near:                                      # a step or two aside, with the hands on the ground
+                self._gathered(gather.pick(self.rpg, near, self.danger_level(), self.cfg.seed, self.clock))
+                return
         if plant is None:
-            self.say("Nothing grows here that could be gathered.")
-        elif plant.kind in ("tree", "fungus_tree"):
-            self.say(f"The {nice(plant.species)} is too large to carry off. It needs an axe and time.")
+            self.say("Nothing grows here that could be gathered. Dig (B) looks for ore below.")
+        elif plant.kind in ("tree", "fungus_tree") and gather.material_of(plant.species):
+            self._gathered(gather.fell(self.rpg, (self.x, self.y), plant.species, self.cfg.seed, self.clock))
+        elif gather.material_of(plant.species):
+            self._gathered(gather.pick(self.rpg, self._herbs_near(), self.danger_level(), self.cfg.seed, self.clock))
+        elif plant.kind in ("tree", "fungus_tree") and not supplies.edible(plant.species):
+            self.say(f"The {nice(plant.species)} is of no use to the party.")
         elif supplies.edible(plant.species):
             before = supplies.portions(self.rpg)
             self.sim.set_actors([(self.x, self.y, 0)])
@@ -1003,6 +1030,44 @@ class Game:
             self.forage[name] = self.forage.get(name, 0) + 1
             self.refresh()
             self.say(f"{self.character.name} gathers {nice(plant.species)}.")
+
+    def _herbs_near(self, r: int = HERBS_WITHIN) -> list:
+        """(x, y, species) of herbs and fibre plants within a few steps, the nearest first."""
+        out = []
+        for dy in range(-r, r + 1):
+            for dx in range(-r, r + 1):
+                p = self.plant_at(self.x + dx, self.y + dy)
+                if p is not None and p.kind not in ("tree", "fungus_tree") and gather.material_of(p.species):
+                    out.append((dx * dx + dy * dy, self.wrap(self.x + dx), self.y + dy, p.species))
+        return [t[1:] for t in sorted(out)]
+
+    def _gathered(self, take) -> None:
+        self.gathered.update(take.used)
+        self.revision += 1
+        self.pass_time(take.minutes)
+        self.refresh()
+        self.say(take.text)
+
+    def dig(self) -> None:
+        """Mine the ground under the party."""
+        if self.busy or self.delve is not None:
+            return
+        if self.building_at(self.x, self.y) is not None:
+            self.say("Nobody digs inside a building or in the street.")
+            return
+        take = gather.mine(self.rpg, self.world, self.x, self.y, self.mined, self.clock)
+        self.mined.update(take.used)
+        self.pass_time(take.minutes or 5)
+        self.refresh()
+        self.say(take.text)
+
+    def open_workshop(self) -> None:
+        if self.busy or self.delve is not None:
+            return
+        self.workshop = Workshop(self)
+
+    def close_workshop(self) -> None:
+        self.workshop = None
 
     def rest(self) -> None:
         """Sleep in the open. Monsters may find the camp."""
@@ -1482,7 +1547,7 @@ class Game:
 DELVE_ACTIONS = {"search": ("Search", "f"), "camp": ("Camp", "r"), "inspect chest": ("Inspect", "i"), "open chest": ("Open", "o"),
                  "disarm chest": ("Disarm", "x"), "pick lock": ("Pick lock", "p"), "force lock": ("Force lock", "b"),
                  "drink": ("Drink", "q"), "disarm trap": ("Clear trap", "z"), "pick door": ("Pick door", "j"),
-                 "force door": ("Force door", "h"), "meditate": ("Meditate", "m"),
+                 "force door": ("Force door", "h"), "meditate": ("Meditate", "m"), "harvest": ("Gather", "n"),
                  "portal": ("Portal out", "g"), "ascend": ("Stairs up", "e"), "descend": ("Go down", "e")}
 
 
@@ -1523,9 +1588,9 @@ def default_actions() -> list[Action]:
     """The buttons of the action panel, in display order."""
     A = Action
     return [A("look", "Look", "l", Game.look), A("search", "Search", "f", Game.search),
-            A("gather", "Gather", "g", Game.gather), A("rest", "Camp", "r", Game.rest),
+            A("gather", "Gather", "g", Game.gather), A("dig", "Dig", "b", Game.dig), A("rest", "Camp", "r", Game.rest),
             A("attack", "Attack", "k", Game.attack), A("cast", "Cast", "c", Game.cast),
             A("use", "Use", "u", Game.use), A("wait", "Wait", ".", Game.wait),
             A("map", "World", "m", Game.toggle_map), A("travel", "Travel", "t", Game.travel),
             A("enter", "Enter", "e", Game.step_up),
-            A("level", "Level", "v", Game.open_levelup), A("town", "Town", "n", Game.open_town)]
+            A("level", "Level", "v", Game.open_levelup), A("town", "Town", "n", Game.open_town), A("craft", "Craft", "h", Game.open_workshop)]

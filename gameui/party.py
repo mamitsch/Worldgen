@@ -13,10 +13,13 @@ ATTRIBUTE_NAMES = {"str": "Strength", "int": "Intelligence", "pie": "Piety", "vi
                    "spd": "Speed", "per": "Personality", "kar": "Karma"}
 ATTRIBUTES = tuple(ATTRIBUTE_NAMES[k] for k in rpg.ATTRIBUTES)
 REALMS = tuple(r.capitalize() for r in rpg.REALMS)
-SKILL_CATEGORIES = ("Weaponry", "Physical", "Academic", "Personal")
+SKILL_CATEGORIES = ("Weaponry", "Physical", "Academic", "Personal", "Craft")
 EQUIP_SLOTS = ("Weapon", "Offhand", "Head", "Torso", "Legs", "Hands", "Feet", "Cloak", "Accessory", "Accessory2")
 DEFAULT_PARTY = [("Thorgrim", "dwarf", "fighter"), ("Sylwen", "elf", "ranger"), ("Skrit", "rattkin", "thief"),
                  ("Oomra", "mook", "psionic"), ("Lirael", "faerie", "mage"), ("Aldous", "human", "priest")]
+
+
+MOD_NAMES = {"spell_power": "spell damage and healing in percent"}
 
 
 def nice(key: str) -> str:
@@ -130,11 +133,16 @@ class Character:
 def view(ch: "rpg.Character", extra: list[Item] | None = None) -> Character:
     """What the sheets show of one rules character. ``extra``: party things the rules do not track."""
     s = ch.sheet()
+    stuff = [i for i in s["inventory"] if i["kind"] == "material"]             # one row for all of them
     worn = {k.capitalize(): rpg.ITEM_BY_KEY[v].name for k, v in s["equipment"].items() if v}
     items = [Item(i["name"], i["kind"], (i["slot"] or "").capitalize(), i.get("count", 1), i["weight"], i["equipped"],
                   describe_item(rpg.ITEM_BY_KEY[i["key"]]), i["key"], i.get("usable", False), i.get("can_use", True),
                   i.get("loaded", False), i.get("cursed", False), i.get("magical", False), i.get("value", 0))
-             for i in s["inventory"]]
+             for i in s["inventory"] if i["kind"] != "material"]
+    if stuff:
+        n = sum(i["count"] for i in stuff)
+        items.append(Item("Crafting materials", "material", "", n, sum(i["count"] * i["weight"] for i in stuff) / n,
+                          description=", ".join(f"{i['name']} {i['count']}" for i in sorted(stuff, key=lambda i: i["name"])) + "."))
     shot = s.get("ammo")
     stacked: dict = {}
     for it in items:                                     # two potions of a kind are one row with a count
@@ -182,7 +190,7 @@ def describe_item(it) -> str:
     elif it.ammo:
         parts.append(f"shoots {it.ammo}s")
     for what, n in it.mods:
-        parts.append(f"{nice(what)} {n:+d} while worn")
+        parts.append(f"{MOD_NAMES[what]} {n:+d} while worn" if what in MOD_NAMES else f"{nice(what)} {n:+d} while worn")
     if it.spell:
         parts.append(f"releases {rpg.SPELL_BY_KEY[it.spell].name} at power {it.power}")
     if it.effect == "mana":

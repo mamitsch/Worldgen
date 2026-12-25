@@ -716,6 +716,17 @@ class DelveView:
                 screen.fill((24, 18, 14), body.inflate(-max(2, t // 5), -max(2, t // 5)))
             else:
                 screen.fill((240, 208, 96), (body.centerx - 1, body.y, 3, body.h))
+        elif f["kind"] == "node":                         # a vein, crystals or fungi in the floor
+            colour = {"ore": (206, 142, 78), "crystal": (156, 130, 246), "fungus": (128, 206, 116)}[f["what"]]
+            for dx, dy, k in ((-0.2, 0.12, 0.17), (0.2, 0.16, 0.14), (0.02, -0.16, 0.2)):
+                at, size = (box.centerx + int(dx * t), box.centery + int(dy * t)), max(2, int(k * t))
+                if f["what"] == "fungus":
+                    pygame.draw.circle(screen, (24, 34, 20), at, size + 1)
+                    pygame.draw.circle(screen, colour, at, size)
+                else:
+                    pts = [(at[0], at[1] - size), (at[0] + size, at[1]), (at[0], at[1] + size), (at[0] - size, at[1])]
+                    pygame.draw.polygon(screen, colour, pts)
+                    pygame.draw.polygon(screen, (26, 18, 14), pts, 1)
         elif f["kind"] == "fountain":
             pygame.draw.circle(screen, (120, 118, 116), box.center, max(3, int(t * 0.44)))
             pygame.draw.circle(screen, (92, 88, 84) if f["dry"] else (84, 156, 214), box.center, max(2, int(t * 0.3)))
