@@ -308,10 +308,14 @@ book.to_dict(); book.load(data, party)      # Spielstand
   aus Feuer, Frost, Stein oder Sturm widerstehen ihrem Element und sind für das Gegenteil anfällig. Der Eingang verrät das Thema.
 - **Bosse.** Auf jeder dritten Ebene. Er bewacht die Treppe nach unten, auf der letzten Ebene den Hort. Drei Varianten, das Thema
   verschiebt die Häufigkeit (`make_boss`):
-  - *Titan:* allein, drei Stufen über der Ebene, zwei bis vier Aktionen je Runde, trifft auch schwere Rüstung und schüttelt Schlaf,
+  - *Titan:* allein, drei Stufen über der Ebene, zwei oder drei Aktionen je Runde, trifft auch schwere Rüstung und schüttelt Schlaf,
     Lähmung und Furcht oft ab.
   - *Kriegsherr:* zwei Stufen darüber, hinter Wachen und einem oder zwei Unterbossen mit eigenem Namen.
   - *Königin:* zwei Stufen darüber, hinter einem Schwarm niedrigerer Stufe, den sie bis zu dreimal nachruft.
+- **Vor der Halle.** Vor der Halle eines lebenden Bosses hält die Gruppe einmal an und erfährt die empfohlene Stufe (`boss_door`); erst der
+  nächste Schritt weckt ihn. Weglaufen gelingt gegen Bosse leichter als sonst (`BOSS_RETREAT`), denn sie verlassen ihre Halle nicht.
+- **Alte Spielstände.** Füllt eine neue Version die Ebenen anders, wird `CONTENTS` in `delve.py` erhöht. Ältere Spielstände behalten dann Karte
+  und besiegte Bosse, Monster, Truhen, Brunnen und Fallen beginnen neu.
 - **Befehle.** Königinnen und die meisten Kriegsherren stärken ihr Gefolge (`rpg/rally.py`): Raserei, Tempo, Deckung, Heilung, Nachschub.
   Jeder Befehl weckt auch Schlafende. Wer den Anführer zum Schweigen bringt, einschläfert oder lähmt, unterbricht das; stirbt er,
   verliert das Gefolge die Wirkung.

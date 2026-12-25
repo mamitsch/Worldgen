@@ -188,6 +188,7 @@ class Encounter:
         self.result: Result | None = None
         self._ev: list[Event] = []
         self._riposted: set[int] = set()    # who has struck back this round
+        self.flee_bonus = 0                             # percent on the party's chance to get away
         self._commands_given: Counter = Counter()       # (leader uid, command) -> times
         self._rallied: dict[Actor, set] = {}            # leader -> {(follower, condition)} it gave
         self._volleyed: set[int] = set()    # whose second shot has flown this round
@@ -970,7 +971,7 @@ class Encounter:
         mine = [a.attr("spd") for a in self.party.standing if a.can_act] or [0]
         theirs = [a.attr("spd") for a in self.monsters.standing if a.can_act] or [0]
         ghost = any(a.branch("ninjutsu") == "ghost" for a in self.party.standing if a.can_act)
-        chance = clamp(self.rules.flee_base + 20 * ghost + 4 * (sum(mine) / len(mine) - sum(theirs) / len(theirs)), 5, 95)
+        chance = clamp(self.rules.flee_base + self.flee_bonus + 20 * ghost + 4 * (sum(mine) / len(mine) - sum(theirs) / len(theirs)), 5, 95)
         if not any(a.can_act for a in self.monsters.standing):
             chance = 100
         if self.rng.randint(1, 100) <= chance:

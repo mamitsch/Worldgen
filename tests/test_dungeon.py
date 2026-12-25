@@ -12,7 +12,7 @@ from worldgen.dungeon import (BOSS, HORDE, LOCKED, QUEEN, SECRET, STANDARD, THEM
                               Delve, DungeonBook, Fountain, Trap, autoplay, dungeon_sites, generate_dungeon, make_boss,
                               make_pack, monster_template, spawn_pack, theme_of)
 from worldgen.play import Frontier, GameClock
-from worldgen.rpg import Encounter, Rally, create_party
+from worldgen.rpg import Encounter, Flee, Rally, create_party
 from worldgen.rpg import rules as R
 from worldgen.rpg.actor import Condition
 
@@ -692,3 +692,70 @@ def test_the_land_and_its_history_choose_the_theme(world):
     assert world.dungeon(site.id).theme == themes[site.id]
     sign = DungeonBook(world).sign(site)
     assert THEMES[sign["theme"]].name in sign["text"]
+
+
+# ------------------------------------------------------- old saves, the door of a boss, retreat
+def test_a_save_from_before_the_themes_keeps_the_map_and_restocks_the_floors():
+    d = generate_dungeon(5, 1, 3)
+    old = Delve(d, party_at(4), seed=1)
+    old.enter()
+    for depth in (1, 3):
+        st = old.state[depth]
+        st.seen |= {(1, 1), (2, 1)}
+        st.known_traps.add((0, 0))                      # where no trap lies any more
+        st.cleared |= {r.id for r in d.floor(depth).rooms}
+        st.opened |= {0, 1, 2}
+        st.inspected[0], st.sips[0] = "needle", 3
+    data = json.loads(json.dumps(old.to_dict()))
+    assert Delve(d, party_at(4)).load(data).here.cleared == old.here.cleared        # this version's own save: untouched
+    Delve(d, party_at(4)).load(data).view()             # even a trap that is not there breaks nothing
+    del data["contents"]
+    new = Delve(d, party_at(4)).load(data)
+    new.view()
+    st, boss = new.state[1], d.floor(3).boss
+    assert {(1, 1), (2, 1)} <= st.seen and not (st.known_traps or st.opened or st.inspected or st.sips)
+    assert st.cleared <= {d.floor(1).room_at(*new.pos).id}                          # nothing springs up around the party
+    assert new.state[3].cleared == {boss}
+    hoard = {c.id for at, c in d.floor(3).chests.items() if d.floor(3).rooms[boss].inside(*at)}
+    assert hoard and new.state[3].opened == hoard
+
+
+def at_the_boss_door(level):
+    delve = Delve(generate_dungeon(5, 1, 3), party_at(level), clock=GameClock(), seed=2)
+    delve.enter()
+    delve.depth = 3
+    f, hall = delve.floor, delve.floor.rooms[delve.floor.boss]
+    f.traps = {}
+    x, y = next((x, y) for x, y in hall.tiles() for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))
+                if delve.passable(x + dx, y + dy) and not hall.inside(x + dx, y + dy))
+    step = next((-dx, -dy) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))
+                if delve.passable(x + dx, y + dy) and not hall.inside(x + dx, y + dy))
+    delve.pos = delve.prev = (x - step[0], y - step[1])
+    return delve, step
+
+
+def test_the_party_is_warned_once_at_the_door_of_a_boss():
+    delve, step = at_the_boss_door(3)
+    before = delve.pos
+    note, = delve.move(*step)
+    assert note.kind == "boss_door" and not note.data["ready"] and "level 7" in note.text
+    assert delve.pos == before and delve.fight is None
+    delve = Delve(delve.dungeon, delve.party, clock=delve.clock).load(json.loads(json.dumps(delve.to_dict())))
+    assert "encounter" in [n.kind for n in delve.move(*step)] and delve.fight is not None
+    assert at_the_boss_door(8)[0].move(*step)[0].data["ready"]
+
+
+def test_a_party_can_withdraw_from_a_boss():
+    away = 0
+    for seed in range(20):
+        delve, step = at_the_boss_door(5)
+        door = delve.pos
+        delve.move(*step)
+        delve.move(*step)
+        delve.fight.rng.seed(seed)
+        delve.fight.round({m: Flee() for m in delve.alive})
+        if delve.fight.winner == "fled":
+            away += 1
+            assert [n.kind for n in delve.after_fight()] == ["fled"]
+            assert delve.pos == door and delve.floor.boss not in delve.here.cleared
+    assert away >= 17
