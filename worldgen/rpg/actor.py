@@ -93,6 +93,17 @@ class Actor:
         """Practice after a success. Callers decide whether the success was worth learning from."""
         return False
 
+    def branch(self, skill: str) -> str | None:
+        """The version of a skill the actor has chosen, see ``branches``."""
+        return None
+
+    def spell_mods(self, spell) -> dict:
+        return {}
+
+    def killing_blow(self, helpless: bool = False, hidden: bool = False) -> int:
+        """Percent chance that a hit kills outright, before the target's level counts."""
+        return 0
+
     @property
     def deathless(self) -> bool:
         """Bosses and unique monsters: no single blow or spell kills them outright, it wounds them."""

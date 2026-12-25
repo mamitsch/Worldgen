@@ -552,6 +552,7 @@ use_item_outside_combat(vi, "heal_potion")           # Trank oder Schriftrolle i
 | `rpg/classes.py` | die 14 Klassen: Mindestwerte, Trefferwürfel, Zauberbücher, Skills, Erfahrungstabelle |
 | `rpg/skills.py` | 34 Skills: Waffen, Körper, Wissen, persönliche Skills |
 | `rpg/tiers.py` | Skill-Stufen: Obergrenze, Preis, Mindeststufe |
+| `rpg/branches.py` | zwei Versionen je Skill auf Master |
 | `rpg/spells.py` | 96 Zauber in 6 Reichen und 4 Zauberbüchern, Machtstufen 1 bis 7 |
 | `rpg/items.py` | Waffen, Rüstungen, Munition, Tränke, Bomben, Schriftrollen, Stäbe, Schmuck; Startausrüstung je Klasse |
 | `rpg/loot.py` | Beute der Besiegten und Schatztruhen nach Stufe |
@@ -616,6 +617,17 @@ Stufe (5, 10, 20 Punkte, ab Charakterstufe 3, 6, 12; `Character.open_tier`). Waf
 Oratory wachsen nur durch Gebrauch, Wissens- und persönliche Skills, Ninjutsu und Kirijutsu nur durch Lernen
 (ein Punkt bringt 3), selten gebrauchte wie Skulduggery durch beides. `gain_xp` bringt keine Übung;
 `Character.rise_to(stufe)` macht eine Figur mit der üblichen Übung erfahren.
+
+**Verstecken und tödlicher Treffer.** Ninjutsu ist eine Leiter: Basic versteckt sich vor dem Kampf nur im
+Dunkeln (Nacht oder Dungeon, nicht gegen Humanoide und Gesetzlose mit Licht, nicht in Bosshallen), Expert vor jedem
+Kampf, Master im Kampf, Grandmaster schlägt zu und verschwindet in einem Zug. Der Ninja beginnt bei der dritten
+Sprosse, der Dieb bei der zweiten. Überfälle im Schlaf lassen keine Zeit. Tiere, Drachen, Untote und Bosse können
+Versteckte am Rundenende entdecken. Kirijutsu wirkt auf Basic nur gegen Hilflose, ab Expert auch aus dem
+Versteck, ab Master gegen jeden.
+
+**Verzweigungen** (`rpg/branches.py`). Auf Master wählt die Figur eine von zwei Versionen, die andere bleibt zu:
+Sword (Duelist, Cleaver), Ninjutsu (Assassin, Ghost), Kirijutsu (Headsman, Nerve Strike), Thaumaturgy (Blast,
+Lance), Theology (Mercy, Wrath), Alchemy (Lingering, Caustic), Theosophy (Dominion, Mindblade).
 
 **Automatischer Aufstieg.** Er öffnet zuerst Stufen und spart auf die nächste. Reine Zauberer lernen
 neben Kampfzaubern auch Knock-Knock, Divine Trap, Detect Secret und Levitate. Levitate ist wie im Original

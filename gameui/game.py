@@ -482,7 +482,7 @@ class Game:
         if d.fight is not None and self.battle is None and d.fight.winner is None:
             self.encounters += 1
             self.battle = combat.Battle.of(self.rpg, d.fight)
-            self.battle_events([])
+            self.battle_events(self.battle.opening())
         elif d.over is not None:
             self.x, self.y = self.dungeons.entrance(self._delve_site)
             beaten = d.over == "defeat"
@@ -563,11 +563,12 @@ class Game:
         self.crossed("walk" if journey is None else "travel")
         self.refresh()
 
-    def fight(self, foes: list, intro: str = "An encounter!") -> None:
+    def fight(self, foes: list, intro: str = "An encounter!", surprised: bool = False) -> None:
         self.encounters += 1
-        self.battle = combat.Battle(self.rpg, foes, seed=hash((self.cfg.seed, self.x, self.y, self.encounters)) & 0x7FFFFFFF)
+        self.battle = combat.Battle(self.rpg, foes, seed=hash((self.cfg.seed, self.x, self.y, self.encounters)) & 0x7FFFFFFF,
+                                    dark=self.clock.is_dark, surprised=surprised)
         self.say(f"{intro} " + ", ".join(g.name for g in self.battle.groups) + ".")
-        self.battle_events([])
+        self.battle_events(self.battle.opening())
 
     def battle_events(self, events: list[str]) -> None:
         """Log what a battle call returned and settle the fight once it is over."""
@@ -628,7 +629,7 @@ class Game:
         if m.can_level_up:
             gained = m.level_up(auto_train=False, auto_spells=False)
             self.say(f"{m.name} reaches level {gained.level}: {gained.hp:+d} hit points.")
-        elif m.skill_points > 0 or m.spell_picks > 0:
+        elif m.skill_points > 0 or m.spell_picks > 0 or self.character.owes_choices:
             gained = None
         else:
             self.say(f"{m.name} needs {max(0, m.xp_next - m.xp)} more experience for level {m.level + 1}.")
@@ -648,6 +649,14 @@ class Game:
                     m.train(skill, 1)
             except ValueError as err:
                 self.say(str(err).capitalize() + ".")
+            self.refresh()
+
+    def choose_branch(self, key: str) -> None:
+        """Pick a version of a skill that has reached Master."""
+        m = self.member
+        if self.levelup is not None:
+            b = m.choose_branch(key)
+            self.say(f"{m.name} becomes a {b.name} in {rpg.SKILL_BY_KEY[b.skill].name}: {b.text}.")
             self.refresh()
 
     def learn(self, spell: str) -> None:
@@ -910,7 +919,7 @@ class Game:
             self.say(line)
         self.refresh()
         if night.ambush:
-            self.fight(list(night.ambush.creatures), "Ambush in the night!")
+            self.fight(list(night.ambush.creatures), "Ambush in the night!", surprised=True)
 
         self.autosave()
 
@@ -1241,7 +1250,8 @@ class Game:
             self.say(line)
         self.refresh()
         if stop.kind == "encounter":
-            self.fight(stop.creatures, "The camp is raided!" if stop.at_night else "To arms!")
+            self.fight(stop.creatures, "The camp is raided!" if stop.at_night else "To arms!",
+                       surprised=stop.at_night)
         else:
             self._leave_road(stop.tile)
 

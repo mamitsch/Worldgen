@@ -31,6 +31,7 @@ from .magic import Event, apply_damage, cast, grievous_wound, inflict, item_effe
 from .monsters import Monster, MonsterTemplate
 from .rules import DEFAULT_RULES, Dice, Rules, clamp
 from .spells import Spell, spell as get_spell
+from .tiers import BEFORE_COMBAT, HIDE_AND_STRIKE, IN_COMBAT, IN_DARKNESS
 
 
 # ------------------------------------------------------------------ actions
@@ -126,6 +127,11 @@ class Side:
         return not self.standing
 
 
+# who finds the hidden, and who brings light into the dark
+KEEN_SENSES = frozenset({"animal", "undead", "dragon"})
+LIGHT_BEARERS = frozenset({"humanoid", "outlaw"})
+
+
 @dataclass
 class Result:
     winner: str | None              # "party", "monsters", "fled" or None while undecided
@@ -144,7 +150,10 @@ class Result:
 
 class Encounter:
     def __init__(self, party, monsters: "list[list[Monster]] | list[Monster]", seed=0, rng: random.Random | None = None,
-                 rules: Rules | None = None, award_xp: bool = True, loot: bool = True):
+                 rules: Rules | None = None, award_xp: bool = True, loot: bool = True, dark: bool = False,
+                 surprised: bool = False):
+        """``dark``: night, or an unlit dungeon. Foes that carry light spoil it. ``surprised``: the party
+        had no moment to hide before the fight."""
         members = list(party.members if hasattr(party, "members") else party)
         self.rules = rules or getattr(party, "rules", DEFAULT_RULES)
         self.rng = rng or py_rng("encounter", seed, len(members))
@@ -163,6 +172,14 @@ class Encounter:
         self.loot = loot                    # False: gold only, as before items could be found
         self.result: Result | None = None
         self._ev: list[Event] = []
+        self._riposted: set[int] = set()    # who has struck back this round
+        self.dark = dark and not any(LIGHT_BEARERS & t.kinds for t in self.monsters.actors)
+        if not surprised:
+            for m in members:
+                if m.can_act and getattr(m, "stealth", -1) >= (IN_DARKNESS if self.dark else BEFORE_COMBAT):
+                    self._hide(m, opening=True)
+        self.opening = self._ev             # what happened before the first round
+        self.events += self._ev
 
     # ------------------------------------------------------------- geometry
     def side_of(self, actor: Actor) -> Side:
@@ -229,7 +246,7 @@ class Encounter:
                     for it in dict.fromkeys(getattr(actor, "inventory", [])) if it.usable],
             "ammo": actor.ammo_status() if actor.is_character else None,
             "equip": [it.key for it in self._spare_weapons(actor)] if actor.is_character else [],
-            "hide": "hide" in actor.abilities and not actor.has(R.HIDDEN),
+            "hide": getattr(actor, "stealth", -1) >= (HIDE_AND_STRIKE if actor.has(R.HIDDEN) else IN_COMBAT),
             "breathe": "breath_acid" in actor.abilities and actor.stamina > 8,
             "dispel": "dispel" in actor.abilities,
             "berserk": "berserk" in actor.abilities,
@@ -256,6 +273,7 @@ class Encounter:
             return []
         self.round_no += 1
         self._ev = []
+        self._riposted.clear()
         orders = dict(orders or {})
         plan = []
         for actor in self.party.actors + self.monsters.actors:
@@ -446,7 +464,7 @@ class Encounter:
         if berserk:
             actor.add_condition("berserk", 1)
         backstab = actor.has(R.HIDDEN)
-        struck = False
+        struck = cleaved = False
         if actor.is_character and actor.shots_left() == 0 and actor.equipment["weapon"] is not None:
             self._say("no_ammo", actor, text=f"{actor.name} has nothing left to shoot with the "
                                              f"{actor.equipment['weapon'].name}.")
@@ -509,15 +527,18 @@ class Encounter:
                     if mode in R.MODE_DOUBLE:
                         mult *= 2
                     if backstab:
-                        mult *= rules.backstab_damage
+                        mult *= rules.backstab_damage + (actor.branch("ninjutsu") == "assassin")
                     if berserk:
                         mult *= 2
                     dmg *= mult
                     self._say("hit", actor, target, dmg, f"{actor.name} {_verb(mode)} {target.name} for {dmg}.", mode)
                     if prof.skill and actor.is_worthy(target, rules) and actor.use_skill(prof.skill, rng, rules):
                         self._say("skill", actor, amount=1, text=f"{actor.name} improves in {prof.skill.replace('_', ' ')}.", detail=prof.skill)
-                    crit = prof.crit - target.level // 2
-                    critical = crit > 0 and not getattr(target, "crit_immune", False) and rng.randint(1, 100) <= crit
+                    crit = prof.crit + actor.killing_blow(helpless, backstab) - target.level // 2
+                    if crit > 0 and actor.branch("kirijutsu") == "headsman" and target.hp < target.max_hp // 2:
+                        crit += 5
+                    roll = rng.randint(1, 100) if crit > 0 and not getattr(target, "crit_immune", False) else 101
+                    critical = roll <= crit
                     if critical and not target.deathless:
                         target.die()
                         self._say("critical", actor, target, text=f"{actor.name} kills {target.name} with a single blow!")
@@ -526,16 +547,44 @@ class Encounter:
                     apply_damage(target, dmg, actor, self._ev, rng)
                     if critical and target.alive:           # a boss: the blow goes deep, but not deep enough
                         grievous_wound(target, dmg * (rules.wound_damage - 1), actor, self._ev, rng, rules)
+                    if target.alive and crit < roll <= crit + 10 and actor.branch("kirijutsu") == "nerve_strike" \
+                            and not target.deathless:
+                        inflict(target, R.PARALYZED, 1, 1, actor, self._ev)
                     if target.alive and prof.condition and rng.randint(1, 100) <= prof.chance:
                         r = clamp(target.resist(prof.realm) if prof.realm else 0, 0, 90)
                         if rng.randint(1, 100) > r:
                             inflict(target, prof.condition, PERMANENT_OR(prof.condition, rng), 1 + actor.level // 5,
                                     actor, self._ev)
+                if not target.alive and prof.skill == "sword" and actor.branch("sword") == "cleaver" and not cleaved:
+                    cleaved = True
+                    near = [t for t in self.reachable(actor, prof.reach) if t is not target]
+                    if near:
+                        self._extra_blow(actor, rng.choice(near), prof, "cleave", f"{actor.name}'s blow carries on.")
         if backstab:
             actor.cure(R.HIDDEN)
 
+    def _extra_blow(self, actor: Actor, target: Actor, prof: AttackProfile, kind: str, text: str) -> None:
+        """One plain swing outside the order of the round: a riposte, or a blow that carries on."""
+        self._say(kind, actor, target, text=text)
+        if self.rng.randint(1, 100) > self.to_hit_chance(actor, target, prof) \
+                or self.rng.randint(1, 100) > self.penetrate_chance(actor, target, prof, prof.mode):
+            return self._say("miss", actor, target, text=f"{actor.name} misses {target.name}.", detail=prof.mode)
+        dmg = max(1, prof.dice.roll(self.rng))
+        self._say("hit", actor, target, dmg, f"{actor.name} {_verb(prof.mode)} {target.name} for {dmg}.", prof.mode)
+        apply_damage(target, dmg, actor, self._ev, self.rng)
+
+    def _riposte(self, actor: Actor, attacker: Actor) -> None:
+        if actor.branch("sword") != "duelist" or actor.uid in self._riposted or not actor.can_act or not attacker.in_fight:
+            return
+        prof = next((p for p in actor.attack_profiles(self.rules) if p.skill == "sword"), None)
+        if prof is not None and self.distance(actor, attacker) <= prof.reach:
+            self._riposted.add(actor.uid)
+            self._extra_blow(actor, attacker, prof, "riposte", f"{actor.name} strikes back.")
+
     def _parried(self, target: Actor, attacker: Actor) -> None:
-        """A blow that did not get through is practice for the shield arm."""
+        """A blow that did not get through is practice for the shield arm, and an opening for a duelist."""
+        if self.side_of(target) is not self.side_of(attacker):
+            self._riposte(target, attacker)
         if target.is_character and target.can_act and target.is_worthy(attacker, self.rules):
             shield = target.equipment.get("offhand")
             if shield is not None and shield.kind == "shield":
@@ -618,7 +667,12 @@ class Encounter:
         targets = self._targets(actor, sp, power, action.target)
         if sp.hostile and not targets:
             return self._say("wait", actor, text=f"{actor.name} finds no target.")
-        self._ev += cast(actor, sp, power, targets, self.rng, self.rules, free=free, encounter=self)
+        splash = ()
+        if not free and sp.target in ("group", "groupN") and "splash" in actor.spell_mods(sp):
+            groups = self.foes_of(actor).live_groups()
+            i = next((i for i, g in enumerate(groups) if targets and targets[0] in g), 0)
+            splash = tuple(t for t in (groups[(i + 1) % len(groups)] if len(groups) > 1 else ()) if t.in_fight)
+        self._ev += cast(actor, sp, power, targets, self.rng, self.rules, free=free, encounter=self, splash=splash)
         if sp.hostile:
             actor.cure(R.HIDDEN)
 
@@ -629,8 +683,9 @@ class Encounter:
                 return
             side = self.side_of(targets[0])
             group = next(g for g in side.groups if targets[0] in g)
-            side.clouds.append(Cloud(sp, power, caster, group, 2 + power))
-            ev.append(Event("cloud", caster, None, 2 + power, f"A cloud of {sp.name} settles."))
+            turns = 2 + power + caster.spell_mods(sp).get("cloud", 0)
+            side.clouds.append(Cloud(sp, power, caster, group, turns))
+            ev.append(Event("cloud", caster, None, turns, f"A cloud of {sp.name} settles."))
             self._cloud_tick(side.clouds[-1], ev)
         elif sp.kind == "purify":
             side = self.allies_of(caster)
@@ -733,15 +788,30 @@ class Encounter:
         self._say("equip", actor, text=f"{actor.name} readies the {it.name}.", detail=it.key)
 
     # ---------------------------------------------------------- other actions
-    def _hide(self, actor: Actor) -> None:
-        if "hide" not in actor.abilities:
+    def _hide(self, actor: Actor, opening: bool = False) -> None:
+        """Hide, as an action or (``opening``) before the fight. Rungs of the ladder: ``Character.stealth``."""
+        rung = getattr(actor, "stealth", -1)
+        if not opening and rung < IN_COMBAT:
             return self._say("lost", actor, text=f"{actor.name} finds no cover.")
-        chance = clamp(25 + actor.skill("ninjutsu") // 2 + actor.level * 2 + 2 * (actor.attr("spd") - 10), 5, 95)
-        if self.rng.randint(1, 100) <= chance:
+        chance = 25 + actor.skill("ninjutsu") // 2 + actor.level * 2 + 2 * (actor.attr("spd") - 10)
+        if not opening and rung >= HIDE_AND_STRIKE and self._pick_target(actor, None, R.SHORT):
+            self._attack(actor, Attack())                # a grandmaster strikes and is gone in one move ...
+            chance = min(chance, 95) - self.rules.vanish_penalty        # ... which is harder than hiding alone
+            if not actor.can_act:
+                return
+        chance = clamp(chance, 5, 95)
+        if self.rng.randint(1, 100) > chance:
+            if not opening:
+                self._say("lost", actor, text=f"{actor.name} fails to hide.")
+        else:
             actor.add_condition(R.HIDDEN, 4)
             self._say("hide", actor, text=f"{actor.name} slips into the shadows.")
-        else:
-            self._say("lost", actor, text=f"{actor.name} fails to hide.")
+            if actor.branch("ninjutsu") == "ghost":
+                mates = [a for a in self.side_of(actor).standing if a is not actor and not a.has(R.HIDDEN) and a.can_act]
+                if mates:
+                    mate = min(mates, key=lambda a: a.hp / a.max_hp)
+                    mate.add_condition(R.HIDDEN, 4)
+                    self._say("hide", actor, mate, text=f"{actor.name} draws {mate.name} into the shadows.")
 
     def _breathe(self, actor: Actor, action: Breathe) -> None:
         if "breath_acid" not in actor.abilities:
@@ -771,7 +841,8 @@ class Encounter:
             return self._say("flee", actor, text=f"{actor.name} runs away.")
         mine = [a.attr("spd") for a in self.party.standing if a.can_act] or [0]
         theirs = [a.attr("spd") for a in self.monsters.standing if a.can_act] or [0]
-        chance = clamp(self.rules.flee_base + 4 * (sum(mine) / len(mine) - sum(theirs) / len(theirs)), 5, 95)
+        ghost = any(a.branch("ninjutsu") == "ghost" for a in self.party.standing if a.can_act)
+        chance = clamp(self.rules.flee_base + 20 * ghost + 4 * (sum(mine) / len(mine) - sum(theirs) / len(theirs)), 5, 95)
         if not any(a.can_act for a in self.monsters.standing):
             chance = 100
         if self.rng.randint(1, 100) <= chance:
@@ -811,6 +882,18 @@ class Encounter:
             for cond in a.tick_conditions():
                 if cond in R.AILMENTS:
                     self._say("recover", a, text=f"{a.name} is no longer {cond}.", detail=cond)
+        self._notice()
+
+    def _notice(self) -> None:
+        """Beasts with a scent, the undead and bosses may find a hidden character."""
+        keen = [t for t in self.monsters.standing if t.can_act and (t.deathless or KEEN_SENSES & t.kinds)]
+        for m in self.party.standing if keen else ():
+            if m.has(R.HIDDEN):
+                chance = max(self.rules.notice_base + self.rules.notice_boss * t.deathless
+                             + self.rules.notice_per_level * (t.level - m.level) for t in keen) - m.skill("ninjutsu") // 5
+                if self.rng.randint(1, 100) <= clamp(chance, 0, 75):
+                    m.cure(R.HIDDEN)
+                    self._say("noticed", None, m, text=f"{m.name} is noticed.")
 
     # --------------------------------------------------------------------- AI
     def auto_action(self, actor: Actor):

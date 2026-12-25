@@ -649,7 +649,7 @@ class App:
                 self.text(s.name, (x, y), "body", TEXT, max_width=col - 34)
                 self.text(str(s.value), (x + col, y), "body", ACCENT if s.value >= s.cap else TEXT, "right")
                 self.bar(pygame.Rect(x, y + 20, col, 5), s.value, s.cap, C_XP)
-                self.text(f"{s.tier}, up to {s.cap}", (x, y + 26), "small", DIM, max_width=col)
+                self.text(f"{s.tier}, {s.branch}" if s.branch else f"{s.tier}, up to {s.cap}", (x, y + 26), "small", DIM, max_width=col)
                 y += 42
 
     def tab_journal(self, r: pygame.Rect) -> None:
@@ -1126,8 +1126,21 @@ class App:
         self.text("Skills", (x, y), "bold", ACCENT)
         self.text(f"{c.skill_points} points", (x + half, y), "body", ACCENT if c.skill_points else DIM, "right")
         x2 = x + half + 20
-        self.text("New spells", (x2, y), "bold", ACCENT)
-        self.text(f"{c.spell_picks} picks", (x2 + half, y), "body", ACCENT if c.spell_picks else DIM, "right")
+        choice = next((s for s in c.skills if s.branch_options), None)
+        if choice is not None:                          # comes first, the new spells wait below
+            self.text(f"{choice.name}: choose a version", (x2, y), "bold", ACCENT)
+            y2 = y + 24
+            for b in choice.branch_options:
+                lines = self.wrap(b["text"].capitalize() + ".", half - 16, "small")
+                row = pygame.Rect(x2, y2, half, 24 + 16 * len(lines))
+                self.list_row(row, False, lambda _pos, key=b["key"]: g.choose_branch(key))
+                self.text(b["name"], (row.x + 8, row.y + 2), "body", ACCENT)
+                self.paragraph(b["text"].capitalize() + ".", row.x + 8, row.y + 22, half - 16, "small", TEXT)
+                y2 = row.bottom + 6
+            self.text("The other version stays closed.", (x2, y2), "small", DIM)
+        else:
+            self.text("New spells", (x2, y), "bold", ACCENT)
+            self.text(f"{c.spell_picks} picks", (x2 + half, y), "body", ACCENT if c.spell_picks else DIM, "right")
         y += 24
         # skills that grow by use only and were never used have nothing to decide here
         skills = [s for s in c.skills if s.trainable and (s.value or s.by_study)]
@@ -1146,6 +1159,8 @@ class App:
             self.text(f"{s.value} / {s.cap}", (row.right - 120, row.y + 1), font, TEXT, "right")
             self.text(note, (row.right - 6, row.y + 1), font if opens or studies else "small",
                       ACCENT if opens or studies else DIM, "right", max_width=110)
+        if choice is not None:
+            return
         spells = m.learnable_spells()
         if not spells:
             self.paragraph("Nothing new to learn at this level." if not c.spell_picks else "No spell is within reach yet.",

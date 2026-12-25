@@ -1124,3 +1124,33 @@ def test_a_skill_tier_is_opened_on_the_level_up_screen(game):
     assert (row.tier, row.cap, m.skill_points) == ("Expert", 50, 1)
     game.train(key)                                     # the rest of the way is practice
     assert m.skill_points == 1 and m.skill(key) == 25
+
+
+def test_a_version_of_a_skill_is_chosen_on_the_level_up_screen(game):
+    from gameui.app import App
+    m = game.member
+    m.skills["sword"], m.tiers["sword"], m.skill_points, m.spell_picks = 60, 2, 0, 0
+    game.refresh()
+    if not m.may_learn("sword"):
+        pytest.skip("the first member learns no sword")
+    assert game.character.owes_choices
+    game.open_levelup()
+    assert game.levelup is not None
+    app = App(game)
+    app.draw()
+    game.choose_branch("duelist")
+    app.draw()
+    assert m.branch("sword") == "duelist" and not game.character.owes_choices
+
+
+def test_a_hidden_member_is_announced_before_the_first_round(game):
+    seen = 0
+    for m in game.rpg.members:
+        if m.cls.key == "thief":
+            m.skills["ninjutsu"] = 100
+    for seed in range(10):
+        b = combat.Battle(game.rpg, _foes("wolf"), seed=seed)
+        seen += any("shadows" in t for t in b.opening())
+        for m in game.rpg.members:
+            m.conditions.clear()
+    assert seen >= 5

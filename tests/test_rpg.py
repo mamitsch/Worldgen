@@ -6,7 +6,7 @@ import pytest
 from worldgen.core import py_rng
 from worldgen.data import fauna
 from worldgen.data.races import RACES
-from worldgen.rpg import (CLASSES, ITEM_BY_KEY, ITEMS, PLAYABLE, PROFILE_BY_KEY, SAMPLE_MONSTERS, SKILL_BY_KEY,
+from worldgen.rpg import (BRANCH_BY_KEY, CLASSES, ITEM_BY_KEY, ITEMS, PLAYABLE, PROFILE_BY_KEY, SAMPLE_MONSTERS, SKILL_BY_KEY,
                           SPELL_BY_KEY, SPELLS, Attack, Breathe, Cast, Defend, Dice, Dispel, Encounter, Flee, Hide,
                           MASTER, TIERS, Monster, MonsterTemplate, Party, UseItem, cast_outside_combat, create_character,
                           use_item_outside_combat,
@@ -372,7 +372,7 @@ def test_attack_spell_and_conditions():
     party = party_at(5)
     brenna, kara, tok, sil, odo, miu = party.members
     foes = [dummy(3), dummy(3), dummy(3)]
-    fight = Encounter(party, [foes], seed=3)
+    fight = Encounter(party, [foes], seed=3, surprised=True)
     sil.learn_spell("sleep", force=True)
     sil.skills["oratory"] = 100
     sp_before = sil.sp["mental"][0]
@@ -403,6 +403,8 @@ def test_attack_spell_and_conditions():
 
 def test_damage_spell_scales_with_power_and_resistance():
     party = party_at(12)
+    for m in party:
+        m.branches.clear()                      # no ripostes, no stronger spells
     sil = party.members[3]
     sil.skills.update(thaumaturgy=100, oratory=100)
     sil.sp["fire"] = [500, 500]
@@ -459,9 +461,10 @@ def test_class_abilities_in_combat():
     specs = [("Lo", "human", "lord"), ("Nin", "human", "ninja"), ("Dra", "dracon", "fighter"), ("Bar", "hobbit", "bard")]
     party = party_at(9, specs=specs)
     lord, ninja, dracon, bard = party.members
+    dracon.branches.clear()                     # no ripostes: only the breath may hit
     ninja.skills["ninjutsu"] = 100
     ghouls = [MonsterTemplate.derive("ghoul", 2, ("undead",), hp="300").spawn(random.Random(i)) for i in range(3)]
-    fight = Encounter(party, [ghouls], seed=6)
+    fight = Encounter(party, [ghouls], seed=6, surprised=True)
     stay = {m: Defend() for m in party}
     opts = fight.options(ninja)
     assert opts["hide"] and fight.options(lord)["dispel"] and fight.options(dracon)["breathe"]
@@ -748,3 +751,141 @@ def test_automatic_level_ups_open_tiers_and_save_for_the_next():
         ch.rise_to(13)
         assert ch.skill_points >= 0 and all(0 <= v <= ch.skill_ceiling(k) for k, v in ch.skills.items())
         assert max(ch.tiers.values()) >= MASTER, c.key
+
+
+# ------------------------------------------- hiding, killing blows, versions
+def sneak(cls, tier=0, level=3):
+    ch = create_character("Kage", "human", cls, bonus=30, seed=3)
+    ch.rise_to(level)
+    ch.skills["ninjutsu"], ch.tiers["ninjutsu"] = 0, tier
+    ch.branches.clear()
+    return ch
+
+
+def test_the_ninjutsu_ladder_starts_higher_for_ninja_and_thief():
+    from worldgen.rpg.tiers import BEFORE_COMBAT, HIDE_AND_STRIKE, IN_COMBAT, IN_DARKNESS
+    ladder = {cls: [sneak(cls, t).stealth for t in range(4)] for cls in ("ninja", "thief", "monk", "fighter")}
+    assert ladder["ninja"] == [IN_COMBAT, IN_COMBAT, IN_COMBAT, HIDE_AND_STRIKE]
+    assert ladder["thief"] == [BEFORE_COMBAT, IN_COMBAT, IN_COMBAT, HIDE_AND_STRIKE]
+    assert ladder["monk"] == [IN_DARKNESS, BEFORE_COMBAT, IN_COMBAT, HIDE_AND_STRIKE]
+    assert set(ladder["fighter"]) == {-1}
+
+
+def test_hiding_before_a_fight_depends_on_tier_light_and_foes():
+    def hidden(cls, foe="dummy", kinds=("monster",), **kw):
+        n = 0
+        for seed in range(40):
+            ch = sneak(cls)
+            foes = [MonsterTemplate.derive(foe, 1, kinds).spawn(random.Random(seed))]
+            enc = Encounter(Party([ch]), [foes], seed=seed, **kw)
+            assert ch.has(R.HIDDEN) == bool(enc.opening)
+            n += ch.has(R.HIDDEN)
+        return n
+
+    assert hidden("monk") == 0 and hidden("monk", dark=True) > 5            # Basic: darkness only
+    assert hidden("monk", kinds=("humanoid",), dark=True) == 0              # they carry torches
+    assert hidden("thief") > 5 and hidden("thief", surprised=True) == 0
+    ch = sneak("thief")
+    assert not Encounter(Party([ch]), [[dummy()]], surprised=True).options(ch)["hide"]
+
+
+def test_a_grandmaster_strikes_and_hides_in_one_move():
+    ch, foe = sneak("ninja", 3, 12), dummy(1, 100_000)
+    ch.skills["ninjutsu"] = 100
+    enc = Encounter(Party([ch]), [[foe]], seed=1, surprised=True)
+    kinds = {e.kind for _ in range(6) for e in enc.round({ch: Hide()})}
+    assert {"hide", "hit"} <= kinds and enc.options(ch)["hide"]
+
+
+def test_beasts_find_the_hidden_and_others_do_not():
+    def noticed(kinds):
+        ch = sneak("ninja")
+        enc = Encounter(Party([ch]), [[MonsterTemplate.derive("x", 3, kinds, hp="9999").spawn(random.Random(1))]], seed=1)
+        seen = 0
+        for _ in range(80):
+            ch.add_condition(R.HIDDEN, 4)
+            ch.hp = ch.max_hp
+            seen += any(e.kind == "noticed" for e in enc.round({ch: Defend()}))
+        return seen
+    assert noticed(("animal",)) > 5 and noticed(("slime",)) == 0
+
+
+def test_the_killing_blow_opens_up_by_tier():
+    ch = create_character("Tok", "human", "samurai", bonus=30, seed=3)
+    ch.skills["kirijutsu"] = 25
+    rows = []
+    for tier in range(3):
+        ch.tiers["kirijutsu"] = tier
+        rows.append([ch.killing_blow(helpless=True) > 0, ch.killing_blow(hidden=True) > 0, ch.killing_blow() > 0])
+    assert rows == [[True, False, False], [True, True, False], [True, True, True]]
+
+
+def test_a_version_is_chosen_once_at_master():
+    ch = create_character("Brenna", "dwarf", "fighter", seed=1)
+    ch.skills["sword"] = 50
+    assert not ch.branch_options("sword")
+    with pytest.raises(ValueError):
+        ch.choose_branch("cleaver")
+    ch.tiers["sword"] = MASTER
+    assert {b.key for b in ch.branch_options("sword")} == {"duelist", "cleaver"}
+    ch.choose_branch("cleaver")
+    assert ch.branch("sword") == "cleaver" and not ch.branch_options("sword")
+    with pytest.raises(ValueError):
+        ch.choose_branch("duelist")
+
+
+def _swordsman(branch):
+    ch = create_character("Brenna", "dwarf", "fighter", seed=1)
+    ch.rise_to(8)
+    ch.equip(ch.give("long_sword"))
+    ch.stamina = ch.max_stamina = 10_000
+    ch.hp = ch.max_hp = 10_000
+    ch.skills["sword"], ch.tiers["sword"], ch.branches = 75, MASTER, {"sword": branch}
+    return ch
+
+
+def test_sword_versions():
+    ch = _swordsman("duelist")
+    foe = MonsterTemplate.derive("x", 8, hp="99999").spawn(random.Random(1))
+    enc = Encounter(Party([ch]), [[foe]], seed=1)
+    events = [e for _ in range(30) for e in enc.round({ch: Defend()})]
+    assert any(e.kind == "riposte" for e in events) and foe.hp < foe.max_hp
+    ch = _swordsman("cleaver")
+    rats = [MonsterTemplate.derive("rat", 1, hp="1").spawn(random.Random(i)) for i in range(9)]
+    events = Encounter(Party([ch]), [rats], seed=1).run().events
+    assert any(e.kind == "cleave" for e in events)
+
+
+def test_spell_versions():
+    from worldgen.rpg import cast
+
+    def mage(branch=None, cls="mage"):
+        m = create_character("Sil", "elf", cls, bonus=30, seed=2)
+        if branch:
+            m.branches[BRANCH_BY_KEY[branch].skill] = branch
+        return m
+
+    def damage(caster, spell, power=2):
+        total = 0
+        for seed in range(200):
+            foe = dummy(1, 9999)
+            cast(caster, SPELL_BY_KEY[spell], power, [foe], random.Random(seed), free=True)
+            total += foe.max_hp - foe.hp
+        return total
+
+    assert damage(mage("lance"), "energy_blast") > 1.2 * damage(mage(), "energy_blast")
+    assert damage(mage("lance"), "fireball") == damage(mage(), "fireball")
+    a, b = dummy(1, 9999), dummy(1, 9999)
+    hero = mage("blast")
+    hero.learn_spell("fireball", force=True)
+    hero.level, hero.sp["fire"] = 9, [99, 99]
+    hero.skills["oratory"] = hero.skills["thaumaturgy"] = 100
+    enc = Encounter(Party([hero]), [[a], [b]], seed=1)
+    enc.round({hero: Cast("fireball", 3, 0)})
+    assert 0 < b.max_hp - b.hp < a.max_hp - a.hp
+    priest, hurt = mage("mercy", "priest"), create_character("X", "human", "fighter", seed=1)
+    hurt.max_hp, hurt.hp = 500, 1
+    cast(priest, SPELL_BY_KEY["heal_wounds"], 4, [hurt], random.Random(1), free=True)
+    healed, hurt.hp = hurt.hp - 1, 1
+    cast(mage(cls="priest"), SPELL_BY_KEY["heal_wounds"], 4, [hurt], random.Random(1), free=True)
+    assert healed == round((hurt.hp - 1) * 1.5)

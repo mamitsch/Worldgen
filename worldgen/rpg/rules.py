@@ -135,6 +135,11 @@ class Rules:
     to_hit_max: int = 97
     helpless_damage: int = 2                # damage multiplier against sleeping/paralysed targets
     backstab_damage: int = 2                # first strike out of hiding
+    vanish_penalty: int = 30                # to striking and hiding in one move (Ninjutsu Grandmaster)
+    # monsters with a keen sense may find a hidden character at the end of a round (percent)
+    notice_base: int = 20
+    notice_boss: int = 20
+    notice_per_level: int = 3               # for each level the monster is above the hider
     # attacks and swings
     max_attacks: int = 2                    # primary attacks; the manual allows two more with a second weapon
     max_secondary: int = 2

@@ -61,7 +61,7 @@ class Pending:
 
 
 class Battle:
-    def __init__(self, party: "rpg.Party", creatures: list, seed: int = 0):
+    def __init__(self, party: "rpg.Party", creatures: list, seed: int = 0, dark: bool = False, surprised: bool = False):
         kept, count = [], {}
         for c in creatures:                               # at most four groups of nine, as on the Wizardry screen
             if c.species not in count and len(count) >= MAX_GROUPS:
@@ -70,7 +70,7 @@ class Battle:
                 count[c.species] = count.get(c.species, 0) + 1
                 kept.append(c)
         self.party = party
-        self.enc = rpg.encounter_from_creatures(party, kept, seed, award_xp=False)
+        self.enc = rpg.encounter_from_creatures(party, kept, seed, award_xp=False, dark=dark, surprised=surprised)
         by_species = {g[0].template.key: g for g in self.enc.monsters.groups}
         seen: dict[str, int] = {}
         self.sources = {}                                 # monster uid -> the placed creature it stands for
@@ -278,6 +278,10 @@ class Battle:
         for it, n, who in getattr(r, "loot", []):
             lines.append(f"{who.name}: {it.name}" + (f" x{n}" if n > 1 else ""))
         return lines
+
+    def opening(self) -> list[str]:
+        """What happened before the first round, such as who slipped into the shadows."""
+        return [e.text for e in self.enc.opening if e.text]
 
     def slain(self) -> list:
         """The placed creatures that did not survive."""
