@@ -1,0 +1,612 @@
+"""Dungeons under ruins, vaults and towns: floors, doors, traps, fountains, chests, monsters.
+
+A dungeon is a pure function of (seed, site), like a floor plan or a voxel chunk:
+``world.dungeon(site_id)`` gives the same dungeon every time (for the same level of the land above). What the party has
+done in it (doors found, chests opened, monsters slain) is state of the delve,
+see ``delve.py``.
+
+The rules of depth (Marcus, 2026-12-25):
+
+* A dungeon has 3, 6, 9 ... floors, always a multiple of three.
+* With surface level S the monsters of floor d have level S + d (the *tier*).
+* Every encounter is one of three kinds: monsters of the floor's tier
+  (``standard``), more monsters of a lower level (``horde``), or a single
+  unique monster one level above the tier (``unique``).
+* Every third floor has a boss. It guards the stair down, on the last floor the hoard.
+
+A floor is a grid of tiles as in Wizardry: rooms and corridors, doors, locked
+doors, secret doors that look like wall until somebody finds them, stairs,
+fountains to drink from, traps on the floor and on chests.
+"""
+from __future__ import annotations
+
+from collections import deque
+from dataclasses import asdict, dataclass, field
+
+from ..core import mix, py_rng
+from ..data import fauna as A
+
+WALL, FLOOR, DOOR, LOCKED, SECRET = "#", ".", "+", "L", "S"
+PASSABLE = (FLOOR, DOOR)
+FLOOR_SIZE = 28                       # tiles per side
+STANDARD, HORDE, UNIQUE, BOSS = "standard", "horde", "unique", "boss"
+BOSS_EVERY = 3
+BOSS_LEVELS_ABOVE = 2                 # a boss stands this many levels above the tier of its floor
+CATACOMBS = ("city", "town", "village")      # living places (Site.rank) with three floors under them
+ENTRANCE_SEARCH = 90                  # voxels around the middle of a site in which the entrance may lie
+ENCOUNTER_KINDS = ((STANDARD, 55), (HORDE, 30), (UNIQUE, 15))
+ROOM_ENCOUNTER_CHANCE = 0.6
+MAX_UNIQUES_PER_FLOOR = 1
+
+# what lives in dungeons at all (fauna kinds); every cave dweller counts as well
+DWELLERS = frozenset({"undead", "construct", "demon", "slime", "outlaw", "humanoid", "monster", "dragon",
+                      "elemental", "giant", "animal_person", "insect"})
+# what the builders and their end left behind: fauna kind -> weight
+THEMES = {
+    "crypt": {"undead": 4.0, "slime": 1.5},
+    "vault": {"construct": 4.0, "elemental": 3.0},
+    "lair": {"monster": 2.0, "giant": 2.0, "animal_person": 2.0, "insect": 2.0},
+    "den": {"outlaw": 4.0, "humanoid": 3.0},
+    "rift": {"demon": 5.0, "elemental": 2.5, "undead": 1.5},
+}
+
+# traps on the floor: key -> (name, who is hit, damage per tier as dice sides, condition, what a save uses)
+FLOOR_TRAPS = {
+    "dart": ("dart trap", "one", 4, None, "spd"),
+    "pit": ("pit", "all", 3, None, "climbing"),
+    "blade": ("scything blade", "front", 5, None, "spd"),
+    "gas": ("poison gas", "all", 1, "poisoned", "vit"),
+    "flame": ("flame jet", "front", 4, None, "spd"),
+    "alarm": ("alarm gong", "none", 0, None, None),
+    "teleporter": ("teleporter", "none", 0, None, None),
+    "drain": ("mana drain", "all", 0, None, None),
+}
+# traps on chests, after the chests of Wizardry
+CHEST_TRAPS = {
+    "needle": ("poison needle", "opener", 2, "poisoned", "dex"),
+    "gas_bomb": ("gas bomb", "all", 1, "poisoned", "vit"),
+    "blades": ("spring blades", "opener", 5, None, "spd"),
+    "stunner": ("stunner", "opener", 1, "paralyzed", "vit"),
+    "exploding": ("exploding box", "all", 3, None, "spd"),
+    "alarm": ("alarm", "none", 0, None, None),
+    "teleporter": ("teleporter", "none", 0, None, None),
+}
+# fountains: key -> (what the party learns after the first sip, weight)
+FOUNTAINS = {
+    "healing": ("The water closes wounds.", 30),
+    "mana": ("The water hums with power: spell points return.", 22),
+    "vigor": ("The water is cold and clear and washes all weariness away.", 18),
+    "purity": ("The water cleanses poison and sickness.", 12),
+    "poison": ("The water is foul. It burns in the throat.", 12),
+    "stupor": ("A heavy sweetness. Eyelids droop.", 6),
+}
+_EPITHETS = ("the Gnawer", "the Pale", "Bonebreaker", "the Unsleeping", "Gravewarden", "the Hollow", "Ironhide",
+             "the Patient", "Skullkeeper", "the Drowned", "Emberjaw", "the Last", "Doorwarden", "the Blind",
+             "Coinbiter", "the Old", "Ashmouth", "the Chained")
+
+
+@dataclass
+class Rect:
+    id: int
+    x: int
+    y: int
+    w: int
+    h: int
+    kind: str = "room"              # entry | room | vault (locked) | secret | boss | lair
+    doors: list = field(default_factory=list)     # (x, y)
+
+    def inside(self, x: int, y: int) -> bool:
+        return self.x <= x < self.x + self.w and self.y <= y < self.y + self.h
+
+    @property
+    def center(self) -> tuple[int, int]:
+        return self.x + self.w // 2, self.y + self.h // 2
+
+    def tiles(self):
+        return [(x, y) for y in range(self.y, self.y + self.h) for x in range(self.x, self.x + self.w)]
+
+
+@dataclass
+class Trap:
+    kind: str
+    x: int
+    y: int
+    difficulty: int                 # to notice (Scouting) and to disarm (Skulduggery)
+
+
+@dataclass
+class Chest:
+    id: int
+    x: int
+    y: int
+    level: int                      # item level of what is inside
+    rich: float = 1.0
+    trap: str | None = None
+    locked: bool = False
+    difficulty: int = 50
+
+
+@dataclass
+class Fountain:
+    id: int
+    x: int
+    y: int
+    kind: str
+    sips: int                       # then it runs dry
+
+
+@dataclass
+class Pack:
+    """An encounter waiting in a room: ``groups`` are (species key, monster level, count)."""
+    id: int
+    room: int
+    kind: str                       # standard | horde | unique | boss
+    groups: list
+    name: str = ""                  # of a unique monster or boss
+
+    @property
+    def level(self) -> int:
+        return max(g[1] for g in self.groups)
+
+    def describe(self) -> str:
+        parts = []
+        for i, (key, level, count) in enumerate(self.groups):
+            who = self.name if self.name and i == 0 else key.replace("_", " ")
+            parts.append(f"{count} x {who} (level {level})" if count > 1 else f"{who} (level {level})")
+        return ", ".join(parts)
+
+
+@dataclass
+class Floor:
+    depth: int                      # 1 = the first floor under the surface
+    tier: int                       # monster level of this floor
+    grid: list                      # rows of tile characters
+    rooms: list
+    up: tuple[int, int]
+    down: tuple[int, int] | None    # None on the last floor
+    traps: dict = field(default_factory=dict)        # (x, y) -> Trap
+    chests: dict = field(default_factory=dict)       # (x, y) -> Chest
+    fountains: dict = field(default_factory=dict)    # (x, y) -> Fountain
+    packs: dict = field(default_factory=dict)        # room id -> Pack
+    wandering: list = field(default_factory=list)    # Packs that may turn up in the corridors
+    boss: int | None = None                          # room id of the boss
+
+    @property
+    def size(self) -> int:
+        return len(self.grid)
+
+    def tile(self, x: int, y: int) -> str:
+        if 0 <= y < len(self.grid) and 0 <= x < len(self.grid[0]):
+            return self.grid[y][x]
+        return WALL
+
+    def room_at(self, x: int, y: int) -> Rect | None:
+        return next((r for r in self.rooms if r.inside(x, y)), None)
+
+    def secret_doors(self) -> list:
+        return [(x, y) for y, row in enumerate(self.grid) for x, t in enumerate(row) if t == SECRET]
+
+    def text(self, secrets: bool = True) -> list[str]:
+        """The whole floor as text, for tests and the demo: < > stairs, F fountain, C chest, ^ trap,
+        M monsters, B boss; with ``secrets=False`` secret doors show as wall."""
+        g = [list(r) for r in self.grid]
+        for (x, y) in self.traps:
+            g[y][x] = "^"
+        for (x, y) in self.chests:
+            g[y][x] = "C"
+        for (x, y) in self.fountains:
+            g[y][x] = "F"
+        for p in self.packs.values():
+            x, y = self.rooms[p.room].center
+            if g[y][x] == FLOOR:
+                g[y][x] = "B" if p.kind == BOSS else "M"
+        g[self.up[1]][self.up[0]] = "<"
+        if self.down:
+            g[self.down[1]][self.down[0]] = ">"
+        rows = ["".join(r) for r in g]
+        return rows if secrets else [r.replace(SECRET, WALL) for r in rows]
+
+
+@dataclass
+class Dungeon:
+    seed: int
+    name: str
+    theme: str
+    surface_level: int
+    floors: list
+    site_id: int | None = None
+    entrance: tuple[int, int] | None = None      # voxel column on the surface
+
+    @property
+    def depth(self) -> int:
+        return len(self.floors)
+
+    def floor(self, depth: int) -> Floor:
+        return self.floors[depth - 1]
+
+    @property
+    def bosses(self) -> list[Pack]:
+        return [f.packs[f.boss] for f in self.floors if f.boss is not None]
+
+    def summary(self) -> dict:
+        return {"name": self.name, "theme": self.theme, "surface_level": self.surface_level, "floors": self.depth,
+                "site_id": self.site_id, "entrance": self.entrance,
+                "levels": [{"depth": f.depth, "tier": f.tier, "rooms": len(f.rooms), "traps": len(f.traps),
+                            "chests": len(f.chests), "fountains": len(f.fountains),
+                            "secret_doors": len(f.secret_doors()),
+                            "encounters": [asdict(p) for p in f.packs.values()]} for f in self.floors]}
+
+
+# ---------------------------------------------------------------- monsters ----
+def dwellers() -> list:
+    return [c for c in A.FAUNA if not c.benign and c.medium != A.WATER
+            and (c.kind in DWELLERS or any(h.startswith("cavern") for h in c.habitats))]
+
+
+def _species(rng, lo: int, hi: int, theme: str, solo: bool = False):
+    """A dungeon dweller whose own level lies in lo..hi (the nearest below, where nothing fits)."""
+    pool = dwellers()
+    lo, hi = max(1, lo), max(1, hi)
+    fit = [c for c in pool if lo <= c.level <= hi]
+    if not fit:
+        top = max((c.level for c in pool if c.level <= hi), default=min(c.level for c in pool))
+        fit = [c for c in pool if c.level == top]
+    weights = THEMES.get(theme, {})
+    w = [c.weight * weights.get(c.kind, 1.0) * (1.0 + (c.level - lo)) * ((2.0 if c.group[1] <= 2 else 0.5) if solo else 1.0)
+         for c in fit]
+    return rng.choices(fit, w)[0]
+
+
+def unique_name(rng, species_key: str) -> str:
+    syl = ("gor", "mal", "ash", "vek", "dra", "ul", "thu", "zar", "nok", "bel", "ix", "mor", "ka", "ren", "og", "sha")
+    name = "".join(rng.choice(syl) for _ in range(rng.randint(2, 3))).capitalize()
+    return f"{name} {rng.choice(_EPITHETS)}, {species_key.replace('_', ' ')}"
+
+
+def make_pack(rng, pid: int, room: int, kind: str, tier: int, theme: str) -> Pack:
+    """An encounter of one of the three kinds (or a boss) for a floor of the given tier."""
+    tier = max(1, tier)
+    if kind == HORDE and tier < 2:
+        kind = STANDARD                                  # nothing is lower than level 1
+    if kind == STANDARD:
+        s = _species(rng, tier - 2, tier, theme)
+        return Pack(pid, room, kind, [(s.key, tier, rng.randint(s.group[0], min(s.group[1], 6)))])
+    if kind == HORDE:
+        s = _species(rng, tier - 4, tier - 1, theme)
+        level = min(s.level, tier - 1)
+        base = rng.randint(s.group[0], min(s.group[1], 6))
+        return Pack(pid, room, kind, [(s.key, level, min(9, base + 2 + base // 2))])
+    if kind == UNIQUE:
+        s = _species(rng, tier - 1, tier + 1, theme, solo=True)
+        return Pack(pid, room, kind, [(s.key, tier + 1, 1)], unique_name(rng, s.key))
+    s = _species(rng, tier - 1, tier + BOSS_LEVELS_ABOVE, theme, solo=True)
+    guard = _species(rng, tier - 3, tier - 1, theme)
+    groups = [(s.key, tier + BOSS_LEVELS_ABOVE, 1)]
+    if guard.key != s.key:
+        groups.append((guard.key, max(1, min(guard.level, tier - 1)), rng.randint(2, 3)))
+    return Pack(pid, room, BOSS, groups, unique_name(rng, s.key))
+
+
+# ------------------------------------------------------------------- floors ----
+def _carve(grid, x, y, t=FLOOR):
+    grid[y][x] = t
+
+
+def _corridor(grid, a, b, rng):
+    (x, y), (bx, by) = a, b
+    horizontal_first = rng.random() < 0.5
+    while (x, y) != (bx, by):
+        if (horizontal_first and x != bx) or y == by:
+            x += 1 if bx > x else -1
+        else:
+            y += 1 if by > y else -1
+        if grid[y][x] == WALL:
+            _carve(grid, x, y)
+
+
+def _free(grid, x, y, w, h, margin=1) -> bool:
+    S = len(grid)
+    if x - margin < 1 or y - margin < 1 or x + w + margin > S - 1 or y + h + margin > S - 1:
+        return False
+    return all(grid[j][i] == WALL for j in range(y - margin, y + h + margin) for i in range(x - margin, x + w + margin))
+
+
+def _distances(grid, start, through=PASSABLE) -> dict:
+    seen = {start: 0}
+    q = deque([start])
+    while q:
+        x, y = q.popleft()
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            n = (x + dx, y + dy)
+            if n not in seen and 0 <= n[1] < len(grid) and 0 <= n[0] < len(grid) and grid[n[1]][n[0]] in through:
+                seen[n] = seen[(x, y)] + 1
+                q.append(n)
+    return seen
+
+
+def _doors(grid, room: Rect) -> list:
+    """Openings in the wall ring around a room."""
+    out = []
+    for x in range(room.x - 1, room.x + room.w + 1):
+        for y in range(room.y - 1, room.y + room.h + 1):
+            if not room.inside(x, y) and grid[y][x] != WALL and (
+                    room.x <= x < room.x + room.w or room.y <= y < room.y + room.h):
+                out.append((x, y))
+    return out
+
+
+def _secret_room(grid, rooms, rng) -> Rect | None:
+    """A room in solid rock with one way in, through a wall that is a door."""
+    S = len(grid)
+    for _ in range(400):
+        w, h = rng.randint(2, 4), rng.randint(2, 4)
+        x, y = rng.randint(2, S - w - 2), rng.randint(2, S - h - 2)
+        if not _free(grid, x, y, w, h):
+            continue
+        # dig straight out of one side until open floor is met
+        sides = [(1, 0), (-1, 0), (0, 1), (0, -1)]
+        rng.shuffle(sides)
+        for dx, dy in sides:
+            sx = x + w if dx > 0 else x - 1 if dx < 0 else rng.randint(x, x + w - 1)
+            sy = y + h if dy > 0 else y - 1 if dy < 0 else rng.randint(y, y + h - 1)
+            path, cx, cy = [], sx, sy
+            while 1 <= cx < S - 1 and 1 <= cy < S - 1 and grid[cy][cx] == WALL and len(path) < 9:
+                path.append((cx, cy))
+                cx, cy = cx + dx, cy + dy
+            if not path or not (1 <= cx < S - 1 and 1 <= cy < S - 1) or grid[cy][cx] != FLOOR:
+                continue
+            # the tunnel must not brush past other open tiles, or there would be a second way in
+            side = ((0, 1), (0, -1)) if dx else ((1, 0), (-1, 0))
+            if any(grid[py + oy][px + ox] != WALL for px, py in path for ox, oy in side):
+                continue
+            room = Rect(len(rooms), x, y, w, h, "secret")
+            for tx, ty in room.tiles():
+                _carve(grid, tx, ty)
+            for px, py in path[1:]:
+                _carve(grid, px, py)
+            _carve(grid, path[0][0], path[0][1], SECRET)
+            room.doors = [path[0]]
+            return room
+    return None
+
+
+def build_floor(seed, depth: int, tier: int, theme: str, last: bool, size: int = FLOOR_SIZE) -> Floor:
+    rng = py_rng(seed, "dungeon-floor", depth)
+    grid = [[WALL] * size for _ in range(size)]
+    rooms: list[Rect] = []
+    for _ in range(200):
+        if len(rooms) >= 9 + min(4, depth // 3):
+            break
+        w, h = rng.randint(3, 6), rng.randint(3, 6)
+        x, y = rng.randint(1, size - w - 1), rng.randint(1, size - h - 1)
+        if _free(grid, x, y, w, h):
+            r = Rect(len(rooms), x, y, w, h)
+            rooms.append(r)
+            for tx, ty in r.tiles():
+                _carve(grid, tx, ty)
+    # corridors: every room to its nearest earlier one, plus a few loops
+    for i, r in enumerate(rooms[1:], 1):
+        near = min(rooms[:i], key=lambda o: abs(o.center[0] - r.center[0]) + abs(o.center[1] - r.center[1]))
+        _corridor(grid, r.center, near.center, rng)
+    for _ in range(2):
+        a, b = rng.sample(rooms, 2)
+        _corridor(grid, a.center, b.center, rng)
+    for r in rooms:
+        r.doors = _doors(grid, r)
+    # doors where a corridor meets a room; rooms with a single way in may be locked vaults
+    entry = rooms[0]
+    entry.kind = "entry"
+    dist = _distances(grid, entry.center)
+    far = max(rooms[1:], key=lambda r: dist.get(r.center, 0))
+    for r in rooms:
+        for (x, y) in r.doors:
+            narrow = (grid[y][x - 1] == WALL and grid[y][x + 1] == WALL) or (grid[y - 1][x] == WALL and grid[y + 1][x] == WALL)
+            if narrow and grid[y][x] == FLOOR and rng.random() < 0.8:
+                _carve(grid, x, y, DOOR)
+    for r in rooms[1:]:
+        if r is not far and len(r.doors) == 1 and grid[r.doors[0][1]][r.doors[0][0]] == DOOR and rng.random() < 0.6:
+            r.kind = "vault"
+            _carve(grid, r.doors[0][0], r.doors[0][1], LOCKED)
+    n_open = len(rooms)
+    for _ in range(rng.randint(1, 2) + (depth % BOSS_EVERY == 0)):
+        s = _secret_room(grid, rooms, rng)
+        if s:
+            rooms.append(s)
+    up = entry.center
+    boss_floor = depth % BOSS_EVERY == 0
+    floor = Floor(depth, tier, [], rooms, up, None if last else far.center)
+    taken = {up, far.center}
+
+    def spot(room: Rect, corner: bool = False):
+        tiles = [t for t in room.tiles() if t not in taken]
+        if corner:
+            edge = [t for t in tiles if t[0] in (room.x, room.x + room.w - 1) and t[1] in (room.y, room.y + room.h - 1)]
+            tiles = edge or tiles
+        if not tiles:
+            return None
+        t = rng.choice(tiles)
+        taken.add(t)
+        return t
+
+    def chest(room: Rect, level: int, rich: float, trap_chance: float, lock_chance: float):
+        t = spot(room, corner=True)
+        if t:
+            floor.chests[t] = Chest(len(floor.chests), t[0], t[1], level, rich,
+                                    rng.choice(list(CHEST_TRAPS)) if rng.random() < trap_chance else None,
+                                    rng.random() < lock_chance, 35 + 4 * tier + rng.randint(0, 15))
+
+    # monsters: the three kinds of encounter, one boss on every third floor
+    pid = 0
+    uniques = 0
+    if boss_floor:
+        far.kind = "boss"
+        floor.boss = far.id
+        floor.packs[far.id] = make_pack(rng, pid, far.id, BOSS, tier, theme)
+        pid += 1
+        chest(far, tier + 2, 3.0 if last else 2.0, 0.5, 1.0)
+    for r in rooms[1:]:
+        if r.id in floor.packs or (r.kind not in ("vault", "secret") and rng.random() > ROOM_ENCOUNTER_CHANCE):
+            continue
+        if r.kind == "secret" and rng.random() < 0.6:
+            continue
+        kinds = [(k, w) for k, w in ENCOUNTER_KINDS if k != UNIQUE or uniques < MAX_UNIQUES_PER_FLOOR]
+        kind = rng.choices([k for k, _ in kinds], [w for _, w in kinds])[0]
+        uniques += kind == UNIQUE
+        floor.packs[r.id] = make_pack(rng, pid, r.id, kind, tier, theme)
+        pid += 1
+    for i in range(3):
+        floor.wandering.append(make_pack(rng, 100 + i, -1, HORDE if i == 2 else STANDARD, tier, theme))
+    # treasure: vaults and secret rooms always, guarded rooms often
+    for r in rooms[1:]:
+        if r.kind == "vault":
+            chest(r, tier + 1, 1.5, 0.7, 0.6)
+        elif r.kind == "secret":
+            chest(r, tier + 2, 2.0, 0.4, 0.3)
+        elif r.kind == "room" and rng.random() < (0.5 if r.id in floor.packs else 0.15):
+            chest(r, tier, 1.0, 0.45, 0.35)
+    # fountains
+    kinds, weights = list(FOUNTAINS), [w for _, w in FOUNTAINS.values()]
+    plain = [r for r in rooms[1:n_open] if r.kind == "room"] or rooms[:1]
+    for r in rng.sample(plain, min(len(plain), rng.randint(1, 2))):
+        t = spot(r)
+        if t:
+            floor.fountains[t] = Fountain(len(floor.fountains), t[0], t[1], rng.choices(kinds, weights)[0],
+                                          rng.randint(3, 6))
+    # traps: in corridors and on thresholds, a few in rooms
+    in_room = {t for r in rooms for t in r.tiles()}
+    halls = [(x, y) for y in range(size) for x in range(size) if grid[y][x] in (FLOOR, DOOR) and (x, y) not in in_room
+             and dist.get((x, y), 0) > 6]
+    rng.shuffle(halls)
+    for (x, y) in halls[: 3 + depth // 2]:
+        kind = rng.choice([k for k in FLOOR_TRAPS if tier >= 3 or k not in ("teleporter", "drain")])
+        floor.traps[(x, y)] = Trap(kind, x, y, 35 + 4 * tier + rng.randint(0, 15))
+    for r in rooms[1:]:
+        if r.kind in ("vault", "boss") and rng.random() < 0.5:
+            t = spot(r)
+            if t:
+                floor.traps[t] = Trap(rng.choice(("dart", "blade", "flame", "gas")), t[0], t[1], 40 + 4 * tier)
+    floor.grid = ["".join(row) for row in grid]
+    return floor
+
+
+# ------------------------------------------------------------------ dungeon ----
+def floors_for(kind: str, peak_population: int = 0) -> int:
+    """How deep a place goes: always a multiple of three."""
+    if kind == "precursor_vault" or (kind == "capital" and peak_population >= 1000):
+        return 9
+    if kind in ("capital", "fortress", "temple", "town", "city", "mine") or peak_population >= 500:
+        return 6
+    return 3
+
+
+def generate_dungeon(seed, surface_level: int = 1, floors: int = 3, theme: str = "lair", name: str = "Dungeon",
+                     size: int = FLOOR_SIZE) -> Dungeon:
+    """A dungeon on its own, without a world. ``floors`` is rounded up to a multiple of three."""
+    floors = max(BOSS_EVERY, -(-int(floors) // BOSS_EVERY) * BOSS_EVERY)
+    surface_level = max(1, int(surface_level))
+    levels = [build_floor(seed, d, surface_level + d, theme, d == floors, size) for d in range(1, floors + 1)]
+    return Dungeon(seed if isinstance(seed, int) else 0, name, theme, surface_level, levels)
+
+
+def theme_of(site) -> str:
+    if site.style == "vault" or site.kind == "precursor_vault":
+        return "vault"
+    if site.ruin_cause in ("plague", "famine", "razed"):
+        return "crypt"
+    if site.ruin_cause in ("arcane_surge", "cataclysm"):
+        return "rift"
+    if site.ruin_cause == "abandoned":
+        return "den"
+    return "lair"
+
+
+def has_dungeon(site) -> bool:
+    """Ruins and vaults have one; cities, towns and villages have catacombs."""
+    return site.ruined is not None or site.kind in ("ruin", "precursor_vault") or site.rank in CATACOMBS
+
+
+def _centre(world, site) -> tuple[int, int]:
+    plan = world.site_plan(site.id)
+    v = world.config.region_tile_voxels
+    return plan.region_tile[0] * v + plan.size // 2, plan.region_tile[1] * v + plan.size // 2
+
+
+def _dry(world, gx: int, gy: int) -> bool:
+    from ..data import materials as M
+    cfg = world.config
+    if cfg.wrap_x:
+        gx %= cfg.world_voxels_x
+    if not (0 <= gy < cfg.region_height * cfg.region_tile_voxels and 0 <= gx < cfg.region_width * cfg.region_tile_voxels):
+        return False
+    c = cfg.chunk_size
+    ch = world.chunk(gx // c, gy // c)
+    lx, ly = gx % c, gy % c
+    above = int(ch.surface[lx, ly]) + 1
+    return above >= ch.materials.shape[2] or int(ch.materials[lx, ly, above]) != M.mid("water")
+
+
+def entrance_of(world, site) -> tuple[int, int]:
+    """Voxel column of the stair down: in the middle of a ruin, on open ground beside a living place's
+    buildings. Always on dry land where there is any near by."""
+    if site.id not in world._entrances:
+        cx, cy = _centre(world, site)
+        living = site.ruined is None and site.kind != "precursor_vault"
+        blocks = [s for s in world.structures(site.id) if s.level == 0 and s.kind != "yard"] if living else []
+        found = (cx, cy)
+        for r in range(0, ENTRANCE_SEARCH, 3):
+            ring = [(0, 0)] if r == 0 else [(r, 0), (0, r), (-r, 0), (0, -r), (r, r), (-r, r), (-r, -r), (r, -r)]
+            spot = next(((cx + dx, cy + dy) for dx, dy in ring
+                         if not any(b.covers(cx + dx, cy + dy) for b in blocks) and _dry(world, cx + dx, cy + dy)), None)
+            if spot:
+                found = spot
+                break
+        cfg = world.config
+        world._entrances[site.id] = (found[0] % cfg.world_voxels_x if cfg.wrap_x else found[0], found[1])
+    return world._entrances[site.id]
+
+
+def site_dungeon(world, site, surface_level: int | None = None) -> Dungeon:
+    """The dungeon of a site. ``surface_level`` is the monster level of the land above; without it the
+    wild level of the tile counts (a game passes the level of its cell, see ``book.py``)."""
+    cfg = world.config
+    if surface_level is None:
+        surface_level = round(float(world.fields["wild_level"][site.y, site.x]))
+    if site.kind == "precursor_vault":
+        floors, name = floors_for("precursor_vault"), f"Depths of {site.name}"
+    elif site.ruined is not None:
+        floors, name = floors_for(site.original_kind or site.kind, site.peak_population), f"Depths of {site.name}"
+    else:
+        floors, name = BOSS_EVERY, f"Catacombs of {site.name}"
+    d = generate_dungeon(mix(cfg.seed, "dungeon", site.id), surface_level, floors,
+                         theme_of(site) if name.startswith("Depths") else "crypt", name)
+    d.site_id = site.id
+    d.entrance = entrance_of(world, site)
+    return d
+
+
+def dungeon_sites(world) -> list:
+    return [s for s in world.sites if has_dungeon(s)]
+
+
+def _gap(world, a, b) -> int:
+    dx = abs(a[0] - b[0])
+    if world.config.wrap_x:
+        dx = min(dx, world.config.world_voxels_x - dx)
+    return max(dx, abs(a[1] - b[1]))
+
+
+def entrance_site_at(world, gx: int, gy: int, reach: int = 2):
+    """The site whose dungeon entrance lies within ``reach`` voxel columns of (gx, gy), or None."""
+    for s in dungeon_sites(world):
+        if _gap(world, _centre(world, s), (gx, gy)) <= ENTRANCE_SEARCH + reach \
+                and _gap(world, entrance_of(world, s), (gx, gy)) <= reach:
+            return s
+    return None
+
+
+def nearest_entrance(world, gx: int, gy: int):
+    """(site, distance in voxel columns) of the nearest dungeon entrance, or (None, None)."""
+    near = sorted(dungeon_sites(world), key=lambda s: _gap(world, _centre(world, s), (gx, gy)))[:3]
+    if not near:
+        return None, None
+    return min(((s, _gap(world, entrance_of(world, s), (gx, gy))) for s in near), key=lambda t: t[1])

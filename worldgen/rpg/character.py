@@ -380,7 +380,7 @@ class Character(Actor):
 
     def _grow_spell_points(self, rng) -> None:
         known = {}
-        for k in self.spells:
+        for k in sorted(self.spells):          # a set: without an order the dice would fall differently each run
             known[SPELL_BY_KEY[k].realm] = known.get(SPELL_BY_KEY[k].realm, 0) + 1
         for realm, n in known.items():
             gain = rng.randint(1, 3) + n + self._casting_bonus()

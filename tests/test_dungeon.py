@@ -1,0 +1,338 @@
+"""Dungeons: the rules of depth, the floors, and what a party can do in them (worldgen.dungeon)."""
+import json
+import random
+from collections import deque
+
+import pytest
+
+from worldgen import WorldConfig, generate_world
+from worldgen.core import py_rng
+from worldgen.dungeon import (BOSS, HORDE, LOCKED, SECRET, STANDARD, UNIQUE, WALL, Chest, Delve, DungeonBook, Fountain,
+                              Trap, autoplay, dungeon_sites, generate_dungeon, make_pack, spawn_pack)
+from worldgen.play import Frontier, GameClock
+from worldgen.rpg import create_party
+
+SPECS = [("Brenna", "dwarf", "fighter"), ("Kell", "human", "samurai"), ("Pip", "hobbit", "thief"),
+         ("Ysa", "elf", "ranger"), ("Ol", "human", "priest"), ("Sil", "elf", "mage")]
+
+
+def party_at(level, seed=1):
+    party = create_party(SPECS, seed=seed)
+    rng = random.Random(seed)
+    for m in party.members:
+        m.gain_xp(m.cls.xp_for_level(level), rng)
+    return party
+
+
+@pytest.fixture(scope="module")
+def world():
+    return generate_world(WorldConfig.preset("pocket", seed=7))
+
+
+@pytest.fixture(scope="module")
+def many():
+    return [generate_dungeon(seed, 1 + seed % 6, 3 * (1 + seed % 3)) for seed in range(40)]
+
+
+def reach(floor, through):
+    seen, q = {floor.up}, deque([floor.up])
+    while q:
+        x, y = q.popleft()
+        for n in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+            if n not in seen and floor.tile(*n) in through:
+                seen.add(n)
+                q.append(n)
+    return seen
+
+
+# ------------------------------------------------------------- the rules of depth
+def test_number_of_floors_is_a_multiple_of_three(world):
+    for wanted, got in ((1, 3), (3, 3), (4, 6), (6, 6), (7, 9)):
+        assert generate_dungeon(1, 1, wanted).depth == got
+    for s in dungeon_sites(world):
+        d = world.dungeon(s.id)
+        assert d.depth >= 3 and d.depth % 3 == 0
+
+
+def test_each_floor_is_one_level_above_the_last(many):
+    for d in many:
+        assert [f.tier for f in d.floors] == [d.surface_level + i for i in range(1, d.depth + 1)]
+
+
+def test_encounters_are_one_of_the_three_kinds(many):
+    seen = set()
+    for d in many:
+        for f in d.floors:
+            for p in list(f.packs.values()) + f.wandering:
+                seen.add(p.kind)
+                if p.kind == STANDARD:
+                    assert all(level == f.tier for _, level, _ in p.groups)
+                elif p.kind == HORDE:
+                    assert all(level < f.tier for _, level, _ in p.groups)
+                    assert sum(n for *_, n in p.groups) >= 3
+                elif p.kind == UNIQUE:
+                    assert [(level, n) for _, level, n in p.groups] == [(f.tier + 1, 1)] and p.name
+    assert seen == {STANDARD, HORDE, UNIQUE, BOSS}
+
+
+def test_a_boss_on_every_third_floor_and_nowhere_else(many):
+    for d in many:
+        assert [f.depth for f in d.floors if f.boss is not None] == list(range(3, d.depth + 1, 3))
+        for f in d.floors:
+            assert sum(p.kind == BOSS for p in f.packs.values()) == (f.depth % 3 == 0)
+
+
+def test_a_horde_is_larger_than_the_same_pack_would_be():
+    for t in range(60):
+        p = make_pack(py_rng("h", t), 0, 0, HORDE, 6, "lair")
+        assert p.groups[0][2] >= 3 and p.level < 6
+
+
+# --------------------------------------------------------------------- floors
+def test_same_seed_same_dungeon():
+    a, b = generate_dungeon(5, 2, 6), generate_dungeon(5, 2, 6)
+    assert a == b and a != generate_dungeon(6, 2, 6)
+
+
+def test_everything_important_is_reachable(many):
+    for d in many:
+        for f in d.floors:
+            open_ways = reach(f, (".", "+"))
+            assert f.down is None or f.down in open_ways              # never only behind a lock or a secret door
+            assert (f.down is None) == (f.depth == d.depth)
+            if f.boss is not None:
+                assert f.rooms[f.boss].center in open_ways
+            everything = reach(f, (".", "+", LOCKED, SECRET))
+            for at in list(f.chests) + list(f.fountains) + list(f.traps):
+                assert at in everything
+            for r in f.rooms:
+                if r.kind == "secret":
+                    assert r.center not in reach(f, (".", "+", LOCKED))
+                    assert r.center in everything
+
+
+def test_things_do_not_share_a_tile(many):
+    for d in many:
+        for f in d.floors:
+            spots = list(f.chests) + list(f.fountains) + list(f.traps) + [f.up] + ([f.down] if f.down else [])
+            assert len(spots) == len(set(spots))
+
+
+def test_dungeons_have_all_the_furniture(many):
+    floors = [f for d in many for f in d.floors]
+    assert sum(len(f.secret_doors()) for f in floors) / len(floors) > 0.8
+    assert sum(len(f.fountains) for f in floors) / len(floors) >= 1
+    assert sum(len(f.chests) for f in floors) / len(floors) >= 2
+    assert all(f.traps for f in floors)
+
+
+# ------------------------------------------------------------------ the world
+def test_ruins_and_towns_have_dungeons_on_dry_land(world):
+    sites = dungeon_sites(world)
+    assert any(s.ruined is not None for s in sites) and any(s.ruined is None for s in sites)
+    book = DungeonBook(world)
+    for s in sites:
+        d = world.dungeon(s.id)
+        assert book.at(*d.entrance) is not None
+        assert book.nearest(*d.entrance)[1] <= 2
+
+
+def test_level_of_the_cell_sets_the_first_floor(world):
+    town = next(s for s in dungeon_sites(world) if s.ruined is None and s.kind == "capital")
+    frontier = Frontier(world, None, GameClock())
+    book = DungeonBook(world, frontier, frontier.clock)
+    frontier.start(*book.entrance(town))
+    assert book.surface_level(town) == round(world.config.start_level)
+    delve, notes = book.enter(town, party_at(1))
+    assert delve.floor.tier == round(world.config.start_level) + 1 and notes[0].kind == "enter"
+    ruin = next(s for s in dungeon_sites(world) if s.ruined is not None)
+    before = len(frontier.records)
+    assert book.surface_level(ruin) >= 1 and len(frontier.records) == before
+
+
+# ------------------------------------------------------------------ the delve
+@pytest.fixture
+def quiet():
+    """A delve without monsters or traps, for looking at one thing at a time."""
+    d = generate_dungeon(11, 1, 3)
+    for f in d.floors:
+        f.packs = {k: p for k, p in f.packs.items() if p.kind == BOSS}
+        f.traps, f.wandering = {}, []
+    return Delve(d, party_at(3), clock=GameClock())
+
+
+def walk(delve, target):
+    for step in delve.path_to(target, through_unknown=True):
+        delve.move(*step)
+
+
+def test_walls_hold_and_the_map_grows(quiet):
+    seen = len(quiet.here.seen)
+    walk(quiet, quiet.floor.down)
+    assert quiet.pos == quiet.floor.down and len(quiet.here.seen) > seen
+    x, y = next((x, y) for y in range(1, 27) for x in range(1, 27)
+                if quiet.floor.tile(x, y) == "." and quiet.floor.tile(x + 1, y) == WALL)
+    quiet.pos = (x, y)
+    assert quiet.move(1, 0)[0].kind == "wall" and quiet.pos == (x, y)
+
+
+def test_secret_doors_look_like_wall_until_found():
+    d = next(d for d in (generate_dungeon(s, 1, 3) for s in range(50)) if d.floor(1).secret_doors())
+    delve = Delve(d, party_at(3), clock=GameClock())
+    f = delve.floor
+    f.traps, f.packs, f.wandering = {}, {}, []
+    sx, sy = f.secret_doors()[0]
+    delve.pos = next((sx + dx, sy + dy) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)) if f.tile(sx + dx, sy + dy) == ".")
+    delve._look()
+    assert delve.tile_shown(sx, sy) == WALL and not delve.passable(sx, sy)
+    for _ in range(60):
+        if any(n.kind == "secret_found" for n in delve.search()):
+            break
+    assert delve.passable(sx, sy) and delve.tile_shown(sx, sy) == SECRET
+
+
+def test_a_boss_guards_the_stair(quiet):
+    d = generate_dungeon(12, 1, 6)
+    d.floor(3).traps, d.floor(3).wandering = {}, []
+    delve = Delve(d, party_at(12), clock=GameClock())
+    delve.depth = 3
+    f = delve.floor
+    f.packs = {f.boss: f.packs[f.boss]}
+    delve.pos = f.down
+    assert delve.descend()[0].kind == "guarded"
+    delve.pos = delve.prev = f.up
+    walk(delve, f.down)
+    assert delve.fight is not None and delve.fight_pack.kind == BOSS
+    assert delve.move(1, 0)[0].kind == "fight"
+    delve.fight.run()
+    kinds = [n.kind for n in delve.after_fight()]
+    assert delve.over is None and "boss_slain" in kinds
+    delve.pos = f.down
+    assert delve.descend()[0].kind == "descend" and delve.depth == 4
+
+
+def test_floor_traps_are_found_or_spring_once(quiet):
+    f = quiet.floor
+    x, y = quiet.pos
+    at = (x + 1, y)
+    f.traps = {at: Trap("gas", *at, 1000)}
+    hp = sum(m.hp for m in quiet.members)
+    kinds = [n.kind for n in quiet.move(1, 0)]
+    while "trap" not in kinds:                       # noticed with the two percent that always remain
+        kinds = [n.kind for n in quiet.move(1, 0)]
+    assert at in quiet.here.spent_traps and (sum(m.hp for m in quiet.members) < hp
+                                             or any(m.has("poisoned") for m in quiet.members))
+    quiet.move(-1, 0)
+    assert "trap" not in [n.kind for n in quiet.move(1, 0)]
+
+
+def test_a_trap_can_be_noticed_and_disarmed(quiet):
+    x, y = quiet.pos
+    at = (x + 1, y)
+    quiet.floor.traps = {at: Trap("blade", *at, -200)}
+    assert quiet.move(1, 0)[0].kind == "trap_found" and quiet.pos == (x, y)
+    assert "disarm trap" in quiet.actions()
+    while at not in quiet.here.spent_traps:
+        quiet.do("disarm trap")
+    assert "disarm trap" not in quiet.actions()
+
+
+def test_chests(quiet):
+    x, y = quiet.pos
+    quiet.floor.chests = {(x, y): Chest(0, x, y, 3, trap="blades", locked=True, difficulty=-200)}
+    untrapped = Chest(1, x, y, 3, difficulty=-200)
+    assert "disarm chest" in quiet.actions()
+    assert quiet.open_chest()[0].kind == "locked"
+    assert quiet.inspect_chest()[0].data["guess"] in ("blades", None, *("needle", "stunner", "alarm", "gas_bomb",
+                                                                        "exploding", "teleporter"))
+    while 0 not in quiet.here.safe_chests:
+        quiet.disarm_chest()
+    while 0 not in quiet.here.open_locks:
+        quiet.pick_lock()
+    gold = quiet.party.gold
+    notes = quiet.open_chest()
+    assert notes[0].kind == "loot" and notes[0].data["items"] and quiet.party.gold > gold
+    assert "open chest" not in quiet.actions()
+    # the menu must not tell a trapped chest from a harmless one
+    trapped = quiet.actions()
+    quiet.floor.chests = {(x, y): untrapped}
+    harmless = quiet.actions()
+    quiet.floor.chests = {(x, y): Chest(1, x, y, 3, trap="alarm", difficulty=-200)}
+    assert quiet.actions() == harmless != trapped
+
+
+@pytest.mark.parametrize("kind", ["healing", "mana", "vigor", "purity", "poison", "stupor"])
+def test_fountains(quiet, kind):
+    x, y = quiet.pos
+    quiet.floor.fountains = {(x, y): Fountain(0, x, y, kind, 3)}
+    m = quiet.members[4]
+    m.hp = 2
+    m.sp["divine"][0] = 0
+    m.stamina = 5
+    m.add_condition("poisoned", -1)
+    assert next(f for f in quiet.view()["features"] if f["kind"] == "fountain")["effect"] is None
+    quiet.drink(m)
+    assert m.alive
+    assert {"healing": m.hp == m.max_hp, "mana": m.sp["divine"][0] == m.sp["divine"][1], "vigor": m.stamina > 5,
+            "purity": not m.has("poisoned"), "poison": m.has("poisoned"), "stupor": m.has("asleep")}[kind]
+    assert next(f for f in quiet.view()["features"] if f["kind"] == "fountain")["effect"] == kind
+    quiet.drink(m)
+    quiet.drink(m)
+    assert quiet.drink(m)[0].kind == "dry" and "drink" not in quiet.actions()
+
+
+def test_leave_come_back_and_save(world):
+    town = next(s for s in dungeon_sites(world) if s.ruined is None)
+    clock = GameClock()
+    party = party_at(6)
+    book = DungeonBook(world, None, clock)
+    delve, _ = book.enter(town, party)
+    autoplay(delve, max_steps=120)
+    if delve.fight:
+        delve.fight.run()
+        delve.after_fight()
+    data = json.loads(json.dumps(book.to_dict()))
+    other = DungeonBook(world, None, clock)
+    other.load(data, party)
+    copy = other.delves[town.id]
+    assert copy.view() == delve.view() and copy.to_dict() == delve.to_dict()
+    again, notes = other.enter(town, party)
+    assert again is copy and again.pos == again.dungeon.floor(1).up and again.over is None
+    assert again.state[1].cleared == delve.state[1].cleared
+
+
+def test_camping_below(quiet):
+    m = quiet.members[0]
+    m.hp = 1
+    before = quiet.clock.minutes
+    quiet.do("camp")
+    assert quiet.clock.minutes > before and m.hp > 1
+
+
+# -------------------------------------------------------------------- balance
+def test_uniques_and_bosses_are_harder_but_fair():
+    def series(kind, tier, trials=16):
+        wins = lost = 0
+        for t in range(trials):
+            party = party_at(tier, seed=t)
+            rng = py_rng("dungeon-balance", kind, tier, t)
+            from worldgen.rpg import Encounter
+            hp = sum(m.hp for m in party.members)
+            res = Encounter(party, spawn_pack(make_pack(rng, 0, 0, kind, tier, "lair"), rng), seed=t).run()
+            wins += res.winner == "party"
+            lost += 1 - sum(m.hp for m in party.members) / hp
+        return wins / trials, lost / trials
+    for tier in (3, 8, 14):
+        standard, boss = series(STANDARD, tier), series(BOSS, tier)
+        assert standard[0] >= 0.85
+        assert boss[0] >= 0.5 and boss[1] > standard[1]
+
+
+def test_an_experienced_party_can_finish_a_dungeon():
+    done = 0
+    for seed in range(8):
+        delve = Delve(generate_dungeon(200 + seed, 1, 3), party_at(7, seed), clock=GameClock(), seed=seed)
+        notes = autoplay(delve)
+        assert delve.over in ("left", "defeat") and delve.fight is None
+        done += any(n.kind == "boss_slain" for n in notes) and delve.over == "left"
+    assert done >= 4

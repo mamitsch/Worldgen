@@ -232,6 +232,45 @@ jump = net.travel(party, here, city_id)     # Jump: .position (dort steht die Gr
   das nächste Portal; verfeindete Reiche (Ansehen unter -50) sperren diese Verbindungen. Die Ankunft
   berührt das Zielportal. Zahlen in `PortalRules`.
 
+## Dungeons
+
+Unter jeder Ruine und jedem Gewölbe der Vorläufer liegt ein Dungeon, unter jeder lebenden Stadt und jedem Dorf mit
+Gasthaus liegen Katakomben mit drei Ebenen. Das Paket `worldgen/dungeon/` baut sie (`gen.py`), führt die Gruppe
+hindurch (`delve.py`) und merkt sich, was sie dort getan hat (`book.py`). Reine Logik ohne Grafik.
+
+```python
+from worldgen.dungeon import DungeonBook
+
+book = DungeonBook(world, frontier, clock)
+site = book.at(gx, gy)                      # Eingang in Reichweite? sonst None; book.nearest(gx, gy) sucht den nächsten
+delve, notes = book.enter(site, party)      # Note: .kind für das Programm, .text für den Spieler, .data
+notes = delve.move(1, 0)                    # ein Schritt; Karte und Dinge für den Bildschirm: delve.view()
+delve.actions()                             # "search", "open chest", "drink", "pick door", "descend", "camp" ...
+notes = delve.do("search")                  # delve.do(aktion, figur) lässt eine bestimmte Figur handeln
+if delve.fight:                             # ein Encounter aus worldgen.rpg; nach dem Kampf:
+    notes = delve.after_fight()
+delve.over                                  # None, "left" (wieder draußen) oder "defeat"
+book.to_dict(); book.load(data, party)      # Spielstand
+```
+
+`python -m worldgen.dungeon --seed 7` listet die Dungeons einer Welt, mit `--site 4` zeigt es die Ebenen, und
+`--surface 1 --floors 3 --play --party-level 5` schickt eine Gruppe auf Autopilot hindurch.
+
+- **Tiefe.** 3, 6 oder 9 Ebenen, immer ein Vielfaches von drei: Vorläufergewölbe und große Hauptstädte 9, Festungen,
+  Tempel, Städte und Minen 6, alles andere 3.
+- **Stufen.** Hat die Oberfläche Stufe S, hat Ebene 1 Stufe S+1, Ebene 2 S+2 und so weiter. S ist die Stufe der Zelle, in der
+  der Eingang liegt, und steht ab dem ersten Betreten fest.
+- **Begegnungen.** Entweder Monster der Ebenenstufe, eine größere Horde niedrigerer Stufe oder ein einzelnes
+  Unikat mit Namen, eine Stufe höher (höchstens eins je Ebene). Dazu selten umherziehende Monster in den Gängen.
+- **Bosse.** Auf jeder dritten Ebene, zwei Stufen über der Ebene und mit Leibwache. Er bewacht die Treppe nach
+  unten, auf der letzten Ebene den Hort.
+- **Geheimtüren** sehen wie Wand aus, bis jemand sie im Vorbeigehen oder beim Suchen findet (Scouting). Dahinter liegt
+  immer eine Truhe. Kein Pflichtweg führt durch eine Geheimtür oder ein Schloss.
+- **Fallen** liegen in Gängen und in Truhen: Pfeile, Gruben, Klingen, Gas, Flammen, Alarm, Teleporter, Manaraub.
+  Scouting bemerkt sie, Skulduggery entschärft sie und öffnet Schlösser; Gewalt geht auch, löst aber die Falle aus.
+- **Brunnen** heilen, füllen Zauberpunkte oder Ausdauer auf, reinigen, vergiften oder schläfern ein. Was einer tut, zeigt
+  erst der erste Schluck; nach drei bis sechs Schlucken ist er trocken.
+
 ## Maßstab (wie Dwarf Fortress)
 
 | Ebene | Größe | Wird berechnet |
@@ -290,6 +329,7 @@ Plattengrenzen, Ozeane mit Schelf und Tiefsee).
 | `worldgen/data/fauna.py` | 257 Kreaturen: Tierwelt aus Dwarf Fortress, Monster aus Wizardry 1 und 6 bis 8, je mit Stufe |
 | `worldgen/data/flora.py` | Pflanzenarten der Biome und der drei Höhlenebenen |
 | `worldgen/data/races.py` | Völker aus Dwarf Fortress und Wizardry |
+| `worldgen/dungeon/` | Dungeons unter Ruinen, Gewölben und Städten: Ebenen, Begegnungen, Fallen, Truhen, Brunnen, Erkundung |
 | `worldgen/sim/life.py` | Lebenssimulation der aktiven Zellen: zellulärer Automat (Futter, Witterung), wandernde Tiere und Monster |
 | `worldgen/data/behavior.py` | Verhalten je Kreaturenart: Streifradius, Unruhe, Nahrung, Verhalten gegenüber der Gruppe |
 
