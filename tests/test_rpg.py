@@ -301,6 +301,8 @@ def test_rows_and_reach():
     miu.give("arrow", 20)
     miu.equip("short_bow")
     assert fight.options(miu)["attack_groups"] == [0, 1, 2, 3]
+    assert fight.options(odo)["attack_groups"] == [0, 1, 2, 3]    # casters start with a sling
+    odo.equip("mace")
     ev = fight.round({m: Defend() for m in party} | {odo: Attack(0)})
     assert any(e.kind == "wait" and e.actor is odo for e in ev)   # mace cannot reach from the back
     # when the front groups fall the next ones move up
@@ -339,7 +341,9 @@ def test_attack_modes_and_penetration():
 def test_miss_chance_and_hit_points_follow_the_class():
     fighter = create_character("F", "human", "fighter", "male", seed=3)
     mage = create_character("M", "human", "mage", "male", seed=3)
-    assert 6 <= fighter.max_hp <= 12 and 1 <= mage.max_hp <= 6          # 1d5+5 and 1d3+1, plus vitality
+    extra = R.DEFAULT_RULES.starting_hp_bonus                          # once, on top of the class dice
+    assert extra == 6
+    assert 6 + extra <= fighter.max_hp <= 12 + extra and 1 + extra <= mage.max_hp <= 6 + extra
     assert 95 <= fighter.miss_chance <= 98 and 97 <= mage.miss_chance <= 99
     for ch in (fighter, mage):
         ch.gain_xp(ch.cls.xp_for_level(20))
@@ -582,3 +586,23 @@ def test_equal_level_is_a_fair_fight(level):
     hard_win, hard_lost = series(3)
     assert win >= 0.75 and 0.03 <= lost <= 0.5, (win, lost)
     assert hard_lost > lost and hard_win <= win, (hard_win, hard_lost)
+    assert hard_lost >= 0.2, hard_lost      # the starting bonus must not make the later game harmless
+
+
+@pytest.mark.parametrize("cls", ["mage", "priest", "alchemist", "psionic", "bishop"])
+def test_casters_start_with_a_sling(cls):
+    ch = create_character("C", "human", cls, bonus=30, seed=1)
+    assert ch.equipment["weapon"].key == "sling" and ch.count("stone") == 40
+    assert any(i.kind == "weapon" for i in ch.inventory)               # the melee weapon waits in the pack
+    assert ch.equipment["offhand"] is None or ch.equipment["offhand"].kind != "weapon"
+
+
+def test_a_new_party_survives_its_first_fights():
+    """Four huge spiders (level 3) against a fresh party: dangerous in Wizardry, but not a coin flip."""
+    spider = next(c for c in fauna.FAUNA if c.key == "huge_spider")
+    wins = dead = 0
+    for trial in range(30):
+        party = party_at(1, seed=trial)
+        wins += encounter_from_creatures(party, [(spider, 4)], seed=trial).run().winner == "party"
+        dead += sum(not m.alive for m in party)
+    assert wins >= 27 and dead <= 30, (wins, dead)

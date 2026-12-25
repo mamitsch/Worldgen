@@ -814,7 +814,7 @@ def create_character(name: str, race: str, cls: str, sex: str = "female", seed=N
         if c.spellbooks and c.may_learn(s):
             ch.skills[s] = max(ch.skill(s), 5 + rng.randint(1, 6))
     # hit points, stamina
-    ch.max_hp = ch.hp = ch._hp_gain(rng, first=True)
+    ch.max_hp = ch.hp = ch._hp_gain(rng, first=True) + rules.starting_hp_bonus
     ch._lower_miss_chance(rng)
     ch._refresh()
     ch.stamina = ch.max_stamina
@@ -843,7 +843,7 @@ def create_character(name: str, race: str, cls: str, sex: str = "female", seed=N
             elif it.slot == "weapon" and ch.equipment["weapon"] is None:
                 ch.equip(it)
             elif it.kind == "weapon" and it.hands == 1 and ch.equipment["weapon"] and ch.equipment["weapon"].hands == 1 \
-                    and ch.equipment["offhand"] is None and it.reach == R.SHORT:
+                    and ch.equipment["offhand"] is None and it.reach == R.SHORT and not ch.equipment["weapon"].ammo:
                 ch.equip(it, "offhand")
             elif it.slot and it.kind != "weapon" and ch.equipment[it.slot] is None \
                     and not (it.slot == "offhand" and ch.equipment["weapon"] and ch.equipment["weapon"].hands == 2):
