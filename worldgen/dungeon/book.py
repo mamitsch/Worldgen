@@ -1,7 +1,7 @@
 """All dungeons of one game: where their entrances are, how dangerous they are, what the party did in them."""
 from __future__ import annotations
 
-from .delve import Delve
+from .delve import Delve, party_level
 from .gen import entrance_of, entrance_site_at, has_dungeon, nearest_entrance
 
 
@@ -60,13 +60,13 @@ class DungeonBook:
         ``ready`` is False when the party (average level of the living) is below the recommendation."""
         d = self.dungeon(site)
         need = d.recommended_level
-        alive = [m for m in (party.members if hasattr(party, "members") else party or []) if m.alive]
-        level = sum(m.level for m in alive) / len(alive) if alive else None
+        level = party_level(party)
         delve = self.delves.get(site.id)
         return {"name": d.name, "floors": d.depth, "recommended_level": need, "party_level": level,
                 "ready": level is None or level >= need, "visited": delve is not None,
                 "bosses_slain": sum(f.boss in delve.state[f.depth].cleared for f in d.floors if f.boss is not None)
                 if delve else 0,
+                "levels": [d.recommended(f.depth) for f in d.floors],
                 "text": f"{d.name}: {d.depth} floors, recommended from level {need}."}
 
     def enter(self, site, party) -> tuple:

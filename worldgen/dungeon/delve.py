@@ -96,6 +96,12 @@ class _FloorState:
         return s
 
 
+def party_level(party) -> float | None:
+    """Average level of the living members."""
+    alive = [m for m in (party.members if hasattr(party, "members") else party or []) if m.alive]
+    return sum(m.level for m in alive) / len(alive) if alive else None
+
+
 def monster_template(species_key: str, level: int, solo: bool = False, name: str | None = None,
                      boss: bool = False) -> MonsterTemplate:
     """Combat values of a dungeon monster: a species of the fauna at the level the floor asks for.
@@ -198,11 +204,30 @@ class Delve:
         for at, kind in ((f.up, "stair_up"), (f.down, "stair_down")):
             if at and at in st.seen:
                 feats.append({"kind": kind, "x": at[0], "y": at[1]})
+                if kind == "stair_down":
+                    feats[-1]["sign"] = self._sign_below()
         return {"dungeon": self.dungeon.name, "depth": self.depth, "floors": self.dungeon.depth, "tier": f.tier,
                 "position": self.pos, "size": f.size,
                 "map": ["".join(self.tile_shown(x, y) for x in range(f.size)) for y in range(f.size)],
-                "features": feats, "actions": self.actions(), "spells": self.spells(), "floating": self.floating, "in_fight": self.fight is not None,
+                "features": feats, "actions": self.actions(), "spells": self.spells(), "stair_sign": self.stair_sign(), "floating": self.floating, "in_fight": self.fight is not None,
                 "boss_slain": f.boss is not None and f.boss in st.cleared}
+
+    def stair_sign(self) -> dict | None:
+        """The sign of the stair down the party stands on; None anywhere else. See ``_sign_below``."""
+        return self._sign_below() if self.pos == self.floor.down else None
+
+    def _sign_below(self) -> dict | None:
+        """What waits below the stair down of this floor, or None on the last floor: depth, recommended
+        level, whether the party is ``ready`` for it, whether a boss still blocks the stair, and a text."""
+        f = self.floor
+        if f.down is None:
+            return None
+        below, level = self.depth + 1, party_level(self.party)
+        need = self.dungeon.recommended(below)
+        boss = self.dungeon.floor(below).boss is not None and self.dungeon.floor(below).boss not in self.state[below].cleared
+        return {"depth": below, "recommended_level": need, "party_level": level, "ready": level is None or level >= need,
+                "boss": boss, "guarded": f.boss is not None and f.boss not in self.here.cleared, "position": f.down,
+                "text": f"Floor {below}{', home of a boss' if boss else ''}: recommended from level {need}."}
 
     def text(self) -> list[str]:
         v = self.view()
@@ -404,7 +429,8 @@ class Delve:
         if to in f.chests and f.chests[to].id not in st.opened:
             notes.append(Note("chest", "A chest stands here.", {"at": to}))
         if to == f.down:
-            notes.append(Note("stairs", "Stairs lead down into the dark."))
+            sign = self.stair_sign()
+            notes.append(Note("stairs", f"Stairs lead down into the dark. {sign['text']}", sign))
         elif to == f.up:
             notes.append(Note("stairs", "Stairs lead up." if self.depth > 1 else "The stairs lead back to daylight."))
         if not f.room_at(*to) and self.rng.random() < WANDER_CHANCE:

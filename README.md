@@ -195,6 +195,7 @@ from worldgen.play import GameClock, ServiceBook, camp
 clock = GameClock()                         # Tag 1, 08:00; clock.phase: dawn, day, dusk, night; clock.light 0.15 bis 1.0
 clock.subscribe(lambda c, m: sim.advance(m, night=c.is_night))   # eine Uhr für alle, hier die Kreaturensimulation
 book = ServiceBook(world, clock)            # Gasthäuser und Läden aller Siedlungen, mit Warenbestand
+book.arrive(tx, ty)                         # Ankunft per Reise: die Siedlung der Kachel gilt als besucht (Rückkehr nach Niederlage)
 town = book.at(site)                        # Services: .inn, .shops, .portal, .listing(); book.at_position(gx, gy)
 shop = town.shop("alchemist")               # general, weapons, armor, alchemist, fletcher, magic
 shop.listing(buyer)                         # Regal: Preis, Stückzahl je Kauf, Bestand, für die Figur benutzbar
@@ -231,7 +232,7 @@ if crossing:                                # Crossing: .cell, .new, .calculated
 frontier.blocked(gx, gy)                    # True jenseits des Nord- und Südrands; Ost-West läuft um
 frontier.wake(cell); frontier.area(cell)    # Zelle in Sichtweite berechnen und beleben; ihr Area-Objekt
 frontier.level_of(cell); frontier.danger_at(gx, gy)       # Stufe der Zelle; Monsterstufe einer Säule
-frontier.explored, frontier.known, frontier.summary()     # betreten / berechnet
+frontier.known, frontier.calculated, frontier.summary()   # betretene Zellen / alle berechneten, auch nur gesehene
 frontier.to_dict(); frontier.load(data)     # Spielstand, zusammen mit LifeSim.state()
 
 net = PortalNetwork(world, clock, frontier)
@@ -290,6 +291,8 @@ book.to_dict(); book.load(data, party)      # Spielstand
   Tempel, Städte und Minen 6, alles andere 3.
 - **Stufen.** Hat die Oberfläche Stufe S, hat Ebene 1 Stufe S+1, Ebene 2 S+2 und so weiter. S ist die Stufe der Zelle, in der
   der Eingang liegt, und steht ab dem ersten Betreten fest.
+- **Empfohlene Stufe.** `dungeon.recommended(ebene)`: Ebene 1 die Stufe ihrer Monster, tiefer eine mehr, mit Boss zwei mehr. Gemessen mit
+  Gruppen in Startausrüstung. `book.sign` nennt sie am Eingang, `delve.stair_sign()` an jeder Treppe nach unten.
 - **Begegnungen.** Entweder Monster der Ebenenstufe, eine größere Horde niedrigerer Stufe oder ein einzelnes
   Unikat mit Namen, eine Stufe höher (höchstens eins je Ebene). Dazu selten umherziehende Monster in den Gängen.
   Auf der ersten Ebene sind die Rudel auf 60 % verkleinert (`FIRST_FLOOR_PACKS`), die Stufen bleiben.
@@ -330,6 +333,8 @@ while stop.kind == "encounter":             # stop.creatures, stop.at_night, sto
   Anderthalbfache, im Gebirge das Doppelte. Meer und Seen sind nicht begehbar, andere Landmassen erreicht man nur per Portal.
 - **Tage.** 12 Stunden Marsch, dann Lager bis 6 Uhr nach den Regeln von `play.rest`. Nach einem Überfall schläft
   die Gruppe den Rest der Nacht ungestört.
+- **Empfohlene Stufe.** `dungeon.recommended(ebene)`: Ebene 1 die Stufe ihrer Monster, tiefer eine mehr, mit Boss zwei mehr. Gemessen mit
+  Gruppen in Startausrüstung. `book.sign` nennt sie am Eingang, `delve.stair_sign()` an jeder Treppe nach unten.
 - **Begegnungen.** Je Marschstunde 1 % plus 0,5 % je Monsterstufe des Landes (höchstens 6 %), in Kacheln mit einer
   Siedlung ein Viertel davon, nach einem Kampf 6 Stunden Ruhe. Die Truppgröße begrenzt `RestRules.pack_budget`.
   Zahlen in `TravelRules`.

@@ -252,6 +252,11 @@ class ServiceBook:
             self.last_visit = sid
         return services
 
+    def arrive(self, tx: int, ty: int) -> Services | None:
+        """The party has come to a world tile by road or portal: its largest settlement counts as visited."""
+        services = self.in_tile(tx, ty)
+        return self.visit(services) if services is not None else None
+
     def refuge(self, tile: tuple[int, int] | None = None):
         """The site a beaten party is brought to: the last one visited, else the nearest one to ``tile``."""
         if self.last_visit is not None:
