@@ -480,7 +480,8 @@ Ansehen im Terminal: `python -m worldgen.sim --seed 7 --ticks 400 --every 100 --
   der Gruppe: scheue fliehen, feindliche kommen bis `chase` Voxel über ihren Streifradius hinaus nach,
   niemand tritt auf das Feld der Gruppe. Zur Laufzeit stellen `SimConfig.roam_scale`,
   `monster_roam_scale`, `pace_scale` und `overrides` (Art oder Kreaturentyp) das um.
-- **Rückkehr.** Drei Spieltage nach dem letzten Verlust (`respawn_days`, 0 = nie) stehen die fehlenden
+- **Rückkehr.** Drei Spieltage nach dem letzten Verlust (`respawn_days`, 0 = nie), in der Startzelle schon
+  nach einem (`respawn_days_start`), stehen die fehlenden
   Mitglieder eines Rudels wieder an ihrem alten Standort, sobald die Gruppe mehr als 30 Voxel entfernt ist.
   Herden gleichen kleine Verluste weiter durch Geburten aus und kommen nur zurück, wenn keines mehr lebt.
   `advance(minutes, night, max_ticks=15)` kürzt lange Zeitspannen ab, zählt die Zeit dafür aber voll.
