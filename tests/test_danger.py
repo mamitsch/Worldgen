@@ -77,8 +77,8 @@ def test_starts_are_tame_towns_with_an_inn(worlds):
         inns = {(s.x, s.y) for s in w.sites if settlement_tier(s) > 0}
         for x, y in w.starts:
             assert (x, y) in inns and w.fields["danger"][y, x] == 1
-        for s in w.sites:                                        # nobody settles in the worst country
-            if settlement_tier(s) > 0:
+        for s in w.sites:                                        # nobody but garrisons lives in the worst country
+            if settlement_tier(s) > 0 and s.kind != "stronghold":
                 assert w.fields["danger"][s.y, s.x] <= 3
         assert danger_map(w).count("*") == len(w.starts)
 

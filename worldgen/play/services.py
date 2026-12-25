@@ -24,7 +24,7 @@ from .temple import Temple
 from .trainers import School, trainers
 
 VILLAGE, TOWN, CITY = 1, 2, 3
-_RANK_TIER = {"city": CITY, "town": TOWN, "village": VILLAGE, "hamlet": 0}
+_RANK_TIER = {"city": CITY, "town": TOWN, "village": VILLAGE, "stronghold": TOWN, "hamlet": 0}
 _KIND_TIER = {"capital": CITY, "city": CITY, "town": TOWN, "fortress": TOWN, "village": VILLAGE}
 SHOPS_BY_TIER = {
     VILLAGE: ("general",),
@@ -77,10 +77,13 @@ class Inn:
     settlement: object = None
     position: tuple | None = None          # global voxel position of its building
     rooms: tuple[str, ...] = ("stable", "common", "room")
+    free: bool = False                     # the house takes no money from this party, see ``strongholds``
 
     def price(self, room: str, party) -> int:
         """Gold for the whole party for one night."""
         r = self._room(room)
+        if self.free:
+            return 0
         heads = len(list(party.members if hasattr(party, "members") else party))
         return math.ceil(r.price * MARKUP_INN[self.tier]) * heads
 

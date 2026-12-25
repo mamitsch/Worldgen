@@ -36,7 +36,7 @@ _BIOME_COLOUR = {
     Biome.FOREST_BROADLEAF: (58, 122, 56), Biome.TAIGA: (72, 104, 88), Biome.JUNGLE: (34, 98, 44)}
 _SITE_COLOUR = {"capital": (250, 214, 90), "town": (240, 240, 240), "fortress": (240, 240, 240),
                 "ruin": (150, 60, 50), "precursor_vault": (190, 120, 240), "farm": (214, 196, 120), "mine": (176, 170, 178),
-                "lair": (40, 26, 36)}
+                "lair": (40, 26, 36), "stronghold": (222, 232, 244)}
 # danger tiers 1 to 9: from meadow green over amber and red to near black
 TIER_COLOUR = ((104, 158, 92), (166, 184, 88), (222, 204, 92), (234, 164, 62), (226, 112, 46), (200, 54, 44), (152, 30, 62),
                (104, 28, 104), (44, 14, 58))
@@ -285,6 +285,16 @@ def draw_star(screen: pygame.Surface, c: tuple[int, int], r: int, colour) -> Non
     pygame.draw.polygon(screen, (24, 18, 10), pts, max(1, r // 6))
 
 
+def _draw_tower(screen: pygame.Surface, c: tuple[int, int], r: int, colour) -> None:
+    """A battlement: the sign of a stronghold on the world map."""
+    x, y, side = c[0] - r, c[1] - r, 2 * r + 1
+    third = max(1, side // 5)
+    pygame.draw.rect(screen, (20, 16, 12), (x - 1, y - 1, side + 2, side + 2))
+    pygame.draw.rect(screen, colour, (x, y + third, side, side - third))
+    for left in (x, x + (side - third) // 2, x + side - third):
+        pygame.draw.rect(screen, colour, (left, y, third, third))
+
+
 class WorldMap:
     """The whole planet, one square per world tile."""
 
@@ -344,6 +354,9 @@ class WorldMap:
             if s.kind in ("farm", "mine") and s.ruined is None:           # small square marks, so the map stays readable
                 pygame.draw.rect(screen, (20, 16, 12), (c[0] - size, c[1] - size, 2 * size + 1, 2 * size + 1))
                 pygame.draw.rect(screen, colour, (c[0] - size + 1, c[1] - size + 1, 2 * size - 1, 2 * size - 1))
+                continue
+            if s.kind == "stronghold":
+                _draw_tower(screen, c, max(4, int(tw * 0.42)), colour)
                 continue
             pygame.draw.circle(screen, (20, 16, 12), c, size + 1)
             pygame.draw.circle(screen, colour, c, size)

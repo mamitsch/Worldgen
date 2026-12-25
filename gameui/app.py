@@ -1147,7 +1147,9 @@ class App:
         side = 190
         self.text("In town", (x, y), "bold", ACCENT)
         yy = y + 24
-        places = [("inn", town.inn.name, "Inn")] + [(sh.id, sh.name, sh.kind_name) for sh in town.shops]
+        keep = g.keep
+        places = ([("keep", "The walls", {"warned": "A host is coming", "siege": "Under attack", "fallen": "Fallen"}.get(
+            keep["state"], f"Standing {keep['standing']}: {keep['word']}"))] if keep else []) + [("inn", town.inn.name, "Inn")] + [(sh.id, sh.name, sh.kind_name) for sh in town.shops]
         if town.temple:
             places.append(("temple", town.temple.name[:1].upper() + town.temple.name[1:], "Temple"))
         if town.school:
@@ -1165,6 +1167,9 @@ class App:
             self.text("Waystone", (row.x + 6, row.y + 2), "body", TEXT)
             self.text("Save the game, travel", (row.x + 6, row.y + 20), "small", DIM)
         x2, w2 = x + side + 16, area.right - 12 - (x + side + 16)
+        if keep and (g.town_service == "keep" or keep["refusal"] and g.town_service != "stone"):
+            self.draw_keep(keep, pygame.Rect(x2, y, w2, area.bottom - y - 10))
+            return
         if g.town_service == "inn":
             self.text(town.inn.name, (x2, y), "bold", ACCENT)
             self.text(f"Host: {town.inn.keeper}", (x2 + w2, y), "body", DIM, "right")
@@ -1250,6 +1255,27 @@ class App:
                 self.text(f"{r['price']} g", (row.right - 6, row.y + 2), "body", ACCENT if r["affordable"] else (150, 70, 60),
                           "right")
             yy += rh
+
+    def draw_keep(self, keep: dict, r: pygame.Rect) -> None:
+        """The yard of a stronghold: how things stand, what the party owes, and the way onto the walls."""
+        g, red = self.game, (214, 96, 76)
+        self.text(f"Danger zone {keep['danger']}", (r.x, r.y), "bold", ACCENT, max_width=r.w - 150)
+        self.text(f"Standing {keep['standing']}, {keep['word']}", (r.right, r.y), "body", red if keep["standing"] < 0 else TEXT, "right")
+        y = self.paragraph(keep["text"], r.x, r.y + 28, r.w, "body", TEXT if keep["state"] == "calm" else red) + 6
+        if keep["duty"]:
+            y = self.paragraph(keep["duty"], r.x, y, r.w, "body", ACCENT if keep["bound"] else TEXT) + 6
+        if keep["refusal"] and not keep["can_fight"]:
+            y = self.paragraph(keep["refusal"], r.x, y, r.w, "body", red) + 6
+        if keep["can_fight"]:
+            label = "Storm the gate" if keep["state"] == "fallen" else "Meet the wave"
+            self.button(pygame.Rect(r.x, y, 180, 44), label, lambda _pos: g.defend(), hint=f"wave {keep['beaten'] + 1} of {keep['waves']}")
+            below = self.paragraph("Between two waves the healers patch the party up, and it can leave this screen to cast and to use potions. "
+                           "The next wave does not wait for a night's sleep.", r.x + 192, y + 2, r.w - 192, "small", DIM)
+            y = max(y + 52, below + 8)
+        self.paragraph(f"A host comes in {keep['waves']} waves with monsters up to level {keep['top']} and a warlord at the end. Recommended from level "
+                       f"{keep['recommended']}. A defence pays {keep['reward']} gold and raises the standing. A broken promise lowers it, and at "
+                       f"{g.keeps.rules.closed} the gates stay closed. From {g.keeps.rules.honoured} on the beds are free. "
+                       "Every pack beaten nearby delays the next host.", r.x, y, r.w, "small", DIM)
 
     def draw_stone(self, stone, r: pygame.Rect) -> None:
         """A waystone: save the game, or pick where to go."""
