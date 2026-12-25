@@ -14,6 +14,8 @@ from . import rules as R
 from .actor import Actor, AttackProfile
 from .branches import BRANCH_BY_KEY, Branch, branches_of
 from .classes import CLASS_BY_KEY, CharacterClass, character_class
+from .dao import (CHANGE_PRICE, ELEMENT_BY_KEY, ELEMENT_LEVEL, ELEMENTS, PATH_BY_KEY, PATH_DISCOUNT, PATH_LEVEL,
+                  PATH_PRACTICE, PATHS, WEAK_ROOT_PRACTICE, Element, Path, roll_roots)
 from .items import ITEM_BY_KEY, SLOTS, STARTING_KIT, STARTING_STACKS, Item, item as get_item
 from .races import RaceProfile, profile as race_profile
 from .rules import ATTRIBUTES, DEFAULT_RULES, REALMS, Dice, Rules, clamp, stat_bonus
@@ -100,6 +102,9 @@ class Character(Actor):
         self.skills: dict[str, int] = {}
         self.tiers: dict[str, int] = {}         # tier opened per skill, see ``tiers``; missing: the first
         self.branches: dict[str, str] = {}      # version chosen per skill, see ``branches``
+        self.roots = roll_roots(py_rng("roots", name, race, cls, sex), race, self.attributes)     # (strong, weak)
+        self.element: str | None = None         # the Dao, see ``dao``
+        self.path: str | None = None
         self.spells: set[str] = set()
         self.sp: dict[str, list[int]] = {r: [0, 0] for r in REALMS}
         self.equipment: dict[str, Item | None] = {s: None for s in SLOTS}
@@ -133,7 +138,7 @@ class Character(Actor):
         self.stamina = min(self.stamina, self.max_stamina)
 
     def attr(self, key: str) -> int:
-        v = self.attributes[key] + self.worn_mod(key)
+        v = self.attributes[key] + self.worn_mod(key) + self.dao_mod(key)
         if key in ("str", "dex", "spd"):
             v += 2 * self.strength(R.EMPOWERED) - 2 * self.strength(R.WEAKENED)
         return v
@@ -195,7 +200,7 @@ class Character(Actor):
 
     def base_resist(self, realm: str) -> int:
         r = self.profile.resist.get(realm, 0) + 2 * self.level + max(0, self.attr("kar") - 12)
-        r += self.worn_mod("resist_" + realm) + self.worn_mod("resist_all")
+        r += self.worn_mod("resist_" + realm) + self.worn_mod("resist_all") + self.dao_mod("resist_" + realm)
         if realm == "mental":
             r += self.skill("mind_control") // 4
         return r
@@ -243,7 +248,7 @@ class Character(Actor):
             swings = 1
         to_hit = w.to_hit + 5 * w.bonus + skill // 3 - (10 if offhand else 0)
         if w.reach >= R.THROWN:
-            to_hit += self.skill("eagle_eye") // 5
+            to_hit += self.skill("eagle_eye") // 5 + self.dao_mod("ranged")
         crit = w.crit
         plus = w.damage.bonus + w.bonus + self.damage_bonus()
         cond, chance, uses = w.condition, w.chance, None
@@ -450,8 +455,8 @@ class Character(Actor):
             return f"needs skill {self.skill_ceiling(skill)}"
         if self.highest_level < t.level:
             return f"needs level {t.level}"
-        if self.skill_points < t.price:
-            return f"needs {t.price} points"
+        if self.skill_points < self.tier_price(skill):
+            return f"needs {self.tier_price(skill)} points"
         if t.trainer and not trainer:
             return "needs a trainer"
         return None
@@ -462,9 +467,66 @@ class Character(Actor):
         if why:
             raise ValueError(f"{SKILL_BY_KEY[skill].name}: {why}")
         t = self.next_tier(skill)
-        self.skill_points -= t.price
+        self.skill_points -= self.tier_price(skill)
         self.tiers[skill] = self.skill_tier(skill) + 1
         return t
+
+    def tier_price(self, skill: str) -> int:
+        """Level-up points for the next tier; the skills of the character's path come a fifth cheaper."""
+        t = self.next_tier(skill)
+        return 0 if t is None else round(t.price * (PATH_DISCOUNT if self.on_path(skill) else 1))
+
+    # --------------------------------------------------------------------- dao
+    def on_path(self, skill: str) -> bool:
+        return self.path is not None and skill in PATH_BY_KEY[self.path].skills
+
+    def dao_mod(self, key: str) -> int:
+        if self.element is None:
+            return 0
+        return ELEMENT_BY_KEY[self.element].mods.get(key, 0) * (2 if self.element == self.roots[0] else 1)
+
+    @property
+    def wound(self) -> str:
+        return ELEMENT_BY_KEY[self.element].wound if self.element else R.WEAKENED
+
+    def element_options(self) -> tuple[Element, ...]:
+        """Elements open to the character: all of them at first, later all but the opposed one."""
+        if self.highest_level < ELEMENT_LEVEL:
+            return ()
+        if self.element is None:
+            return ELEMENTS
+        now = ELEMENT_BY_KEY[self.element]
+        return tuple(e for e in ELEMENTS if e.key not in (now.key, now.opposed))
+
+    def choose_element(self, key: str) -> Element:
+        """The first choice is free, turning to another element costs ``CHANGE_PRICE`` skill points."""
+        e = ELEMENT_BY_KEY[key]
+        self._turn(e, self.element, self.element_options())
+        self.element = key
+        self._refresh()
+        return e
+
+    def path_options(self) -> tuple[Path, ...]:
+        """Paths open to the character: those with a skill the class can learn, later only compatible ones."""
+        if self.highest_level < PATH_LEVEL or self.element is None:
+            return ()
+        fit = [p for p in PATHS if any(self.cls.may_learn(s) for s in p.skills)]
+        return tuple(p for p in fit if self.path is None or p.key in PATH_BY_KEY[self.path].compatible)
+
+    def choose_path(self, key: str) -> Path:
+        """Tiers already reached stay after a change, but only skills of the new path can pass Grandmaster."""
+        p = PATH_BY_KEY[key]
+        self._turn(p, self.path, self.path_options())
+        self.path = key
+        return p
+
+    def _turn(self, to, now: str | None, options: tuple) -> None:
+        if to not in options:
+            raise ValueError(f"the Dao of {to.name} is not open to {self.name}")
+        if now is not None:
+            if self.skill_points < CHANGE_PRICE:
+                raise ValueError(f"turning to the Dao of {to.name} costs {CHANGE_PRICE} skill points")
+            self.skill_points -= CHANGE_PRICE
 
     def branch_options(self, skill: str) -> tuple[Branch, ...]:
         """The versions of a skill still to choose from: two at Master, none before or after the choice."""
@@ -496,9 +558,10 @@ class Character(Actor):
         if not s or not s.by_use or not self.cls.may_learn(key):
             return False
         improved = False
+        pace = (PATH_PRACTICE if self.on_path(key) else 1) * (WEAK_ROOT_PRACTICE if self.element == self.roots[1] else 1)
         for _ in range(lessons):
             cur = self.skill(key)
-            chance = (rules.skill_cap - cur) / rules.skill_gain_divisor + (self.attributes[s.attribute] - 10)
+            chance = ((rules.skill_cap - cur) / rules.skill_gain_divisor + (self.attributes[s.attribute] - 10)) * pace
             if cur < min(rules.skill_cap, self.skill_ceiling(key)) and rng.random() * 100 < chance:
                 self.skills[key] = cur + 1
                 improved = True
@@ -520,6 +583,11 @@ class Character(Actor):
         mine += [s for s in ((w.skill if w else "hands_feet"), *self.cls.spellbooks) if s not in mine and self.may_learn(s)]
         mine += [s for s in (("oratory",) if self.cls.spell_start == 1 and self.cls.spellbooks else ())
                  + (("shield",) if self.skill("shield") >= TIERS[0].cap else ()) if s not in mine and self.may_learn(s)]
+        if self.element is None and self.element_options():
+            self.choose_element(self.roots[0])
+        if trainer and self.path is None and self.path_options():      # needs a temple, so not in the middle of a fight
+            fit = {p.key: sum(s in p.skills for s in mine) for p in self.path_options()}
+            self.choose_path(max(fit, key=fit.get))
         others = [s.key for s in SKILLS if s.by_study and self.may_learn(s.key) and s.key not in mine]
         while True:
             for s in mine:
@@ -528,7 +596,7 @@ class Character(Actor):
                 if self.branch_options(s):
                     self.choose_branch(rng.choice(self.branch_options(s)).key)
             # keep the price of the gate the character will stand at soon
-            soon = [t.price for s in mine if (t := self.next_tier(s)) and self.highest_level >= t.level - 1
+            soon = [self.tier_price(s) for s in mine if (t := self.next_tier(s)) and self.highest_level >= t.level - 1
                     and self.skill(s) >= self.skill_ceiling(s) - 6]
             if self.skill_points <= min(soon, default=0):
                 break
@@ -844,7 +912,7 @@ class Character(Actor):
         t = self.next_tier(key)
         return {"tier": TIERS[self.skill_tier(key)].name, "cap": self.skill_ceiling(key),
                 "by_study": SKILL_BY_KEY[key].by_study, "next_tier": t.name if t else None,
-                "next_price": t.price if t else 0, "obstacle": self.tier_obstacle(key),
+                "next_price": self.tier_price(key), "obstacle": self.tier_obstacle(key),
                 "branch": BRANCH_BY_KEY[self.branches[key]].name if key in self.branches else None,
                 "branch_options": [{"key": b.key, "name": b.name, "text": b.text} for b in self.branch_options(key)]}
 
@@ -881,6 +949,11 @@ class Character(Actor):
             "conditions": sorted(self.conditions),
             "abilities": sorted(self.abilities),
             "past_classes": list(self.past_classes),
+            "roots": [ELEMENT_BY_KEY[k].name for k in self.roots],
+            "element": ELEMENT_BY_KEY[self.element].name if self.element else None,
+            "path": PATH_BY_KEY[self.path].name if self.path else None,
+            "element_waits": self.element is None and bool(self.element_options()),
+            "path_waits": self.path is None and bool(self.path_options()),
         }
 
 
@@ -936,6 +1009,7 @@ def create_character(name: str, race: str, cls: str, sex: str = "female", seed=N
         if ch.attributes[a] < cap:
             ch.attributes[a] += 1
             left -= 1
+    ch.roots = roll_roots(py_rng("roots", name, race, cls, sex, *ch.attributes.values()), race, ch.attributes)
     # skills
     for s in c.primary:
         if s in SKILL_BY_KEY:

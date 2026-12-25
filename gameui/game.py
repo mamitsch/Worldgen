@@ -636,6 +636,8 @@ class Game:
             return
         self.levelup = (self.active, gained)
         self.refresh()
+        if self.character.path_waits:
+            self.say(f"{m.name} is ready for a path. The temples of towns and cities show it.")
 
     def train(self, skill: str) -> None:
         """Open the next tier of a full skill, or spend a point on studying it."""
@@ -658,6 +660,20 @@ class Game:
             b = m.choose_branch(key)
             self.say(f"{m.name} becomes a {b.name} in {rpg.SKILL_BY_KEY[b.skill].name}: {b.text}.")
             self.refresh()
+
+    def follow(self, kind: str, key: str) -> None:
+        """Choose or change the Dao of the active member: ``kind`` "element" or "path"."""
+        m = self.member
+        try:
+            if kind == "element":
+                e = m.choose_element(key)
+                self.say(f"{m.name} follows the Dao of {e.name}: {e.text}.")
+            else:
+                self.say(f"{m.name} joins it with the path of {m.choose_path(key).name}.")
+        except ValueError as err:
+            text = str(err)
+            self.say(text[:1].upper() + text[1:] + ".")
+        self.refresh()
 
     def learn(self, spell: str) -> None:
         m = self.member

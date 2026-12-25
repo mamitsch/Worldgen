@@ -6,7 +6,8 @@ import pytest
 from worldgen.core import py_rng
 from worldgen.data import fauna
 from worldgen.data.races import RACES
-from worldgen.rpg import (BRANCH_BY_KEY, CLASSES, ITEM_BY_KEY, ITEMS, PLAYABLE, PROFILE_BY_KEY, SAMPLE_MONSTERS, SKILL_BY_KEY,
+from worldgen.rpg import (BRANCH_BY_KEY, CLASSES, ELEMENT_BY_KEY, ELEMENTS, GRANDMASTER, PATH_BY_KEY, PATHS,
+                           ITEM_BY_KEY, ITEMS, PLAYABLE, PROFILE_BY_KEY, SAMPLE_MONSTERS, SKILL_BY_KEY,
                           SPELL_BY_KEY, SPELLS, Attack, Breathe, Cast, Defend, Dice, Dispel, Encounter, Flee, Hide,
                           MASTER, TIERS, Monster, MonsterTemplate, Party, UseItem, cast_outside_combat, create_character,
                           use_item_outside_combat,
@@ -889,3 +890,74 @@ def test_spell_versions():
     healed, hurt.hp = hurt.hp - 1, 1
     cast(mage(cls="priest"), SPELL_BY_KEY["heal_wounds"], 4, [hurt], random.Random(1), free=True)
     assert healed == round((hurt.hp - 1) * 1.5)
+
+
+# --------------------------------------------------------------------- dao
+def test_dao_tables_are_consistent():
+    for e in ELEMENTS:
+        assert ELEMENT_BY_KEY[e.opposed].opposed == e.key and e.wound in R.AILMENTS
+    every = [s for p in PATHS for s in p.skills]
+    assert sorted(every) == sorted(SKILL_BY_KEY) and len(set(every)) == len(every)     # each skill on one path
+    for p in PATHS:
+        assert all(p.key in PATH_BY_KEY[q].compatible for q in p.compatible)
+    # nobody may bring both Ninjutsu and Kirijutsu to the top by turning
+    home = {s: p.key for p in PATHS for s in p.skills}
+    assert home["kirijutsu"] not in PATH_BY_KEY[home["ninjutsu"]].compatible
+
+
+def test_roots_lean_to_the_people():
+    strong = [create_character(f"D{i}", "dwarf", "fighter", seed=i).roots for i in range(80)]
+    assert all(a != b for a, b in strong)
+    assert sum(a in ("earth", "metal") for a, _ in strong) > 30 and len({a for a, _ in strong}) >= 5
+
+
+def follower(element, path=None, level=8):
+    ch = create_character("Brenna", "dwarf", "fighter", seed=1)
+    ch.roots = ("metal", "wind")
+    ch.highest_level = level
+    ch.choose_element(element)
+    if path:
+        ch.choose_path(path)
+    return ch
+
+
+def test_an_element_gives_a_slight_bonus_and_the_strong_root_doubles_it():
+    plain = create_character("Brenna", "dwarf", "fighter", seed=1)
+    with pytest.raises(ValueError):
+        plain.choose_element("fire")                            # not before level 4
+    fire, metal = follower("fire"), follower("metal")
+    assert fire.attr("str") == plain.attr("str") + 1 and fire.resist("fire") == plain.resist("fire") + 10
+    assert metal.attr("str") == plain.attr("str") + 2 and metal.dao_mod("pierce") == 10
+    assert fire.wound == R.AFRAID and plain.wound == R.WEAKENED
+
+
+def test_the_element_colours_the_wound_of_a_boss():
+    from worldgen.rpg.magic import grievous_wound
+    boss = dummy(5, 1000, deathless=True)
+    grievous_wound(boss, 10, follower("fire"), [], random.Random(1))
+    assert boss.has(R.AFRAID) and not boss.has(R.WEAKENED)
+    stubborn = dummy(5, 1000, deathless=True, immune=(R.AFRAID,))
+    grievous_wound(stubborn, 10, follower("fire"), [], random.Random(1))
+    assert stubborn.has(R.WEAKENED)
+
+
+def test_turning_to_another_dao():
+    ch = follower("metal", "blade")
+    assert "wind" not in {e.key for e in ch.element_options()}          # the opposed element
+    assert {p.key for p in ch.path_options()} == {"edge", "body"}
+    ch.skill_points = 15
+    with pytest.raises(ValueError):
+        ch.choose_path("flame")
+    ch.choose_path("body")
+    assert ch.path == "body" and ch.skill_points == 5
+    with pytest.raises(ValueError):
+        ch.choose_element("fire")                                       # ten points for every turn
+
+
+def test_path_skills_are_cheaper_and_grow_faster():
+    a, b = follower("fire"), follower("fire", "blade")
+    assert b.tier_price("sword") == 4 and a.tier_price("sword") == 5 == b.tier_price("bow")
+    for ch in (a, b):
+        ch.skills["sword"], ch.tiers["sword"] = 0, GRANDMASTER
+        ch.use_skill("sword", random.Random(1), lessons=100)
+    assert b.skill("sword") > a.skill("sword") + 3

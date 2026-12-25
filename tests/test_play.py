@@ -666,6 +666,7 @@ def test_a_master_opens_the_tier_that_practice_cannot(world, party):
     sid = next(s for s, skills in trainers(world).items() if "sword" in skills)
     school, hero = book.at(sid).school, party.members[0]
     hero.rise_to(12)
+    hero.path = None                                            # the Blade path would pay less
     hero.skills["sword"], hero.tiers["sword"], hero.skill_points = 75, MASTER, 20
     assert hero.tier_obstacle("sword") == "needs a trainer"
     with pytest.raises(ValueError):

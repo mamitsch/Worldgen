@@ -1171,3 +1171,26 @@ def test_the_masters_of_a_city_teach_on_the_town_screen(game):
     app.draw()
     assert m.skill_ceiling(key) == 100 and m.gold == 4000
     game.town = None
+
+
+def test_the_dao_is_chosen_on_the_level_up_screen_and_in_a_temple(game):
+    from gameui.app import App
+    m, app = game.member, App(game)
+    m.highest_level = 4
+    game.refresh()
+    assert game.character.element_waits and game.character.owes_choices
+    game.open_levelup()
+    app.draw()
+    game.follow("element", "earth")
+    game.close_levelup()
+    assert m.element == "earth" and not game.character.element_waits
+    game.town = next(t for t in (game.book.at(s) for s in game.world.sites if s.ruined is None and s.rank) if t.temple)
+    game.town_service = "temple"
+    m.highest_level = 8
+    game.refresh()
+    app.draw()
+    first = m.path_options()[0]
+    game.follow("path", first.key)
+    app.draw()
+    assert game.character.path == first.name
+    game.town = None
