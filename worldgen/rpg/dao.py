@@ -88,3 +88,27 @@ def roll_roots(rng, race: str, attributes: dict) -> tuple[str, str]:
     top = max(w for _, w in rest) + 1
     weak = rng.choices([e for e, _ in rest], [top - w for _, w in rest])[0]
     return strong.key, weak.key
+
+
+@dataclass(frozen=True)
+class HigherDao:
+    """What the right element and path grow into once a skill of the path is Legendary."""
+    key: str
+    name: str
+    element: str
+    path: str
+    text: str
+
+
+_H = HigherDao
+HIGHER_DAOS: tuple[HigherDao, ...] = (
+    _H("sharpness", "Sharpness", "metal", "blade", "blows ignore a third of the armour"),
+    _H("silent_lightning", "Silent Lightning", "lightning", "edge", "acts first in the first round of a fight"),
+    _H("night", "Night", "shadow", "shadow", "a strike out of hiding often leaves them hidden"),
+    _H("mountain", "Mountain", "earth", "body", "cannot be paralysed or slowed"),
+    _H("storm", "Storm", "wind", "wind", "once a round a second shot flies at another foe"),
+    _H("sun", "Sun", "fire", "flame", "fire spells ignore half of the resistance"),
+    _H("dawn", "Dawn", "light", "heaven", "healing also lifts an ailment"),
+    _H("still_water", "Still Water", "water", "mind", "lesser foes cannot resist mental spells"),
+    _H("living_metal", "Living Metal", "metal", "machine", "wands never crumble and shots from firearms never glance off"),
+)

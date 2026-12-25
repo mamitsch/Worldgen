@@ -14,8 +14,9 @@ from .character import (Character, LevelUp, Party, create_character, create_part
 from .classes import CLASS_BY_KEY, CLASSES, CharacterClass
 from .combat import (Attack, Breathe, Cast, Defend, Dispel, Encounter, Equip, Flee, Hide, Result, UseItem,
                      encounter_from_creatures)
-from .dao import CHANGE_PRICE, ELEMENT_BY_KEY, ELEMENTS, PATH_BY_KEY, PATHS, Element, Path
+from .dao import CHANGE_PRICE, ELEMENT_BY_KEY, ELEMENTS, HIGHER_DAOS, PATH_BY_KEY, PATHS, Element, HigherDao, Path
 from .items import ITEM_BY_KEY, ITEMS, KINDS, Item, items_of
+from .legends import LEGENDS
 from .loot import Loot, hand_out, random_item, roll_loot, treasure_chest
 from .magic import Event, cast, cast_outside_combat, use_item, use_item_outside_combat
 from .monsters import SAMPLE_MONSTERS, Monster, MonsterTemplate
@@ -23,6 +24,6 @@ from .races import PLAYABLE, PROFILE_BY_KEY, RaceProfile
 from .rules import ATTRIBUTES, DEFAULT_RULES, REALMS, Dice, Rules
 from .skills import SKILL_BY_KEY, SKILLS, Skill
 from .spells import SPELL_BY_KEY, SPELLS, Spell
-from .tiers import BASIC, EXPERT, GRANDMASTER, MASTER, TIERS, Tier
+from .tiers import BASIC, DIVINE, EXPERT, GRANDMASTER, LEGENDARY, MASTER, TIERS, Tier
 
 __all__ = [n for n in dir() if not n.startswith("_")]

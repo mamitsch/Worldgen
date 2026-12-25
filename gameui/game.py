@@ -18,7 +18,7 @@ from worldgen import rpg
 from worldgen.play import (Frontier, GameClock, Journey, PortalNetwork, ServiceBook, ShopError, TravelError, teachers_of, camp, defeat,
                            plan_route, total_gold)
 from worldgen.sim import LifeSim
-from worldgen.dungeon import DungeonBook, dungeon_sites
+from worldgen.dungeon import DungeonBook, dungeon_sites, trial_site
 
 from .creation import Creation
 from .party import Character, Item, default_party, view
@@ -645,8 +645,11 @@ class Game:
         if self.levelup is not None and m.skill_points > 0:
             try:
                 if m.tier_obstacle(skill) is None:
-                    tier = m.open_tier(skill)
-                    self.say(f"{m.name} is now {tier.name} in {rpg.SKILL_BY_KEY[skill].name}.")
+                    before, tier = m.higher_dao, m.open_tier(skill)
+                    effect = f": {rpg.LEGENDS[skill][m.legend(skill) - 1]}" if m.legend(skill) else ""
+                    self.say(f"{m.name} is now {tier.name} in {rpg.SKILL_BY_KEY[skill].name}{effect}.")
+                    if m.higher_dao != before:
+                        self.say(f"{m.name}'s element and path become one. {m.sheet()['higher_dao']['text'].capitalize()}.")
                 else:
                     m.train(skill, 1)
             except ValueError as err:
@@ -1028,7 +1031,20 @@ class Game:
         found = teachers_of(self.world, skill, (tx, ty))
         if not found:
             return "nobody in this world teaches it"
-        s = found[0]
+        return self._whereabouts(found[0])
+
+    def trial_hint(self, skill: str) -> str:
+        """Where the next tier above Grandmaster is earned, and how."""
+        t = self.member.next_tier(skill)
+        site = trial_site(self.world, skill, t.key)
+        if site is None:
+            return "this world holds no trial for it"
+        deed = "slay the last boss and meditate in its hall" if t.key == "legendary" \
+            else "meditate in the hall of the last boss and beat its spirit"
+        return f"{deed}. Dungeon of {self._whereabouts(site)}"
+
+    def _whereabouts(self, s) -> str:
+        tx, ty = self.tile_xy
         dx = s.x - tx
         if self.cfg.wrap_x:
             dx = (dx + self.cfg.width // 2) % self.cfg.width - self.cfg.width // 2
@@ -1335,7 +1351,8 @@ class Game:
 DELVE_ACTIONS = {"search": ("Search", "f"), "camp": ("Camp", "r"), "inspect chest": ("Inspect", "i"), "open chest": ("Open", "o"),
                  "disarm chest": ("Disarm", "x"), "pick lock": ("Pick lock", "p"), "force lock": ("Force lock", "b"),
                  "drink": ("Drink", "q"), "disarm trap": ("Clear trap", "z"), "pick door": ("Pick door", "j"),
-                 "force door": ("Force door", "h"), "ascend": ("Stairs up", "e"), "descend": ("Go down", "e")}
+                 "force door": ("Force door", "h"), "meditate": ("Meditate", "m"),
+                 "ascend": ("Stairs up", "e"), "descend": ("Go down", "e")}
 
 
 # spell made for dungeons -> (button, hotkey)

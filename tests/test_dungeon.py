@@ -497,3 +497,61 @@ def test_bosses_and_unique_monsters_do_not_die_of_one_blow():
     from worldgen.dungeon.delve import monster_template
     assert not monster_template("wolf", 5).deathless
     assert monster_template("wolf", 5, solo=True).deathless and monster_template("wolf", 5, solo=True, boss=True).deathless
+
+
+# ------------------------------------------------------------------ trials
+def test_every_legend_has_its_trials(world):
+    from worldgen.dungeon import dungeon_sites, trial_site, trials
+    from worldgen.rpg import LEGENDS
+    sites = {s.id for s in dungeon_sites(world)}
+    for skill in LEGENDS:
+        for tier in ("legendary", "divine"):
+            assert trial_site(world, skill, tier).id in sites
+    sid, held = next(iter(trials(world).items()))
+    assert world.dungeon(sid).trials == held
+
+
+def seeker(level):
+    from worldgen.rpg import GRANDMASTER
+    party = party_at(level)
+    m = party.members[0]
+    m.path, m.skills["sword"], m.tiers["sword"], m.insights = "blade", 100, GRANDMASTER, set()
+    return party, m
+
+
+def in_the_last_hall(party):
+    d = generate_dungeon(5, 1, 3)
+    d.trials = {"legendary": ("sword",), "divine": ("sword",)}
+    delve = Delve(d, party, clock=GameClock())
+    delve.depth = d.depth
+    f = delve.floor
+    delve.pos = delve.prev = f.rooms[f.boss].center
+    return delve, f
+
+
+def test_a_grandmaster_meditates_where_the_boss_fell():
+    party, m = seeker(20)
+    delve, f = in_the_last_hall(party)
+    assert "meditate" not in delve.actions()                # the boss still lives
+    delve.here.cleared.add(f.boss)
+    assert "meditate" in delve.actions()
+    assert [n.kind for n in delve.do("meditate")] == ["insight"]
+    assert "legendary:sword" in m.insights and "meditate" not in delve.actions()
+
+
+def test_a_legend_must_beat_the_spirit():
+    from worldgen.rpg import LEGENDARY
+    party, m = seeker(30)
+    m.tiers["sword"] = LEGENDARY
+    delve, f = in_the_last_hall(party)
+    delve.here.cleared.add(f.boss)
+    delve.do("meditate")
+    spirit = delve.fight.monsters.actors[0]
+    assert spirit.level == max(x.level for x in party.members) + 3 and spirit.deathless
+    delve.fight.winner = "fled"
+    delve.after_fight()
+    assert not m.insights and "meditate" in delve.actions()     # may be tried again
+    delve.do("meditate")
+    delve.fight.winner = "party"
+    assert "insight" in [n.kind for n in delve.after_fight()]
+    assert "divine:sword" in m.insights and "meditate" not in delve.actions()

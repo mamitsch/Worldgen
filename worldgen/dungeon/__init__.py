@@ -19,5 +19,6 @@ from .delve import DIRECTIONS, Delve, Note, monster_template, spawn_pack
 from .gen import (BOSS, BOSS_EVERY, CHEST_TRAPS, DOOR, FLOOR, FLOOR_TRAPS, FOUNTAINS, HORDE, LOCKED, SECRET, STANDARD,
                   THEMES, UNIQUE, WALL, Chest, Dungeon, Floor, Fountain, Pack, Rect, Trap, build_floor, dungeon_sites,
                   entrance_of, entrance_site_at, floors_for, generate_dungeon, has_dungeon, make_pack, nearest_entrance, site_dungeon)
+from .trials import trial_site, trials
 
 __all__ = [n for n in dir() if not n.startswith("_")]

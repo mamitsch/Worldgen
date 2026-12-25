@@ -102,7 +102,7 @@ class School:
             t = ch.next_tier(key)
             why = ch.tier_obstacle(key, trainer=True) if ch.may_learn(key) else f"not for a {ch.cls.name}"
             if why is None and t is not None and not t.trainer:
-                why = "needs no trainer yet"
+                why = "beyond any trainer" if t.insight else "needs no trainer yet"
             rows.append({"key": key, "name": SKILL_BY_KEY[key].name, "price": self.fee, "affordable": self.fee <= gold,
                          "points": ch.tier_price(key), "tier": t.name if t else TIERS[-1].name, "obstacle": why})
         return rows

@@ -6,16 +6,19 @@ import pytest
 from worldgen.core import py_rng
 from worldgen.data import fauna
 from worldgen.data.races import RACES
-from worldgen.rpg import (BRANCH_BY_KEY, CLASSES, ELEMENT_BY_KEY, ELEMENTS, GRANDMASTER, PATH_BY_KEY, PATHS,
-                           ITEM_BY_KEY, ITEMS, PLAYABLE, PROFILE_BY_KEY, SAMPLE_MONSTERS, SKILL_BY_KEY,
+from worldgen.rpg import (BRANCH_BY_KEY, CLASSES, DIVINE, ELEMENT_BY_KEY, ELEMENTS, GRANDMASTER, LEGENDARY, LEGENDS,
+                          PATH_BY_KEY, PATHS, cast, ITEM_BY_KEY, ITEMS, PLAYABLE, PROFILE_BY_KEY, SAMPLE_MONSTERS, SKILL_BY_KEY,
                           SPELL_BY_KEY, SPELLS, Attack, Breathe, Cast, Defend, Dice, Dispel, Encounter, Flee, Hide,
                           MASTER, TIERS, Monster, MonsterTemplate, Party, UseItem, cast_outside_combat, create_character,
                           use_item_outside_combat,
                           create_party, eligible_classes, encounter_from_creatures, points_needed)
 from worldgen.rpg import rules as R
+from worldgen.rpg.actor import Condition
 from worldgen.rpg.character import _FIRST_SPELLS
 from worldgen.rpg.items import STARTING_KIT
 from worldgen.rpg.monsters import _KIND
+from worldgen.rpg.spells import spell as get_spell
+from worldgen.rpg.tiers import HIDE_AND_STRIKE
 
 PARTY = [("Brenna", "dwarf", "fighter"), ("Kara", "human", "valkyrie", "female"), ("Tok", "lizardman", "samurai"),
          ("Sil", "elf", "mage"), ("Odo", "gnome", "priest"), ("Miu", "felpurr", "thief")]
@@ -961,3 +964,133 @@ def test_path_skills_are_cheaper_and_grow_faster():
         ch.skills["sword"], ch.tiers["sword"] = 0, GRANDMASTER
         ch.use_skill("sword", random.Random(1), lessons=100)
     assert b.skill("sword") > a.skill("sword") + 3
+
+
+# ----------------------------------------------------- legendary and divine
+def legend(cls, path, element=None, **tiers):
+    """A level 30 character of the path; ``tiers``: skill -> 4 (Legendary) or 5 (Divine)."""
+    ch = create_character("Brenna", "human", cls, seed=1)
+    ch.roots = ("light" if element != "light" else "fire", "wind" if element != "wind" else "water")
+    ch.level = ch.highest_level = 30
+    ch.path, ch.element = path, element
+    for k, v in tiers.items():
+        ch.skills[k], ch.tiers[k] = 100, v
+    ch._refresh()
+    ch.stamina, ch.hp, ch.max_hp = ch.max_stamina, 150, 150
+    return ch
+
+
+def test_only_path_skills_pass_grandmaster_and_only_after_a_trial():
+    ch = legend("fighter", "blade", sword=GRANDMASTER, bow=GRANDMASTER, legerdemain=GRANDMASTER)
+    ch.skill_points = 100
+    assert ch.tier_obstacle("bow") == "not on this path" and ch.trial_open("bow") is None
+    assert ch.next_tier("swimming").key == "expert" and set(LEGENDS) <= set(SKILL_BY_KEY)
+    assert ch.next_tier("legerdemain") is None                          # no rule in the game to stretch
+    assert ch.tier_obstacle("sword") == "needs a trial" and ch.trial_open("sword").key == "legendary"
+    ch.insights.add("legendary:sword")
+    assert ch.open_tier("sword").key == "legendary" and ch.legend("sword") == 1 and ch.skill_points == 76
+    assert ch.trial_open("sword").key == "divine"
+    ch.insights.add("divine:sword")
+    ch.open_tier("sword")
+    assert ch.legend("sword") == 2 and ch.next_tier("sword") is None and ch.skill_ceiling("sword") == 100
+
+
+def test_seasoned_characters_reach_the_top_of_their_path():
+    ch = create_character("Brenna", "dwarf", "fighter", seed=3)
+    ch.rise_to(34)
+    top = {s for s in ch.skills if ch.legend(s)}
+    assert top and top <= set(PATH_BY_KEY[ch.path].skills)
+
+
+def test_legendary_weapons_shields_and_strikes():
+    plain, up = legend("fighter", "blade", sword=GRANDMASTER), legend("fighter", "blade", sword=DIVINE, power_strike=DIVINE, shield=DIVINE)
+    for ch in (plain, up):
+        ch.equipment["weapon"] = ITEM_BY_KEY["long_sword"]
+        ch.equipment["offhand"] = next(i for i in ITEM_BY_KEY.values() if i.kind == "shield")
+    assert up.attack_profiles()[0].swings == plain.attack_profiles()[0].swings + 1
+    assert up.armor_class() <= plain.armor_class() - 4
+    foe = dummy(30, 10 ** 6, ac=-10)
+    enc = Encounter([up], [[foe]], seed=1)
+    assert enc.penetrate_chance(up, foe, up.attack_profiles()[0]) == 100
+    enc.round({up: Attack(0, mode="swing")})
+    assert {e.amount for e in enc.events if e.kind == "hit" and e.actor is up} == {up.attack_profiles()[0].dice.maximum}
+
+
+def test_divine_kirijutsu_ends_a_boss_that_is_nearly_beaten(monkeypatch):
+    def fight(tier, hp, **kw):
+        ch = legend("ninja", "edge", kirijutsu=tier)
+        monkeypatch.setattr(type(ch), "killing_blow", lambda self, *a: 300)
+        monkeypatch.setattr(Encounter, "to_hit_chance", lambda *a: 100)
+        boss = dummy(5, 10000, **kw)
+        boss.hp = hp
+        enc = Encounter([ch], [[boss]], seed=1, surprised=True)
+        enc.round({ch: Attack(0)})
+        return boss
+    assert fight(DIVINE, 10000, deathless=True).alive and not fight(DIVINE, 2000, deathless=True).alive
+    assert fight(LEGENDARY, 2000, deathless=True).alive
+    assert fight(GRANDMASTER, 10000, crit_immune=True).alive and not fight(LEGENDARY, 10000, crit_immune=True).alive
+
+
+def test_a_legend_of_ninjutsu_ambushes_and_stays_hidden():
+    ch = legend("ninja", "shadow", "shadow", ninjutsu=DIVINE)
+    assert ch.higher_dao == "night" and ch.stealth == HIDE_AND_STRIKE
+    foe = dummy(10, 10 ** 6)
+    enc = Encounter([ch], [[foe]], seed=2)
+    assert any(e.kind == "ambush" for e in enc.opening)
+    assert not any(e.actor is foe for e in enc.round({ch: Attack(0)}))
+    assert any(e.actor is foe for e in enc.round({ch: Attack(0)}))
+    assert not Encounter([ch], [[dummy(10)]], seed=2, surprised=True).ambushed
+    stayed = 0
+    for i in range(60):
+        enc = Encounter([ch], [[dummy(10, 10 ** 6)]], seed=i)
+        if ch.has(R.HIDDEN):
+            enc._attack(ch, Attack(0))
+            stayed += ch.has(R.HIDDEN)
+        ch.cure(R.HIDDEN)
+        ch.stamina = ch.max_stamina
+    assert 30 <= stayed <= 57
+
+
+def test_legendary_words_books_and_items():
+    from worldgen.rpg.magic import fizzle_chance, item_power, play_chance, read_chance, resist_chance
+    word = get_spell("fireball")
+    a, b = legend("mage", "flame", thaumaturgy=GRANDMASTER), legend("mage", "flame", "fire", thaumaturgy=DIVINE, scribe=DIVINE)
+    foe = dummy(30, 1000)
+    assert resist_chance(foe, b, word, 1) < resist_chance(foe, a, word, 1)
+    assert b.higher_dao == "sun" and a.higher_dao is None
+    scroll = next(i for i in ITEM_BY_KEY.values() if i.kind == "scroll" and i.power < 5)
+    assert read_chance(b, word) == 100 and item_power(b, scroll) == scroll.power + 2 and item_power(a, scroll) == scroll.power
+    priest = legend("priest", "heaven", "light", oratory=DIVINE)
+    assert fizzle_chance(priest, get_spell("heal_wounds"), 7) == 0 and priest.higher_dao == "dawn"
+    priest.conditions[R.BLINDED] = Condition(5)
+    cast(priest, get_spell("heal_wounds"), 1, [priest], random.Random(1), free=True)
+    assert not priest.has(R.BLINDED)
+    assert play_chance(legend("bard", "mind", music=LEGENDARY)) == 100
+
+
+def test_higher_daos_of_body_mind_and_blade():
+    monk = legend("monk", "body", "earth", hands_feet=LEGENDARY)
+    assert monk.higher_dao == "mountain" and not monk.add_condition(R.PARALYZED, 3) and monk.add_condition(R.BLINDED, 3)
+    psi = legend("psionic", "mind", "water", mind_control=DIVINE)
+    assert not psi.add_condition(R.ASLEEP, 3) and psi.add_condition(R.PARALYZED, 3)
+    sharp, dull = legend("fighter", "blade", "metal", sword=LEGENDARY), legend("fighter", "blade", "fire", sword=LEGENDARY)
+    for ch in (sharp, dull):
+        ch.equipment["weapon"] = ITEM_BY_KEY["long_sword"]
+    foe = dummy(20, 100, ac=-10)
+    enc = Encounter([sharp, dull], [[foe]], seed=1)
+    chances = [enc.penetrate_chance(c, foe, c.attack_profiles()[0]) for c in (sharp, dull)]
+    assert chances[0] > chances[1] + sharp.dao_mod("pierce")
+    sharp.element = "fire"
+    assert sharp.higher_dao is None
+
+
+def test_storm_and_silent_lightning():
+    archer = legend("ranger", "wind", "wind", bow=LEGENDARY)
+    archer.equipment["weapon"] = next(i for i in ITEM_BY_KEY.values() if i.ammo == "arrow")
+    archer.ammo = {next(k for k, i in ITEM_BY_KEY.items() if i.kind == "ammo" and i.ammo == "arrow"): 50}
+    enc = Encounter([archer], [[dummy(5, 10 ** 6), dummy(5, 10 ** 6)]], seed=1)
+    assert sum(e.kind == "volley" for e in enc.round({archer: Attack(0)})) == 1
+    swift = legend("ninja", "edge", "lightning", snake_speed=LEGENDARY)
+    for seed in range(12):
+        enc = Encounter([swift], [[dummy(50)]], seed=seed, surprised=True)
+        assert next(e for e in enc.round({swift: Attack(0)}) if e.actor).actor is swift

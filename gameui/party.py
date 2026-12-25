@@ -107,6 +107,8 @@ class Character:
     path: str | None = None
     element_waits: bool = False     # may be chosen now, on the level-up screen
     path_waits: bool = False        # may be chosen now, in a temple
+    higher_dao: str | None = None   # what element and path have become
+    higher_hint: str = ""           # what they can become, or what it does once it is there
 
     @property
     def alive(self) -> bool:
@@ -143,6 +145,7 @@ def view(ch: "rpg.Character", extra: list[Item] | None = None) -> Character:
     items = list(stacked.values())
     for it in items:
         it.loaded = it.loaded or bool(shot and it.kind == "ammo" and it.key == shot["key"])
+    h = s["higher_dao"]
     ammo = "" if not shot else f"{shot['name']} x{shot['count']}" if shot["name"] else "no ammunition"
     return Character(
         s["name"], nice(s["race"]).title(), s["class_name"], s["level"], s["hp"], s["hp_max"], s["stamina"],
@@ -158,7 +161,8 @@ def view(ch: "rpg.Character", extra: list[Item] | None = None) -> Character:
         [f"{a['name']} {a['damage']}, {a['to_hit']}% to hit" + (f", {a['attacks']} attacks" if a["attacks"] > 1 else "")
          for a in s["attacks"]],
         ammo, s["skill_points"], s["spell_picks"], s["can_level_up"], tuple(s["roots"]), s["element"], s["path"],
-        s["element_waits"], s["path_waits"])
+        s["element_waits"], s["path_waits"], h["name"] if h and h["open"] else None,
+        "" if not h else f"Dao of {h['name']}: {h['text']}" + ("." if h["open"] else ", once a skill of the path is Legendary."))
 
 
 def describe_item(it) -> str:
