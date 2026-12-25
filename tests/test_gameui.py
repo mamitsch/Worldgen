@@ -93,6 +93,27 @@ def test_gather_puts_a_plant_into_the_pack(game):
     assert game.plant_at(game.x, game.y) is not None        # a tree stays where it is
 
 
+def test_supplies_are_shown_gathered_and_eaten(game, world):
+    from worldgen.model import Plant
+    from worldgen.play import supplies
+    assert supplies.portions(game.rpg) == 12 and game.camp_hint() == "R · 2x"      # what a new party sets out with
+    g, lx, ly = game.column(game.x, game.y)
+    g.plants[(lx, ly)] = Plant("blueberry", "shrub", game.x, game.y, int(g.surface[lx, ly]) + 1)
+    before = game.minutes
+    game.gather()
+    assert supplies.portions(game.rpg) == 13 and game.minutes == before + 30 and game.plant_at(game.x, game.y) is None
+    game.rest()
+    assert supplies.portions(game.rpg) == 7 and any("6 portions of supplies" in line for line in game.log)
+    game.end_battle() if game.battle is None else _beat(game)
+    supplies.eat(game.rpg, 99)
+    assert game.camp_hint() == "R · none" and game.supplies_text() == "none"
+    _road(game, world, 14)
+    note, fine = game.route_note()
+    assert "the party has 0" in note and not fine
+    supplies.outfit(game.rpg, 5)
+    assert "the party has 30" in game.route_note()[0]
+
+
 def test_creatures_come_from_the_generated_cell_and_then_roam(game, world):
     e = game.cfg.embark_size
     cell = game.cell_of(game.x, game.y)

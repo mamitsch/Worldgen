@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 from .delve import DIRECTIONS, Delve, Note
+from ..play.rest import REST_RULES
+from ..play.supplies import portions
 
 
 def _hurt(delve: Delve) -> float:
@@ -13,7 +15,7 @@ def autoplay(delve: Delve, max_steps: int = 4000, floors: int | None = None, res
              turn_back: int = 2) -> list[Note]:
     """Explore until the dungeon is done (``floors`` deep, default all of it), the party falls or
     ``max_steps`` actions are used. The party fights on autopilot, opens every chest, drinks when
-    hurt, sleeps when badly hurt and leaves by the stairs when it has seen everything or ``turn_back`` members are dead."""
+    hurt, sleeps when badly hurt (without supplies: only while that still helps) and leaves by the stairs when it has seen everything or ``turn_back`` members are dead."""
     log: list[Note] = []
     goal = min(floors or delve.dungeon.depth, delve.dungeon.depth)
     visited = {d: set() for d in delve.state}
@@ -38,7 +40,7 @@ def autoplay(delve: Delve, max_steps: int = 4000, floors: int | None = None, res
         key = (delve.depth, pos)
         if len(delve.members) - len(delve.alive) >= turn_back:
             leaving = True                              # carry the fallen out
-        if rest and delve.clock is not None and _hurt(delve) > 0.35 and tries.get("camp", 0) < 12 * goal:
+        if rest and delve.clock is not None and _hurt(delve) > (0.35 if portions(delve.party) else 1.0 - REST_RULES.hungry_hp + 0.05) and tries.get("camp", 0) < 12 * goal:
             tries["camp"] = tries.get("camp", 0) + 1
             act(delve.camp())
             continue
