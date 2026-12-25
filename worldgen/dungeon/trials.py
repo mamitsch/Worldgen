@@ -17,6 +17,7 @@ from .gen import BOSS_EVERY, dungeon_sites, floors_for
 
 SPIRIT_LEVELS_ABOVE = 3
 ECHOES = 3                          # beside the spirit, at the level of the party: alone it would be no trial
+SPIRIT_MIGHT = 0.7                  # it fights like a titan, but its echoes make up for the rest: about half the parties win
 
 
 def _hardness(world, site) -> float:
