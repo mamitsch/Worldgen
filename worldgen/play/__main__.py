@@ -1,11 +1,11 @@
-"""Demo: a day in town, a night outside, new land and a portal.  python -m worldgen.play --seed 7 --danger 4"""
+"""Demo: a day in town, a night outside, new land and a waystone.  python -m worldgen.play --seed 7 --danger 4"""
 from __future__ import annotations
 
 import argparse
 
 from .. import WorldConfig, generate_world
 from ..rpg import create_party
-from . import Frontier, GameClock, PortalNetwork, ServiceBook, ShopError, camp, settlement_tier
+from . import Frontier, GameClock, ServiceBook, ShopError, Waystones, camp, settlement_tier
 
 
 def main() -> None:
@@ -54,12 +54,12 @@ def main() -> None:
 
 
 def explore(world, party, clock, site) -> None:
-    """Walk out of the home cell, then take a portal if this world has two cities."""
+    """Walk out of the home cell, then go from the waystone of the town to another one."""
     frontier = Frontier(world, None, clock)
-    net = PortalNetwork(world, clock, frontier)
-    here = net.at(site)
+    stones = Waystones(world, clock, frontier)
+    here = stones.of(site)
     v = world.config.voxels_per_tile
-    x, y = here.arrival if here else (site.x * v + v // 2, site.y * v + v // 2)
+    x, y = here.position if here else (site.x * v + v // 2, site.y * v + v // 2)
     frontier.start(x, y)
     print(f"\n{clock}: the party leaves {site.name} and walks east.")
     for _ in range(2):
@@ -67,17 +67,24 @@ def explore(world, party, clock, site) -> None:
         clock.advance(frontier.side)
         crossing = frontier.move(x, y)
         print(f"  {crossing.text}  [cell {crossing.cell}, level given: {crossing.record.level or 'wild'}]")
-    if here is None or not net.destinations(here):
-        print("  This world has no second city to open a portal to.")
+    if here is None:
         return
-    net.attune(here)
-    print(f"\nPortal of {here.name}:")
-    for r in net.destinations(here, party):
-        print(f"  {r['name']:16} {r['distance']:5.1f} tiles  {r['toll']:4} gold  {'attuned' if r['attuned'] else 'linked'}")
+    stones.touch(here)
+    homes = sorted((s for s in world.sites if settlement_tier(s) and s is not site),
+                   key=lambda s: (s.x - site.x) ** 2 + (s.y - site.y) ** 2)
+    for s in homes[:3]:                                          # as if the party had been there before
+        if stones.of(s) is not None:
+            stones.touch(stones.of(s))
+    rows = stones.destinations(here, party)
+    print(f"\n{here.name}:")
+    for r in rows:
+        print(f"  {r['name']:30} {r['distance']:5.1f} tiles  {r['toll']:4} gold  {'touched' if r['known'] else 'told of'}")
+    if not rows:
+        return
     for m in party.members:
         m.gold += 50
     try:
-        for line in net.travel(party, here, net.destinations(here)[0]["id"]).log:
+        for line in stones.travel(party, here, rows[0]["id"]).log:
             print(" ", line)
     except ShopError as err:
         print(" ", err)

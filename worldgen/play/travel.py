@@ -1,7 +1,7 @@
 """Long journeys over the world map: a route over land, days on the road, nights in camp, and who the party meets.
 
 The sea cannot be walked: ``plan_route`` finds the quickest way over land and raises
-``TravelError`` where there is none; another landmass is reached by portal only.
+``TravelError`` where there is none; another landmass is reached by waystone only.
 
 A ``Journey`` walks such a route hour by hour. ``go`` runs until something needs the
 player and is called again afterwards, so a journey is a short loop:
@@ -151,7 +151,7 @@ def plan_route(world, start: tuple[int, int], goal: tuple[int, int], rules: Trav
                 best[n], came[n] = c, tile
                 heapq.heappush(queue, (c, n))
     if goal not in came:
-        raise TravelError("No way on foot leads there: water lies between. Only a portal reaches that land.")
+        raise TravelError("No way on foot leads there: water lies between. Only a waystone reaches that land.")
     path = [goal]
     while path[-1] != start:
         path.append(came[path[-1]])

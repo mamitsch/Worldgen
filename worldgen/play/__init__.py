@@ -4,7 +4,7 @@
 
     clock = GameClock()                       # day 1, 08:00
     book = ServiceBook(world, clock)          # inns and shops of every settlement, with their stock
-    town = book.at(settlement)                # Services: .inn, .shops, .portal
+    town = book.at(settlement)                # Services: .inn, .shops, .temple
     town.shop("alchemist").buy(party, party.members[0], "heal_potion")
     night = town.inn.stay(party, clock, "room")           # safe, sleeps until morning
     night = camp(party, clock, world=world, tile=(tx, ty), danger=3)   # outside: may be ambushed
@@ -14,14 +14,12 @@
     frontier = Frontier(world, sim, clock)    # the cells of the game: calculated when the party gets there
     frontier.start(gx, gy)
     crossing = frontier.move(gx, gy)          # after every step; a Crossing when the party enters another cell
-    net = PortalNetwork(world, clock, frontier)
-    jump = net.travel(party, net.in_tile(tx, ty), destination)   # toll, game time, arrival in the other city
+    stones = Waystones(world, clock, frontier)                   # where the game is saved, and a way to travel
     journey = Journey(world, party, clock, plan_route(world, tile, goal), frontier)   # days on the road, see travel.py
     stop = journey.go()                       # "encounter": fight, then go() again; "arrived": stop.tile
 """
 from .clock import DAWN, DAY, DUSK, NIGHT, PHASES, GameClock
 from .explore import EXPLORE_RULES, CellRecord, Crossing, ExploreRules, Frontier
-from .portals import PORTAL_RULES, Jump, Portal, PortalNetwork, PortalRules
 from .rest import MANA_REGEN, REST_RULES, Ambush, RestResult, RestRules, ambush_chance, camp, mana_regen, sleep
 from .services import CITY_ROOMS, ROOMS, Inn, Room, ServiceBook, Services, services_for, settlement_tier
 from .shops import (SHOP_KINDS, Receipt, Shop, ShopError, ShopKind, pay, pool_gold, share_gold, shop_kind_of,
@@ -29,5 +27,6 @@ from .shops import (SHOP_KINDS, Receipt, Shop, ShopError, ShopKind, pay, pool_go
 from .temple import TEMPLE_RULES, Defeat, Temple, TempleRules, defeat
 from .trainers import School, teachers_of, trainers
 from .travel import TRAVEL_RULES, Journey, Route, Stop, TravelError, TravelRules, plan_route
+from .waystones import WAYSTONE_RULES, Leap, Waystone, WaystoneRules, Waystones
 
 __all__ = [n for n in dir() if not n.startswith("_")]

@@ -198,7 +198,7 @@ def test_real_packs_grow_with_the_tier(world):
 def test_every_start_leads_somewhere(worlds):
     for w in worlds.values():
         reach, zones = danger.reachable(w), w.fields["danger"]
-        walk = danger._steps_to(w, danger._dry(w), zones >= 2, 4)
+        walk = danger._steps_to(w, danger.dry_land(w), zones >= 2, 4)
         assert all(reach[y, x] and zones[y, x] == 1 and walk[y, x] <= 4 for x, y in w.starts)
 
 

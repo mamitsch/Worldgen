@@ -39,17 +39,17 @@ class Structure:
     condition: str = "intact"       # state of the room, see history/ruins.py
     room: int | None = None         # id of the room in ``world.site_plan(site_id)``
     ruined: bool = False
-    role: str = ""                  # service the building is set aside for: inn, shop_general ... portal (see ROLES)
+    role: str = ""                  # service the building is set aside for: inn, shop_general ... temple (see ROLES)
 
     def covers(self, gx: int, gy: int) -> bool:
         return self.x <= gx < self.x + self.w and self.y <= gy < self.y + self.h
 
 
-# Buildings set aside for services, by the rank of a living place. Another package (inns, shops, portals)
+# Buildings set aside for services, by the rank of a living place. Another package (inns, shops)
 # fills them; here they only get their place. Villages, farms and mines of rank "hamlet" have none.
 ROLES = {"village": ("inn", "shop_general"),
          "town": ("inn", "shop_general", "shop_weapons", "shop_armor", "shop_alchemist", "temple"),
-         "city": ("inn", "shop_general", "portal", "shop_weapons", "shop_armor", "shop_alchemist", "shop_fletcher",
+         "city": ("inn", "shop_general", "shop_weapons", "shop_armor", "shop_alchemist", "shop_fletcher",
                   "shop_magic", "temple")}
 _KEEP = {"throne hall", "keep", "sanctum", "temple", "treasury", "crypt", "royal tomb", "ley tap", "engine hall",
          "reliquary", "brood chamber", "command post"}

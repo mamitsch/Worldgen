@@ -187,7 +187,7 @@ def test_ground_and_structures():
                 assert all(st.level == (-1 if s.subtype == "fungus caverns" else 0) for st in fields)
 
 
-def test_places_for_inn_shops_and_portal():
+def test_places_for_inn_and_shops():
     from worldgen.layout import ROLES, service_buildings
     for w in worlds():
         for s in _built(w):
@@ -200,7 +200,6 @@ def test_places_for_inn_shops_and_portal():
             else:
                 assert "inn" in have and "shop_general" in have, (s.kind, s.rank, s.style)
                 assert set(have) == set(ROLES[s.rank]), (s.kind, s.rank, s.style, sorted(have))
-                assert ("portal" in have) == (s.rank == "city")
                 assert len({st.room for st in have.values()}) == len(have)
 
 

@@ -55,7 +55,7 @@ class CellRecord:
     found: int                     # game minutes when it was first calculated
     entered: int | None = None     # game minutes when the party first set foot in it
     visits: int = 0
-    via: str = "sight"             # start | walk | portal | travel | sight: how it came to be calculated
+    via: str = "sight"             # start | walk | stone | travel | sight: how it came to be calculated
 
     @property
     def explored(self) -> bool:
@@ -75,7 +75,7 @@ class Crossing:
     new: bool                      # the party has never been in this cell before
     calculated: bool               # the cell was calculated just now
     via: str = "walk"
-    direction: str = ""            # north, south-east ...; empty for portals and the start
+    direction: str = ""            # north, south-east ...; empty for waystones and the start
     places: list[str] = field(default_factory=list)    # settlements and ruins whose ground touches the cell
     text: str = ""
 

@@ -125,28 +125,29 @@ def run(world: World) -> None:
 
 
 # -------------------------------------------------------------- layout ----
-def _dry(world: World) -> np.ndarray:
+def dry_land(world: World) -> np.ndarray:
     return ~world.fields["ocean"].astype(bool) & (world.fields["water"] != WATER_LAKE)
 
 
 def reachable(world: World) -> np.ndarray:
-    """Land a party can get to: a city has a portal, and from there or from a start it goes on foot."""
-    dry = _dry(world)
+    """Land a party can get to: the waystones of the cities know each other, and from there or from a start it goes on foot."""
+    dry = dry_land(world)
     out = np.zeros_like(dry)
     H, W = dry.shape
     todo = [(s.x, s.y) for s in world.sites if s.ruined is None and s.rank == "city" and dry[s.y, s.x]]
-    if not todo:                                          # no portals at all: the landmass with the most places to start
+    if not todo:                                          # no city at all: the landmass with the most places to start
         best: list = []
         for s in world.sites:
             if _has_inn(s) and dry[s.y, s.x] and not out[s.y, s.x]:
-                part = _flood(world, dry, [(s.x, s.y)], out)
+                part = landmass(world, dry, [(s.x, s.y)], out)
                 n = sum(_has_inn(o) and part[o.y, o.x] for o in world.sites)
                 best = max(best, [n, int(part.sum()), part], key=lambda t: t[:2]) if best else [n, int(part.sum()), part]
         return best[2] if best else dry
-    return _flood(world, dry, todo, out)
+    return landmass(world, dry, todo, out)
 
 
-def _flood(world: World, dry: np.ndarray, todo: list, seen: np.ndarray) -> np.ndarray:
+def landmass(world: World, dry: np.ndarray, todo: list, seen: np.ndarray) -> np.ndarray:
+    """All dry land that can be walked to from the given tiles; it is marked in ``seen``, too."""
     H, W = dry.shape
     part = np.zeros_like(dry)
     for x, y in todo:
@@ -214,7 +215,7 @@ def _slope(tier: int, rules: DangerRules) -> float:
 def _lay_out(world: World, wildness: np.ndarray, rules: DangerRules, tame: int, bold: int = 0, rough: int = 0) -> tuple:
     cfg = world.config
     H, W = world.shape
-    dry, reach = _dry(world), reachable(world)
+    dry, reach = dry_land(world), reachable(world)
     rng = np_rng(cfg.seed, "danger", tame, *([bold, rough] if bold or rough else []))
     area = int(reach.sum())
     homes = _pick_starts(world, reach, wildness, rules, bold)

@@ -1,7 +1,7 @@
 """The window: map on the left half, party sheets in tabs on the right, log and action panel below."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import pygame
 
@@ -46,6 +46,8 @@ class Dialog:
     title: str
     text: str
     choices: list
+    rows: list = field(default_factory=list)      # things to pick from, by number key: (label, what to do)
+    must: bool = False                            # Esc does not get around it
 
 
 class App:
@@ -64,7 +66,9 @@ class App:
         self.log_scroll = 0
         self.dialog: Dialog | None = None                 # a question that has to be answered first
         self.running = True
-        game.saver, game.on_wait = self.write_save, self.draw_wait
+        self._first: Game | None = None                   # the game that ``first_save`` has dealt with
+        self._load_error = ""
+        game.on_wait = self.draw_wait
         self.hits: list[tuple[pygame.Rect, object]] = []
         names = "dejavusans,verdana,arial,helvetica"
         self.fonts = {"small": pygame.font.SysFont(names, 13), "body": pygame.font.SysFont(names, 15),
@@ -130,6 +134,8 @@ class App:
         self.rects = layout(*self.screen.get_size())
         self.hits = []
         self.game.refresh()
+        if self.game.over and self.game.battle is None and self.dialog is None:
+            self.ask_fallen()
         self.screen.fill(BG)
         self.draw_map(self.rects["map"])
         self.draw_sheet(self.rects["sheet"])
@@ -149,8 +155,8 @@ class App:
         pygame.display.flip()
 
     # ------------------------------------------------- saving, questions ----
-    def ask(self, title: str, text: str, choices: list) -> None:
-        self.dialog = Dialog(title, text, choices)
+    def ask(self, title: str, text: str, choices: list, rows: list = ()) -> None:
+        self.dialog = Dialog(title, text, choices, list(rows))
 
     def answer(self, run) -> None:
         self.dialog = None
@@ -163,13 +169,17 @@ class App:
         shade = pygame.Surface((w, h), pygame.SRCALPHA)
         shade.fill((0, 0, 0, 150))
         self.screen.blit(shade, (0, 0))
-        box = pygame.Rect(0, 0, 520, 180)
+        box = pygame.Rect(0, 0, 680 if d.rows else 520, 180 + 34 * len(d.rows))
         box.center = (w // 2, h // 2)
         pygame.draw.rect(self.screen, PANEL, box, border_radius=6)
         pygame.draw.rect(self.screen, ACCENT, box, 2, border_radius=6)
         self.text(d.title, (box.x + 20, box.y + 16), "title", ACCENT, max_width=box.w - 40)
         self.paragraph(d.text, box.x + 20, box.y + 48, box.w - 40)
         self.hits = []                                    # nothing behind the question can be clicked
+        for k, (label, run) in enumerate(d.rows):
+            row = pygame.Rect(box.x + 20, box.y + 96 + 34 * k, box.w - 40, 30)
+            self.list_row(row, False, lambda _pos, run=run: self.answer(run))
+            self.text(f"{k + 1}  {label}", (row.x + 8, row.y + 6), "body", TEXT, max_width=row.w - 16)
         n = len(d.choices)
         bw = (box.w - 40 - 8 * (n - 1)) // n
         for k, (label, key, run) in enumerate(d.choices):
@@ -177,13 +187,16 @@ class App:
                         lambda _pos, run=run: self.answer(run), hint="ENTER" if key == pygame.K_RETURN else pygame.key.name(key).upper())
 
     def dialog_key(self, event: pygame.event.Event) -> None:
+        d = self.dialog
         key = pygame.K_RETURN if event.key == pygame.K_KP_ENTER else event.key
-        for _label, k, run in self.dialog.choices:
+        for _label, k, run in d.choices:
             if key == k:
                 self.answer(run)
                 return
-        if key == pygame.K_ESCAPE:
-            self.answer(self.dialog.choices[-1][2])
+        if 0 <= key - pygame.K_1 < len(d.rows):
+            self.answer(d.rows[key - pygame.K_1][1])
+        elif key == pygame.K_ESCAPE and not d.must:
+            self.answer(d.choices[-1][2])
 
     def quit(self) -> None:
         self.running = False
@@ -192,14 +205,16 @@ class App:
         """Esc on the map, or the window's close button."""
         g = self.game
         stay = ("Keep playing", pygame.K_ESCAPE, None)
-        if g.can_save:
-            self.ask("Leave the game?", "The game is saved and goes on from here next time.",
-                     [("Save and quit", pygame.K_RETURN, self.save_and_quit), ("Quit, no save", pygame.K_q, self.quit), stay])
+        if g.can_pause:
+            self.ask("Leave the game?", "The game keeps this exact place and goes on from here, once." + (
+                " The party leaves the road." if g.journey is not None else ""),
+                     [("Pause and quit", pygame.K_RETURN, self.pause_and_quit), ("Quit, no save", pygame.K_q, self.quit), stay])
         else:
-            self.ask("Leave the game?", ("A fight" if g.battle is not None else "A journey") + " cannot be saved. The game would go on from the last save."
-                     if g.battle is not None or g.journey is not None else "There is nothing to save yet: the party has not set out.", [("Quit", pygame.K_q, self.quit), stay])
+            self.ask("Leave the game?", "A fight cannot be paused. The game will go on from the last save." if g.battle is not None
+                     else "There is nothing to save yet: the party has not set out.", [("Quit", pygame.K_q, self.quit), stay])
 
     def write_save(self, game: Game | None = None) -> bool:
+        """Save without asking whether the rules allow it here; see ``save_here`` for the player's own wish."""
         g = game or self.game
         try:
             save.save(g)
@@ -209,44 +224,77 @@ class App:
         g.say("Game saved.")
         return True
 
-    def save_and_quit(self) -> None:
-        if self.write_save():
-            self.quit()
+    def save_here(self) -> bool:
+        """The player wants to save: only at a waystone."""
+        if self.game.can_save:
+            return self.write_save()
+        self.game.say("The game can only be saved at a waystone.")
+        return False
+
+    def first_save(self) -> None:
+        """A new party gets a save where it sets out, so that even an early defeat has something to go back to."""
+        if not self.game.has_save and self.game.settled and self._first is not self.game:
+            self._first = self.game                       # tried once: a full disk must not be asked in every frame
+            self.write_save()
+
+    def pause_and_quit(self) -> None:
+        """Leave the game; it goes on from this very spot, once."""
+        try:
+            save.pause(self.game)
+        except save.SaveError as err:
+            self.game.say(str(err))
+            return
+        self.quit()
+
+    def save_rows(self) -> list:
+        return [(f"{'Paused, ' if r['paused'] else ''}{r['label']}: {', '.join(r['party'])}, level {r['level']}", lambda p=r["path"]: self.load_save(p))
+                for r in save.listing(self.game.world)]
 
     def ask_load(self) -> None:
-        path = save.path_for(self.game.cfg)
-        try:
-            label = save.read(path)["label"] if path.exists() else None
-        except save.SaveError as err:
-            self.game.say(str(err))
-            return
-        if label is None:
+        rows = self.save_rows()
+        if not rows:
             self.game.say("There is no saved game of this world yet.")
             return
-        self.ask("Load the saved game?", f"{label}. What happened since the last save is lost.",
-                 [("Load", pygame.K_RETURN, self.load_save), ("Cancel", pygame.K_ESCAPE, None)])
+        self.ask("Load a saved game?", "What happened since the last save is lost. Enter takes the newest. A paused game can be resumed only once.",
+                 [("Newest", pygame.K_RETURN, rows[0][1]), ("Cancel", pygame.K_ESCAPE, None)], rows)
 
     def offer_save(self) -> None:
-        """At the start: go on with the saved game of this world, or begin with a new party."""
-        path = save.path_for(self.game.cfg)
-        if not path.exists():
-            return
-        try:
-            label = save.read(path)["label"]
-        except save.SaveError as err:
-            self.game.say(str(err))
-            return
-        self.ask("Welcome back", f"A party is waiting: {label}. A new party does not delete it, the old save is kept once.",
-                 [("Continue", pygame.K_RETURN, self.load_save), ("New party", pygame.K_n, None)])
+        """At the start: go on with a saved game of this world, or begin with a new party."""
+        rows = self.save_rows()
+        if rows:
+            self.ask("Welcome back", "Enter goes on with the newest game. A paused game can be resumed only once. A new party leaves the others as they are.",
+                     [("Continue", pygame.K_RETURN, rows[0][1]), ("New party", pygame.K_n, None)], rows)
 
-    def load_save(self) -> bool:
+    def ask_fallen(self) -> None:
+        """The game is over. There is no way around this question."""
+        g, rows = self.game, self.save_rows()
+        text = f"{g.fallen or g.clock.label()}. {self._load_error}".strip()
+        choices = [("New party", pygame.K_n, self.new_party), ("Quit", pygame.K_q, self.quit)]
+        if rows:
+            choices.insert(0, ("Load newest", pygame.K_RETURN, rows[0][1]))
+        self.ask("The party has fallen", text, choices, rows)
+        self.dialog.must = True
+
+    def new_party(self) -> None:
+        self.draw_wait("A new story begins ...")
+        self.set_game(Game(self.game.world, create=True))
+
+    def load_save(self, path=None, look_only: bool = False) -> bool:
+        """Go on with a save: the given one, or the newest of this world. This uses up the pause of that party,
+        unless the game is only looked at."""
+        path = path or next(iter(save.files(self.game.cfg)), None)
         try:
-            data, world = save.read(save.path_for(self.game.cfg)), self.game.world
+            if path is None:
+                raise save.SaveError("There is no saved game of this world yet.")
+            data, world = save.read(path), self.game.world
             if save.config_of(data) != world.config:      # made before the danger zones: it keeps the land it had
                 self.draw_wait("The world of the save takes shape ...")
                 world = generate_world(save.config_of(data))
             game = save.restore(data, world)
+            if not look_only:
+                save.resumed(game)
         except save.SaveError as err:
+            self._load_error = str(err)
             self.game.say(str(err))
             return False
         self.set_game(game)
@@ -255,10 +303,11 @@ class App:
 
     def set_game(self, game: Game) -> None:
         self.game = game
-        game.saver, game.on_wait = self.write_save, self.draw_wait
+        game.on_wait = self.draw_wait
         self.local, self.worldmap = LocalMap(game, self.local.zoom), WorldMap(game)
         self.battleview, self.delveview = BattleView(game), DelveView(game)
         self.log_scroll = 0
+        self._load_error = ""
 
     # -------------------------------------------------------------- map ----
     def map_area(self) -> pygame.Rect:
@@ -280,6 +329,11 @@ class App:
             return
         if g.town is not None:
             self.draw_town(rect, area)
+            return
+        if g.stone is not None:
+            self.text(g.clock_label(), (rect.right - 10, rect.y + 6), "body", DIM, "right")
+            self.text(g.place_name(), (rect.x + 10, rect.y + 5), "bold", ACCENT, max_width=rect.w - 200)
+            self.draw_stone(g.stone, pygame.Rect(area.x + 12, area.y + 10, area.w - 24, area.h - 20))
             return
         if g.delve is not None:
             v = g.delve.view()
@@ -313,8 +367,10 @@ class App:
             self.button(pygame.Rect(area.x + 8, area.y + 8, 112, 26), "Land (O)" if self.worldmap.danger else "Danger (O)",
                         lambda _pos: self.toggle_zones())
         if g.mode == "local":
-            sign = g.entrance_sign()
+            sign, stone = g.entrance_sign(), g.stone_here()
             note = sign and (sign["text"], sign["ready"])
+            if stone is not None:
+                note = f"{stone.name}. Enter (E): save the game or travel to another stone.", True
         else:
             note = g.route_note() if not g.choosing else None
             if g.world_cursor is not None and g.journey is None:
@@ -699,7 +755,7 @@ class App:
         t = g.world.tile(tx, ty)
         self.text("Journal", (r.x, r.y), "title", ACCENT)
         self.text(g.clock_label(), (r.right, r.y + 3), "body", TEXT, "right")
-        self.button(pygame.Rect(r.x + 110, r.y, 88, 25), "Save (F5)", lambda _pos: self.write_save(), dim=not g.can_save)
+        self.button(pygame.Rect(r.x + 110, r.y, 88, 25), "Save (F5)", lambda _pos: self.save_here(), dim=not g.can_save)
         self.button(pygame.Rect(r.x + 204, r.y, 88, 25), "Load (F9)", lambda _pos: self.ask_load())
         y = r.y + 32
         rows = (("Place", g.place_name()), ("Biome", nice(t.biome)), ("World tile", f"{tx}, {ty}"),
@@ -713,6 +769,9 @@ class App:
             site, dx, dy = near
             steps = max(abs(dx), abs(dy))
             rows += (("Dungeon", f"below {site.name}, " + (f"{steps} steps {direction(dx, dy)}" if steps else "right here")),)
+        hum = g.stones.sense(g.x, g.y) if g.delve is None and g.journey is None else None
+        if hum is not None:
+            rows += (("Hum", f"a waystone, {hum[1]} steps {direction(*hum[2:])}"),)
         for label, value in rows:
             self.text(label, (r.x, y), "body", DIM)
             self.text(value, (r.x + 110, y), "body", TEXT, max_width=r.w - 110)
@@ -819,6 +878,12 @@ class App:
             self.text("Click a row to choose it. 1 to 6 picks who buys; the others chip in if needed.", (inner.x, inner.y + 96),
                       "small", DIM, max_width=inner.w)
             return
+        if g.stone is not None:
+            self.panel(rect)
+            inner = rect.inflate(-20, -20)
+            self.text(f"The party has {g.party_gold()} gold.", (inner.x, inner.y), "title", ACCENT, max_width=inner.w)
+            self.button(pygame.Rect(inner.x, inner.y + 36, 180, 48), "Walk on", lambda _pos: g.leave_stone(), hint="ESC")
+            return
         self.panel(rect)
         pad = 10
         inner = rect.inflate(-pad * 2, -pad * 2)
@@ -854,7 +919,7 @@ class App:
             label = "Local" if a.id == "map" and g.mode == "world" else a.label
             dim = (a.id == "travel") != (g.mode == "world") and a.id in ("travel", "look", "search", "gather")
             dim = dim or (a.id == "town" and not g.town_in_reach)
-            dim = dim or (a.id == "enter" and g.entrance_here() is None)
+            dim = dim or (a.id == "enter" and g.entrance_here() is None and g.stone_here() is None)
             dim = dim or (a.id == "level" and not (g.character and g.character.has_choices))
             self.button(b, label, lambda _pos, a=a: self.run_action(a), hint=a.hotkey.upper(), dim=dim)
         zx = inner.right - zoom_w
@@ -862,7 +927,7 @@ class App:
         self.button(pygame.Rect(zx, inner.y + bh + 6, zoom_w, bh), "−", lambda _pos: self.local.change_zoom(-1), hint="zoom")
         y = inner.y + rows * (bh + 6) + 2
         if y + 16 <= inner.bottom:
-            self.text("Arrows/WASD move · 1-6 character · Tab sheet · F5 save · F9 load",
+            self.text("Arrows/WASD move · 1-6 character · Tab sheet · F9 load",
                       (x0, y), "small", DIM, max_width=inner.right - x0)
 
     def draw_delve_actions(self, inner: pygame.Rect, x0: int) -> None:
@@ -897,6 +962,8 @@ class App:
         g = self.game
         if event.type == pygame.QUIT:
             if self.dialog is not None:                   # closed twice: the player means it
+                if g.can_pause:
+                    self.pause_and_quit()
                 self.quit()
             else:
                 self.ask_quit()
@@ -910,24 +977,26 @@ class App:
             pos = pygame.mouse.get_pos()
             if self.rects["log"].collidepoint(pos):
                 self.log_scroll += event.y * 2
-            elif g.town is not None:
+            elif g.town is not None or g.stone is not None:
                 self.shop_scroll = max(0, getattr(self, "shop_scroll", 0) - event.y * 3)
             elif self.rects["map"].collidepoint(pos) and g.mode == "local" and g.delve is None:
                 self.local.change_zoom(1 if event.y > 0 else -1)
         elif event.type == pygame.KEYDOWN and self.dialog is not None:
             self.dialog_key(event)
         elif event.type == pygame.KEYDOWN and event.key == pygame.K_F5 and g.creation is None:
-            self.write_save()
+            self.save_here()
         elif event.type == pygame.KEYDOWN and event.key == pygame.K_F9:
             self.ask_load()
         elif event.type == pygame.KEYDOWN:
             if event.key == pygame.K_ESCAPE and g.town is not None:
                 g.leave_town()
+            elif event.key == pygame.K_ESCAPE and g.stone is not None:
+                g.leave_stone()
             elif event.key == pygame.K_ESCAPE and g.levelup is not None:
                 g.close_levelup()
             elif event.key == pygame.K_ESCAPE and g.delve_ask is None:
                 self.ask_quit()
-            elif g.town is not None:
+            elif g.town is not None or g.stone is not None:
                 if pygame.K_1 <= event.key <= pygame.K_9:
                     self.select_character(event.key - pygame.K_1)
                 elif event.key == pygame.K_TAB:
@@ -1089,11 +1158,12 @@ class App:
             self.text(name, (row.x + 6, row.y + 2), "body", TEXT, max_width=side - 10)
             self.text(what, (row.x + 6, row.y + 20), "small", DIM)
             yy += 40
-        if town.portal:
+        stone = g.stone_here()
+        if stone is not None:
             row = pygame.Rect(x, yy, side, 38)
-            self.list_row(row, g.town_service == "portal", lambda _pos: g.open_portal())
-            self.text("Portal", (row.x + 6, row.y + 2), "body", TEXT)
-            self.text("Travel to another city", (row.x + 6, row.y + 20), "small", DIM)
+            self.list_row(row, g.town_service == "stone", lambda _pos: g.open_stone())
+            self.text("Waystone", (row.x + 6, row.y + 2), "body", TEXT)
+            self.text("Save the game, travel", (row.x + 6, row.y + 20), "small", DIM)
         x2, w2 = x + side + 16, area.right - 12 - (x + side + 16)
         if g.town_service == "inn":
             self.text(town.inn.name, (x2, y), "bold", ACCENT)
@@ -1148,25 +1218,8 @@ class App:
             self.paragraph("A master opens the Grandmaster tier of a full skill, from level 12 on. Keys 1 to 6 choose the pupil.",
                            x2, yy + 4, w2, "small", DIM)
             return
-        if g.town_service == "portal":
-            self.text(f"Portal of {town.name}", (x2, y), "bold", ACCENT)
-            self.text(f"Party: {g.party_gold()} gold", (x2 + w2, y), "body", DIM, "right")
-            yy = y + 28
-            rows = g.portal_rows()
-            if not rows:
-                self.paragraph("No other portal answers yet. Walk to another city and touch its portal.", x2, yy, w2, "body", DIM)
-            for r in rows[:max(1, (area.bottom - yy - 50) // 44)]:
-                row = pygame.Rect(x2, yy, w2, 42)
-                self.list_row(row, False, lambda _pos, city=r["id"]: g.jump(city))
-                self.text(r["name"], (row.x + 6, row.y + 3), "bold", TEXT if r["affordable"] else DIM, max_width=w2 - 110)
-                self.text(f"{r['toll']} gold", (row.right - 6, row.y + 3), "body",
-                          ACCENT if r["affordable"] else (150, 70, 60), "right")
-                known = "touched before" if r["attuned"] else "by treaty, double toll"
-                self.text(f"{r['realm']}, {r['distance']:.0f} tiles away, {known}", (row.x + 6, row.y + 22), "small", DIM,
-                          max_width=w2 - 12)
-                yy += 44
-            self.paragraph("A jump takes ten minutes and the toll pays for the whole party. Arriving touches the portal there.",
-                           x2, yy + 6, w2, "small", DIM)
+        if g.town_service == "stone" and stone is not None:
+            self.draw_stone(stone, pygame.Rect(x2, y, w2, area.bottom - y - 10))
             return
         shop = g.town_shop()
         self.text(shop.name, (x2, y), "bold", ACCENT, max_width=w2 - 170)
@@ -1197,6 +1250,37 @@ class App:
                 self.text(f"{r['price']} g", (row.right - 6, row.y + 2), "body", ACCENT if r["affordable"] else (150, 70, 60),
                           "right")
             yy += rh
+
+    def draw_stone(self, stone, r: pygame.Rect) -> None:
+        """A waystone: save the game, or pick where to go."""
+        g = self.game
+        self.text(stone.name, (r.x, r.y), "bold", ACCENT, max_width=r.w - 150)
+        self.text(f"Party: {g.party_gold()} gold", (r.right, r.y), "body", DIM, "right")
+        self.button(pygame.Rect(r.x, r.y + 28, 150, 44), "Save game", lambda _pos: self.save_here(), hint="F5")
+        self.paragraph("The game is saved at waystones only. Every settlement has one, and a few stand in the wild.",
+                       r.x + 162, r.y + 32, r.w - 162, "small", DIM)
+        y = r.y + 88
+        self.text("Travel to", (r.x, y), "bold", ACCENT)
+        y += 24
+        rows = g.stone_rows()
+        if not rows:
+            self.paragraph("No other stone answers yet. Touch one on your way, and you can come back to it from any other.",
+                           r.x, y, r.w, "body", DIM)
+            return
+        fit = max(1, (r.bottom - y - 44) // 44)
+        self.shop_scroll = max(0, min(getattr(self, "shop_scroll", 0), len(rows) - fit))
+        for d in rows[self.shop_scroll:self.shop_scroll + fit]:
+            row = pygame.Rect(r.x, y, r.w, 42)
+            self.list_row(row, False, lambda _pos, to=d["id"]: g.leap(to))
+            self.text(d["name"], (row.x + 6, row.y + 3), "bold", TEXT if d["affordable"] else DIM, max_width=r.w - 110)
+            self.text(f"{d['toll']} gold", (row.right - 6, row.y + 3), "body", ACCENT if d["affordable"] else (150, 70, 60), "right")
+            what = g.biome_name(d["tile"]) if d["wild"] else g.world.sites[int(d["id"][1:])].kind
+            self.text(f"{nice(what)}, {d['distance']:.0f} tiles away" + ("" if d["known"] else ", known in this city only, double toll"),
+                      (row.x + 6, row.y + 22), "small", DIM, max_width=r.w - 12)
+            y += 44
+        more = len(rows) - fit
+        self.paragraph("The toll pays for the whole party, and the journey takes ten minutes." + (
+            " Turn the mouse wheel for more stones." if more > 0 else ""), r.x, y + 6, r.w, "small", DIM)
 
     def draw_shrine(self, x: int, y: int, w: int, bottom: int) -> None:
         """The part of a temple where the active member finds or changes the Dao."""
@@ -1351,6 +1435,7 @@ class App:
             events = pygame.event.get()
             for event in events:
                 self.handle(event)
+            self.first_save()
             self.draw()
             pygame.display.flip()
             pressed = any(e.type == pygame.KEYDOWN for e in events)

@@ -1,15 +1,17 @@
-"""Save games: one file per world, compressed JSON.
+"""Save games: one file per party, compressed JSON.
 
 Stored is only what play has changed: the party, the clock, the creatures, the calculated cells, the shops,
-the portals and the dungeons. The land itself comes from the seed again, so a save fits the world it was made in
+the waystones and the dungeons. The land itself comes from the seed again, so a save fits the world it was made in
 and is refused for any other.
+
+A party has one save, written at waystones. Leaving the game anywhere else writes a second one beside it, the
+**pause**: it holds the exact place and is gone once a save of this party is loaded, so it cannot undo a defeat.
 """
 from __future__ import annotations
 
 import gzip
 import json
 import os
-import uuid
 import zlib
 from dataclasses import asdict, fields
 from pathlib import Path
@@ -36,14 +38,51 @@ def folder() -> Path:
     return Path(os.environ.get("WORLDGEN_SAVES") or Path.home() / ".worldgen" / "saves")
 
 
-def path_for(cfg: WorldConfig) -> Path:
-    return folder() / f"{cfg.width}x{cfg.height}-seed{cfg.seed}.json.gz"
+def _world_name(cfg: WorldConfig) -> str:
+    return f"{cfg.width}x{cfg.height}-seed{cfg.seed}"
+
+
+def path_for(game: Game) -> Path:
+    """Every party has its own file, so no new game can overwrite an older one."""
+    return folder() / f"{_world_name(game.cfg)}-{game.game_id[:12]}.json.gz"
+
+
+def pause_path(game: Game) -> Path:
+    """Where the state goes that a player leaves the game in."""
+    path = path_for(game)
+    return path.with_name(path.name.replace(".json.gz", "-pause.json.gz"))
+
+
+def files(cfg: WorldConfig | None = None) -> list[Path]:
+    """The saves of a world, or of all worlds, newest first."""
+    name = _world_name(cfg) if cfg is not None else ""
+    found = [p for p in folder().glob("*.json.gz") if not cfg or p.name[:len(name) + 1] in (name + "-", name + ".")] \
+        if folder().is_dir() else []
+    return sorted(found, key=lambda p: p.stat().st_mtime, reverse=True)
 
 
 def newest() -> Path | None:
     """The save written last, over all worlds."""
-    found = [p for p in folder().glob("*.json.gz") if not p.name.endswith("-old.json.gz")] if folder().is_dir() else []
-    return max(found, key=lambda p: p.stat().st_mtime, default=None)
+    return next(iter(files()), None)
+
+
+def listing(world: World, limit: int = 6) -> list[dict]:
+    """The saves that can be played in this world, newest first: path, where and when, and who."""
+    out = []
+    for path in files(world.config):
+        try:
+            data = read(path)
+            if config_of(data) == world.config and fingerprint(world) != data["fingerprint"]:
+                continue
+            party = [_unpack(m["name"]) for m in data["party"]]
+            level = max(_unpack(m["level"]) for m in data["party"])
+        except (SaveError, KeyError, TypeError, ValueError):       # broken, or from another version: nothing to offer
+            continue
+        out.append({"path": path, "label": data["label"], "party": party, "level": level,
+                    "paused": bool(data.get("paused"))})
+        if len(out) == limit:
+            break
+    return out
 
 
 # ------------------------------------------------------------- values ----
@@ -103,38 +142,52 @@ def fingerprint(world: World) -> int:
 
 # --------------------------------------------------------------- save ----
 def to_dict(game: Game) -> dict:
-    if not game.can_save:
+    if game.over:
+        raise SaveError("The party has fallen. There is nothing left to save.")
+    if not game.settled:
         raise SaveError("The game cannot be saved during a fight, on a journey or before the party sets out.")
     return {"version": VERSION, "config": asdict(game.cfg), "fingerprint": fingerprint(game.world),
             "label": f"{game.clock.label()}, {game.place_name()}",
             "party": [_character(m) for m in game.rpg.members],
             "game": {k: getattr(game, k) for k in _PLAIN}, "gathered": sorted(game.gathered),
             "services": game.book.to_dict(), "sim": game.sim.state(), "frontier": game.frontier.to_dict(),
-            "portals": game.portals.to_dict(), "dungeons": game.dungeons.to_dict(),
+            "stones": game.stones.to_dict(), "dungeons": game.dungeons.to_dict(),
             "delve": game._delve_site.id if game.delve is not None else None}
 
 
-def save(game: Game, path: Path | None = None) -> Path:
-    """Write the save of this world. The save of another party in the same world is kept beside it as "-old"."""
-    path = Path(path) if path is not None else path_for(game.cfg)
-    data = json.dumps(to_dict(game), separators=(",", ":"), default=lambda v: v.item())
+def save(game: Game, path: Path | None = None, paused: bool = False) -> Path:
+    """Write the save of this party. Where the player may do so is for ``Game.can_save`` to say."""
+    path = Path(path) if path is not None else path_for(game)
+    data = to_dict(game)
+    if paused:
+        data["paused"] = True
+    text = json.dumps(data, separators=(",", ":"), default=lambda v: v.item())
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        if path.exists() and not game.owns_save:
-            try:
-                other = read(path)["game"].get("game_id") != game.game_id
-            except SaveError:
-                other = True
-            if other:
-                path.replace(path.with_name(path.name.replace(".json.gz", "-old.json.gz")))
         part = path.with_name(path.name + ".part")          # a crash while writing leaves the last save whole
         with gzip.open(part, "wt", encoding="utf-8", compresslevel=3) as f:
-            f.write(data)
+            f.write(text)
         part.replace(path)
     except OSError as err:
         raise SaveError(f"Saving failed: {err.strerror or err}.") from err
-    game.owns_save = True
+    if not data.get("paused"):
+        game.has_save = True
     return path
+
+
+def pause(game: Game) -> Path:
+    """Keep the exact place of a party whose player leaves. On a journey it leaves the road first."""
+    if game.journey is not None and game.can_pause:
+        game.halt()
+    return save(game, pause_path(game), paused=True)
+
+
+def resumed(game: Game) -> None:
+    """A save of this party goes on: its pause, used now or passed over, is spent."""
+    try:
+        pause_path(game).unlink(missing_ok=True)
+    except OSError as err:
+        raise SaveError(f"The paused game cannot be put away: {err.strerror or err}.") from err
 
 
 # --------------------------------------------------------------- load ----
@@ -167,7 +220,11 @@ def restore(data: dict, world: World) -> Game:
     g.sim = g.frontier.sim = LifeSim.restore(world, data["sim"], awake={(here[0] * e, here[1] * e, e, e)})
     g.book.load(data["services"])                            # sets the clock, too, without anyone living through it
     g.frontier.load(dict(data["frontier"], awake=[here]))
-    g.portals.load(data["portals"])
+    if "stones" in data:
+        g.stones.load(data["stones"])
+    else:                                                    # from before the waystones: city portals, by site
+        found = [(g.stones.of(int(k)), v) for k, v in data["portals"]["attuned"].items()]
+        g.stones.load({"touched": {stone.id: when or 0 for stone, when in found if stone is not None}})
     g.dungeons.load(data["dungeons"], party)
     for k in _PLAIN:
         setattr(g, k, data["game"][k])
@@ -177,7 +234,7 @@ def restore(data: dict, world: World) -> Game:
         g.delve = g.dungeons.delves[data["delve"]]
     g._by_cell = None
     g.revision += 1
-    g.owns_save = True
+    g.has_save = not data.get("paused") or path_for(g).is_file()
     g.refresh()
     return g
 
