@@ -407,24 +407,27 @@ class Character(Actor):
             self.skill_points -= points
         return max(0, points)
 
-    def use_skill(self, key: str, rng, rules: Rules | None = None) -> bool:
-        """Practice: skills that grow by use may improve by one. True if it did."""
+    def use_skill(self, key: str, rng, rules: Rules | None = None, lessons: int = 1) -> bool:
+        """Practice: skills that grow by use may improve by one per lesson. True if one did."""
         rules = rules or self.rules
         s = SKILL_BY_KEY.get(key)
         if not s or not s.by_use or not self.cls.may_learn(key):
             return False
-        cur = self.skill(key)
-        chance = (rules.skill_cap - cur) / rules.skill_gain_divisor + (self.attributes[s.attribute] - 10)
-        if cur < rules.skill_cap and rng.random() * 100 < chance:
-            self.skills[key] = cur + 1
-            return True
-        return False
+        improved = False
+        for _ in range(lessons):
+            cur = self.skill(key)
+            chance = (rules.skill_cap - cur) / rules.skill_gain_divisor + (self.attributes[s.attribute] - 10)
+            if cur < rules.skill_cap and rng.random() * 100 < chance:
+                self.skills[key] = cur + 1
+                improved = True
+        return improved
 
     def skill_check(self, skill: str, rng, difficulty: int = 50) -> bool:
         s = SKILL_BY_KEY[skill]
         chance = clamp(self.skill(skill) + 3 * self.attr(s.attribute) + self.level - difficulty, 2, 98)
         ok = rng.randint(1, 100) <= chance
-        self.use_skill(skill, rng)
+        if ok:
+            self.use_skill(skill, rng, lessons=self.rules.lessons_exploring)
         return ok
 
     def _auto_train(self, rng) -> dict:

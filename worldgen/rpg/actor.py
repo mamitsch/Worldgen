@@ -89,8 +89,18 @@ class Actor:
     def pay(self, spell, power: int) -> None:
         pass
 
-    def use_skill(self, key: str, rng, rules: Rules = DEFAULT_RULES) -> bool:
+    def use_skill(self, key: str, rng, rules: Rules = DEFAULT_RULES, lessons: int = 1) -> bool:
+        """Practice after a success. Callers decide whether the success was worth learning from."""
         return False
+
+    @property
+    def deathless(self) -> bool:
+        """Bosses and unique monsters: no single blow or spell kills them outright, it wounds them."""
+        return False
+
+    def is_worthy(self, foe: "Actor", rules: Rules = DEFAULT_RULES) -> bool:
+        """Can this actor still learn from fighting ``foe``?"""
+        return foe.level >= self.level - rules.worthy_levels
 
     # -------------------------------------------------------------- conditions
     def has(self, cond: str) -> bool:

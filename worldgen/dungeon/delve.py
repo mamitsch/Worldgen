@@ -111,7 +111,8 @@ def monster_template(species_key: str, level: int, solo: bool = False, name: str
     base = MonsterTemplate.from_creature(fauna.BY_KEY[species_key], level=level)
     if not solo:
         return base
-    t = MonsterTemplate.derive(base.key, level, base.kinds, base.size, name or base.name, (1, 1))
+    t = MonsterTemplate.derive(base.key, level, base.kinds, base.size, name or base.name, (1, 1),
+                               deathless=True)
     if boss:
         t = replace(t, hp=Dice(t.hp.n, t.hp.sides, int(t.hp.bonus * BOSS_HP + t.hp.n * (BOSS_HP - 1) * 2.5)), xp=t.xp * 3)
     return t
@@ -308,10 +309,11 @@ class Delve:
         return clamp(round(best[0] + bonus - 0.7 * (rating - 35)), 2, 98), best[1]
 
     def _roll(self, m, task: str, rating: int, bonus: int = 0) -> int:
-        """Margin of an attempt: 0 or more is a success. The skill used may improve."""
+        """Margin of an attempt: 0 or more is a success, from which the skill used may improve."""
         chance, skill = self._chance(m, task, rating, bonus)
         margin = chance - self.rng.randint(1, 100)
-        m.use_skill(skill, self.rng)
+        if margin >= 0:
+            m.use_skill(skill, self.rng, lessons=m.rules.lessons_exploring)
         return margin
 
     def _ablest(self, task: str):

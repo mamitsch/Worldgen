@@ -491,3 +491,9 @@ def test_the_recommended_level_is_enough(depth):
         autoplay(delve, floors=depth, turn_back=9, max_steps=2500)
         dead += 6 - len(delve.alive)
     assert dead / 10 <= 2
+
+
+def test_bosses_and_unique_monsters_do_not_die_of_one_blow():
+    from worldgen.dungeon.delve import monster_template
+    assert not monster_template("wolf", 5).deathless
+    assert monster_template("wolf", 5, solo=True).deathless and monster_template("wolf", 5, solo=True, boss=True).deathless

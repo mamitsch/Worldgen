@@ -646,3 +646,59 @@ def test_a_new_party_survives_its_first_fights():
         wins += encounter_from_creatures(party, [(spider, 4)], seed=trial).run().winner == "party"
         dead += sum(not m.alive for m in party)
     assert wins >= 27 and dead <= 30, (wins, dead)
+
+
+# ------------------------------------------------------- bosses and practice
+def _killer(level=10, skill=100):
+    ninja = create_character("Kage", "human", "ninja", seed=3)
+    ninja.gain_xp(ninja.cls.xp_for_level(level), py_rng("killer"))
+    ninja.skills["kirijutsu"] = skill
+    ninja.stamina = ninja.max_stamina = 10_000
+    return ninja
+
+
+def test_a_killing_blow_only_wounds_a_boss():
+    def fight(**kw):
+        foe = dummy(1, 100_000, **kw)
+        enc = Encounter(Party([_killer()]), [[foe]], seed=5)
+        kinds = set()
+        for _ in range(60):
+            if enc.winner:
+                break
+            kinds |= {e.kind for e in enc.round({enc.party.actors[0]: Attack(foe)})}
+        return foe, kinds
+
+    foe, kinds = fight()
+    assert "critical" in kinds and not foe.alive
+    boss, kinds = fight(deathless=True)
+    assert "wound" in kinds and "critical" not in kinds and boss.alive and boss.hp < boss.max_hp
+
+
+def test_deadly_magic_only_wounds_a_boss():
+    from worldgen.rpg.magic import kill
+    boss, ev = dummy(5, 100, deathless=True), []
+    kill(boss, _killer(), ev, "is slain by magic", random.Random(1))
+    assert boss.alive and boss.hp == 80 and boss.has(R.WEAKENED) and [e.kind for e in ev] == ["wound", "condition"]
+
+
+def test_practice_needs_a_worthy_foe():
+    def learned(foe_level):
+        ninja = _killer(level=8)
+        before = dict(ninja.skills)
+        foe = dummy(foe_level, 100_000, crit_immune=True)
+        enc = Encounter(Party([ninja]), [[foe]], seed=2)
+        for i in range(80):
+            enc.round({ninja: Hide() if i % 2 == 0 and not ninja.has(R.HIDDEN) else Attack(foe)})
+        return {k for k in ninja.skills if ninja.skills[k] > before.get(k, 0)}
+
+    assert "ninjutsu" in learned(6) and not learned(5)
+
+
+def test_magic_outside_a_fight_teaches_nothing():
+    priest = create_character("Odo", "gnome", "priest", seed=1)
+    before = priest.skill("oratory")
+    for _ in range(100):
+        priest.restore_spell_points(50)
+        priest.restore_stamina(50)
+        cast_outside_combat(priest, SPELL_BY_KEY["heal_wounds"], rng=random.Random(_))
+    assert priest.skill("oratory") == before
