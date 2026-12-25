@@ -485,6 +485,8 @@ class World:
         """Floor plan of a site or ruin, computed on demand from its history and then kept. Do not change it."""
         if site_id not in self._plans:
             from .history.ruins import build_plan
+            if self.sites[site_id].kind == "lair":
+                raise ValueError(f"{self.sites[site_id].name} is a hole in the wilds: it has no plan")
             self._plans[site_id] = build_plan(self, self.sites[site_id])
         return self._plans[site_id]
 

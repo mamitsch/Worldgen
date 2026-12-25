@@ -208,7 +208,7 @@ def test_creatures_stand_swim_and_fly_in_the_right_voxels():
         for group, members in area.packs().items():
             assert len({m.species for m in members}) == 1
             sp = A.BY_KEY[members[0].species]
-            assert len(members) <= sp.group[1]
+            assert len(members) <= (sp.group[1] if sp.benign else max(sp.group[1], fauna.MAX_HEADS))
             xs, ys = [m.x for m in members], [m.y for m in members]
             assert max(xs) - min(xs) <= 2 * fauna.PACK_RADIUS and max(ys) - min(ys) <= 2 * fauna.PACK_RADIUS
         summary = area.fauna_summary()
@@ -254,7 +254,7 @@ def test_cells_of_different_level_dock_seamlessly_in_any_order():
     for g in both:
         members = a1.packs()[g] + b1.packs()[g]
         assert len({m.species for m in members}) == 1
-        assert len(members) <= A.BY_KEY[members[0].species].group[1]
+        assert len(members) <= max(A.BY_KEY[members[0].species].group[1], fauna.MAX_HEADS)
     spots = [(c.x, c.y, c.z) for c in a1.creatures + b1.creatures]
     assert len(spots) == len(set(spots))
 

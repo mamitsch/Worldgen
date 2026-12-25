@@ -790,7 +790,7 @@ class App:
             self.button(pygame.Rect(inner.x + 188, inner.y + 36, 180, 48), "Next place", lambda _pos: g.next_start(), hint="TAB")
             self.text(f"{g.place_name(g.world_cursor)}, {g.biome_name(g.world_cursor)}." if fine else "This is no place for beginners. Pick a star.",
                       (inner.x, inner.y + 96), "body", TEXT, max_width=inner.w)
-            self.text("Numbers in dark diamonds are the hearts of danger, each with a dungeon three floors deep per tier.",
+            self.text("Numbered diamonds: dungeons of 3 floors per danger tier.",
                       (inner.x, inner.y + 118), "small", DIM, max_width=inner.w)
             return
         if g.levelup is not None:

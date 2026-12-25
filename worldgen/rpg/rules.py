@@ -178,7 +178,7 @@ def xp_share(level: int, foe: int, rules: "Rules | None" = None) -> float:
     k = r.xp_double_until
     gap = level - foe
     if gap > 0:
-        built_in = max(0, min(level, k) - min(foe, k))       # halvings the monster's own value already holds
+        built_in = max(0, min(level, k - 1) - min(foe, k - 1))       # halvings the monster's own value already holds
         return 0.5 ** max(0.0, (gap - r.xp_gap_free) / r.xp_gap_halves - built_in) if gap > r.xp_gap_free else 1.0
     return 1.0 + r.xp_daring * min(r.xp_daring_max, max(0, foe - max(level, k)))
 

@@ -46,7 +46,7 @@ STARTER_SPACING = 20             # voxels between two starter packs, less where 
 STARTER_ANYWHERE = ("rogue", "bushwacker", "giant_rat", "orc", "kobold")   # follow people into any country
 PLACE_MAX = 40                   # the land itself may be more dangerous than the strongest species: then all are elders
 MAX_HEADS = 9                    # largest pack the dangers of a zone make; as many as fit into one group of a fight
-ELDER_FROM, ELDER_SHARE = 8, 0.9        # from this level of a place on, its monsters have at least this share of its level
+ELDER_FROM, ELDER_SHARE = 5, 0.9        # from this level of a place on, its monsters have at least this share of its level
 STREAMS = ("land", "air", "water", "cavern1", "cavern2", "cavern3")
 _LAYER = {"land": 0, "air": 0, "water": 0, "cavern1": 1, "cavern2": 2, "cavern3": 3}
 _MEDIUM = {"land": A.LAND, "air": A.AIR, "water": A.WATER}
@@ -128,23 +128,24 @@ def _soothe(world: World, gx, gy, level, haven: Haven | None):
     return np.minimum(level, haven.level + (level - haven.level) * t)
 
 
-def individual_level(species: "A.Creature", place: float) -> int:
+def individual_level(cfg, species: "A.Creature", place: float) -> int:
     """Level of one creature: that of its species, but in deadly land even an orc is a veteran.
 
     Not every habitat has monsters for the highest tiers, and no species is above level 20. So the danger
-    of a place counts: a monster there has at least ``ELDER_SHARE`` of its level. Wildlife stays as it is."""
-    if species.benign or place < ELDER_FROM:
+    of a place counts: a monster there has at least ``ELDER_SHARE`` of its level. Wildlife stays
+    as it is, and so do worlds without danger zones; ``cfg`` None = a dungeon."""
+    if species.benign or place < ELDER_FROM or (cfg is not None and not cfg.danger_zones):
         return species.level
     return max(species.level, round(ELDER_SHARE * float(place)))
 
 
 def pack_heads(cfg, species: "A.Creature", size: int, place: float, u: float) -> int:
-    """Heads of a pack in land of the given level: in the upper danger zones hostile packs are larger.
+    """Heads of a pack in land of the given level: in dangerous land loners band together and packs are larger.
     ``u`` (0 to 1) decides about the fraction."""
-    from .danger import pack_factor
-    if species.benign or cfg is None or not cfg.danger_zones or (f := pack_factor(place)) <= 1.0:
+    from .danger import heads_of
+    if species.benign or cfg is None or not cfg.danger_zones or not (n := heads_of(place)):
         return size
-    return max(size, min(MAX_HEADS, int(size * f + u)))
+    return max(size, min(MAX_HEADS, int(n + u)))
 
 
 # ------------------------------------------------------------ species ----
@@ -267,7 +268,7 @@ def populate(world: World, area) -> list[Creature]:
         inside = (ay >= 0) & (ay < world_h) & (cfg.wrap_x | ((ax >= 0) & (ax < wv)))
         tx, ty = owning_tile(world, ax, ay)
         layer = _LAYER[stream]
-        lvl = np.clip(level_at(world, ax, ay, rect, area.level, area.haven) + cfg.cavern_level_step * layer, 1, PLACE_MAX)
+        lvl = np.clip(level_at(world, ax, ay, rect, area.level, area.haven) + cfg.cavern_level_step * layer, 1, PLACE_MAX if cfg.danger_zones else A.MAX_LEVEL)
         if stream == "land":
             chance = 0.16 + 0.30 * f["vegetation"][ty, tx] / 100.0
         elif stream == "air":
@@ -323,7 +324,7 @@ def populate(world: World, area) -> list[Creature]:
                     continue
                 taken.add((lx, ly, z))
                 gx = (x0 + lx) % wv if cfg.wrap_x else x0 + lx
-                creatures.append(Creature(sp.key, sp.kind, individual_level(sp, lvl[i]), gx, y0 + ly, z, layer, group, sp.source))
+                creatures.append(Creature(sp.key, sp.kind, individual_level(cfg, sp, lvl[i]), gx, y0 + ly, z, layer, group, sp.source))
     creatures.sort(key=lambda c: (c.x, c.y, c.z))
     return creatures
 

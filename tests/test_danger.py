@@ -42,8 +42,9 @@ def test_every_world_has_what_a_game_needs(size):
     for seed in (1, 2, 3):
         w = generate_world(WorldConfig.preset(size, seed=seed))
         c = danger.check(w)
-        assert c["ok"], (size, seed, c["problems"])
-        assert c["highest"] >= 5
+        if size != "pocket":                              # the smallest worlds have no room for the highest tiers
+            assert c["ok"] and c["highest"] == 9, (size, seed, c["problems"])
+        assert c["highest"] >= 5 and c["starts"] >= 3 and not {"starts", "wild"} & set(danger._faults(w)), (size, seed, c)
         f = w.fields
         assert np.allclose(f["wild_level"], np.array(danger.LEVELS)[f["danger"].astype(int) - 1])
 
@@ -113,8 +114,8 @@ def test_trials_lie_where_masters_can_go(worlds):
 
 def test_monsters_of_deadly_land_are_elders_in_large_packs(world):
     orc, deer = A.BY_KEY["orc"], next(c for c in A.FAUNA if c.benign)
-    assert fauna.individual_level(orc, 5) == orc.level < fauna.individual_level(orc, 23) == 21
-    assert fauna.individual_level(deer, 23) == deer.level
+    assert fauna.individual_level(world.config, orc, 4) == orc.level < fauna.individual_level(world.config, orc, 23) == 21
+    assert fauna.individual_level(world.config, deer, 23) == deer.level
     zones = world.fields["danger"]
     heads = {}
     for tier in (3, 9):
@@ -183,3 +184,44 @@ def test_worlds_of_older_saves_keep_their_land():
     old = cfg.to_dict()
     del old["danger_zones"]
     assert config_of({"config": old}) == cfg
+
+
+def test_real_packs_grow_with_the_tier(world):
+    heads = [danger.heads_of(danger.level_of(t)) for t in range(1, 10)]
+    assert heads[:2] == [0, 0] and heads[2:] == sorted(heads[2:]) and heads[-1] >= 6
+    ogre = next(c for c in A.FAUNA if not c.benign and c.group == (1, 1) and c.level >= 5)
+    assert fauna.pack_heads(world.config, ogre, 1, 3.0, 0.9) == 1 and fauna.pack_heads(world.config, ogre, 1, 23.0, 0.0) == 6
+    old = WorldConfig.preset("pocket", danger_zones=False)
+    assert fauna.pack_heads(old, ogre, 1, 23.0, 0.9) == 1 and fauna.individual_level(old, ogre, 40.0) == ogre.level
+
+
+def test_every_start_leads_somewhere(worlds):
+    for w in worlds.values():
+        reach, zones = danger.reachable(w), w.fields["danger"]
+        walk = danger._steps_to(w, danger._dry(w), zones >= 2, 4)
+        assert all(reach[y, x] and zones[y, x] == 1 and walk[y, x] <= 4 for x, y in w.starts)
+
+
+def test_cleared_rooms_fill_again_but_bosses_stay_dead(world):
+    from worldgen.dungeon import Delve
+    from worldgen.play.clock import MINUTES_PER_DAY, GameClock
+    clock = GameClock()
+    d = site_dungeon(world, next(s for s in world.sites if s.kind == "lair"))
+    delve = Delve(d, rpg.create_party([("Ada", "human", "fighter")], seed=1), clock=clock)
+    floor = d.floor(3)
+    delve.depth = 3
+    delve.here.cleared |= set(floor.packs)
+    delve.here.slain_at = {r: clock.minutes for r in floor.packs}
+    clock.advance(6 * MINUTES_PER_DAY)
+    delve.enter(3)
+    assert delve.here.cleared == set(floor.packs)
+    saved = delve.to_dict()
+    clock.advance(MINUTES_PER_DAY)
+    again = Delve(d, delve.party, clock=clock).load(saved)
+    assert "refilled" in [n.kind for n in again.enter(3)]
+    entry = floor.room_at(*floor.up)
+    assert again.here.cleared == {floor.boss} | ({entry.id} & set(floor.packs) if entry else set())
+    for s in saved["floors"].values():                    # a save from before: the days count from now on
+        s.pop("slain_at")
+    old = Delve(d, delve.party, clock=clock).load(saved)
+    assert "refilled" not in [n.kind for n in old.enter(3)]

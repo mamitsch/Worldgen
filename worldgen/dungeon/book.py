@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from .delve import Delve, party_level
-from .gen import entrance_of, entrance_site_at, has_dungeon, nearest_entrance, zone_level
+from .gen import CATACOMBS, entrance_of, entrance_site_at, has_dungeon, nearest_entrance, zone_level
 from .themes import THEMES
 
 
@@ -45,7 +45,7 @@ class DungeonBook:
         if self.frontier is None:
             return zone_level(self.world, site)
         if self.world.config.danger_zones:
-            home = self.frontier.home is not None and self.frontier.tile(self.frontier.home) == (site.x, site.y)
+            home = site.ruined is None and site.rank in CATACOMBS and self.frontier.home is not None and self.frontier.tile(self.frontier.home) == (site.x, site.y)
             return max(1, round(self.world.config.start_level)) if home else zone_level(self.world, site)
         # look only: writing a cell record here would mark land as calculated that nobody has seen
         cell = self.frontier.cell_of(*self.entrance(site))
@@ -73,7 +73,7 @@ class DungeonBook:
                 "bosses_slain": sum(f.boss in delve.state[f.depth].cleared for f in d.floors if f.boss is not None)
                 if delve else 0,
                 "levels": [d.recommended(f.depth) for f in d.floors],
-                "text": f"{d.name}, {theme.name}: {d.depth} floors, recommended from level {need}. {theme.omen}"}
+                "text": f"{d.name}, {theme.name}: {d.depth} floors, recommended from level {d.recommended_text(1)}. {theme.omen}"}
 
     def enter(self, site, party) -> tuple:
         """Go down. Returns (delve, notes); a dungeon visited before is as the party left it."""

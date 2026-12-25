@@ -36,7 +36,7 @@ BOSS_LEVELS_ABOVE = 2                   # a boss stands this many levels above t
 TITAN_LEVELS_ABOVE = 3                  # and more, where it fights alone
 TITAN_FADES_FROM, TITAN_FADE = 17, 0.008        # its level alone outgrows a party: from this tier it loses this share per tier
 LIEUTENANT_LEVELS, GUARD_LEVELS = 2, 1  # levels of the followers against the tier, one less down to EARLY
-DEEP_FROM, DEEP_FADE = 32, 0.015         # far down every boss loses this share per tier: the party has found its best gear by then
+DEEP_FROM, DEEP_FADE = 32, 0.025         # far down every boss loses this share per tier: the party has found its best gear by then
 EARLY = 8                               # up to this tier parties have few answers: bosses are gentler
 EARLY_MIGHT = 0.8                       # share of a boss's strength at tier 1, rising to all of it
 SWARM_LEVEL = 0.75                      # level of a swarm as a share of the tier: many grow dangerous faster than one
@@ -246,8 +246,16 @@ class Dungeon:
         with its small packs is fine at the level of its monsters, the others need a level more, and a
         floor with a boss three."""
         from ..rpg.rules import DEFAULT_RULES
+        return min(DEFAULT_RULES.max_level, self._wanted(depth))
+
+    def _wanted(self, depth: int) -> int:
         f = self.floor(depth)
-        return min(DEFAULT_RULES.max_level, f.tier + (0 if depth == 1 else 3 if f.boss is not None else 1))
+        return f.tier + (0 if depth == 1 else 3 if f.boss is not None else 1)
+
+    def recommended_text(self, depth: int) -> str:
+        """The same for a sign; "50+" where even the highest level is less than it should be."""
+        n = self.recommended(depth)
+        return f"{n}+" if self._wanted(depth) > n else str(n)
 
     @property
     def bosses(self) -> list[Pack]:
