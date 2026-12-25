@@ -354,6 +354,7 @@ class World:
         self._flora: dict[tuple[int, int], dict] = {}
         self._fauna: dict[tuple, list] = {}
         self._structures: dict[int, list] = {}
+        self._plans: dict[int, object] = {}
         self._dungeons: dict[tuple, object] = {}
         self._entrances: dict[int, tuple[int, int]] = {}
         self._site_cells: dict[tuple[int, int], list[int]] | None = None
@@ -431,6 +432,10 @@ class World:
         self._chunks[key] = chunk                          # most recently used last
         return chunk
 
+    def has_chunk(self, cx: int, cy: int) -> bool:
+        """True if ``chunk`` would answer at once."""
+        return (cx % self.config.region_width if self.config.wrap_x else cx, cy) in self._chunks
+
     def area(self, rx: int, ry: int, width: int | None = None, height: int | None = None,
              level: float | None = None, haven=None):
         """Start area of ``width x height`` region tiles with its north-west corner at (rx, ry).
@@ -475,9 +480,11 @@ class World:
         return self.languages[key]
 
     def site_plan(self, site_id: int):
-        """Floor plan of a site or ruin, computed on demand from its history."""
-        from .history.ruins import build_plan
-        return build_plan(self, self.sites[site_id])
+        """Floor plan of a site or ruin, computed on demand from its history and then kept. Do not change it."""
+        if site_id not in self._plans:
+            from .history.ruins import build_plan
+            self._plans[site_id] = build_plan(self, self.sites[site_id])
+        return self._plans[site_id]
 
     def dungeon(self, site_id: int, surface_level: int | None = None):
         """The dungeon of a ruin, vault or town, see ``worldgen.dungeon``; ``surface_level`` None = wild level."""

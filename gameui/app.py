@@ -63,7 +63,7 @@ class App:
         self.log_scroll = 0
         self.dialog: Dialog | None = None                 # a question that has to be answered first
         self.running = True
-        game.saver = self.write_save
+        game.saver, game.on_wait = self.write_save, self.draw_wait
         self.hits: list[tuple[pygame.Rect, object]] = []
         names = "dejavusans,verdana,arial,helvetica"
         self.fonts = {"small": pygame.font.SysFont(names, 13), "body": pygame.font.SysFont(names, 15),
@@ -136,6 +136,16 @@ class App:
         self.draw_actions(self.rects["actions"])
         if self.dialog is not None:
             self.draw_dialog()
+
+    def draw_wait(self, text: str) -> None:
+        """Say why the picture stands still, before a calculation that takes a second or more."""
+        area = self.map_area()
+        box = pygame.Rect(0, 0, min(340, area.w - 20), 44)
+        box.center = area.center
+        pygame.draw.rect(self.screen, PANEL, box, border_radius=6)
+        pygame.draw.rect(self.screen, ACCENT, box, 2, border_radius=6)
+        self.text(text, (box.centerx, box.y + 13), "body", TEXT, "center", max_width=box.w - 20)
+        pygame.display.flip()
 
     # ------------------------------------------------- saving, questions ----
     def ask(self, title: str, text: str, choices: list) -> None:
@@ -240,7 +250,7 @@ class App:
 
     def set_game(self, game: Game) -> None:
         self.game = game
-        game.saver = self.write_save
+        game.saver, game.on_wait = self.write_save, self.draw_wait
         self.local, self.worldmap = LocalMap(game, self.local.zoom), WorldMap(game)
         self.battleview, self.delveview = BattleView(game), DelveView(game)
         self.log_scroll = 0
@@ -274,6 +284,9 @@ class App:
             self.text(f"floor {v['depth']} of {v['floors']}, level {v['tier']}", (rect.x + 22 + used, rect.y + 6), "body", DIM,
                       max_width=max(0, rect.w - clock_w - used - 50))
             self.hits.append((area, lambda pos: g.delve_walk(*self.delveview.tile_at(pos))))
+            sign = v["stair_sign"]
+            if sign is not None:
+                self.map_note(area, sign["text"] + (" Its boss is still alive." if sign["boss"] else ""), sign["ready"])
             return
         if g.mode == "local":
             self.local.draw(self.screen, area)
@@ -294,12 +307,14 @@ class App:
         else:
             note = g.route_note()
         if note is not None:
-            words, fine = note
-            strip = pygame.Rect(area.x + 8, area.bottom - 34, area.w - 16, 26)
-            pygame.draw.rect(self.screen, PANEL, strip, border_radius=4)
-            pygame.draw.rect(self.screen, ACCENT if fine else C_HP, strip, 1, border_radius=4)
-            self.text(words, strip.move(0, 4).midtop, "body", TEXT if fine else (240, 130, 110), "center",
-                      max_width=strip.w - 12)
+            self.map_note(area, *note)
+
+    def map_note(self, area: pygame.Rect, words: str, fine: bool) -> None:
+        """A line of text along the lower edge of the map, red when it is a warning."""
+        strip = pygame.Rect(area.x + 8, area.bottom - 34, area.w - 16, 26)
+        pygame.draw.rect(self.screen, PANEL, strip, border_radius=4)
+        pygame.draw.rect(self.screen, ACCENT if fine else C_HP, strip, 1, border_radius=4)
+        self.text(words, strip.move(0, 4).midtop, "body", TEXT if fine else (240, 130, 110), "center", max_width=strip.w - 12)
 
     def draw_battle(self, rect: pygame.Rect, area: pygame.Rect) -> None:
         g, b = self.game, self.game.battle
@@ -1162,11 +1177,17 @@ class App:
 
     def run(self) -> None:
         clock = pygame.time.Clock()
+        keys = 0
         while self.running:
-            for event in pygame.event.get():
+            events = pygame.event.get()
+            for event in events:
                 self.handle(event)
             self.draw()
             pygame.display.flip()
+            pressed = any(e.type == pygame.KEYDOWN for e in events)
+            keys = keys + 1 if pressed else 0
+            if not pressed or keys % 4 == 0:              # with a key held down only now and then, so walking stays smooth
+                self.game.prepare()
             clock.tick(30)
         pygame.quit()
 
