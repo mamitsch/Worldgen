@@ -14,7 +14,7 @@ from worldgen.stages.danger import LEVELS
 from .creation import ALLOCATABLE, PARTY_SIZE
 from .party import ATTRIBUTE_NAMES, ATTRIBUTES, EQUIP_SLOTS, REALMS, SKILL_CATEGORIES
 
-TABS = ("Character", "Inventory", "Spellbook", "Skills", "Journal")
+TABS = ("Character", "Inventory", "Spellbook", "Skills", "Journal", "Quests")
 MIN_SIZE = (960, 600)
 
 BG, PANEL, PANEL_HI = (22, 20, 18), (36, 32, 28), (58, 50, 40)
@@ -65,6 +65,7 @@ class App:
         self.battleview = BattleView(game, self.retro)
         self.delveview = DelveView(game)
         self.log_scroll = 0
+        self.quest_scroll = 0                             # quests scrolled past in the quest log
         self.dialog: Dialog | None = None                 # a question that has to be answered first
         self.running = True
         self._first: Game | None = None                   # the game that ``first_save`` has dealt with
@@ -601,7 +602,8 @@ class App:
             self.paragraph("Nobody has joined yet. Create a character on the left, or take the ready-made companions.",
                            body.x, body.y, body.w, "body", DIM)
         else:
-            (self.tab_character, self.tab_inventory, self.tab_spellbook, self.tab_skills, self.tab_journal)[self.tab](body)
+            (self.tab_character, self.tab_inventory, self.tab_spellbook, self.tab_skills, self.tab_journal,
+             self.tab_quests)[self.tab](body)
         self.screen.set_clip(clip)
 
     def portrait(self, c, x: int, y: int, size: int) -> bool:
@@ -847,6 +849,36 @@ class App:
             self.text(f"{dist(s):.0f} tiles", (r.right, y), "body", TEXT, "right")
             y += 20
 
+    def tab_quests(self, r: pygame.Rect) -> None:
+        """The quests the party has taken, and where each of them stands."""
+        g = self.game
+        self.text("Quests", (r.x, r.y), "title", ACCENT)
+        self.text(f"{g.quests.finished} finished", (r.right, r.y + 3), "body", DIM, "right")
+        y = r.y + 32
+        if not g.quests.open:
+            self.paragraph("The party has no quest. Every village, town and city has a quest board, next to its inn.",
+                           r.x, y, r.w, "body", DIM)
+        self.quest_scroll = max(0, min(self.quest_scroll, len(g.quests.open) - 1))
+        for k, q in enumerate(g.quests.open[self.quest_scroll:]):
+            left = len(g.quests.open) - self.quest_scroll - k
+            if y + 80 > r.bottom:                        # the window is too small for all of them
+                self.text(f"{left} more, turn the mouse wheel", (r.right, r.bottom - 16), "small", ACCENT, "right")
+                break
+            self.text(q.title, (r.x, y), "bold", ACCENT if g.quests.ready(q, g.rpg) and q.kind != "letter" else TEXT, max_width=r.w - 190)
+            if q.can_drop and not q.done:
+                self.button(pygame.Rect(r.right - 54, y - 1, 54, 22), "Drop", lambda _pos, q=q: self.ask_drop(q))
+            hours = g.quests.hours_left(q)
+            if hours is not None:
+                self.text(f"{hours // 24} d {hours % 24} h left", (r.right - 62, y + 1), "small", DIM if hours > 48 else (240, 130, 110), "right")
+            y = self.paragraph(g.quest_state(q), r.x, y + 20, r.w, "body", TEXT)
+            y = self.paragraph(q.text, r.x, y, r.w, "small", DIM)
+            y = self.paragraph(f"Level {q.level}. Reward: {g.quests.reward(q, g.rpg)}, paid by {g.payer_name(q)[:1].lower() + g.payer_name(q)[1:] if not q.person else g.payer_name(q)}.",
+                               r.x, y, r.w, "small", DIM) + 12
+
+    def ask_drop(self, q) -> None:
+        self.ask("Give up this quest?", f"{q.title}. It does not go back on the board.",
+                 [("Give it up", pygame.K_g, lambda: self.game.drop_quest(q.id)), ("Keep it", pygame.K_k, None)])
+
     # -------------------------------------------------------------- log ----
     def draw_log(self, rect: pygame.Rect) -> None:
         self.panel(rect)
@@ -1014,8 +1046,10 @@ class App:
             pos = pygame.mouse.get_pos()
             if self.rects["log"].collidepoint(pos):
                 self.log_scroll += event.y * 2
+            elif self.rects["sheet"].collidepoint(pos) and TABS[self.tab] == "Quests":
+                self.quest_scroll = max(0, self.quest_scroll - event.y)
             elif g.town is not None or g.stone is not None:
-                self.shop_scroll = max(0, getattr(self, "shop_scroll", 0) - event.y * 3)
+                self.shop_scroll = max(0, getattr(self, "shop_scroll", 0) - event.y * (1 if g.town_service in ("quests", "people") else 3))
             elif self.rects["map"].collidepoint(pos) and g.mode == "local" and g.delve is None:
                 self.local.change_zoom(1 if event.y > 0 else -1)
         elif event.type == pygame.KEYDOWN and self.dialog is not None:
@@ -1193,25 +1227,26 @@ class App:
         side = 190
         self.text("In town", (x, y), "bold", ACCENT)
         yy = y + 24
-        keep = g.keep
+        stone, keep = g.stone_here(), g.keep
         places = ([("keep", "The walls", {"warned": "A host is coming", "siege": "Under attack", "fallen": "Fallen"}.get(
-            keep["state"], f"Standing {keep['standing']}: {keep['word']}"))] if keep else []) + [("inn", town.inn.name, "Inn")] + [(sh.id, sh.name, sh.kind_name) for sh in town.shops]
+            keep["state"], f"Standing {keep['standing']}: {keep['word']}"))] if keep else []) + [("inn", town.inn.name, "Inn"), ("quests", "Quest board", "Work and rewards")]
+        if g.callers() or any(q.person for q in g.quests.due(town.settlement, g.rpg)):
+            places.append(("people", "People", "Somebody needs help"))
+        places += [(sh.id, sh.name, sh.kind_name) for sh in town.shops]
         if town.temple:
             places.append(("temple", town.temple.name[:1].upper() + town.temple.name[1:], "Temple"))
         if town.school:
             places.append(("school", town.school.name[:1].upper() + town.school.name[1:], "Trainers"))
-        for key, name, what in places:
-            row = pygame.Rect(x, yy, side, 38)
-            self.list_row(row, key == g.town_service, lambda _pos, key=key: setattr(g, "town_service", key))
-            self.text(name, (row.x + 6, row.y + 2), "body", TEXT, max_width=side - 10)
-            self.text(what, (row.x + 6, row.y + 20), "small", DIM)
-            yy += 40
-        stone = g.stone_here()
         if stone is not None:
-            row = pygame.Rect(x, yy, side, 38)
-            self.list_row(row, g.town_service == "stone", lambda _pos: g.open_stone())
-            self.text("Waystone", (row.x + 6, row.y + 2), "body", TEXT)
-            self.text("Save the game, travel", (row.x + 6, row.y + 20), "small", DIM)
+            places.append(("stone", "Waystone", "Save the game, travel"))
+        step = min(40, (area.bottom - yy - 4) // len(places))              # a city has many, a small window little room
+        due = {"people" if q.person else "quests" for q in g.quests.due(town.settlement, g.rpg)}      # where a reward waits
+        for key, name, what in places:
+            row = pygame.Rect(x, yy, side, step - 2)
+            self.list_row(row, key == g.town_service, lambda _pos, key=key: self.open_service(key))
+            self.text(name, (row.x + 6, row.y + step // 20), "body", ACCENT if key in due else TEXT, max_width=side - 10)
+            self.text("A reward is waiting" if key in due else what, (row.x + 6, row.y + step // 2), "small", DIM)
+            yy += step
         x2, w2 = x + side + 16, area.right - 12 - (x + side + 16)
         if keep and (g.town_service == "keep" or keep["refusal"] and g.town_service != "stone"):
             self.draw_keep(keep, pygame.Rect(x2, y, w2, area.bottom - y - 10))
@@ -1269,6 +1304,9 @@ class App:
             self.paragraph("A master opens the Grandmaster tier of a full skill, from level 12 on. Keys 1 to 6 choose the pupil.",
                            x2, yy + 4, w2, "small", DIM)
             return
+        if g.town_service in ("quests", "people"):
+            self.draw_board(town, g.town_service == "people", pygame.Rect(x2, y, w2, area.bottom - y - 10))
+            return
         if g.town_service == "stone" and stone is not None:
             self.draw_stone(stone, pygame.Rect(x2, y, w2, area.bottom - y - 10))
             return
@@ -1304,6 +1342,46 @@ class App:
                 self.text(f"{r['price']} g", (row.right - 6, row.y + 2), "body", ACCENT if r["affordable"] else (150, 70, 60),
                           "right")
             yy += rh
+
+    def open_service(self, key: str) -> None:
+        self.shop_scroll = 0
+        if key == "stone":
+            self.game.open_stone()
+        else:
+            self.game.town_service = key
+
+    def draw_board(self, town, people: bool, r: pygame.Rect) -> None:
+        """The quest board, or the people who need help: rewards to collect first, then the notices. A click takes one."""
+        g = self.game
+        self.text(f"People of {town.name}" if people else f"Quest board of {town.name}", (r.x, r.y), "bold", ACCENT, max_width=r.w - 90)
+        self.text(f"{len(g.quests.open)} taken", (r.right, r.y), "body", DIM, "right")
+        rows = [(q, True) for q in g.quests.due(town.settlement, g.rpg) if bool(q.person) == people] \
+            + [(q, False) for q in (g.callers() if people else g.notices())]
+        y = r.y + 26
+        if not rows:
+            y = self.paragraph("Nobody needs help just now." if people else "Nothing hangs here today.", r.x, y, r.w, "body", DIM)
+        small, level = self.fonts["small"].get_linesize(), g.party_level()
+        self.shop_scroll = max(0, min(getattr(self, "shop_scroll", 0), len(rows) - 1))
+        left = 0
+        for k, (q, due) in enumerate(rows[self.shop_scroll:]):
+            lines = [] if due else self.wrap(f"{q.person}: {q.text}" if people else q.text, r.w - 12, "small")
+            row = pygame.Rect(r.x, y, r.w, 25 + small * (len(lines) + 1))
+            if row.bottom > r.bottom - small and k:
+                left = len(rows) - self.shop_scroll - k
+                break
+            self.list_row(row, due, lambda _pos, q=q, due=due: (g.claim_quest if due else g.take_quest)(q.id))
+            self.text(q.title, (row.x + 6, row.y + 3), "bold", ACCENT if due else TEXT, max_width=r.w - 90)
+            if due:
+                self.text("collect", (row.right - 6, row.y + 3), "body", ACCENT, "right")
+            else:
+                self.text(f"level {q.level}", (row.right - 6, row.y + 3), "body", DIM if q.level <= level + 2 else (240, 130, 110), "right")
+            for i, line in enumerate(lines):
+                self.text(line, (row.x + 6, row.y + 22 + i * small), "small", DIM)
+            self.text(g.quests.reward(q, g.rpg), (row.x + 6, row.bottom - small - 2), "small", ACCENT, max_width=r.w - 12)
+            y = row.bottom + 4
+        days = g.quests.days_left
+        self.text(f"{left} more, turn the mouse wheel." if left else "" if people else f"New notices in {days} day{'s' if days != 1 else ''}.",
+                  (r.x, min(y, r.bottom - small)), "small", DIM)
 
     def draw_keep(self, keep: dict, r: pygame.Rect) -> None:
         """The yard of a stronghold: how things stand, what the party owes, and the way onto the walls."""

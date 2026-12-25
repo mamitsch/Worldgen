@@ -107,7 +107,7 @@ python -m gameui --screenshot bild.png --tab 1    # ein Bild rendern, ohne Bilds
 ```
 
 Links die Karte von oben (Umgebung der Gruppe, mit `M` die Weltkarte), rechts die Gruppe mit den Reitern
-Character, Inventory, Spellbook, Skills und Journal, unten Protokoll und Aktionsleiste. Bewegen mit
+Character, Inventory, Spellbook, Skills, Journal und Quests, unten Protokoll und Aktionsleiste. Bewegen mit
 Pfeiltasten oder WASD, `1` bis `6` wählt die Figur, `Tab` den Reiter, Klick auf die Karte sieht nach.
 
 | Datei | Inhalt |
@@ -248,6 +248,48 @@ if night.ambush:                            # Überfall: night.ambush.creatures,
 - **Tod und Niederlage.** Kleinstädte und Städte haben einen Tempel: `town.temple.listing(party)` nennt die Toten mit Preis (bis Stufe 5 40 Gold je Stufe, darüber 100 je Stufe), `town.temple.raise_dead(party, figur)` erweckt sie mit halben Trefferpunkten. Wer den Preis nicht zahlen kann, bekommt alle drei Tage einen Toten für das ganze restliche Gold zurück (`charity` in der Liste). Das Spiel endet, wenn die ganze Gruppe fällt (siehe Spiel-UI); die mildere Regel `defeat` bleibt als Baustein erhalten, die UI nutzt sie nicht: `defeat(party, book, tile=(tx, ty))` bringt die Gruppe in die zuletzt besuchte Siedlung (`book.visit(town)` bei jedem Betreten aufrufen, sonst die nächstgelegene) und nimmt die Hälfte des Goldes. Wer schon vor dem verlorenen Kampf tot war, bleibt tot und braucht den Tempel; `result.tile` sagt, wohin. Danach bleibt ein Lager 24 Stunden ungestört, und der Stall ist gratis. Jede Rückkehr aus dem Tod kostet wie in Wizardry einen Punkt Vitalität. Zahlen in `TempleRules`.
 - **Gemeinsames Gold.** `shop.listing(figur, party)` rechnet `affordable` mit dem Gold der ganzen Gruppe; `needs_pool` heißt, dass andere mitzahlen müssen. Der Beleg nennt in `shares` und im Text, wer wie viel gegeben hat.
 - **Siedlungen.** `services_for` richtet sich nach `Site.rank` und setzt Gasthaus und Läden in die Gebäude aus `worldgen.layout.service_buildings`. Dazu gehört ein Wegstein, siehe nächster Abschnitt.
+
+## Aufträge
+
+Jedes Dorf, jede Kleinstadt und jede Großstadt hat ein Questboard (`worldgen/quests.py`): im Dorf 3 Aushänge, in der
+Kleinstadt 4, in der Großstadt 6. In der Stadtansicht steht es als `Quest board`, ein Klick nimmt einen Aushang an. Der Reiter
+`Quests` zeigt angenommene Aufträge mit Richtung, Stand und Frist, die Karten markieren Ziele mit einem Ausrufezeichen.
+
+```python
+from worldgen.quests import QuestBook
+
+quests = QuestBook(world, dungeons, clock)      # dungeons: DungeonBook; im Spiel Game.quests
+quests.board(site, party)                       # Aushänge, für die Stufe der Gruppe geschrieben, eine Woche lang gleich
+quests.people(site, party)                      # wer im Ort diese Woche Hilfe sucht, oft niemand
+quests.take(q.id); quests.drop(q.id)            # annehmen (höchstens 8 zugleich), aufgeben
+quests.claim(q.id, site, party)                 # Belohnung am Board abholen
+quests.give("defend", site, id="defend:12:1", title="...", text="...", level=12, gold=500, xp=9000,
+            deadline=clock.minutes + 4320, can_drop=False, data={})      # Auftrag ohne Board, auch mit eigener Art
+quests.finish(id, party); quests.fail(id)       # sofort bezahlt; verloren
+quests.subscribe(lambda q, was: ...)            # "taken", "done", "paid", "failed", "dropped"
+```
+
+| Art | Aufgabe |
+| --- | --- |
+| `hunt` | ein Monster mit eigenem Namen und sein Gefolge in seinem Bau erschlagen, eine Stufe über dem Land |
+| `cull` | eine Anzahl beliebiger Monster in einer Weltkachel und den acht darum erschlagen, nicht in Dungeons |
+| `clear` | den nächsten unbesiegten Boss eines Dungeons besiegen |
+| `letter` | einen Brief in eine andere Siedlung bringen, bezahlt wird dort |
+| `fetch` | Monsterteile abliefern (Felle, Giftdrüsen ...), egal woher sie stammen; `Sell all trophies` behält sie zurück |
+| `relic` | einen Gegenstand aus einer Truhe eines Dungeons holen; ist der Boss darunter tot, liegt er in dessen Hort |
+| `stray` | nur von Leuten: ein entlaufenes Tier finden, oft in Bedrängnis |
+| `rescue` | nur von Leuten: eine verschollene Gruppe in einem Dungeon finden und hinausführen |
+
+- **Leute.** Besondere Aufträge hängen nicht am Board. Sucht jemand Hilfe, zeigt die Stadtansicht die Zeile `People`; dort
+  gibt es verlorene Tiere, verschollene Gruppen und Jagden aus persönlichen Gründen. Bezahlt wird bei derselben Person.
+
+- **Ziele.** Alle liegen zu Fuß erreichbar im Umkreis von 25 Kacheln. Bevorzugt wird, was nahe liegt und zur Stufe der Gruppe
+  passt; keine zwei Boards schicken in dieselbe Jagd oder denselben Dungeon.
+- **Belohnung.** Gold und Erfahrung nach der Stufe des Auftrags, bei Dungeons immer und bei Jagden manchmal ein Gegenstand.
+  Die Erfahrung teilen sich die Lebenden wie nach einem Kampf, kleine Gruppen steigen also schneller auf.
+- **Fristen.** Ein Teil der Jagden, Säuberungen und Briefe eilt und zahlt dafür die Hälfte mehr Gold. Die Frist beginnt mit
+  der Annahme und richtet sich nach der Entfernung. Dungeons eilen nie. Was getan ist, verfällt nicht mehr.
+- Alle Zahlen stehen in `QuestRules`. Boards und Aufträge stehen im Spielstand; ältere Stände beginnen ohne Aufträge.
 
 ## Neue Zellen erkunden und Wegsteine
 
@@ -468,6 +510,7 @@ Plattengrenzen, Ozeane mit Schelf und Tiefsee).
 | `worldgen/data/flora.py` | Pflanzenarten der Biome und der drei Höhlenebenen |
 | `worldgen/data/races.py` | Völker aus Dwarf Fortress und Wizardry |
 | `worldgen/dungeon/` | Dungeons unter Ruinen, Gewölben und Städten: Ebenen, Begegnungen, Fallen, Truhen, Brunnen, Erkundung |
+| `worldgen/quests.py` | Questboards: Aufträge aus Land, Dungeons und Siedlungen, Fristen, Belohnungen |
 | `worldgen/sim/life.py` | Lebenssimulation der aktiven Zellen: zellulärer Automat (Futter, Witterung), wandernde Tiere und Monster |
 | `worldgen/data/behavior.py` | Verhalten je Kreaturenart: Streifradius, Unruhe, Nahrung, Verhalten gegenüber der Gruppe |
 

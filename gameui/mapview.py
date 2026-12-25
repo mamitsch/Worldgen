@@ -241,6 +241,14 @@ class LocalMap:
             stone = game.stones.in_tile(tx, ty) if 0 <= ty < game.cfg.height else None
             if stone is not None:
                 draw_waystone(screen, spot(*stone.position), stone.id in game.stones.touched)
+            for q in game.quests.dens((tx, ty)):
+                box = spot(*game.quests.den_of(q))
+                pygame.draw.circle(screen, (30, 22, 18), box.center, box.w // 2)
+                pet = art.creature(q.look, box.w) if q.look else None
+                if pet is not None:
+                    screen.blit(pet, box)
+                else:
+                    draw_quest(screen, box.center, max(5, box.w // 3))
 
     def _draw_signs(self, screen: pygame.Surface, rect: pygame.Rect, ox: int, oy: int) -> None:
         """A letter on the roof of each inn, shop and temple in view."""
@@ -434,6 +442,15 @@ def draw_star(screen: pygame.Surface, c: tuple[int, int], r: int, colour) -> Non
     pygame.draw.polygon(screen, (24, 18, 10), pts, max(1, r // 6))
 
 
+def draw_quest(screen: pygame.Surface, c: tuple[int, int], r: int, done: bool = False) -> None:
+    """An exclamation mark where a quest leads; golden where a reward waits."""
+    colour = (255, 214, 92) if done else (240, 84, 60)
+    for grow, ink in ((2, (20, 14, 12)), (0, colour)):
+        w = max(2, r // 3) + grow
+        pygame.draw.rect(screen, ink, (c[0] - w, c[1] - r - grow, 2 * w, int(r * 1.25) + 2 * grow), border_radius=w)
+        pygame.draw.circle(screen, ink, (c[0], c[1] + int(r * 0.8)), w)
+
+
 def _draw_tower(screen: pygame.Surface, c: tuple[int, int], r: int, colour) -> None:
     """A battlement: the sign of a stronghold on the world map."""
     x, y, side = c[0] - r, c[1] - r, 2 * r + 1
@@ -541,6 +558,10 @@ class WorldMap:
             c = (c[0] + int(tw * 0.3), c[1] - int(th * 0.3))
             pygame.draw.polygon(screen, (16, 24, 34), [(c[0], c[1] - s - 2), (c[0] + s + 2, c[1]), (c[0], c[1] + s + 2), (c[0] - s - 2, c[1])])
             pygame.draw.polygon(screen, (110, 224, 255), [(c[0], c[1] - s), (c[0] + s, c[1]), (c[0], c[1] + s), (c[0] - s, c[1])])
+        for q in game.quests.open:
+            ready = game.quests.ready(q, game.rpg)
+            tile = (game.world.sites[q.payer].x, game.world.sites[q.payer].y) if ready else q.tile
+            draw_quest(screen, centre(*tile), max(6, int(tw * 0.5)), ready)
         if game.world_cursor is not None:
             tx, ty = game.world_cursor
             pygame.draw.rect(screen, (250, 240, 200), (int(r.x + tx * tw) - 1, int(r.y + ty * th) - 1, int(tw) + 3, int(th) + 3), 2)

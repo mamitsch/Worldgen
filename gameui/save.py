@@ -1,7 +1,7 @@
 """Save games: one file per party, compressed JSON.
 
 Stored is only what play has changed: the party, the clock, the creatures, the calculated cells, the shops,
-the waystones and the dungeons. The land itself comes from the seed again, so a save fits the world it was made in
+the waystones, the dungeons and the quests. The land itself comes from the seed again, so a save fits the world it was made in
 and is refused for any other.
 
 A party has one save, written at waystones. Leaving the game anywhere else writes a second one beside it, the
@@ -171,6 +171,7 @@ def to_dict(game: Game) -> dict:
             "game": {k: getattr(game, k) for k in _PLAIN}, "gathered": sorted(game.gathered),
             "services": game.book.to_dict(), "sim": game.sim.state(), "frontier": game.frontier.to_dict(),
             "stones": game.stones.to_dict(), "keeps": game.keeps.to_dict(), "dungeons": game.dungeons.to_dict(),
+            "quests": game.quests.to_dict(),
             "delve": game._delve_site.id if game.delve is not None else None}
 
 
@@ -244,8 +245,10 @@ def restore(data: dict, world: World) -> Game:
     else:                                                    # from before the waystones: city portals, by site
         found = [(g.stones.of(int(k)), v) for k, v in data["portals"]["attuned"].items()]
         g.stones.load({"touched": {stone.id: when or 0 for stone, when in found if stone is not None}})
-    g.keeps.load(data.get("keeps", {}))                      # nothing in saves from before the strongholds
     g.dungeons.load(data["dungeons"], party)
+    if "quests" in data:                                     # older saves have none
+        g.quests.load(data["quests"])
+    g.keeps.load(data.get("keeps", {}))                      # nothing in saves from before the strongholds
     for k in _PLAIN:
         setattr(g, k, data["game"][k])
     g.gathered = {tuple(p) for p in data["gathered"]}
