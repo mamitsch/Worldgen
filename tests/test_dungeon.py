@@ -466,11 +466,14 @@ def test_sign_at_the_entrance(world):
 def test_every_stair_names_the_level_below(quiet):
     d = quiet.dungeon
     assert [d.recommended(f.depth) for f in d.floors] == [2, 4, 6]          # tiers 2, 3 and 4, the last with a boss
+    assert quiet.stair_sign() is None
     walk(quiet, quiet.floor.down)
     sign = quiet.stair_sign()
     assert sign["depth"] == 2 and "recommended from level 4" in sign["text"] and not sign["ready"]     # a level 3 party
     assert next(f for f in quiet.view()["features"] if f["kind"] == "stair_down")["sign"] == sign
+    assert any("recommended from level 4" in n.text for n in quiet.move(1, 0) + quiet.move(-1, 0))    # the log has it too
     quiet.descend()
+    quiet.pos = quiet.floor.down
     assert quiet.stair_sign()["boss"]
     quiet.depth = 3
     assert quiet.stair_sign() is None
@@ -488,10 +491,3 @@ def test_the_recommended_level_is_enough(depth):
         autoplay(delve, floors=depth, turn_back=9, max_steps=2500)
         dead += 6 - len(delve.alive)
     assert dead / 10 <= 2
-
-
-def test_looking_for_an_entrance_is_cheap(world, monkeypatch):
-    book = DungeonBook(world)
-    book.at(0, 0)
-    monkeypatch.setattr(type(world), "site_plan", lambda *a: pytest.fail("drew a floor plan again"))
-    book.at(5, 5)

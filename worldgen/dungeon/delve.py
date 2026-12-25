@@ -205,14 +205,18 @@ class Delve:
             if at and at in st.seen:
                 feats.append({"kind": kind, "x": at[0], "y": at[1]})
                 if kind == "stair_down":
-                    feats[-1]["sign"] = self.stair_sign()
+                    feats[-1]["sign"] = self._sign_below()
         return {"dungeon": self.dungeon.name, "depth": self.depth, "floors": self.dungeon.depth, "tier": f.tier,
                 "position": self.pos, "size": f.size,
                 "map": ["".join(self.tile_shown(x, y) for x in range(f.size)) for y in range(f.size)],
-                "features": feats, "actions": self.actions(), "spells": self.spells(), "floating": self.floating, "in_fight": self.fight is not None,
+                "features": feats, "actions": self.actions(), "spells": self.spells(), "stair_sign": self.stair_sign(), "floating": self.floating, "in_fight": self.fight is not None,
                 "boss_slain": f.boss is not None and f.boss in st.cleared}
 
     def stair_sign(self) -> dict | None:
+        """The sign of the stair down the party stands on; None anywhere else. See ``_sign_below``."""
+        return self._sign_below() if self.pos == self.floor.down else None
+
+    def _sign_below(self) -> dict | None:
         """What waits below the stair down of this floor, or None on the last floor: depth, recommended
         level, whether the party is ``ready`` for it, whether a boss still blocks the stair, and a text."""
         f = self.floor

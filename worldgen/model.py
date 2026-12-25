@@ -354,7 +354,6 @@ class World:
         self._structures: dict[int, list] = {}
         self._dungeons: dict[tuple, object] = {}
         self._entrances: dict[int, tuple[int, int]] = {}
-        self._centres: dict[int, tuple[int, int]] = {}
         self._site_cells: dict[tuple[int, int], list[int]] | None = None
 
     # ------------------------------------------------------------ views ----

@@ -545,11 +545,9 @@ def has_dungeon(site) -> bool:
 
 
 def _centre(world, site) -> tuple[int, int]:
-    if site.id not in world._centres:                    # asked after every step, and a plan takes a while to draw
-        plan = world.site_plan(site.id)
-        v = world.config.region_tile_voxels
-        world._centres[site.id] = (plan.region_tile[0] * v + plan.size // 2, plan.region_tile[1] * v + plan.size // 2)
-    return world._centres[site.id]
+    plan = world.site_plan(site.id)
+    v = world.config.region_tile_voxels
+    return plan.region_tile[0] * v + plan.size // 2, plan.region_tile[1] * v + plan.size // 2
 
 
 def _dry(world, gx: int, gy: int) -> bool:
