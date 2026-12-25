@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 import pygame
 
 from .game import Action, Game, default_actions, delve_actions, direction, nice, road_actions
-from . import combat, save
+from . import art, combat, save
 from .mapview import TIER_COLOUR, BattleView, DelveView, LocalMap, WorldMap, creature_colour
 from worldgen import generate_world, rpg
 from worldgen.stages.danger import LEVELS
@@ -59,9 +59,10 @@ class App:
         self.game = game
         self.actions = actions if actions is not None else default_actions()
         self.tab = 0
-        self.local = LocalMap(game)
-        self.worldmap = WorldMap(game)
-        self.battleview = BattleView(game)
+        self.retro = save.settings().get("retro", True)   # pictures instead of plain shapes
+        self.local = LocalMap(game, retro=self.retro)
+        self.worldmap = WorldMap(game, self.retro)
+        self.battleview = BattleView(game, self.retro)
         self.delveview = DelveView(game)
         self.log_scroll = 0
         self.dialog: Dialog | None = None                 # a question that has to be answered first
@@ -304,10 +305,21 @@ class App:
     def set_game(self, game: Game) -> None:
         self.game = game
         game.on_wait = self.draw_wait
-        self.local, self.worldmap = LocalMap(game, self.local.zoom), WorldMap(game)
-        self.battleview, self.delveview = BattleView(game), DelveView(game)
+        self.local, self.worldmap = LocalMap(game, self.local.zoom, self.retro), WorldMap(game, self.retro)
+        self.battleview, self.delveview = BattleView(game, self.retro), DelveView(game)
         self.log_scroll = 0
         self._load_error = ""
+
+    def toggle_retro(self) -> None:
+        """Between the pictures and the plain shapes of the first version. The choice is kept for the next start."""
+        self.retro = not self.retro
+        self.local.set_retro(self.retro)
+        self.worldmap.retro = self.battleview.retro = self.retro
+        save.keep_setting("retro", self.retro)
+
+    def icon(self, image: pygame.Surface | None, x: int, y: int) -> None:
+        if image is not None:
+            self.screen.blit(image, (x, y))
 
     # -------------------------------------------------------------- map ----
     def map_area(self) -> pygame.Rect:
@@ -567,12 +579,15 @@ class App:
             pygame.draw.rect(self.screen, PANEL_HI if active else BG, cell, border_radius=4)
             pygame.draw.rect(self.screen, ACCENT if active else BORDER, cell, 1, border_radius=4)
             self.text(f"{i + 1} {c.name}", (cell.x + 6, cell.y + 4), "bold", TEXT if c.alive else DIM, max_width=cell.w - 10)
+            side = 34 if self.retro and self.portrait(c, cell.x + 2, cell.y + 22, 32) else 0
             order = g.battle.orders.get(i) if g.battle is not None else None
             note = order[0] if order else "Level up!" if c.owes_choices and g.creation is None else f"{c.race} {c.profession}"
-            self.text(note, (cell.x + 6, cell.y + 22), "small", DIM if note.startswith(c.race) else ACCENT,
-                      max_width=cell.w - 10)
-            self.bar(pygame.Rect(cell.x + 6, cell.y + 40, cell.w - 12, 6), c.hp, c.hp_max, C_HP)
-            self.bar(pygame.Rect(cell.x + 6, cell.y + 48, cell.w - 12, 5), c.stamina, c.stamina_max, C_STAMINA)
+            if side and note.startswith(c.race):
+                note = c.profession                       # the race can be seen
+            self.text(note, (cell.x + 6 + side, cell.y + 22), "small", DIM if note in (c.profession, f"{c.race} {c.profession}") else ACCENT,
+                      max_width=cell.w - 10 - side)
+            self.bar(pygame.Rect(cell.x + 6 + side, cell.y + 40, cell.w - 12 - side, 6), c.hp, c.hp_max, C_HP)
+            self.bar(pygame.Rect(cell.x + 6 + side, cell.y + 48, cell.w - 12 - side, 5), c.stamina, c.stamina_max, C_STAMINA)
             self.hits.append((cell, lambda _pos, i=i: self.select_character(i)))
         y = rect.y + pad + 58 + pad
         tab_w = (rect.w - pad * 2) // len(TABS)
@@ -588,6 +603,14 @@ class App:
         else:
             (self.tab_character, self.tab_inventory, self.tab_spellbook, self.tab_skills, self.tab_journal)[self.tab](body)
         self.screen.set_clip(clip)
+
+    def portrait(self, c, x: int, y: int, size: int) -> bool:
+        """The figure of a character, grey when dead."""
+        image = art.figure(c.look, size) if c.look else None
+        if image is None:
+            return False
+        self.screen.blit(image if c.alive else pygame.transform.grayscale(image), (x, y))
+        return True
 
     def select_character(self, i: int) -> None:
         b = self.game.battle
@@ -609,9 +632,10 @@ class App:
         self.text(c.name, (r.x, r.y), "title", ACCENT)
         self.text(f"Level {c.level} {c.race} {c.profession}", (r.right, r.y + 3), "body", TEXT, "right")
         y = r.y + 30
+        side = 72 if self.retro and self.portrait(c, r.x, y - 2, 64) else 0
         for label, v, m, colour in (("Hit points", c.hp, c.hp_max, C_HP), ("Stamina", c.stamina, c.stamina_max, C_STAMINA),
                                     ("Experience", c.xp, c.xp_next, C_XP)):
-            self.stat_bar(label, v, m, r.x, y, r.w, colour)
+            self.stat_bar(label, v, m, r.x + side, y, r.w - side, colour)
             y += 22
         y += 8
         col = (r.w - 24) // 2
@@ -680,7 +704,9 @@ class App:
             if item.equipped or item.loaded:
                 self.text("E" if item.equipped else "L", (r.x + 8, y + 2), "bold", ACCENT)
             colour = C_CURSED if item.cursed else C_MAGIC if item.magical else TEXT if item.can_use else DIM
-            self.text(item.name, (r.x + 30, y + 2), "body", colour, max_width=r.w - 240)
+            if self.retro:
+                self.icon(art.item(item.key, item.kind, item.name, 22), r.x + 26, y)
+            self.text(item.name, (r.x + (54 if self.retro else 30), y + 2), "body", colour, max_width=r.w - 264)
             self.text(item.kind, (r.right - 190, y + 2), "body", DIM)
             self.text(str(item.qty), (r.right - 80, y + 2), "body", TEXT, "right")
             self.text(f"{item.weight * item.qty:.1f}", (r.right - 6, y + 2), "body", TEXT, "right")
@@ -688,6 +714,9 @@ class App:
         item = c.inventory[g.selected_item]
         y += 10
         pygame.draw.line(self.screen, BORDER, (r.x, y), (r.right, y))
+        if self.retro:                                    # the chosen piece at double size, the words beside it
+            self.icon(art.item(item.key, item.kind, item.name, 64), r.x, y + 6)
+            r = pygame.Rect(r.x + 76, r.y, r.w - 76, r.h)
         y = self.paragraph(item.description or "Nothing special.", r.x, y + 8, r.w)
         hint = "Use (U) loads it." if item.kind == "ammo" else \
             ("Use (U) puts it away." if item.equipped else "Use (U) equips it.") if item.slot else \
@@ -792,7 +821,10 @@ class App:
             self.text("none", (r.x, y), "body", DIM)
             y += 20
         for species, (d, dx, dy, c) in list(seen.items())[:5]:
-            pygame.draw.circle(self.screen, creature_colour(c), (r.x + 6, y + 9), 5)
+            if self.retro:
+                self.icon(art.creature(c.species, 20), r.x - 4, y - 1)
+            else:
+                pygame.draw.circle(self.screen, creature_colour(c), (r.x + 6, y + 9), 5)
             self.text(nice(species), (r.x + 18, y), "body", TEXT, max_width=r.w - 280)
             self.text(f"{nice(c.kind)}, level {c.level}", (r.right - 250, y), "body", DIM, max_width=150)
             self.text(f"{d:.0f} {direction(dx, dy)}" if d >= 1 else "here", (r.right, y), "body", TEXT, "right")
@@ -929,7 +961,7 @@ class App:
         self.button(pygame.Rect(zx, inner.y + bh + 6, zoom_w, bh), "−", lambda _pos: self.local.change_zoom(-1), hint="zoom")
         y = inner.y + rows * (bh + 6) + 2
         if y + 16 <= inner.bottom:
-            self.text("Arrows/WASD move · 1-6 character · Tab sheet · F9 load",
+            self.text("Arrows/WASD move · 1-6 character · Tab sheet · F6 look · F9 load",
                       (x0, y), "small", DIM, max_width=inner.right - x0)
         if y + 34 <= inner.bottom:
             self.text(f"Supplies for camping: {g.supplies_text()}", (x0, y + 18), "small", TEXT, max_width=inner.right - x0)
@@ -992,6 +1024,8 @@ class App:
             self.save_here()
         elif event.type == pygame.KEYDOWN and event.key == pygame.K_F9:
             self.ask_load()
+        elif event.type == pygame.KEYDOWN and event.key == pygame.K_F6:
+            self.toggle_retro()
         elif event.type == pygame.KEYDOWN:
             if event.key == pygame.K_ESCAPE and g.town is not None:
                 g.leave_town()
@@ -1249,6 +1283,9 @@ class App:
         for r in rows[self.shop_scroll:self.shop_scroll + fit]:
             row = pygame.Rect(x2, yy, w2, rh - 1)
             self.list_row(row, False, lambda _pos, key=r["key"]: g.trade(key))
+            if self.retro:
+                self.icon(art.item(r["key"], r["kind"], r["name"], 20), row.x + 4, row.y)
+                row = pygame.Rect(row.x + 24, row.y, row.w - 24, row.h)
             if g.town_selling:
                 self.text(r["name"], (row.x + 6, row.y + 2), "body", TEXT, max_width=w2 - 150)
                 self.text(f"x{r['held']}", (row.right - 90, row.y + 2), "body", DIM, "right")

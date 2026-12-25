@@ -109,6 +109,7 @@ class Character:
     path_waits: bool = False        # may be chosen now, in a temple
     higher_dao: str | None = None   # what element and path have become
     higher_hint: str = ""           # what they can become, or what it does once it is there
+    look: tuple = ()                # keys of race, sex and profession, for the picture
 
     @property
     def alive(self) -> bool:
@@ -162,7 +163,8 @@ def view(ch: "rpg.Character", extra: list[Item] | None = None) -> Character:
          for a in s["attacks"]],
         ammo, s["skill_points"], s["spell_picks"], s["can_level_up"], tuple(s["roots"]), s["element"], s["path"],
         s["element_waits"], s["path_waits"], h["name"] if h and h["open"] else None,
-        "" if not h else f"Dao of {h['name']}: {h['text']}" + ("." if h["open"] else ", once a skill of the path is Legendary."))
+        "" if not h else f"Dao of {h['name']}: {h['text']}" + ("." if h["open"] else ", once a skill of the path is Legendary."),
+        (s["race"], s["sex"], s["class"]))
 
 
 def describe_item(it) -> str:
