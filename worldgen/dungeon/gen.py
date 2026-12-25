@@ -36,6 +36,8 @@ CATACOMBS = ("city", "town", "village")      # living places (Site.rank) with th
 ENTRANCE_SEARCH = 90                  # voxels around the middle of a site in which the entrance may lie
 ENCOUNTER_KINDS = ((STANDARD, 55), (HORDE, 30), (UNIQUE, 15))
 ROOM_ENCOUNTER_CHANCE = 0.6
+FIRST_FLOOR_PACKS = 0.6               # packs of the first floor have this share of the usual heads; levels stay
+MIN_HORDE = 3
 MAX_UNIQUES_PER_FLOOR = 1
 
 # what lives in dungeons at all (fauna kinds); every cave dweller counts as well
@@ -225,11 +227,17 @@ class Dungeon:
         return self.floors[depth - 1]
 
     @property
+    def recommended_level(self) -> int:
+        """Party level for the first floor: the level of its monsters."""
+        return self.floors[0].tier
+
+    @property
     def bosses(self) -> list[Pack]:
         return [f.packs[f.boss] for f in self.floors if f.boss is not None]
 
     def summary(self) -> dict:
-        return {"name": self.name, "theme": self.theme, "surface_level": self.surface_level, "floors": self.depth,
+        return {"name": self.name, "theme": self.theme, "surface_level": self.surface_level,
+                "recommended_level": self.recommended_level, "floors": self.depth,
                 "site_id": self.site_id, "entrance": self.entrance,
                 "levels": [{"depth": f.depth, "tier": f.tier, "rooms": len(f.rooms), "traps": len(f.traps),
                             "chests": len(f.chests), "fountains": len(f.fountains),
@@ -263,19 +271,20 @@ def unique_name(rng, species_key: str) -> str:
     return f"{name} {rng.choice(_EPITHETS)}, {species_key.replace('_', ' ')}"
 
 
-def make_pack(rng, pid: int, room: int, kind: str, tier: int, theme: str) -> Pack:
-    """An encounter of one of the three kinds (or a boss) for a floor of the given tier."""
+def make_pack(rng, pid: int, room: int, kind: str, tier: int, theme: str, size: float = 1.0) -> Pack:
+    """An encounter of one of the three kinds (or a boss) for a floor of the given tier.
+    ``size`` scales the number of ordinary monsters; a horde keeps at least ``MIN_HORDE``."""
     tier = max(1, tier)
     if kind == HORDE and tier < 2:
         kind = STANDARD                                  # nothing is lower than level 1
     if kind == STANDARD:
         s = _species(rng, tier - 2, tier, theme)
-        return Pack(pid, room, kind, [(s.key, tier, rng.randint(s.group[0], min(s.group[1], 6)))])
+        return Pack(pid, room, kind, [(s.key, tier, max(1, round(size * rng.randint(s.group[0], min(s.group[1], 6)))))])
     if kind == HORDE:
         s = _species(rng, tier - 4, tier - 1, theme)
         level = min(s.level, tier - 1)
         base = rng.randint(s.group[0], min(s.group[1], 6))
-        return Pack(pid, room, kind, [(s.key, level, min(9, base + 2 + base // 2))])
+        return Pack(pid, room, kind, [(s.key, level, max(MIN_HORDE, round(size * min(9, base + 2 + base // 2))))])
     if kind == UNIQUE:
         s = _species(rng, tier - 1, tier + 1, theme, solo=True)
         return Pack(pid, room, kind, [(s.key, tier + 1, 1)], unique_name(rng, s.key))
@@ -438,6 +447,7 @@ def build_floor(seed, depth: int, tier: int, theme: str, last: bool, size: int =
     # monsters: the three kinds of encounter, one boss on every third floor
     pid = 0
     uniques = 0
+    heads = FIRST_FLOOR_PACKS if depth == 1 else 1.0
     if boss_floor:
         far.kind = "boss"
         floor.boss = far.id
@@ -452,10 +462,10 @@ def build_floor(seed, depth: int, tier: int, theme: str, last: bool, size: int =
         kinds = [(k, w) for k, w in ENCOUNTER_KINDS if k != UNIQUE or uniques < MAX_UNIQUES_PER_FLOOR]
         kind = rng.choices([k for k, _ in kinds], [w for _, w in kinds])[0]
         uniques += kind == UNIQUE
-        floor.packs[r.id] = make_pack(rng, pid, r.id, kind, tier, theme)
+        floor.packs[r.id] = make_pack(rng, pid, r.id, kind, tier, theme, heads)
         pid += 1
     for i in range(3):
-        floor.wandering.append(make_pack(rng, 100 + i, -1, HORDE if i == 2 else STANDARD, tier, theme))
+        floor.wandering.append(make_pack(rng, 100 + i, -1, HORDE if i == 2 else STANDARD, tier, theme, heads))
     # treasure: vaults and secret rooms always, guarded rooms often
     for r in rooms[1:]:
         if r.kind == "vault":

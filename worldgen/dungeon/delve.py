@@ -12,9 +12,11 @@ dungeon itself never changes. A user interface calls the methods and shows the
     delve.actions()                          # what can be done here: "search", "drink", "open chest" ...
     delve.do("search")
 
-Finding things uses the skills of Wizardry: Scouting notices traps and secret
-doors, Skulduggery disarms traps and picks locks, the strongest arm forces a
-lock, Climbing saves from a pit.
+Finding things uses the skills of Wizardry: Scouting notices floor traps and secret
+doors (a thief's Skulduggery notices the traps as well), Skulduggery inspects and
+disarms traps and picks locks, the strongest arm forces a lock, Climbing saves from a
+pit. ``odds`` tells the chances of every member. The spells of Wizardry help a party
+without a thief: Knock-Knock, Divine Trap, Detect Secret and Levitate (``cast``).
 """
 from __future__ import annotations
 
@@ -27,7 +29,10 @@ from ..rpg import rules as R
 from ..rpg.combat import Encounter
 from ..rpg.loot import Loot, hand_out, stack_name, treasure_chest
 from ..rpg.monsters import MonsterTemplate
+from ..rpg.magic import cast_outside_combat, use_item_outside_combat
 from ..rpg.rules import Dice, clamp
+from ..rpg.skills import SKILL_BY_KEY
+from ..rpg.spells import spell as get_spell
 from .gen import (BOSS, CHEST_TRAPS, DOOR, FLOOR, FLOOR_TRAPS, FOUNTAINS, HORDE, LOCKED, PASSABLE, SECRET, STANDARD,
                   UNIQUE, WALL, Chest, Dungeon, Floor, Pack, Trap)
 
@@ -39,6 +44,13 @@ FULL_PARTY = 6                    # encounters are sized for this many; smaller 
 BOSS_HP = 1.5
 POISON_STEPS = 40                 # poison of traps and fountains wears off after this many steps or rounds
 POISON_BITE = 5                   # ... and costs a hit point every so many steps, but never the last one
+APTITUDE_PRIMARY, APTITUDE_CLASS = 25, 12    # percent: the skill is a main skill of the class / open to the class
+SKILL_OF = {"notice trap": ("scouting", "skulduggery"), "find secret": ("scouting",), "inspect chest": ("skulduggery",),
+            "disarm chest": ("skulduggery",), "disarm trap": ("skulduggery",), "pick lock": ("skulduggery",),
+            "pick door": ("skulduggery",)}
+FUMBLE_MARGIN = 40                # a disarming that fails by more than this sets the trap off
+SPELLS_BELOW = ("knock_knock", "divine_trap", "detect_secret", "levitate")
+LEVITATE_STEPS = 30               # per power level: the party floats over pits
 DIRECTIONS = {"n": (0, -1), "s": (0, 1), "e": (1, 0), "w": (-1, 0)}
 
 
@@ -64,6 +76,7 @@ class _FloorState:
     inspected: dict = field(default_factory=dict)    # chest id -> what the party believes
     sips: dict = field(default_factory=dict)         # fountain id -> sips taken
     tasted: set = field(default_factory=set)         # fountain ids whose effect is known
+    divined: set = field(default_factory=set)        # chest ids whose trap a spell has named: ``inspected`` is certain
     passed: set = field(default_factory=set)         # secret doors already walked past (one passive check each)
 
     def to_dict(self) -> dict:
@@ -134,6 +147,7 @@ class Delve:
         self.fight_pack: Pack | None = None
         self.over: str | None = None          # "left" or "defeat"
         self.steps = 0
+        self.floating = 0                     # steps left of a Levitate spell
         self._look()
 
     # ------------------------------------------------------------------ read
@@ -187,7 +201,7 @@ class Delve:
         return {"dungeon": self.dungeon.name, "depth": self.depth, "floors": self.dungeon.depth, "tier": f.tier,
                 "position": self.pos, "size": f.size,
                 "map": ["".join(self.tile_shown(x, y) for x in range(f.size)) for y in range(f.size)],
-                "features": feats, "actions": self.actions(), "in_fight": self.fight is not None,
+                "features": feats, "actions": self.actions(), "spells": self.spells(), "floating": self.floating, "in_fight": self.fight is not None,
                 "boss_slain": f.boss is not None and f.boss in st.cleared}
 
     def text(self) -> list[str]:
@@ -213,7 +227,7 @@ class Delve:
         fo = f.fountains.get(self.pos)
         if fo and st.sips.get(fo.id, 0) < fo.sips:
             out.append("drink")
-        if self._near(lambda p: p in st.known_traps and p not in st.spent_traps):
+        if self._known_near():
             out.append("disarm trap")
         if self._near(lambda p: f.tile(*p) == LOCKED and p not in st.unlocked):
             out += ["pick door", "force door"]
@@ -249,14 +263,68 @@ class Delve:
 
     def _wear_off(self) -> None:
         """A step counts like a round for spells, sleep and poison."""
+        self.floating = max(0, self.floating - 1)
         for m in self.alive:
             if m.has(R.POISONED) and self.steps % POISON_BITE == 0 and m.hp > 1:
                 m.hp -= 1
             m.tick_conditions()
 
-    def _best(self, skill: str, attribute: str | None = None):
-        alive = [m for m in self.alive if m.can_act] or self.alive
-        return max(alive, key=lambda m: (m.skill(skill), m.attr(attribute) if attribute else 0), default=None)
+    def _chance(self, m, task: str, rating: int, bonus: int = 0) -> tuple[int, str]:
+        """(percent, skill used). A point of skill is a percent; the class counts, then dexterity (or
+        intelligence for Scouting) and level. ``rating`` is the difficulty of a trap or lock, about 35 to 100."""
+        best = (-999, SKILL_OF[task][0])
+        for skill in SKILL_OF[task]:
+            learns = m.cls.may_learn(skill)
+            if not learns and skill != SKILL_OF[task][0]:
+                continue
+            apt = APTITUDE_PRIMARY if skill in m.cls.primary else APTITUDE_CLASS if learns else 0
+            v = apt + m.skill(skill) + m.attr(SKILL_BY_KEY[skill].attribute) + 2 * m.level
+            best = max(best, (v, skill))
+        return clamp(round(best[0] + bonus - 0.7 * (rating - 35)), 2, 98), best[1]
+
+    def _roll(self, m, task: str, rating: int, bonus: int = 0) -> int:
+        """Margin of an attempt: 0 or more is a success. The skill used may improve."""
+        chance, skill = self._chance(m, task, rating, bonus)
+        margin = chance - self.rng.randint(1, 100)
+        m.use_skill(skill, self.rng)
+        return margin
+
+    def _ablest(self, task: str):
+        able = [m for m in self.alive if m.can_act] or self.alive
+        return max(able, key=lambda m: self._chance(m, task, 35)[0], default=None)
+
+    def odds(self, action: str) -> list[dict]:
+        """Chance of every living member at an action from ``actions()``, best first: for the screen that
+        asks who should try. Empty for actions without a skill. It never tells whether a chest is trapped."""
+        rating = self._rating(action)
+        if rating is None:
+            return []
+        if action in ("force lock", "force door"):
+            rows = [(m.name, self._force_chance(m), "strength") for m in self.alive]
+        else:
+            bonus = SEARCH_BONUS if action == "inspect chest" else 0
+            rows = [(m.name, *self._chance(m, action, rating, bonus)) for m in self.alive]
+        return [{"who": n, "chance": c, "skill": k} for n, c, k in sorted(rows, key=lambda r: -r[1])]
+
+    def _rating(self, action: str) -> int | None:
+        c = self._chest()
+        if action in ("inspect chest", "disarm chest", "pick lock", "force lock"):
+            return c.difficulty if c else None
+        if action in ("pick door", "force door"):
+            return self._door_rating() if self._door() else None
+        if action == "disarm trap":
+            near = self._known_near()
+            return self.floor.traps[near[0]].difficulty if near else None
+        return None
+
+    def _door_rating(self) -> int:
+        return 38 + 4 * self.floor.tier
+
+    def _force_chance(self, m) -> int:
+        return clamp(4 * m.attr("str") - 3 * self.floor.tier - 15, 5, 85)
+
+    def _known_near(self) -> list:
+        return self._near(lambda p: p in self.here.known_traps and p not in self.here.spent_traps)
 
     def _save(self, m, what: str | None, tier: int, difficulty: int) -> bool:
         if what is None:
@@ -308,8 +376,8 @@ class Delve:
         trap = f.traps.get(to)
         armed = trap is not None and to not in st.spent_traps
         if armed and to not in st.known_traps:
-            scout = self._best("scouting", "int")
-            if scout and scout.skill_check("scouting", self.rng, trap.difficulty):
+            scout = self._ablest("notice trap")
+            if scout and self._roll(scout, "notice trap", trap.difficulty) >= 0:
                 st.known_traps.add(to)
                 return [Note("trap_found", f"{scout.name} stops the party: a {FLOOR_TRAPS[trap.kind][0]} ahead.",
                              {"at": to, "trap": trap.kind, "who": scout.name})]
@@ -318,7 +386,10 @@ class Delve:
         self._tick(STEP_MINUTES)
         self._wear_off()
         self._look()
-        if armed:
+        if armed and trap.kind == "pit" and self.floating > 0:
+            st.known_traps.add(to)
+            notes.append(Note("floated", "The party floats over a pit.", {"at": to}))
+        elif armed:
             notes += self._spring(trap.kind, FLOOR_TRAPS, trap.difficulty, at=to)
             if self.fight or self.over:
                 return notes
@@ -398,8 +469,8 @@ class Delve:
         f, st, notes = self.floor, self.here, []
         for p in self._near(lambda p: f.tile(*p) == SECRET and p not in st.secrets and p not in st.passed):
             st.passed.add(p)
-            scout = self._best("scouting", "int")
-            if scout and scout.skill_check("scouting", self.rng, 10 + 3 * f.tier):
+            scout = self._ablest("find secret")
+            if scout and self._roll(scout, "find secret", 45 + 4 * f.tier) >= 0:
                 st.secrets.add(p)
                 st.seen.add(p)
                 notes.append(Note("secret_found", f"{scout.name} notices a draught: a secret door!", {"at": p}))
@@ -412,17 +483,17 @@ class Delve:
             return b
         f, st, notes = self.floor, self.here, []
         self._tick(SEARCH_MINUTES)
-        scout = self._best("scouting", "int")
+        scout, eyes = self._ablest("find secret"), self._ablest("notice trap")
         for p in self._near(lambda p: f.tile(*p) == SECRET and p not in st.secrets, SEARCH_RADIUS):
-            if scout.skill_check("scouting", self.rng, 3 * f.tier - SEARCH_BONUS):
+            if self._roll(scout, "find secret", 35 + 4 * f.tier, SEARCH_BONUS) >= 0:
                 st.secrets.add(p)
                 st.seen.add(p)
                 notes.append(Note("secret_found", f"{scout.name} finds a secret door!", {"at": p}))
         for p in self._near(lambda p: p in f.traps and p not in st.known_traps and p not in st.spent_traps, SEARCH_RADIUS):
-            if scout.skill_check("scouting", self.rng, f.traps[p].difficulty - SEARCH_BONUS):
+            if self._roll(eyes, "notice trap", f.traps[p].difficulty, SEARCH_BONUS) >= 0:
                 st.known_traps.add(p)
                 st.seen.add(p)
-                notes.append(Note("trap_found", f"{scout.name} spots a {FLOOR_TRAPS[f.traps[p].kind][0]}.",
+                notes.append(Note("trap_found", f"{eyes.name} spots a {FLOOR_TRAPS[f.traps[p].kind][0]}.",
                                   {"at": p, "trap": f.traps[p].kind}))
         if self.rng.random() < WANDER_CHANCE * SEARCH_MINUTES / 2:
             return notes + self._wanderers(0.6)
@@ -476,17 +547,18 @@ class Delve:
         if b:
             return b
         f, st = self.floor, self.here
-        near = self._near(lambda p: p in st.known_traps and p not in st.spent_traps)
+        near = self._known_near()
         if not near:
             return [Note("nothing", "There is no trap in reach.")]
         at = near[0]
         trap: Trap = f.traps[at]
-        who = who or self._best("skulduggery", "dex")
+        who = who or self._ablest("disarm trap")
         self._tick(LOCK_MINUTES)
-        if who.skill_check("skulduggery", self.rng, trap.difficulty):
+        margin = self._roll(who, "disarm trap", trap.difficulty)
+        if margin >= 0:
             st.spent_traps.add(at)
             return [Note("disarmed", f"{who.name} disarms the {FLOOR_TRAPS[trap.kind][0]}.", {"at": at, "who": who.name})]
-        if self.rng.random() < 0.35:
+        if margin < -FUMBLE_MARGIN:
             return [Note("fumble", f"{who.name} slips!")] + self._spring(trap.kind, FLOOR_TRAPS, trap.difficulty, at=at)
         return [Note("failed", f"{who.name} cannot work out the mechanism.", {"at": at})]
 
@@ -502,9 +574,9 @@ class Delve:
         at = self._door()
         if at is None:
             return [Note("nothing", "There is no locked door in reach.")]
-        who = who or self._best("skulduggery", "dex")
+        who = who or self._ablest("pick door")
         self._tick(LOCK_MINUTES)
-        if who.skill_check("skulduggery", self.rng, 3 * self.floor.tier):
+        if self._roll(who, "pick door", self._door_rating()) >= 0:
             self.here.unlocked.add(at)
             return [Note("unlocked", f"{who.name} picks the lock.", {"at": at, "who": who.name})]
         return [Note("failed", f"{who.name} cannot open the lock.", {"at": at})]
@@ -519,7 +591,7 @@ class Delve:
         who = who or max(self.alive, key=lambda m: m.attr("str"))
         self._tick(STEP_MINUTES)
         who.spend_stamina(4)
-        if self.rng.randint(1, 100) <= clamp(4 * who.attr("str") - 3 * self.floor.tier - 15, 5, 85):
+        if self.rng.randint(1, 100) <= self._force_chance(who):
             self.here.unlocked.add(at)
             notes = [Note("unlocked", f"{who.name} breaks the door open.", {"at": at, "who": who.name})]
         else:
@@ -541,10 +613,10 @@ class Delve:
         c = self._chest()
         if c is None:
             return [Note("nothing", "There is no closed chest here.")]
-        who = who or self._best("skulduggery", "dex")
+        who = who or self._ablest("inspect chest")
         self._tick(STEP_MINUTES)
         armed = c.trap if c.id not in self.here.safe_chests else None
-        if who.skill_check("skulduggery", self.rng, c.difficulty - SEARCH_BONUS):
+        if c.id in self.here.divined or self._roll(who, "inspect chest", c.difficulty, SEARCH_BONUS) >= 0:
             guess = armed
         else:
             guess = self.rng.choice([None] + [k for k in CHEST_TRAPS if k != armed])
@@ -560,19 +632,20 @@ class Delve:
         c = self._chest()
         if c is None:
             return [Note("nothing", "There is no closed chest here.")]
-        who = who or self._best("skulduggery", "dex")
+        who = who or self._ablest("disarm chest")
         self._tick(LOCK_MINUTES)
         if c.id in self.here.safe_chests:
             return [Note("nothing", f"{who.name} finds nothing to disarm.")]
+        margin = self._roll(who, "disarm chest", c.difficulty)
         if not c.trap:
-            if who.skill_check("skulduggery", self.rng, c.difficulty):
+            if margin >= 0:
                 self.here.safe_chests.add(c.id)
                 return [Note("nothing", f"{who.name} is sure: there is no trap.")]
             return [Note("failed", f"{who.name} cannot disarm it.")]
-        if who.skill_check("skulduggery", self.rng, c.difficulty):
+        if margin >= 0:
             self.here.safe_chests.add(c.id)
             return [Note("disarmed", f"{who.name} disarms the {CHEST_TRAPS[c.trap][0]}.", {"who": who.name})]
-        if self.rng.random() < 0.4:
+        if margin < -FUMBLE_MARGIN:
             return [Note("fumble", f"{who.name} sets it off!")] + self._chest_trap(c, who)
         return [Note("failed", f"{who.name} cannot disarm it.")]
 
@@ -587,9 +660,9 @@ class Delve:
         c = self._chest()
         if c is None or not c.locked or c.id in self.here.open_locks:
             return [Note("nothing", "There is no lock to pick here.")]
-        who = who or self._best("skulduggery", "dex")
+        who = who or self._ablest("pick lock")
         self._tick(LOCK_MINUTES)
-        if who.skill_check("skulduggery", self.rng, c.difficulty):
+        if self._roll(who, "pick lock", c.difficulty) >= 0:
             self.here.open_locks.add(c.id)
             return [Note("unlocked", f"{who.name} picks the lock of the chest.", {"who": who.name})]
         return [Note("failed", f"{who.name} cannot open the lock.")]
@@ -605,7 +678,7 @@ class Delve:
         who = who or max(self.alive, key=lambda m: m.attr("str"))
         self._tick(STEP_MINUTES)
         who.spend_stamina(4)
-        if self.rng.randint(1, 100) > clamp(4 * who.attr("str") - 3 * self.floor.tier - 10, 5, 90):
+        if self.rng.randint(1, 100) > self._force_chance(who):
             return [Note("failed", f"{who.name} hammers at the lock. It holds.")]
         self.here.open_locks.add(c.id)
         notes = [Note("unlocked", f"{who.name} breaks the lock.", {"who": who.name})]
@@ -622,7 +695,7 @@ class Delve:
             return [Note("nothing", "There is no closed chest here.")]
         if c.locked and c.id not in self.here.open_locks:
             return [Note("locked", "The chest is locked.")]
-        who = who or self._best("skulduggery", "dex")
+        who = who or self._ablest("disarm chest")
         notes: list[Note] = []
         if c.trap and c.id not in self.here.safe_chests:
             notes += self._chest_trap(c, who)
@@ -639,6 +712,94 @@ class Delve:
         for it, n, m in got:
             notes.append(Note("item", f"{m.name} takes {stack_name(it, n)}.", {"item": it.key, "count": n, "who": m.name}))
         return notes
+
+    # ----------------------------------------------------------------- magic
+    def spells(self) -> list[dict]:
+        """Who can cast which spell of use down here right now, for a menu."""
+        if self.fight or self.over:
+            return []
+        return [{"who": m.name, "spell": s.key, "name": s.name, "power": m.max_power(s), "cost": s.cost,
+                 "useful": self._spell_helps(s.key)}
+                for m in self.alive if m.can_act for s in m.castable() if s.key in SPELLS_BELOW and m.max_power(s) > 0]
+
+    def _spell_helps(self, key: str) -> bool:
+        c = self._chest()
+        if key == "knock_knock":
+            return bool(self._door() or (c and c.locked and c.id not in self.here.open_locks))
+        if key == "divine_trap":
+            return bool(c and c.id not in self.here.safe_chests and c.id not in self.here.divined)
+        return key == "detect_secret" or self.floating == 0
+
+    def cast(self, who, spell: str, power: int = 1, target=None) -> list[Note]:
+        """Cast a spell while exploring: the four of ``SPELLS_BELOW`` act on the dungeon, healing and the
+        like on the party. Raises ``ValueError`` when the caster cannot."""
+        b = self._blocked()
+        if b:
+            return b
+        self._tick(STEP_MINUTES)
+        return self._magic(cast_outside_combat(who, get_spell(spell), power, target, self.party, self.rng), who)
+
+    def use_item(self, who, item, target=None) -> list[Note]:
+        """Use a potion, scroll or wand while exploring; one that holds a spell of ``SPELLS_BELOW`` works too."""
+        b = self._blocked()
+        if b:
+            return b
+        self._tick(STEP_MINUTES)
+        return self._magic(use_item_outside_combat(who, item, target, self.party, self.rng), who)
+
+    def _magic(self, events, who) -> list[Note]:
+        notes = []
+        for e in events:
+            if e.kind == "utility" and e.detail in SPELLS_BELOW:
+                notes += getattr(self, "_" + e.detail)(who, e.amount)
+            elif e.text:
+                notes.append(Note("magic", e.text, {"event": e.kind}))
+        return notes
+
+    def _knock_knock(self, who, power: int) -> list[Note]:
+        c, door = self._chest(), self._door()
+        chest = c is not None and c.locked and c.id not in self.here.open_locks
+        if not chest and door is None:
+            return [Note("nothing", "There is no lock in reach.")]
+        rating = c.difficulty if chest else self._door_rating()
+        if self.rng.randint(1, 100) > clamp(round(50 + 15 * power + who.level - 0.7 * (rating - 35)), 5, 98):
+            return [Note("failed", "The lock rattles, but holds.")]
+        if chest:
+            self.here.open_locks.add(c.id)
+            return [Note("unlocked", "The lock of the chest springs open.", {"who": who.name})]
+        self.here.unlocked.add(door)
+        return [Note("unlocked", "The door springs open.", {"at": door, "who": who.name})]
+
+    def _divine_trap(self, who, power: int) -> list[Note]:
+        c = self._chest()
+        if c is None:
+            return [Note("nothing", "There is no closed chest here.")]
+        if self.rng.randint(1, 100) > clamp(round(60 + 12 * power + who.level - 0.7 * (c.difficulty - 35)), 5, 98):
+            return [Note("failed", "The vision stays clouded.")]        # unlike a thief a spell never names a wrong trap
+        trap = c.trap if c.id not in self.here.safe_chests else None
+        self.here.divined.add(c.id)
+        self.here.inspected[c.id] = trap
+        return [Note("inspected", f"The spell shows a {CHEST_TRAPS[trap][0]}." if trap else "The spell shows no trap.",
+                     {"guess": trap, "who": who.name, "certain": True,
+                      "locked": c.locked and c.id not in self.here.open_locks})]
+
+    def _detect_secret(self, who, power: int) -> list[Note]:
+        """Shows every secret door and trap within reach; no roll."""
+        f, st, notes = self.floor, self.here, []
+        for p in self._near(lambda p: f.tile(*p) == SECRET and p not in st.secrets, 3 + 2 * power):
+            st.secrets.add(p)
+            st.seen.add(p)
+            notes.append(Note("secret_found", f"{who.name} senses a secret door.", {"at": p}))
+        for p in self._near(lambda p: p in f.traps and p not in st.known_traps and p not in st.spent_traps, 3 + 2 * power):
+            st.known_traps.add(p)
+            st.seen.add(p)
+            notes.append(Note("trap_found", f"{who.name} senses a {FLOOR_TRAPS[f.traps[p].kind][0]}.",
+                              {"at": p, "trap": f.traps[p].kind}))
+        return notes or [Note("nothing", "Nothing is hidden near by.")]
+
+    def _levitate(self, who, power: int) -> list[Note]:
+        self.floating = max(self.floating, LEVITATE_STEPS * power)
+        return [Note("floating", "The party rises a hand's breadth off the floor.", {"steps": self.floating})]
 
     # -------------------------------------------------------------- fountains
     def drink(self, who=None) -> list[Note]:
@@ -750,13 +911,14 @@ class Delve:
     # ---------------------------------------------------------------- saving
     def to_dict(self) -> dict:
         return {"site_id": self.dungeon.site_id, "seed": self.dungeon.seed, "depth": self.depth, "pos": list(self.pos),
-                "prev": list(self.prev), "over": self.over, "steps": self.steps,
+                "prev": list(self.prev), "over": self.over, "steps": self.steps, "floating": self.floating,
                 "floors": {str(d): s.to_dict() for d, s in self.state.items()}}
 
     def load(self, data: dict) -> "Delve":
         self.depth = data["depth"]
         self.pos, self.prev = tuple(data["pos"]), tuple(data["prev"])
         self.over, self.steps = data["over"], data["steps"]
+        self.floating = data.get("floating", 0)
         self.state = {int(d): _FloorState.from_dict(s) for d, s in data["floors"].items()}
         self.fight = self.fight_pack = None
         self.rng = py_rng("delve", self.dungeon.seed, "loaded", self.steps)
