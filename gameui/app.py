@@ -877,6 +877,7 @@ class App:
                             hint="whole party")
             self.text("Click a row to choose it. 1 to 6 picks who buys; the others chip in if needed.", (inner.x, inner.y + 96),
                       "small", DIM, max_width=inner.w)
+            self.text(f"Supplies for camping: {g.supplies_text()}.", (inner.x, inner.y + 116), "body", TEXT, max_width=inner.w)
             return
         if g.stone is not None:
             self.panel(rect)
@@ -904,7 +905,7 @@ class App:
                 b = pygame.Rect(x0 + (i % 3) * 126, inner.y + (i // 3) * 62, 120, 56)
                 self.button(b, a.label, lambda _pos, a=a: self.run_action(a), hint=a.hotkey.upper(),
                             dim=a.id == "level" and not (g.character and g.character.has_choices))
-            self.text("The party rests by the road. Heal up, then go on.", (x0, inner.y + 126), "small", DIM,
+            self.text(f"The party rests by the road. Heal up, then go on. Supplies: {g.supplies_text()}.", (x0, inner.y + 126), "small", DIM,
                       max_width=inner.right - x0)
             return
         zoom_w = 44
@@ -921,7 +922,8 @@ class App:
             dim = dim or (a.id == "town" and not g.town_in_reach)
             dim = dim or (a.id == "enter" and g.entrance_here() is None and g.stone_here() is None)
             dim = dim or (a.id == "level" and not (g.character and g.character.has_choices))
-            self.button(b, label, lambda _pos, a=a: self.run_action(a), hint=a.hotkey.upper(), dim=dim)
+            self.button(b, label, lambda _pos, a=a: self.run_action(a),
+                        hint=g.camp_hint() if a.id == "rest" else a.hotkey.upper(), dim=dim)
         zx = inner.right - zoom_w
         self.button(pygame.Rect(zx, inner.y, zoom_w, bh), "+", lambda _pos: self.local.change_zoom(1), hint="zoom")
         self.button(pygame.Rect(zx, inner.y + bh + 6, zoom_w, bh), "−", lambda _pos: self.local.change_zoom(-1), hint="zoom")
@@ -929,6 +931,8 @@ class App:
         if y + 16 <= inner.bottom:
             self.text("Arrows/WASD move · 1-6 character · Tab sheet · F9 load",
                       (x0, y), "small", DIM, max_width=inner.right - x0)
+        if y + 34 <= inner.bottom:
+            self.text(f"Supplies for camping: {g.supplies_text()}", (x0, y + 18), "small", TEXT, max_width=inner.right - x0)
 
     def draw_delve_actions(self, inner: pygame.Rect, x0: int) -> None:
         """What can be done on this spot of the dungeon."""
@@ -944,7 +948,8 @@ class App:
         if y + 16 <= inner.bottom:
             floating = g.delve.view()["floating"]
             self.text("Who should try? The best comes first, Enter picks them." if g.delve_ask is not None else
-                      f"The party floats for {floating} more steps." if floating else "Click a known tile to walk there.",
+                      f"The party floats for {floating} more steps." if floating else
+                      f"Click a known tile to walk there. Supplies: {g.supplies_text()}.",
                       (x0, y), "small", DIM, max_width=inner.right - x0)
 
     def run_action(self, action: Action) -> None:
@@ -1184,7 +1189,7 @@ class App:
                           ACCENT if room["affordable"] else (150, 70, 60), "right")
                 self.paragraph(room["description"], row.x + 6, row.y + 22, w2 - 12, "small", DIM)
                 yy += 66
-            self.paragraph("A night here is safe. Outside, Camp (R) costs nothing, heals little and may be ambushed.",
+            self.paragraph("A night here is safe and needs no supplies. Outside, Camp (R) uses one portion per head, heals little and may be ambushed. General stores sell supplies.",
                            x2, yy + 6, w2, "small", DIM)
             return
         if g.town_service == "temple":
