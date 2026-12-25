@@ -150,6 +150,11 @@ Im Kampf wechselt `Switch` (Taste `W`) die Waffe (`rpg.Equip`, kostet die Runde)
 Befehlen nennt die Munition in der Hand. Nach einem Sieg stehen Erfahrung, Gold und Fundstücke neben
 `Continue`.
 
+**Siedlungen.** Die Karte zeichnet Straßen, Gebäude, Mauern, Felder und Teiche der lebenden Orte
+(`world.structures_in`, nur Ebene 0). Gasthaus (I), Läden (G, W, A, P, F, M) und Portalhalle (O) tragen
+ein Zeichen auf dem Dach; wer hineinläuft, steht im Gasthaus oder Laden. Die Gruppe beginnt neben dem
+Gasthaus. Auf der Weltkarte richtet sich die Punktgröße nach dem Rang, Höfe und Minen sind kleine Quadrate.
+
 Alle Regeln kommen aus `worldgen.rpg` und `worldgen.play`; die UI würfelt nichts selbst. `Use` legt Ausrüstung an oder ab und verbraucht Tränke und Schriftrollen, auch außerhalb des Kampfs. Gesammelte Pflanzen liegen vorerst nur im Gepäck der Gruppe. Neue Aktionen kommen in `default_actions()`.
 
 ## Zeit, Rasten, Gasthäuser und Läden
