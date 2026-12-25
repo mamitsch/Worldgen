@@ -127,7 +127,13 @@ aktiv, weiter entfernte schlafen. Feindliche Wesen kommen von selbst auf die Gru
 
 **Erschaffung.** Das Spiel beginnt mit der Charaktererschaffung wie in Wizardry: Volk wählen, Bonuspunkte
 würfeln, Klasse nach Mindestwerten, restliche Punkte auf die Attribute verteilen. Bis zu sechs Figuren,
-`Companions` füllt freie Plätze mit fertigen Gefährten. `--quick` überspringt die Erschaffung.
+`Companions` füllt freie Plätze mit fertigen Gefährten, `Dismiss` schickt die gewählte Figur wieder weg.
+`--quick` überspringt die Erschaffung.
+
+**Kleine Gruppen.** Losziehen darf man mit einer bis sechs Figuren. Die Erfahrung eines Kampfs teilen sich alle, die
+ihn überleben, eine kleine Gruppe steigt also schneller auf: zu zweit braucht sie auf Stufe 1 etwa ein Drittel der
+Kämpfe einer Sechsergruppe. Dafür kämpft sie härter. Rudel an der Oberfläche richten sich nicht nach der Gruppe; allein
+sind Rudel der eigenen Stufe ab Stufe 2 fast immer tödlich.
 
 **Startzelle.** Danach wählt der Spieler auf der Weltkarte, wo es losgeht: Sterne markieren die sicheren
 Startorte, `Tab` oder ein Klick wechselt, `Enter` beginnt. Die Weltkarte färbt das Land nach Gefahr und zeigt
@@ -163,8 +169,8 @@ Gasthaus. Auf der Weltkarte richtet sich die Punktgröße nach dem Rang, Höfe u
 **Neue Zellen.** `play.Frontier` führt Buch über die Zellen: Tritt die Gruppe über den Rand, wird die nächste
 Zelle berechnet und im Protokoll angesagt, mit der Monsterstufe ihres Landes.
 
-**Wegsteine.** In jedem Dorf, jeder Kleinstadt und Großstadt steht ein Wegstein in der Nähe des Gasthauses, einige
-weitere stehen in der Wildnis, nie in Dungeons (`play.Waystones`). Wer auf zwei Schritte herankommt, berührt ihn; danach
+**Wegsteine.** In jedem Dorf, jeder Kleinstadt und Großstadt steht ein Wegstein in der Nähe des Gasthauses, ebenso
+neben dem Eingang jedes Dungeons im Herzen einer Gefahrenzone ab Stufe 4. Einige weitere stehen in der Wildnis, nie in Dungeons (`play.Waystones`). Wer auf zwei Schritte herankommt, berührt ihn; danach
 führt von jedem Stein ein Weg gegen Gold dorthin zurück. Unberührte Steine der Wildnis summen: Das Protokoll und das
 Journal nennen ab 300 Schritten Richtung und Entfernung. `Enter` (Taste `E`) öffnet am Stein die Seite zum Speichern
 und Reisen, in einer Stadt auch die Zeile `Waystone`. Berührte Steine leuchten, auf der Weltkarte sind sie hellblaue
@@ -276,7 +282,8 @@ stones.to_dict(); stones.load(data)         # Spielstand: nur, was berührt ist
   Startstadt: Startstufe bis mindestens 48 Voxel und über den letzten Laden hinaus, danach steigt sie über 64 Voxel
   auf die Stufe des Landes. Die Zone hängt nur vom Ort ab und darf über die Zellgrenze reichen; alle Zellen
   werden mit derselben Zone berechnet (`world.area(..., haven=)`), deshalb bleibt die Naht geschlossen.
-- **Wegsteine.** Jede Siedlung ab Dorfgröße hat einen, dazu 5 % der übrigen Landkacheln; wo sie stehen, folgt aus dem
+- **Wegsteine.** Jede Siedlung ab Dorfgröße hat einen, ebenso jeder Dungeon im Herzen einer Gefahrenzone ab Stufe 4
+  (acht Schritte oder etwas mehr vom Eingang), dazu 5 % der übrigen Landkacheln; wo sie stehen, folgt aus dem
   Seed. Zwischen berührten Steinen kostet ein Sprung 10 Gold plus 1 Gold je Weltkachel für die ganze Gruppe und dauert
   10 Minuten. Der Stein einer Großstadt nennt zum doppelten Preis auch wenige unberührte: die Hauptstadt des eigenen
   Reichs, Handelspartner und die nächste Großstadt; verfeindete Reiche (Ansehen unter -50) verschweigen ihre. Von jeder
@@ -329,6 +336,10 @@ book.to_dict(); book.load(data, party)      # Spielstand
   oder unterliegt, beginnt wieder oben an diesen drei Ebenen, findet bis dahin aber noch leere Räume. Karte, geöffnete Truhen und entschärfte Fallen bleiben.
 - **Rückkehr.** Ein Boss kommt mit seinem Hort nach einer Woche je Gefahrenstufe wieder (`BOSS_RETURN_DAYS`), aber nur für Gruppen, die ihn
   nicht besiegt haben. Mit einer einzigen Gruppe spielt das keine Rolle. Mehrere Gruppen unterscheidet `party.key`.
+- **Gruppengröße.** Kleine Gruppen treffen auf kleinere Rudel, aber nicht im gleichen Maß (`pack_scale`): zwei auf gut die Hälfte,
+  drei auf sieben Zehntel. So bekommt jede Figur mehr Erfahrung als in einer Sechsergruppe. Wer allein kommt, trifft auf ein Sechstel,
+  und Gefallene machen die Rudel im gleichen Maß kleiner. Bosse werden nicht schwächer: zu dritt
+  braucht es dafür etwa drei Stufen mehr als zu sechst.
 - **Themen.** Jeder Dungeon hat eines (`THEMES` in `themes.py`): Insekten, Untote, Goblins und Trolle, Kobolde und Drachen,
   Magma, Frost, Stein, Sturm, Maschinen, Dämonen, Gesetzlose oder wilde Bestien. Es legt fest, welche Arten dort leben, von schwach
   nach stark: Magma beginnt mit Glutkäfern und Magmaechsen und endet über Magmabasilisken und Magmaelementare beim

@@ -115,6 +115,23 @@ class Creation:
         self.new_character()
         return ch
 
+    def dismiss(self, index: int) -> None:
+        """Send a member away again: a party may be as small as one."""
+        if 0 <= index < len(self.members):
+            self.message = f"{self.members.pop(index).name} leaves the party."
+
+    @property
+    def advice(self) -> str:
+        """What the size of the party means."""
+        n = len(self.members)
+        if n == 0:
+            return "One to six may set out. Experience is shared, so a small party rises faster."
+        if n == PARTY_SIZE:
+            return "A full party is the safest. Experience is shared by six."
+        pace = f"{PARTY_SIZE / n:.1f}".removesuffix(".0")
+        return f"Experience is shared: from the same fight each of {n} gets {pace} times what each of six would." if n > 1 else \
+            "Alone you get all the experience, but a pack in the open is usually deadly. Two are far safer."
+
     def fill(self) -> None:
         """Complete the party with ready-made companions."""
         from .party import DEFAULT_PARTY
