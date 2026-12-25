@@ -624,7 +624,13 @@ treasure_chest(6, rng); random_item(4, rng, kinds=("potion",))
 - **Magisches:** verzauberte Fassungen aller einfachen Waffen und Rüstungen (+1 bis +3), benannte Stücke,
   Ringe und Amulette (zwei Plätze) mit Wirkungen auf Attribute, Resistenzen, Rüstungsklasse und Regeneration.
   Verfluchte Stücke lassen sich nicht ablegen, bis Remove Curse sie zerstört (`Character.remove_curse()`).
-- **Beute:** Tiere tragen nichts. Humanoide, Riesen, Untote und Dämonen lassen Gold und mit 15 % plus 2 % je
+- **Trophäen** (`kind` trophy, Tabelle in `data/trophies.py`): Tiere und Monster ohne Geldbeutel hinterlassen mit
+  80 % ein Stück zum Verkaufen, etwa Wolfspelz, Giftdrüse, Panzer oder Kern. Wert rund 12 Gold je Stufe, nach Größe
+  mehr oder weniger. Jeder Gemischtwarenladen kauft sie für 40 %, der passende Fachladen (`Item.trade`) für 50 %;
+  `shop.sell_trophies(party)` verkauft alles auf einmal. Gemessen bringt ein Kampf gegen Tiere und Monster auf
+  Stufe 1 etwa 23 Gold: Ein Tag mit vier Kämpfen zahlt den Gemeinschaftsraum (12) und Pfeile und lässt gut
+  50 Gold übrig, knapp einen Heiltrank.
+- **Beute:** Humanoide, echte Riesen, Untote und Dämonen lassen Gold und mit 15 % plus 2 % je
   Stufe einen Gegenstand nahe ihrer Stufe fallen, selten deutlich Besseres, Drachen einen Hort. Die Zahlen
   stehen oben in `rpg/loot.py`.
 - Noch offen: Gegenstände sind immer erkannt (kein Identify), Fallen und Schlösser an Truhen fehlen. Preise,

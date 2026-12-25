@@ -8,6 +8,7 @@ from worldgen.rpg import (ITEM_BY_KEY, ITEMS, KINDS, SAMPLE_MONSTERS, Attack, Ca
                           MonsterTemplate, UseItem, cast_outside_combat, create_character, create_party, items_of,
                           random_item, roll_loot, treasure_chest, use_item)
 from worldgen.rpg import rules as R
+from worldgen.rpg.items import TROPHY_OF
 from worldgen.rpg.spells import SPELL_BY_KEY
 
 PARTY = [("Brenna", "dwarf", "fighter"), ("Kara", "human", "valkyrie", "female"), ("Robin", "elf", "ranger"),
@@ -260,7 +261,9 @@ def test_cursed_items_stick_until_the_curse_is_lifted():
 def test_loot_follows_the_level_of_the_fallen():
     rng = random.Random(4)
     rats = SAMPLE_MONSTERS["giant_rat"].spawn_group(rng, 6)
-    assert not roll_loot(rats, rng)                              # animals carry nothing
+    drop = roll_loot(rats, rng)                                  # animals carry no coins, only their skin
+    assert drop.gold == 0 and all(it.kind == "trophy" for it, _ in drop.items)
+    assert not roll_loot(rats, rng, items=False)
     def haul(key, n=300):
         tpl = SAMPLE_MONSTERS[key]
         drops = [roll_loot(tpl.spawn_group(rng, 3), rng) for _ in range(n)]
@@ -305,3 +308,61 @@ def test_the_party_picks_up_what_the_fallen_drop():
     party = party_at(4)
     res = Encounter(party, [SAMPLE_MONSTERS["kobold_raider"].spawn_group(py_rng("k"), 5)], seed=1, loot=False).run()
     assert res.loot == []
+
+
+# ------------------------------------------------------------------ trophies
+def test_every_species_has_a_purse_or_a_trophy():
+    from worldgen.data.fauna import FAUNA
+    from worldgen.data.trophies import carries_purse
+    from worldgen.play.shops import SHOP_KINDS
+    for c in FAUNA:
+        purse, trophy = carries_purse(c.key, (c.kind,)), TROPHY_OF.get(c.key)
+        assert purse or trophy, c.key
+        if purse and c.kind != "dragon":
+            assert trophy is None, c.key
+        if trophy:
+            assert trophy.stackable and trophy.trade in SHOP_KINDS and trophy.level == c.level, c.key
+            assert 5 * c.level <= trophy.value <= 20 * c.level, c.key
+    assert "hare" not in {c.key for c in FAUNA if carries_purse(c.key, (c.kind,))}
+    assert not carries_purse("giant_hare", ("giant",)) and carries_purse("frost_giant", ("monster",))
+    assert not any(random_item(6, random.Random(s))[0].kind == "trophy" for s in range(300))
+
+
+def test_hunting_feeds_a_new_party_but_does_not_make_it_rich():
+    """Packs of beasts of level 1 to 3, sold at a village store: a day of four such fights pays the
+    common room and more, but not a good weapon."""
+    from worldgen.data.fauna import FAUNA
+    from worldgen.play.services import ROOMS
+    from worldgen.play.shops import Shop
+    store = Shop("s:general", "general", "Goods", tier=1)
+    rng = random.Random(3)
+    beasts = [c for c in FAUNA if c.key in TROPHY_OF and not c.benign and c.level <= 3 and c.medium != "water"]
+    pays = []
+    for _ in range(600):
+        c = rng.choice(beasts)
+        pack = MonsterTemplate.from_creature(c).spawn_group(rng, rng.randint(c.group[0], min(c.group[1], 6)))
+        drop = roll_loot(pack, rng)
+        pays.append(sum(store.offer(it, None, n) for it, n in drop.items))
+    day = 4 * sum(pays) / len(pays)
+    assert day > 6 * ROOMS["common"].price + ITEM_BY_KEY["arrow"].bundle_value
+    assert day < ITEM_BY_KEY["broadsword"].value
+
+
+def test_shops_buy_trophies_and_do_not_put_them_on_the_shelf():
+    from worldgen.play.shops import Shop, ShopError
+    party = party_at(1)
+    brenna, miu = party.members[0], party.members[5]
+    brenna.give("wolf_trophy", 3)
+    miu.give("giant_spider_trophy", 2)
+    general, armourer = (Shop(f"s:{k}", k, k, tier=2, seed=1) for k in ("general", "armor"))
+    assert not any(ITEM_BY_KEY[k].kind == "trophy" for k in general.stock)
+    assert armourer.offer("wolf_trophy") > general.offer("wolf_trophy") > 0 == armourer.offer("giant_spider_trophy")
+    gold = sum(m.gold for m in party)
+    sold = armourer.sell_trophies(party)
+    assert [r.pieces for r in sold] == [3] and brenna.count("wolf_trophy") == 0 and miu.count("giant_spider_trophy") == 2
+    assert sum(m.gold for m in party) == gold + sold[0].gold and not armourer.second_hand
+    with pytest.raises(ShopError):
+        armourer.sell_trophies(party)
+    # the purse of the shop is the limit
+    general.gold = general.offer("giant_spider_trophy", miu) + 1
+    assert [r.pieces for r in general.sell_trophies(party)] == [1] and miu.count("giant_spider_trophy") == 1

@@ -208,6 +208,9 @@ def test_every_sellable_item_has_a_shop_in_a_city():
     for it in ITEMS:
         if getattr(it, "cursed", False) or it.value <= 0:
             assert not any(s.carries(it) for s in kinds.values())
+        elif it.kind == "trophy":                    # bought from hunters, never on the shelf
+            assert not any(s.carries(it) for s in kinds.values())
+            assert kinds[shop_kind_of(it)].offer(it) > 0 and kinds["general"].offer(it) > 0, it.key
         else:
             assert kinds[shop_kind_of(it)].carries(it), it.key
 
