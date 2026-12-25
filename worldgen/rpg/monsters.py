@@ -52,8 +52,8 @@ _KIND = {
 _DEFAULT_KIND = dict(attacks=("bite",))
 
 # balance of derived stat blocks (tuned by simulation, see tests/test_rpg.py)
-HP_BASE, HP_PER_LEVEL = 8.0, 7.0
-DMG_BASE, DMG_PER_LEVEL = 3.0, 1.5
+HP_BASE, HP_PER_LEVEL = 5.0, 7.0
+DMG_BASE, DMG_PER_LEVEL = 1.2, 1.7
 TOUGH_PACK, TOUGH_MIN, TOUGH_MAX, TOUGH_DMG_MAX = 2.5, 0.7, 2.5, 1.6
 XP_SHARE = 0.09            # of the experience a fighter needs for the next level, per ordinary monster
 
@@ -138,7 +138,7 @@ class MonsterTemplate:
             resist[r] = resist.get(r, 0) + v
         n = clamp(1 + level // 6 + (tough >= 1.8), 1, 4)
         per_round = (DMG_BASE + DMG_PER_LEVEL * (level - 1)) * mult * min(tough, TOUGH_DMG_MAX)
-        per_hit = max(1.5, per_round / n)
+        per_hit = max(1.2, per_round / n)
         d_n = max(1, round(per_hit / 9))
         d_sides = clamp(round(per_hit * 0.8 / d_n * 2 - 1), 2, 12)       # four fifths of a blow is rolled
         dmg = Dice(d_n, d_sides, max(0, round(per_hit - d_n * (d_sides + 1) / 2)))

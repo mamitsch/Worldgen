@@ -346,7 +346,7 @@ Kreaturenliste `data/fauna.py`.
 
 ```bash
 python -m worldgen.rpg --seed 7 --level 3 --foes wolf:3 zombie:2   # Gruppe auswürfeln und kämpfen lassen
-python -m pytest tests/test_rpg.py                                  # 29 Tests, ca. 3 s
+python -m pytest tests/test_rpg.py                                  # 31 Tests, ca. 3 s
 ```
 
 ```python
@@ -390,22 +390,38 @@ use_item_outside_combat(vi, "heal_potion")           # Trank oder Schriftrolle i
 
 **Charaktere.** Acht Attribute (Stärke, Intelligenz, Frömmigkeit, Vitalität, Geschick, Tempo, Persönlichkeit,
 Karma, höchstens 18). Jedes Volk hat Startwerte, die Klasse verlangt Mindestwerte, die Lücke füllen die
-gewürfelten Bonuspunkte. Die elf Wizardry-Völker haben ihre Werte aus den Spielen, die übrigen elf
-(Goblins, Kobolde, T'Rang, Umpani, Rattkin ...) eigene Werte im selben Rahmen. Beim Aufstieg gibt es
-Trefferpunkte nach Klassenwürfel und Vitalität, Attributszuwächse, Skillpunkte, neue Zauber und
-Zauberpunkte je Reich. Waffen- und Körperskills wachsen außerdem durch Benutzen. Der Klassenwechsel setzt
-auf Stufe 1 und die Mindestwerte der neuen Klasse zurück, Trefferpunkte, Skills und Zauber bleiben.
+gewürfelten Bonuspunkte. Die elf Wizardry-Völker haben Startwerte und Resistenzen aus den Spielen (nach
+der FAQ von Stephen S. Lee), die übrigen elf (Goblins, Kobolde, T'Rang, Umpani, Rattkin ...) eigene Werte
+im selben Rahmen. Frauen starten wie im Original mit 2 Stärke weniger und je 1 Persönlichkeit und Karma
+mehr (`Rules.sex_modifiers`, abschaltbar). Beim Aufstieg gibt es Trefferpunkte nach den Würfeln der Klasse
+(Kämpfer 1W5+5, Magier 1W3 ...) plus Vitalität ab 15, ein bis zwei Attributszuwächse, 4+1W6 Skillpunkte,
+neue Zauber und Zauberpunkte je Reich. Jede Figur hat eine verdeckte Fehlchance, die bei 100 beginnt und
+bis Stufe 20 je Aufstieg um den Würfel der Klasse sinkt (Zauberer 1W3, Kämpfer 1W4+1, Samurai und Ninja
+1W4+2); daraus entsteht der Grundwert zum Treffen. Die Erfahrungstabellen sind die des Spiels: Verdopplung
+bis Stufe 11, danach ein fester Betrag je Stufe. Geschick und Tempo ab 15 senken die Rüstungsklasse,
+Stärke ab 15 hebt den Schaden. Tragkraft 9 Pfund je Stärke plus 4,5 je Vitalität, Überladung kostet
+Trefferchance und Rüstungsklasse in den Stufen des Handbuchs. Waffen- und Körperskills wachsen außerdem
+durch Benutzen. Der Klassenwechsel setzt auf Stufe 1 und die Mindestwerte der neuen Klasse zurück;
+Trefferpunkte, Skills, Zauber und Fehlchance bleiben, und bis zur alten Höchststufe gibt es je Aufstieg
+nur 1 Trefferpunkt.
 
 **Magie.** Ein Zauber kostet Grundkosten mal Machtstufe aus dem Punktevorrat seines Reichs (Feuer, Wasser,
-Luft, Erde, Geist, Göttlich). Die höchste Machtstufe hängt am Skill im Zauberbuch (18, 36, 54, 72, 90, 98).
+Luft, Erde, Geist, Göttlich). Der Skill im Zauberbuch öffnet die Zauberstufen (18, 36, 54, 72, 90, 98);
+ein Zauber der Stufe X lässt sich mit Machtstufe Y erst ab Charakterstufe X + Y - 1 sprechen. Mischklassen
+lernen ab Stufe 3, der Ninja ab Stufe 5. Nur eine beschworene Gruppe je Seite.
 Gesprochene Zauber können misslingen oder zurückschlagen, dagegen hilft Oratory; Alchemie wird nicht
 gesprochen und trotzt dem Verstummen.
 
 **Kampf.** Die Gruppe steht in zwei Reihen (die ersten drei vorn), die Gegner in Gruppen hintereinander.
-Kurze Waffen reichen nur von vorn nach vorn, Stangenwaffen eine Reihe weiter, Fernwaffen und Zauber
-überallhin; fällt eine Reihe, rückt die nächste auf. Trefferchance aus Stufe, Klasse, Waffenskill,
-Geschick und Rüstungsklasse des Ziels (10 ist ungerüstet, kleiner ist besser). Mehrere Angriffe und
-Schwünge pro Runde nach Stufe, Tempo und Geschick. Zustände: schlafend, gelähmt, vergiftet, versteinert,
+Reichweiten wie im Handbuch: kurze Waffen von den ersten drei Plätzen auf die ersten zwei Gegnergruppen,
+lange Nahkampfwaffen von allen Plätzen auf die ersten zwei, Wurfwaffen auf die ersten drei, Schusswaffen
+und Zauber überallhin; fällt eine Reihe, rückt die nächste auf. Jeder Schwung hat drei Würfe wie im
+Original: treffen, die Rüstung durchdringen, Schaden. Ein Treffer, der nicht durchdringt, prallt ab
+(Ereignis `glance`). Die Angriffsarten haben die Werte des Handbuchs, zum Beispiel Stoß -2 Treffen,
++2 Durchdringen, +1 Schaden, und Rundumschlag -4, -4, doppelter Schaden. Trefferchance aus Fehlchance,
+Waffenskill, Geschick und Rüstungsklasse des Ziels (10 ist ungerüstet, kleiner ist besser). Bis zu zwei
+Angriffe je Hand und bis zu drei Schwünge je Angriff nach Stufe, Tempo und Geschick. Die Formeln hinter
+den drei Würfen und die Initiative sind eigene, die des Originals hat niemand veröffentlicht. Zustände: schlafend, gelähmt, vergiftet, versteinert,
 wahnsinnig, geblendet, übel, juckend, verängstigt, krank, verstummt, verlangsamt. Klassenfähigkeiten:
 tödlicher Treffer (Samurai, Ninja, Mönch), Verstecken und Hinterhalt (Dieb, Ninja, Mönch), Untote bannen
 (Priester, Bischof, Lord), Berserker (Kämpfer), Säureatem (Dracon), Lieder ohne Zauberpunkte (Barde).
@@ -414,15 +430,19 @@ tödlicher Treffer (Samurai, Ninja, Mönch), Verstecken und Hinterhalt (Dieb, Ni
 Charakterstufe. `MonsterTemplate.from_creature` leitet Trefferpunkte, Rüstung, Angriffe, Resistenzen,
 Immunitäten und Erfahrung aus Stufe, Art und Größe ab; einzelne Werte lassen sich je Art überschreiben.
 Einzelgänger sind zäher als Rudeltiere gleicher Stufe. Eingestellt per Simulation: eine Gruppe aus sechs
-Charakteren mit Startausrüstung und Autopilot gewinnt gegen Gegner ihrer Stufe in gut neun von zehn Kämpfen
+Charakteren mit Startausrüstung und Autopilot gewinnt gegen Gegner ihrer Stufe in etwa neun von zehn Kämpfen
 und verliert dabei etwa ein Fünftel ihrer Trefferpunkte; drei Stufen darüber gewinnt sie noch etwa zwei
 von drei. Ein Stufenaufstieg braucht rund 15 bis 25 solcher Kämpfe.
 
-**Herkunft der Zahlen.** Volkswerte, Klassenanforderungen, Skill- und Zauberlisten, Reiche, Kosten und die
-Schwellen der Machtstufen folgen Wizardry VI/VII (Zauberliste und Schwellen im Netz geprüft, der Rest aus
-dem Gedächtnis und noch gegen das Handbuch zu prüfen). Die Kampfformeln der Originale sind nicht
-veröffentlicht; Trefferchance, Schaden, Initiative, Monsterwerte und Erfahrung sind eigene Formeln im Stil
-der Vorlage. Die Wizardry-Namen sind Platzhalter wie im übrigen Projekt.
+**Herkunft der Zahlen.** Geprüft gegen die Wizardry-VI-FAQ von Stephen S. Lee (stützt sich auf den
+Editor Cosmic Forge und eigene Tests) und das Handbuch von Wizardry Gold: Startwerte und Resistenzen der
+Völker, Klassenanforderungen, Trefferpunktwürfel, Fehlchance, Erfahrungstabellen, Skillpunkte,
+Zauberstufen und Machtstufen, Tragkraft und Überladung, Angriffsarten, Reichweiten, tödlicher Treffer
+(Kirijutsu 0,2 % je Punkt, Ninja +5 %). Nirgends veröffentlicht und deshalb eigene Formeln im Stil der
+Vorlage: die genaue Rechnung für Treffen, Durchdringen, Schaden und Initiative, dazu Monsterwerte und
+Erfahrung je Monster. Bewusst nicht übernommen: die Paraden Block/Dodge/Guard, Resistenzen je Klasse, der
+Wechsel der Bischofs-Zauberstufen und die Manaregeneration je Reich (Rasten liegt in `worldgen/play/`).
+Die Wizardry-Namen sind Platzhalter wie im übrigen Projekt.
 
 ## Gegenstände, Munition und Beute
 

@@ -2,9 +2,12 @@
 
 Each round every combatant picks an action; then all actions are carried out
 in order of initiative. The party stands in two rows (the first three in
-front), the monsters in groups one behind the other. A short weapon reaches
-from front to front only, an extended one (spear, halberd) one row further,
-bows, slings, thrown weapons, breath and spells reach everything.
+front), the monsters in groups one behind the other. Ranges follow the
+Wizardry VII manual: a short weapon reaches from the front row to the first
+two groups, an extended one (spear, halberd) from any row to the first two,
+a thrown one to the third group, and bows, slings, firearms, breath and
+spells reach everything. Every swing is three rolls: to hit, to penetrate,
+damage.
 
     enc = Encounter(party, [wolves, [shaman]], seed=1)
     enc.options(hero)                       # what this character can do now
@@ -176,11 +179,20 @@ class Encounter:
         return mine
 
     def distance(self, a: Actor, b: Actor) -> int:
-        """0 short, 1 extended, 2 long."""
+        """The weapon range needed for ``a`` to strike ``b``, after the range chart of the
+        Wizardry VII manual: short weapons reach from the party's front row to the first two
+        monster groups, extended ones from any row to the first two groups, thrown ones to the
+        third group, long ones everywhere. Monsters reach the party by the same chart."""
         sa, sb = self.side_of(a), self.side_of(b)
         if sa is sb:
             return R.SHORT if any(a in g and b in g for g in sa.groups) else R.EXTENDED
-        return min(R.LONG, sa.row_of(a) + sb.row_of(b))
+        party_row = self.party.row_of(a if sa is self.party else b)
+        monster_row = self.monsters.row_of(b if sa is self.party else a)
+        if monster_row >= 3:
+            return R.LONG
+        if monster_row == 2:
+            return R.THROWN
+        return R.SHORT if party_row == 0 else R.EXTENDED
 
     def reachable(self, actor: Actor, reach: int) -> list[Actor]:
         out = [t for t in self.foes_of(actor).standing if t is not actor and self.distance(actor, t) <= reach]
@@ -396,18 +408,26 @@ class Encounter:
 
     def to_hit_chance(self, actor: Actor, target: Actor, prof: AttackProfile, mode: str | None = None) -> int:
         rules = self.rules
-        mode_hit, _ = R.ATTACK_MODES.get(mode or prof.mode, (0, 0))
+        mode_hit = R.MODE_STEP * R.ATTACK_MODES.get(mode or prof.mode, (0, 0, 0))[0]
         v = actor.to_hit_base(rules) + prof.to_hit + mode_hit
         v += 5 * actor.strength(R.BLESSED) + 5 * actor.strength(R.ENCHANTED) + 5 * actor.strength(R.EMPOWERED)
         v -= 30 * actor.has(R.BLINDED) + 15 * actor.has(R.IRRITATED) + 10 * actor.has(R.AFRAID) \
             + 10 * actor.strength(R.WEAKENED)
         v += 20 * actor.has(R.HIDDEN)
         v -= rules.to_hit_per_ac * (10 - target.armor_class())
-        if prof.reach == R.LONG:
+        if prof.reach >= R.THROWN:
             v -= target.strength("missile_shield")
         if "flying" in target.kinds or "flying" in target.abilities:
-            v -= 0 if prof.reach == R.LONG else 5
+            v -= 0 if prof.reach >= R.THROWN else 5
         return int(clamp(v, rules.to_hit_min, rules.to_hit_max))
+
+    def penetrate_chance(self, actor: Actor, target: Actor, prof: AttackProfile, mode: str | None = None) -> int:
+        """The second roll of a swing (manual: to hit, to penetrate, damage): does the blow get
+        through armour or hide? The manual gives the modifiers of the attack modes, not the roll."""
+        rules = self.rules
+        step = R.ATTACK_MODES.get(mode or prof.mode, (0, 0, 0))[1] + actor.strength(R.ENCHANTED)
+        v = 100 - rules.penetrate_per_ac * (10 - target.armor_class()) + R.MODE_STEP * step
+        return int(clamp(v, rules.penetrate_min, 100))
 
     def _attack(self, actor: Actor, action: Attack, friendly_fire: bool = False) -> None:
         rng, rules = self.rng, self.rules
@@ -435,8 +455,10 @@ class Encounter:
                 continue
             mode = action.mode if (action.mode and actor.is_character and not prof.offhand
                                    and action.mode in actor.weapon_modes()) else prof.mode
-            _, mode_dmg = R.ATTACK_MODES.get(mode, (0, 0))
-            attacks = prof.attacks + (1 if mode == "melee" else 0)
+            mode_dmg = R.ATTACK_MODES.get(mode, (0, 0, 0))[2]
+            if mode in R.MODE_STRENGTH and actor.is_character:
+                mode_dmg += max(0, actor.damage_bonus())        # bash and kick: strength counts twice
+            attacks = prof.attacks
             if "lightning" in actor.abilities and not prof.offhand and rng.random() < 0.10 + actor.level * 0.01:
                 attacks += 1
                 self._say("lightning", actor, text=f"{actor.name} strikes like lightning!")
@@ -470,13 +492,18 @@ class Encounter:
                     if not helpless and rng.randint(1, 100) > chance:
                         self._say("miss", actor, target, text=f"{actor.name} {_verb(mode)} at {target.name} and misses.", detail=mode)
                         continue
+                    if not helpless and rng.randint(1, 100) > self.penetrate_chance(actor, target, prof, mode):
+                        self._say("glance", actor, target, text=f"{actor.name}'s blow glances off {target.name}.", detail=mode)
+                        continue
                     dmg = prof.dice.roll(rng) + mode_dmg
                     if actor.skill("power_strike") and rng.randint(1, 100) <= actor.skill("power_strike") // 2:
                         dmg = prof.dice.maximum + mode_dmg
                     dmg = max(1, dmg)
                     mult = 1
-                    if helpless:
+                    if helpless and not target.has(R.DEFENDING):
                         mult *= rules.helpless_damage
+                    if mode in R.MODE_DOUBLE:
+                        mult *= 2
                     if backstab:
                         mult *= rules.backstab_damage
                     if berserk:
@@ -597,6 +624,9 @@ class Encounter:
             ev.append(Event("purify", caster, None, n, "The air clears." if n else "The air is already clear."))
         elif sp.kind == "summon":
             side = self.allies_of(caster)
+            if any(a.summoned and a.in_fight for a in side.actors):      # manual: one summoned group at a time
+                ev.append(Event("no_effect", caster, None, text="The summoned ally is still here; nothing more answers."))
+                return
             level = max(1, sp.params["level_per_power"] * power)
             kinds = sp.params.get("kinds", ("monster",))
             name = {"illusion": "Illusion", "construct": "Homunculus", "elemental": "Elemental"}.get(kinds[0], "Summoned Creature")

@@ -39,7 +39,7 @@ class Creation:
         return rpg.eligible_classes(self.race, self.bonus, self.sex)
 
     def needed(self, cls: str) -> int:
-        return rpg.points_needed(self.race, cls)
+        return rpg.points_needed(self.race, cls, self.sex)
 
     def _fit_class(self) -> None:
         ok = self.eligible()
@@ -75,7 +75,7 @@ class Creation:
 
     # --------------------------------------------------------- attributes ----
     def base(self, attr: str) -> int:
-        return rpg.PROFILE_BY_KEY[self.race].attributes.get(attr, 0)
+        return rpg.starting_attributes(self.race, self.sex).get(attr, 0)
 
     def minimum(self, attr: str) -> int:
         """What race and profession fix: the race's value, raised to the profession's requirement."""

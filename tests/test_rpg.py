@@ -79,7 +79,7 @@ def test_every_race_can_take_every_class():
             ch = create_character("X", race, c.key, "female", seed=5)
             assert all(ch.attributes[a] >= v for a, v in c.requirements.items())
             assert all(v <= 18 for v in ch.attributes.values())
-            assert ch.bonus_points >= points_needed(race, c.key)
+            assert ch.bonus_points >= points_needed(race, c.key, "female")
             assert ch.hp == ch.max_hp >= 1 and ch.level == 1
             if c.spell_start == 1 and c.spellbooks:
                 assert ch.spells and any(v[1] > 0 for v in ch.sp.values())
@@ -97,12 +97,16 @@ def test_creation_rules():
         create_character("Bo", "human", "valkyrie", sex="male")
     with pytest.raises(ValueError):
         create_character("Bo", "lizardman", "bishop", bonus=5)
-    assert points_needed("human", "fighter") == 3
+    assert points_needed("human", "fighter") == 3 and points_needed("human", "fighter", "female") == 5
     assert "fighter" in eligible_classes("human", 6) and "ninja" not in eligible_classes("human", 6)
     assert "valkyrie" not in eligible_classes("human", 30, sex="male")
-    ch = create_character("Al", "human", "mage", bonus=10, allocate={"vit": 4})
+    ch = create_character("Al", "human", "mage", sex="male", bonus=10, allocate={"vit": 4})
     assert ch.attributes["vit"] == 13 and ch.attributes["int"] >= 12
-    assert sum(ch.attributes[a] for a in R.ATTRIBUTES[:-1]) == 60 + 10
+    assert sum(ch.attributes[a] for a in R.ATTRIBUTES[:-1]) == 59 + 10
+    # Wizardry VI/VII: women start with 2 less strength and 1 more personality and karma
+    eve = create_character("Eve", "human", "thief", sex="female", bonus=4, allocate={"vit": 1})
+    adam = create_character("Adam", "human", "thief", sex="male", bonus=4, allocate={"vit": 1})
+    assert eve.attributes["str"] == adam.attributes["str"] - 2 and eve.attributes["per"] == adam.attributes["per"] + 1
 
 
 def test_experience_and_level_up():
@@ -118,7 +122,7 @@ def test_experience_and_level_up():
     ups = ch.gain_xp(ch.cls.xp_for_level(10))
     assert ch.level == 10 and len(ups) == 8 and ch.skill_points == 0
     assert ch.skill("sword") > 20
-    assert len(ch.attack_profiles()[0:1]) == 1 and ch.attack_profiles()[0].attacks == 3
+    assert len(ch.attack_profiles()[0:1]) == 1 and ch.attack_profiles()[0].attacks == 2
 
 
 def test_level_up_by_hand():
@@ -147,13 +151,22 @@ def test_spell_levels_and_power():
     mage = create_character("Sil", "elf", "mage", seed=2)
     samurai = create_character("Tok", "human", "samurai", seed=2)
     bishop = create_character("Bix", "elf", "bishop", seed=2)
-    assert [mage.cls.spell_level(n) for n in (1, 3, 5, 13, 30)] == [1, 2, 3, 7, 7]
+    # hybrids wait for their first spells: level 3, the Ninja level 5
     assert [samurai.cls.spell_level(n) for n in (1, 2, 3, 5)] == [0, 0, 1, 2]
-    assert bishop.cls.spell_level(4) == 2 and {SPELL_BY_KEY[k].books[0] for k in bishop.spells} >= {"theology"}
-    eb = SPELL_BY_KEY["energy_blast"]
-    for skill, power in ((0, 1), (17, 1), (18, 2), (54, 4), (97, 6), (98, 7)):
+    assert create_character("N", "human", "ninja", seed=2).cls.spell_level(4) == 0
+    assert {SPELL_BY_KEY[k].books[0] for k in bishop.spells} >= {"theology"}
+    # the skill in the spellbook opens the spell levels: 18, 36, 54, 72, 90, 98
+    for skill, top in ((0, 1), (17, 1), (18, 2), (54, 4), (97, 6), (98, 7)):
         mage.skills["thaumaturgy"] = skill
-        assert mage.power_limit(eb) == power
+        assert mage.book_level("thaumaturgy") == top
+        assert max(s.level for s in mage.learnable_spells()) == top
+    # a spell of level X at power Y needs character level X + Y - 1
+    eb, fireball = SPELL_BY_KEY["energy_blast"], SPELL_BY_KEY["fireball"]
+    mage.learn_spell("fireball", force=True)
+    for level, p1, p3 in ((1, 1, 1), (3, 3, 1), (4, 4, 2), (9, 7, 7), (30, 7, 7)):
+        mage.level = level
+        assert (mage.power_limit(eb), mage.power_limit(fireball)) == (p1, p3)
+    mage.level = 2
     mage.sp["fire"] = [5, 5]
     assert mage.max_power(eb) == 2              # 2 points per power level
     mage.pay(eb, 2)
@@ -187,7 +200,7 @@ def test_equipment():
     weak = create_character("W", "faerie", "mage", seed=2)
     for _ in range(12):
         weak.give("tower_shield")
-    assert weak.encumbrance == 2
+    assert weak.encumbrance == 4 and weak.encumbrance_ac == 4 and weak.encumbrance_to_hit == -30
 
 
 def test_class_change():
@@ -262,29 +275,82 @@ def test_combat_is_deterministic():
 
 
 def test_rows_and_reach():
+    """The range chart of the manual: short 1-3 -> groups 1-2, extended all -> 1-2, thrown all -> 1-3, long all."""
     party = party_at(1)
     brenna, kara, tok, sil, odo, miu = party.members
-    front, back = [dummy(), dummy()], [dummy()]
-    fight = Encounter(party, [front, back], seed=1)
-    assert fight.distance(brenna, front[0]) == R.SHORT and fight.distance(brenna, back[0]) == R.EXTENDED
-    assert fight.distance(miu, front[0]) == R.EXTENDED and fight.distance(miu, back[0]) == R.LONG
-    assert fight.options(brenna)["attack_groups"] == [0]          # long sword
+    groups = [[dummy(), dummy()], [dummy()], [dummy()], [dummy()]]
+    fight = Encounter(party, groups, seed=1)
+    assert [fight.distance(brenna, g[0]) for g in groups] == [R.SHORT, R.SHORT, R.THROWN, R.LONG]
+    assert [fight.distance(miu, g[0]) for g in groups] == [R.EXTENDED, R.EXTENDED, R.THROWN, R.LONG]
+    assert fight.distance(groups[1][0], brenna) == R.SHORT and fight.distance(groups[1][0], miu) == R.EXTENDED
+    assert fight.options(brenna)["attack_groups"] == [0, 1]       # long sword
     assert fight.options(kara)["attack_groups"] == [0, 1]         # spear
     assert fight.options(miu)["attack_groups"] == []              # dagger from the back row
-    miu.equip("short_bow")
-    assert fight.options(miu)["attack_groups"] == []              # a bow without arrows is no use
+    miu.give("throwing_knife", 5)
+    miu.equip("throwing_knife")
+    assert fight.options(miu)["attack_groups"] == [0, 1, 2]
     miu.give("arrow", 20)
-    assert fight.options(miu)["attack_groups"] == [0, 1]
+    miu.equip("short_bow")
+    assert fight.options(miu)["attack_groups"] == [0, 1, 2, 3]
     ev = fight.round({m: Defend() for m in party} | {odo: Attack(0)})
     assert any(e.kind == "wait" and e.actor is odo for e in ev)   # mace cannot reach from the back
-    # when the front group falls the next one moves up
-    for m in front:
-        m.die()
-    assert fight.distance(brenna, back[0]) == R.SHORT
+    # when the front groups fall the next ones move up
+    for g in groups[:2]:
+        for m in g:
+            m.die()
+    assert fight.distance(brenna, groups[2][0]) == R.SHORT
     # when the front row falls the back row is in front
     for m in (brenna, kara, tok):
         m.die()
-    assert fight.distance(miu, back[0]) == R.SHORT
+    assert fight.distance(miu, groups[2][0]) == R.SHORT
+
+
+def test_attack_modes_and_penetration():
+    """Manual p. 60: thrust -2 to hit, +2 to penetrate, +1 damage; melee -4, -4, double damage ..."""
+    assert R.ATTACK_MODES["thrust"] == (-2, 2, 1) and R.ATTACK_MODES["melee"] == (-4, -4, 0)
+    assert R.ATTACK_MODES["kick"] == (-2, 0, 2) and R.ATTACK_MODES["lash"] == (2, -2, 0)
+    party = party_at(6)
+    brenna = party.members[0]
+    soft, hard = dummy(1, ac=10), dummy(1, ac=-8)
+    fight = Encounter(party, [[soft], [hard]], seed=4)
+    prof = brenna.attack_profiles()[0]
+    hit = fight.to_hit_chance(brenna, soft, prof, "swing")
+    assert fight.to_hit_chance(brenna, soft, prof, "thrust") == hit - 10
+    assert fight.penetrate_chance(brenna, soft, prof, "swing") == 100
+    swing, thrust = (fight.penetrate_chance(brenna, hard, prof, m) for m in ("swing", "thrust"))
+    assert swing == 73 and thrust == 83 and fight.penetrate_chance(brenna, hard, prof, "melee") == 53
+    assert fight.to_hit_chance(brenna, hard, prof) < hit
+    stay = {m: Defend() for m in party}
+    kinds = set()
+    for _ in range(30):
+        kinds |= {e.kind for e in fight.round(stay | {brenna: Attack(hard)}) if e.actor is brenna}
+    assert {"hit", "miss", "glance"} <= kinds
+
+
+def test_miss_chance_and_hit_points_follow_the_class():
+    fighter = create_character("F", "human", "fighter", "male", seed=3)
+    mage = create_character("M", "human", "mage", "male", seed=3)
+    assert 6 <= fighter.max_hp <= 12 and 1 <= mage.max_hp <= 6          # 1d5+5 and 1d3+1, plus vitality
+    assert 95 <= fighter.miss_chance <= 98 and 97 <= mage.miss_chance <= 99
+    for ch in (fighter, mage):
+        ch.gain_xp(ch.cls.xp_for_level(20))
+    assert 100 - 20 * 5 <= fighter.miss_chance <= 100 - 20 * 2 and 100 - 20 * 3 <= mage.miss_chance <= 100 - 20
+    assert fighter.to_hit_base() > mage.to_hit_base() + 10
+    before = fighter.miss_chance
+    fighter.gain_xp(fighter.cls.xp_for_level(24) - fighter.xp)
+    assert fighter.level == 24 and fighter.miss_chance == before        # no gain past level 20
+    # a change of profession keeps the miss chance; regained levels bring 1 hit point each
+    hp = fighter.max_hp
+    for a in ("int", "dex", "spd", "per", "vit"):
+        fighter.attributes[a] = 18
+    fighter.change_class("samurai")
+    assert fighter.miss_chance == before and fighter.highest_level == 24
+    fighter.gain_xp(fighter.cls.xp_for_level(5))
+    assert fighter.level == 5 and fighter.max_hp == hp + 4
+    # the experience tables of the game
+    from worldgen.rpg import CLASS_BY_KEY
+    assert CLASS_BY_KEY["thief"].xp_for_level(11) == 460800 and CLASS_BY_KEY["thief"].xp_for_level(13) == 910800
+    assert CLASS_BY_KEY["bishop"].xp_for_level(12) == 768000 + 445000
 
 
 def test_attack_spell_and_conditions():
@@ -304,7 +370,8 @@ def test_attack_spell_and_conditions():
     hp = sleeper.hp
     ev = fight.round({m: Defend() for m in party} | {brenna: Attack(sleeper)})
     hits = [e for e in ev if e.kind == "hit" and e.actor is brenna]
-    assert hits and not any(e.kind == "miss" and e.actor is brenna for e in ev)   # the helpless are always hit
+    first = next(e for e in ev if e.actor is brenna and e.target is sleeper)
+    assert hits and first.kind == "hit"                                            # the helpless are always hit
     assert sleeper.hp < hp and not sleeper.has(R.ASLEEP)                           # and wake up
     # poison ticks at the end of each round and wears off
     foes[0].add_condition(R.POISONED, 2, 1)
