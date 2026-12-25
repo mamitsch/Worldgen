@@ -1,6 +1,7 @@
 """What the fallen leave behind, and what lies in chests.
 
-As in Wizardry, loot follows the level of what was beaten: rats carry nothing,
+As in Wizardry, loot follows the level of what was beaten: animals and beasts
+leave a trophy that shops pay for (a pelt, a venom gland, see ``data/trophies``),
 kobolds a few coins and now and then a potion or a handful of arrows, a demon
 may drop an enchanted blade, and a dragon sleeps on a hoard. Every item has a
 ``level`` (see ``items``); a drop is picked near the monster's level, with a
@@ -14,16 +15,16 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from .items import ITEMS, Item
+from ..data.trophies import carries_purse
+from .items import ITEMS, TROPHY_OF, Item
 
-# creatures that carry coins and gear at all
-CARRIERS = frozenset({"humanoid", "outlaw", "animal_person", "giant", "undead", "demon", "dragon"})
 # how often each kind of item turns up
 KIND_WEIGHTS = {"potion": 28, "ammo": 14, "weapon": 14, "armor": 12, "scroll": 10, "bomb": 8, "accessory": 4,
                 "shield": 3, "wand": 3, "instrument": 1}
 ITEM_CHANCE_BASE, ITEM_CHANCE_PER_LEVEL, ITEM_CHANCE_MAX = 15, 2, 50   # percent per fallen carrier
 MAX_ITEMS_PER_FIGHT = 4                                                # a dragon's hoard comes on top
 JACKPOT_CHANCE = 0.05                                                  # a find 3 to 6 levels above its place
+TROPHY_CHANCE = 80                                                     # percent per fallen beast; else it is spoilt
 CURSED_WEIGHT = 0.4                                                    # cursed pieces are rarer than honest ones
 
 
@@ -88,11 +89,15 @@ def _merge(items: list) -> list:
 
 
 def roll_loot(fallen, rng, items: bool = True) -> Loot:
-    """Coins and items found on defeated monsters (anything with ``kinds`` and ``level``)."""
+    """Coins, items and trophies of defeated monsters (anything with ``kinds``, ``level`` and,
+    for trophies, ``key`` or a ``template`` with one). ``items=False``: coins only."""
     gold = 0
-    carriers = []
+    carriers, trophies = [], []
     for m in fallen:
-        if set(m.kinds) & CARRIERS:
+        key = getattr(getattr(m, "template", m), "key", "")
+        if items and key in TROPHY_OF and rng.randint(1, 100) <= TROPHY_CHANCE:
+            trophies.append((TROPHY_OF[key], 1))
+        if carries_purse(key, m.kinds):
             gold += m.level * rng.randint(2, 12) * (10 if "dragon" in m.kinds else 1)
             carriers.append(m)
     found = []
@@ -107,7 +112,7 @@ def roll_loot(fallen, rng, items: bool = True) -> Loot:
                     ITEM_CHANCE_MAX, ITEM_CHANCE_BASE + ITEM_CHANCE_PER_LEVEL * m.level):
                 found.append(random_item(m.level, rng))
         found += hoard
-    return Loot(gold, _merge(found))
+    return Loot(gold, _merge(found + trophies))
 
 
 def treasure_chest(level: int, rng, rich: float = 1.0) -> Loot:
