@@ -29,7 +29,7 @@ creature, tick), so the same calls give the same world on any machine.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 
 import numpy as np
 
@@ -101,6 +101,7 @@ class _Cell:
     depth: np.ndarray                   # (nx, ny) water voxels above the bed
     capacity: np.ndarray                # automaton grid: forage the land can carry
     fields: dict                        # automaton fields of this cell while it is not on the canvas
+    haven: object = None                # tame land the area was calculated with (stages.fauna.Haven)
     lx: int = 0                         # origin on the canvas
     ly: int = 0
 
@@ -250,7 +251,7 @@ class LifeSim:
         capacity = (0.15 + 0.85 * veg) * open_ground
         zero = np.zeros_like(capacity)
         return _Cell(key, float(area.level), x0, y0, stand, depth, capacity,
-                     {"forage": capacity.copy(), "prey": zero.copy(), "threat": zero.copy()})
+                     {"forage": capacity.copy(), "prey": zero.copy(), "threat": zero.copy()}, haven=area.haven)
 
     def _adopt(self, cell: _Cell, area) -> dict:
         """The generated creatures of an area as simulation state."""
@@ -711,13 +712,15 @@ class LifeSim:
             return {k: v.tolist() for k, v in a.items()}
 
         def cell(c):
-            return {"key": list(c.key), "level": c.level, "fields": {k: v.round(4).tolist() for k, v in c.fields.items()}}
+            return {"key": list(c.key), "level": c.level, "haven": asdict(c.haven) if c.haven else None,
+                    "fields": {k: v.round(4).tolist() for k, v in c.fields.items()}}
         return {"tick": self.tick, "night": self.night, "minutes": self._minutes, "packs": list(self._packs), "pack_size": list(self._pack_size), "actors": [list(t) for t in self.actors],
                 "agents": agents(self._a), "cells": [cell(c) for c in self.cells.values()],
                 "dormant": [dict(cell(c), agents=agents(a)) for c, a in self.dormant.values()]}
 
     @classmethod
     def restore(cls, world: World, state: dict, config: SimConfig | None = None) -> "LifeSim":
+        from ..stages.fauna import Haven
         sim = cls(world, config)
 
         def agents(d):
@@ -725,7 +728,8 @@ class LifeSim:
 
         def cell(d):
             key = tuple(d["key"])
-            c = sim._derive(key, world.area(*key, level=d["level"]))
+            haven = Haven(**d["haven"]) if d.get("haven") else None
+            c = sim._derive(key, world.area(*key, level=d["level"], haven=haven))
             c.fields = {k: np.array(v) for k, v in d["fields"].items()}
             return c
         sim.tick, sim.night, sim._minutes = state["tick"], state.get("night", False), state.get("minutes", 0.0)

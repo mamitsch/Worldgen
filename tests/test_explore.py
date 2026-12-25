@@ -278,3 +278,69 @@ def test_portals_survive_saving(world):
     other = PortalNetwork(world)
     other.load(json.loads(json.dumps(net.to_dict())))
     assert [p.id for p in other.attuned] == [a.id, b.id] and other.at(b.id).attuned_at == b.attuned_at
+
+
+# ---------------------------------------------------------- the safe start ----
+def _start_town(world):
+    """(site, column next to its inn) of a place with an inn building."""
+    from worldgen.layout import service_buildings
+    towns = [s for s in world.sites if settlement_tier(s) >= 2 and "inn" in service_buildings(world, s.id)]
+    s = min(towns, key=lambda s: s.id)
+    inn = service_buildings(world, s.id)["inn"]
+    return s, (inn.x + inn.w // 2, inn.y + inn.h + 2)
+
+
+@pytest.mark.parametrize("seed", [2, 5, 7, 13, 19, 20, 23])
+def test_the_start_and_every_shop_door_have_the_start_level(seed):
+    from worldgen.layout import service_buildings
+    w = generate_world(WorldConfig.preset("smaller", seed=seed))
+    site, (x, y) = _start_town(w)
+    f = Frontier(w)
+    f.home = f.cell_of(x, y)
+    f.haven = f._make_haven(x, y)
+    assert f.danger_at(x, y) == w.config.start_level
+    for st in service_buildings(w, site.id).values():
+        for gx, gy in ((st.x, st.y), (st.x + st.w, st.y), (st.x, st.y + st.h), (st.x + st.w, st.y + st.h)):
+            assert f.danger_at(gx, gy) == w.config.start_level
+    h = f.haven                                                    # beyond its rim the land is what it was
+    far = (h.x + int(h.radius + h.fade) + 2, h.y)
+    with_haven = f.danger_at(*far)
+    f.haven = None
+    assert with_haven == f.danger_at(*far)
+
+
+def test_a_haven_reaches_over_the_border_without_a_seam(world):
+    from worldgen.stages.fauna import EDGE_STRIP, Haven
+    e, side = world.config.embark_size, world.config.embark_size * world.config.chunk_size
+    f = Frontier(world)
+    p = min(PortalNetwork(world).portals.values(), key=lambda p: p.id)
+    cx, cy = f.cell_of(*p.arrival)
+    border = (cx + 1) * side
+    haven = Haven(border - 10, cy * side + side // 2, 40, 64)       # ten columns from the eastern border
+    a = world.area(cx * e, cy * e, level=1, haven=haven)
+    b = world.area((cx + 1) * e, cy * e, level=2.5, haven=haven)
+    plain = world.area(cx * e, cy * e, level=1)
+    mid = side // 2
+    assert a.level_map[-1, mid] == b.level_map[0, mid] == 1 and plain.level_map[-1, mid] > 1.5
+    assert np.allclose(a.level_map[-1], b.level_map[0], atol=0.35)
+    assert (a.level_map <= plain.level_map + 1e-5).all()
+    assert np.array_equal(a.materials, plain.materials)              # only the creatures know about it
+    # a pack that stands across the border is one pack, of one species, seen from both sides
+    first = {c.group: c.species for c in a.creatures if c.x >= border - EDGE_STRIP}
+    second = {c.group: c.species for c in b.creatures if c.x < border + EDGE_STRIP}
+    assert all(first[g] == second[g] for g in set(first) & set(second))
+
+
+def test_the_haven_is_saved(world):
+    f = Frontier(world, LifeSim(world), GameClock())
+    _, (x, y) = _start_town(world)
+    f.start(x, y)
+    g = Frontier(world, LifeSim.restore(world, json.loads(json.dumps(f.sim.state()))), GameClock())
+    g.load(json.loads(json.dumps(f.to_dict())))
+    assert g.haven == f.haven is not None and g.danger_at(x, y) == 1
+    assert all(c.haven == f.haven for c in g.sim.cells.values())
+    f.depart()                                                      # a long journey: everything sleeps
+    assert not f.awake and not f.sim.cells and f.here is None
+    f.sim.advance(5)
+    back = f.move(x, y, via="travel")
+    assert back is not None and not back.new and f.is_awake(f.home)

@@ -16,6 +16,8 @@
     crossing = frontier.move(gx, gy)          # after every step; a Crossing when the party enters another cell
     net = PortalNetwork(world, clock, frontier)
     jump = net.travel(party, net.in_tile(tx, ty), destination)   # toll, game time, arrival in the other city
+    journey = Journey(world, party, clock, plan_route(world, tile, goal), frontier)   # days on the road, see travel.py
+    stop = journey.go()                       # "encounter": fight, then go() again; "arrived": stop.tile
 """
 from .clock import DAWN, DAY, DUSK, NIGHT, PHASES, GameClock
 from .explore import EXPLORE_RULES, CellRecord, Crossing, ExploreRules, Frontier
@@ -24,5 +26,6 @@ from .rest import MANA_REGEN, REST_RULES, Ambush, RestResult, RestRules, ambush_
 from .services import CITY_ROOMS, ROOMS, Inn, Room, ServiceBook, Services, services_for, settlement_tier
 from .shops import (SHOP_KINDS, Receipt, Shop, ShopError, ShopKind, pay, pool_gold, share_gold, shop_kind_of,
                     total_gold)
+from .travel import TRAVEL_RULES, Journey, Route, Stop, TravelError, TravelRules, plan_route
 
 __all__ = [n for n in dir() if not n.startswith("_")]

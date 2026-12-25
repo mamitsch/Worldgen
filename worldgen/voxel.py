@@ -589,6 +589,7 @@ class Area(VoxelBlock):
     creatures: list[Creature] = None    # animals and monsters, in packs
     structures: list = None             # buildings, walls, fields and ponds touching the area, see layout.py
     sites: list[int] = None             # ids of the sites whose ground touches the area
+    haven: object = None                # stages.fauna.Haven: tame land around one spot, may reach over the border
 
     def settlements(self, world: World) -> list[dict]:
         """The places in this area: who lives there, on what, and how much of it lies inside."""
@@ -653,7 +654,7 @@ class Area(VoxelBlock):
 
 
 def generate_area(world: World, rx: int, ry: int, width: int | None = None, height: int | None = None,
-                  level: float | None = None) -> Area:
+                  level: float | None = None, haven=None) -> Area:
     from .stages import fauna
     cfg = world.config
     level = fauna.resolve_level(cfg, level)
@@ -680,10 +681,10 @@ def generate_area(world: World, rx: int, ry: int, width: int | None = None, heig
             for d in c.deposits:
                 deposits[d.id] = d
     area = Area(rx, ry, width, height, (rx * S, ry * S), mat, surf, [deposits[k] for k in sorted(deposits)],
-                wt, aq, riv, plants, level)
+                wt, aq, riv, plants, level, haven=haven)
     gx, gy = np.meshgrid(np.arange(rx * S, (rx + width) * S), np.arange(ry * S, (ry + height) * S), indexing="ij")
     area.level_map = fauna.level_at(world, gx, gy, (rx * S, ry * S, (rx + width) * S, (ry + height) * S),
-                                    level).astype(np.float32)
+                                    level, haven).astype(np.float32)
     area.creatures = fauna.populate(world, area)
     from . import layout
     x0, y0, x1, y1 = rx * S, ry * S, (rx + width) * S, (ry + height) * S

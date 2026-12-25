@@ -428,14 +428,15 @@ class World:
         return self._chunks[key]
 
     def area(self, rx: int, ry: int, width: int | None = None, height: int | None = None,
-             level: float | None = None):
+             level: float | None = None, haven=None):
         """Start area of ``width x height`` region tiles with its north-west corner at (rx, ry).
 
         ``level`` is the monster level of the cell (1 .. 20): None = ``config.start_level``,
-        0 = the wild level of the land. See ``stages/fauna.py``.
+        0 = the wild level of the land. ``haven`` tames the land around one spot, whatever
+        cell it lies in; give neighbouring cells the same one. See ``stages/fauna.py``.
         """
         from .voxel import generate_area
-        return generate_area(self, rx, ry, width, height, level)
+        return generate_area(self, rx, ry, width, height, level, haven)
 
     def area_of_tile(self, x: int, y: int, width: int | None = None, height: int | None = None,
                      level: float | None = None):
