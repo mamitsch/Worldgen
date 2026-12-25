@@ -144,6 +144,22 @@ class LocalMap:
                 surf.fill(tuple(int(c * 0.55) for c in roof), box)
                 surf.fill(roof, box.inflate(-max(2, z // 3), -max(2, z // 3)))
 
+    def _draw_entrances(self, screen: pygame.Surface, rect: pygame.Rect, ox: int, oy: int) -> None:
+        """A dark stair in a stone frame where a dungeon begins."""
+        game, z, v = self.game, self.zoom, self.game.cfg.voxels_per_tile
+        tiles = set()
+        for gx in ((rect.left - ox) // z, (rect.right - ox) // z):
+            for gy in ((rect.top - oy) // z, (rect.bottom - oy) // z):
+                gx_ = game.wrap(gx)
+                if gx_ is not None:
+                    tiles.add((gx_ // v, gy // v))
+        w = game.cfg.world_voxels_x
+        for gx, gy in game.entrances_in(tiles):
+            if game.cfg.wrap_x:
+                gx = game.x + (gx - game.x + w // 2) % w - w // 2
+            size = max(12, 2 * z)
+            draw_stair(screen, pygame.Rect(ox + gx * z + z // 2 - size // 2, oy + gy * z + z // 2 - size // 2, size, size), True)
+
     def _draw_signs(self, screen: pygame.Surface, rect: pygame.Rect, ox: int, oy: int) -> None:
         """A letter on the roof of each inn, shop and portal hall in view."""
         game, z, s = self.game, self.zoom, self.game.cfg.chunk_size
@@ -186,6 +202,7 @@ class LocalMap:
                 if surf is not None:
                     screen.blit(surf, (ox + cx * size, oy + cy * size))
         self._draw_signs(screen, rect, ox, oy)
+        self._draw_entrances(screen, rect, ox, oy)
         if game.cursor is not None:
             cx_, cy_ = game.cursor
             # the cursor is stored wrapped; draw it at the copy nearest to the party
@@ -387,6 +404,86 @@ def draw_figure(screen: pygame.Surface, kind: str, colour, cx: int, base: int, h
         eyes(-h * 0.5, h * 0.72, h * 0.07)
 
 
+def draw_stair(screen: pygame.Surface, box: pygame.Rect, down: bool) -> None:
+    """Steps that get darker on the way down, or lighter on the way up."""
+    screen.fill((150, 146, 138), box)
+    inner = box.inflate(-max(2, box.w // 6), -max(2, box.h // 6))
+    n = 4
+    for k in range(n):
+        shade = 110 - 28 * k if down else 90 + 40 * k
+        y0, y1 = inner.y + inner.h * k // n, inner.y + inner.h * (k + 1) // n
+        screen.fill((shade, shade - 4 if shade > 8 else shade, max(0, shade - 12)), (inner.x, y0, inner.w, y1 - y0))
+
+
+class DelveView:
+    """The known part of a dungeon floor, whole floor in view."""
+
+    def __init__(self, game: Game):
+        self.game = game
+        self._origin, self._tile = (0, 0), 1
+
+    def tile_at(self, pos: tuple[int, int]) -> tuple[int, int]:
+        return (pos[0] - self._origin[0]) // self._tile, (pos[1] - self._origin[1]) // self._tile
+
+    def draw(self, screen: pygame.Surface, rect: pygame.Rect) -> None:
+        v = self.game.delve.view()
+        n = v["size"]
+        t = self._tile = max(4, min(rect.w, rect.h) // n)
+        ox, oy = self._origin = rect.centerx - n * t // 2, rect.centery - n * t // 2
+        clip = screen.get_clip()
+        screen.set_clip(rect)
+        screen.fill((8, 7, 8), rect)
+        px, py = v["position"]
+        for y, line in enumerate(v["map"]):
+            for x, tile in enumerate(line):
+                if tile == " ":
+                    continue
+                box = pygame.Rect(ox + x * t, oy + y * t, t, t)
+                if tile == "#":
+                    screen.fill((74, 68, 64), box)
+                    screen.fill((96, 90, 84), (box.x, box.y, t, max(1, t // 5)))
+                    continue
+                lit = max(0.0, 1.0 - max(abs(x - px), abs(y - py)) / 9.0)            # the party carries a light
+                floor = tuple(int(c * (0.62 + 0.38 * lit)) for c in ((158, 140, 112) if (x + y) % 2 else (150, 133, 106)))
+                screen.fill(floor, box)
+                if tile in "+LS":
+                    door = {"+": (128, 84, 46), "L": (150, 60, 44), "S": (120, 92, 160)}[tile]
+                    leaf = box.inflate(-max(2, t // 4), -max(2, t // 4))
+                    screen.fill((40, 30, 22), leaf.inflate(2, 2))
+                    screen.fill(door, leaf)
+                    if tile == "L":
+                        pygame.draw.circle(screen, (236, 206, 110), leaf.center, max(1, t // 8))
+        for f in v["features"]:
+            self._feature(screen, f, pygame.Rect(ox + f["x"] * t, oy + f["y"] * t, t, t))
+        centre = (ox + px * t + t // 2, oy + py * t + t // 2)
+        r = max(3, int(t * 0.36))
+        pygame.draw.circle(screen, (20, 16, 12), centre, r + 2)
+        pygame.draw.circle(screen, (244, 200, 72), centre, r)
+        pygame.draw.circle(screen, (150, 40, 30), centre, max(1, r // 2))
+        screen.set_clip(clip)
+
+    @staticmethod
+    def _feature(screen: pygame.Surface, f: dict, box: pygame.Rect) -> None:
+        t = box.w
+        if f["kind"] in ("stair_up", "stair_down"):
+            draw_stair(screen, box, f["kind"] == "stair_down")
+        elif f["kind"] == "chest":
+            body = box.inflate(-t // 4, -t // 3)
+            screen.fill((30, 20, 12), body.inflate(2, 2))
+            screen.fill((92, 78, 62) if f["open"] else (176, 116, 48), body)
+            if f["open"]:
+                screen.fill((24, 18, 14), body.inflate(-max(2, t // 5), -max(2, t // 5)))
+            else:
+                screen.fill((240, 208, 96), (body.centerx - 1, body.y, 3, body.h))
+        elif f["kind"] == "fountain":
+            pygame.draw.circle(screen, (120, 118, 116), box.center, max(3, int(t * 0.44)))
+            pygame.draw.circle(screen, (92, 88, 84) if f["dry"] else (84, 156, 214), box.center, max(2, int(t * 0.3)))
+        elif f["kind"] == "trap":
+            pts = [(box.centerx, box.y + 2), (box.right - 3, box.bottom - 3), (box.x + 2, box.bottom - 3)]
+            pygame.draw.polygon(screen, (206, 58, 44), pts)
+            pygame.draw.polygon(screen, (30, 14, 10), pts, 1)
+
+
 class BattleView:
     """The fight seen from the party: the monster groups stand where the map was."""
 
@@ -403,9 +500,13 @@ class BattleView:
         screen.set_clip(rect)
         horizon = rect.y + int(rect.h * 0.42)
         night = game.clock.is_night
+        if battle.indoors:
+            night, ground = False, (128, 112, 90)
         for k in range(8):                                  # sky in bands, ground darker towards the horizon
             y0 = rect.y + (horizon - rect.y) * k // 8
             sky = (20 + 3 * k, 24 + 4 * k, 48 + 6 * k) if night else (96 + 12 * k, 140 + 9 * k, 196 + 5 * k)
+            if battle.indoors:                              # a wall of the dungeon instead
+                sky = (34 + 3 * k, 31 + 3 * k, 32 + 2 * k)
             screen.fill(sky, (rect.x, y0, rect.w, (horizon - rect.y) // 8 + 1))
         for k in range(8):
             y0 = horizon + (rect.bottom - horizon) * k // 8

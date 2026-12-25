@@ -583,3 +583,108 @@ def test_portal_lists_destinations_and_jumps(world):
     game.open_town()
     game.open_portal()
     assert any(r["id"] == city.id and r["attuned"] for r in game.portal_rows())       # the way back is open
+
+
+def _at_entrance(game):
+    """Put the party on the nearest dungeon entrance and go in."""
+    site, _dx, _dy = game.nearest_dungeon()
+    game.x, game.y = game.dungeons.entrance(site)
+    game.enter_dungeon()
+    return site
+
+
+def test_dungeon_is_entered_explored_and_left(game):
+    game.enter_dungeon()                                       # not at an entrance yet: says where one is
+    assert game.delve is not None or "nearest" in game.log[-1]
+    site = _at_entrance(game) if game.delve is None else game.entrance_here()
+    assert game.delve is not None and not game.busy
+    d, clock = game.delve, game.minutes
+    x, y = game.x, game.y
+    step = next(s for s in ((1, 0), (-1, 0), (0, 1), (0, -1)) if d.passable(d.pos[0] + s[0], d.pos[1] + s[1]))
+    assert game.move(*step) and (game.x, game.y) == (x, y) and game.minutes > clock
+    game.toggle_map()
+    game.open_town()
+    assert game.mode == "local" and game.town is None          # the surface is out of reach
+    game.search()
+    if game.battle is None:
+        game.delve_walk(*d.floor.up)
+    if game.battle is None:
+        assert d.pos == d.floor.up and "ascend" in d.actions()
+        game.delve_do("ascend")
+        assert game.delve is None and (game.x, game.y) == game.dungeons.entrance(site)
+
+
+def _dungeon_fight(game):
+    _at_entrance(game)
+    d = game.delve
+    game.delve_notes(d._start_fight(next(iter(d.floor.packs.values()))))
+    assert game.battle is not None and game.battle.indoors and game.busy
+    return d
+
+
+def test_dungeon_fight_victory_leaves_the_levels_to_the_player(game):
+    from gameui import combat
+
+    d = _dungeon_fight(game)
+    levels, xp = [m.level for m in game.rpg.members], [m.xp for m in game.rpg.members]
+    for m in game.rpg.members:
+        m.hp = m.max_hp = 500
+    for _ in range(300):
+        if game.battle.state != combat.ONGOING:
+            break
+        game.battle_events(game.battle.play())
+    assert game.battle.state == combat.WON and d.fight is None
+    assert [m.level for m in game.rpg.members] == levels and [m.xp for m in game.rpg.members] > xp
+    game.end_battle()
+    assert game.delve is d and not game.busy
+
+
+def test_dungeon_defeat_wakes_the_party_outside(game):
+    from gameui import combat
+
+    d = _dungeon_fight(game)
+    site = game._delve_site
+    for m in game.rpg.members:
+        m.hp = 1
+    for g in game.battle.enc.monsters.groups:
+        for monster in g:
+            monster.hp = monster.max_hp = 5000
+    for _ in range(300):
+        if game.battle.state != combat.ONGOING:
+            break
+        game.battle_events(game.battle.play())
+    assert game.battle.state == combat.LOST and d.over == "defeat"
+    assert game.delve is None and all(m.alive for m in game.rpg.members)
+    game.end_battle()
+    assert (game.x, game.y) == game.dungeons.entrance(site) and not game.busy
+
+
+def test_dungeon_screen_draws_and_takes_keys_and_clicks(game):
+    pygame = pytest.importorskip("pygame")
+    os.environ["SDL_VIDEODRIVER"] = "dummy"
+    from gameui.app import App
+
+    app = App(game, (1280, 800))
+    try:
+        game.x, game.y = game.dungeons.entrance(game.nearest_dungeon()[0])
+        app.draw()
+        _key(pygame, app, pygame.K_e)
+        assert game.delve is not None
+        for tab in range(5):
+            app.tab = tab
+            app.draw()
+        d = game.delve
+        start = d.pos
+        t = app.delveview._tile
+        to = next((start[0] + dx, start[1] + dy) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))
+                  if d.passable(start[0] + dx, start[1] + dy))
+        app.click((app.delveview._origin[0] + to[0] * t + t // 2, app.delveview._origin[1] + to[1] * t + t // 2))
+        assert d.pos == to
+        if game.battle is None:
+            app.click((app.delveview._origin[0] + start[0] * t + t // 2, app.delveview._origin[1] + start[1] * t + t // 2))
+            app.draw()
+            _key(pygame, app, pygame.K_e)
+            assert game.delve is None
+        app.draw()
+    finally:
+        pygame.quit()
