@@ -249,6 +249,7 @@ from worldgen.dungeon import DungeonBook
 
 book = DungeonBook(world, frontier, clock)
 site = book.at(gx, gy)                      # Eingang in Reichweite? sonst None; book.nearest(gx, gy) sucht den nächsten
+book.sign(site, party)                      # Schild am Eingang: "... 3 floors, recommended from level 2.", ready, visited
 delve, notes = book.enter(site, party)      # Note: .kind für das Programm, .text für den Spieler, .data
 notes = delve.move(1, 0)                    # ein Schritt; Karte und Dinge für den Bildschirm: delve.view()
 delve.actions()                             # "search", "open chest", "drink", "pick door", "descend", "camp" ...
@@ -268,6 +269,7 @@ book.to_dict(); book.load(data, party)      # Spielstand
   der Eingang liegt, und steht ab dem ersten Betreten fest.
 - **Begegnungen.** Entweder Monster der Ebenenstufe, eine größere Horde niedrigerer Stufe oder ein einzelnes
   Unikat mit Namen, eine Stufe höher (höchstens eins je Ebene). Dazu selten umherziehende Monster in den Gängen.
+  Auf der ersten Ebene sind die Rudel auf 60 % verkleinert (`FIRST_FLOOR_PACKS`), die Stufen bleiben.
 - **Bosse.** Auf jeder dritten Ebene, zwei Stufen über der Ebene und mit Leibwache. Er bewacht die Treppe nach
   unten, auf der letzten Ebene den Hort.
 - **Geheimtüren** sehen wie Wand aus, bis jemand sie im Vorbeigehen oder beim Suchen findet (Scouting). Dahinter liegt

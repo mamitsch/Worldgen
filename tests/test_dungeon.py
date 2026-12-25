@@ -439,3 +439,25 @@ def test_detect_secret_and_levitate(quiet):
     assert "floating" in [n.kind for n in quiet.cast(mage, "levitate")]
     assert "floated" in [n.kind for n in quiet.move(1, 0)]
     assert all(m.hp == m.max_hp for m in quiet.members) and (x + 1, y) not in quiet.here.spent_traps
+
+
+# ------------------------------------------------------- the first floor
+def test_first_floor_has_smaller_packs_of_the_same_level():
+    for kind in (STANDARD, HORDE):
+        full = [make_pack(py_rng("p", t), 0, 0, kind, 2, "lair") for t in range(200)]
+        small = [make_pack(py_rng("p", t), 0, 0, kind, 2, "lair", 0.6) for t in range(200)]
+        assert [p.level for p in full] == [p.level for p in small]
+        share = sum(p.groups[0][2] for p in small) / sum(p.groups[0][2] for p in full)
+        assert 0.5 <= share <= 0.8, (kind, share)
+
+
+def test_sign_at_the_entrance(world):
+    town = next(s for s in dungeon_sites(world) if s.ruined is None and s.kind == "capital")
+    frontier = Frontier(world, None, GameClock())
+    book = DungeonBook(world, frontier, frontier.clock)
+    frontier.start(*book.entrance(town))
+    sign = book.sign(town, party_at(1))
+    assert "recommended from level 2" in sign["text"] and not sign["ready"] and not sign["visited"]
+    assert book.sign(town, party_at(2))["ready"]
+    book.enter(town, party_at(2))
+    assert book.sign(town)["visited"]
