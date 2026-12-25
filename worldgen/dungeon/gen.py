@@ -225,6 +225,7 @@ class Dungeon:
     floors: list
     site_id: int | None = None
     entrance: tuple[int, int] | None = None      # voxel column on the surface
+    danger: int = 1                              # danger tier of the land above: how long its bosses stay dead
     trials: dict = field(default_factory=dict)   # tier -> skills it is earned for in the last boss's hall
 
     @property
@@ -656,6 +657,7 @@ def site_dungeon(world, site, surface_level: int | None = None) -> Dungeon:
         name = f"Catacombs of {site.name}"
     d = generate_dungeon(mix(cfg.seed, "dungeon", site.id), surface_level, floors, theme, name)
     d.site_id = site.id
+    d.danger = int(world.fields["danger"][site.y, site.x]) if cfg.danger_zones else max(1, floors // BOSS_EVERY)
     from .trials import trials
     d.trials = trials(world).get(site.id, {})
     d.entrance = entrance_of(world, site)

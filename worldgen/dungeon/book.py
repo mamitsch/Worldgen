@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from .delve import Delve, party_level
-from .gen import CATACOMBS, entrance_of, entrance_site_at, has_dungeon, nearest_entrance, zone_level
+from .gen import BOSS_EVERY, CATACOMBS, entrance_of, entrance_site_at, has_dungeon, nearest_entrance, zone_level
 from .themes import THEMES
 
 
@@ -64,16 +64,26 @@ class DungeonBook:
         """What stands at the entrance: name, floors, recommended level, and a line of text for the player.
         ``ready`` is False when the party (average level of the living) is below the recommendation."""
         d = self.dungeon(site)
-        need = d.recommended_level
         level = party_level(party)
         delve = self.delves.get(site.id)
+        if delve is not None and party is not None:
+            delve.party = party
+        beaten = delve.beaten if delve is not None else 0
+        done = beaten == d.depth
+        need = d.recommended(min(beaten + 1, d.depth))
         theme = THEMES[d.theme]
+        text = f"{d.name}, {theme.name}: "
+        if done:
+            text += f"all {d.depth} floors are beaten. A portal leads to the last hall."
+        elif beaten:
+            text += f"a portal leads to floor {beaten + 1} of {d.depth}, recommended from level {d.recommended_text(beaten + 1)}."
+        else:
+            text += f"{d.depth} floors, recommended from level {d.recommended_text(1)}. {theme.omen}"
         return {"name": d.name, "theme": d.theme, "theme_name": theme.name, "omen": theme.omen, "floors": d.depth, "recommended_level": need, "party_level": level,
-                "ready": level is None or level >= need, "visited": delve is not None,
-                "bosses_slain": sum(f.boss in delve.state[f.depth].cleared for f in d.floors if f.boss is not None)
-                if delve else 0,
+                "beaten": beaten, "done": done, "ready": done or level is None or level >= need, "visited": delve is not None,
+                "bosses_slain": beaten // BOSS_EVERY,
                 "levels": [d.recommended(f.depth) for f in d.floors],
-                "text": f"{d.name}, {theme.name}: {d.depth} floors, recommended from level {d.recommended_text(1)}. {theme.omen}"}
+                "text": text}
 
     def enter(self, site, party) -> tuple:
         """Go down. Returns (delve, notes); a dungeon visited before is as the party left it."""
