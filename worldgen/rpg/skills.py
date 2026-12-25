@@ -1,9 +1,10 @@
-"""The skills of Wizardry VI/VII: weaponry, physical, academic and personal.
+"""The skills of Wizardry VI/VII: weaponry, physical, academic and personal, and the crafts.
 
 How a skill grows inside its tier (see ``tiers``) depends on the skill:
 
 * Weapons, shield, the six spell families and Oratory grow by use only.
 * Exploring skills and Music are used rarely, so they grow by use and by study.
+* Crafts grow by use and by study; their tiers cost half. See ``crafts``.
 * Academic and personal skills, Ninjutsu and Kirijutsu grow by study only. The last two
   are too strong to be farmed in easy fights.
 
@@ -20,7 +21,7 @@ from .rules import REALMS
 class Skill:
     key: str
     name: str
-    category: str            # weaponry | physical | academic | personal
+    category: str            # weaponry | physical | academic | personal | craft
     attribute: str           # the attribute that helps to learn it
     use: str
     by_use: bool = True      # grows when it is used
@@ -65,10 +66,17 @@ SKILLS: list[Skill] = [
     _S("eagle_eye", "Eagle Eye", "personal", "dex", "ranged attacks hit more often", False, True),
     _S("power_strike", "Power Strike", "personal", "str", "blows land with full force", False, True),
     _S("mind_control", "Mind Control", "personal", "pie", "resists mental attacks", False, True),
+    _S("mining", "Mining", "craft", "str", "finding and digging ore, gems and crystals", by_study=True),
+    _S("herbalism", "Herbalism", "craft", "int", "gathering herbs, fungi and fibre", by_study=True),
+    _S("smithing", "Blacksmithing", "craft", "str", "weapons, armour and shields of metal, at a forge", by_study=True),
+    _S("leatherworking", "Leatherworking", "craft", "dex", "armour of leather and cloth, bows and staves", by_study=True),
+    _S("brewing", "Alchemy", "craft", "int", "potions and bombs, turning materials into better ones", by_study=True),
+    _S("enchanting", "Enchanting", "craft", "int", "enchanting gear, breaking magic things down", by_study=True),
 ]
 SKILL_BY_KEY = {s.key: s for s in SKILLS}
 WEAPON_SKILLS = tuple(s.key for s in SKILLS if s.category == "weaponry")
 # one skill per spell family; which spells of it a character can learn is up to the spellbooks of the class
 FAMILY_SKILLS = {realm: f"{realm}_magic" for realm in REALMS}
+CRAFT_SKILLS = tuple(s.key for s in SKILLS if s.category == "craft")
 FAMILIES = tuple(FAMILY_SKILLS.values())
 PERSONAL_SKILL_LEVEL = 8        # personal skills can be studied from this character level on

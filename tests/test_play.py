@@ -211,6 +211,8 @@ def test_every_sellable_item_has_a_shop_in_a_city():
         elif it.kind == "trophy":                    # bought from hunters, never on the shelf
             assert not any(s.carries(it) for s in kinds.values())
             assert kinds[shop_kind_of(it)].offer(it) > 0 and kinds["general"].offer(it) > 0, it.key
+        elif it.level > 20:                          # beyond any shop: found or made
+            assert not any(s.carries(it) for s in kinds.values()) and kinds[shop_kind_of(it)].offer(it) > 0, it.key
         else:
             assert kinds[shop_kind_of(it)].carries(it), it.key
 

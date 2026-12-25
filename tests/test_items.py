@@ -33,7 +33,7 @@ def test_catalogue_is_consistent():
     assert len({i.key for i in ITEMS}) == len(ITEMS)
     for it in ITEMS:
         assert it.kind in KINDS, it.key
-        assert it.value > 0 and 1 <= it.level <= 20, it.key
+        assert it.value > 0 and 1 <= it.level <= (48 if it.kind in ("material", "potion", "bomb") else 20), it.key
         if it.spell:
             assert it.spell in SPELL_BY_KEY, it.key
         if it.kind == "ammo":
@@ -262,7 +262,7 @@ def test_loot_follows_the_level_of_the_fallen():
     rng = random.Random(4)
     rats = SAMPLE_MONSTERS["giant_rat"].spawn_group(rng, 6)
     drop = roll_loot(rats, rng)                                  # animals carry no coins, only their skin
-    assert drop.gold == 0 and all(it.kind == "trophy" for it, _ in drop.items)
+    assert drop.gold == 0 and all(it.kind == "trophy" or it.key == "hide" for it, _ in drop.items)
     assert not roll_loot(rats, rng, items=False)
     def haul(key, n=300):
         tpl = SAMPLE_MONSTERS[key]
@@ -281,7 +281,7 @@ def test_random_items_and_chests():
     for level in (1, 5, 12, 20):
         for _ in range(200):
             it, n = random_item(level, rng)
-            assert it.level <= min(20, level + 6) and n >= 1 and (n == 1 or it.stackable)
+            assert it.level <= level + 6 and n >= 1 and (n == 1 or it.stackable)
     assert all(random_item(3, rng, kinds=("potion",))[0].kind == "potion" for _ in range(50))
     assert not any(random_item(8, rng, cursed=False)[0].cursed for _ in range(300))
     chest = treasure_chest(6, rng)

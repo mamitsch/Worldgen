@@ -10,12 +10,21 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from .rules import DEFAULT_RULES, Rules
-from .skills import SKILL_BY_KEY, WEAPON_SKILLS
+from .skills import CRAFT_SKILLS, SKILL_BY_KEY, WEAPON_SKILLS
 from .spells import families_of
 
 _ALL_WEAPONS = WEAPON_SKILLS
 _COMMON = ("scouting", "swimming", "climbing", "artifacts", "mythology", "mapping", "scribe", "diplomacy",
-           "firearms", "reflexion", "snake_speed", "eagle_eye", "power_strike", "mind_control")
+           "firearms", "reflexion", "snake_speed", "eagle_eye", "power_strike", "mind_control", *CRAFT_SKILLS)
+# what a new character already knows of the crafts, by people and by class
+CRAFT_TALENTS = {
+    "dwarf": {"mining": 12, "smithing": 12}, "gnome": {"mining": 8, "enchanting": 8}, "elf": {"herbalism": 8, "leatherworking": 8},
+    "hobbit": {"herbalism": 10}, "faerie": {"enchanting": 10}, "kobold": {"mining": 10}, "trynnie": {"herbalism": 8, "brewing": 6},
+    "lizardman": {"leatherworking": 8}, "umpani": {"smithing": 8}, "trang": {"brewing": 8},
+    "fighter": {"smithing": 8}, "lord": {"smithing": 5}, "samurai": {"smithing": 5}, "ranger": {"herbalism": 8, "leatherworking": 8},
+    "thief": {"leatherworking": 5}, "alchemist": {"brewing": 15, "herbalism": 10}, "mage": {"enchanting": 10},
+    "bishop": {"enchanting": 8}, "psionic": {"enchanting": 6}, "priest": {"herbalism": 8}, "ninja": {"brewing": 5},
+}
 
 
 @dataclass(frozen=True)

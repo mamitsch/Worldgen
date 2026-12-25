@@ -6,7 +6,7 @@ import pytest
 from worldgen.core import py_rng
 from worldgen.data import fauna
 from worldgen.data.races import RACES
-from worldgen.rpg import (BRANCH_BY_KEY, CLASSES, DIVINE, HIGHER_DAOS, ELEMENT_BY_KEY, ELEMENTS, GRANDMASTER, LEGENDARY, LEGENDS,
+from worldgen.rpg import (BRANCH_BY_KEY, CRAFT_SKILLS, CLASSES, DIVINE, HIGHER_DAOS, ELEMENT_BY_KEY, ELEMENTS, GRANDMASTER, LEGENDARY, LEGENDS,
                           PATH_BY_KEY, PATHS, cast, ITEM_BY_KEY, ITEMS, PLAYABLE, PROFILE_BY_KEY, SAMPLE_MONSTERS, SKILL_BY_KEY,
                           SPELL_BY_KEY, SPELLS, Attack, Breathe, Cast, Defend, Dice, Dispel, Encounter, Flee, Hide,
                           MASTER, TIERS, Monster, MonsterTemplate, Party, UseItem, cast_outside_combat, create_character,
@@ -902,7 +902,7 @@ def test_dao_tables_are_consistent():
     for e in ELEMENTS:
         assert ELEMENT_BY_KEY[e.opposed].opposed == e.key and e.wound in R.AILMENTS
     every = [s for p in PATHS for s in p.skills]
-    assert set(every) == set(SKILL_BY_KEY) and len(every) == len(set(every)) + 1       # only air is on two paths
+    assert set(every) == set(SKILL_BY_KEY) - set(CRAFT_SKILLS) and len(every) == len(set(every)) + 1       # only air is on two paths
     for p in PATHS:
         assert all(p.key in PATH_BY_KEY[q].compatible for q in p.compatible)
     # nobody may bring both Ninjutsu and Kirijutsu to the top by turning

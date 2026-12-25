@@ -33,6 +33,8 @@ _SPHERES = {
     "earth_magic": ("earth", "nature"), "mental_magic": ("dreams", "moon"), "divine_magic": ("sun", "healing"), "kirijutsu": ("death", "night"), "firearms": ("machines", "forge"),
     "reflexion": ("sky", "moon"), "snake_speed": ("sky", "sea"), "eagle_eye": ("hunt", "stars"),
     "power_strike": ("forge", "war"), "mind_control": ("dreams", "stars"),
+    "mining": ("earth", "forge"), "herbalism": ("nature", "healing"), "smithing": ("forge", "earth"),
+    "leatherworking": ("hunt", "trade"), "brewing": ("healing", "machines"), "enchanting": ("stars", "moon"),
 }
 
 
