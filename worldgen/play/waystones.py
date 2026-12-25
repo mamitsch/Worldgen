@@ -1,7 +1,8 @@
 """Waystones: where a game is saved, and a way to travel for those who have found them.
 
-Every village, town and city has one, in the open near its inn. A few more stand in the wild, far from
-settlements and never inside a dungeon. Which tiles have one, and where it stands there, follows from the seed.
+Every village, town and city has one, in the open near its inn. So has every
+dungeon in the heart of a danger zone from tier 4 on, beside its stairs. A few more stand in the wild, and none
+inside a dungeon. Which tiles have one, and where it stands there, follows from the seed.
 
 * The party **touches** a stone by coming close to it. From then on it can be travelled to.
 * From any stone the party can go to any other it has touched, for a **toll** that grows with the distance.
@@ -39,6 +40,7 @@ from .shops import ShopError, pay, total_gold
 @dataclass(frozen=True)
 class WaystoneRules:
     wild_chance: float = 0.05      # share of the land tiles without a village, town or city that have a stone
+    dungeon_danger: int = 4        # hearts of danger zones from this tier on have a stone at their dungeon
     base_toll: int = 10            # gold for the whole party per journey ...
     toll_per_tile: float = 1.0     # ... plus this much per world tile of distance
     told_factor: float = 2.0       # times that to a stone the party has only been told of
@@ -62,6 +64,7 @@ class Waystone:
     tile: tuple[int, int]
     position: tuple[int, int]      # voxel column
     site: int | None = None        # id of its settlement; None in the wild
+    danger: int | None = None      # tier of the zone whose dungeon it stands at
 
     @property
     def wild(self) -> bool:
@@ -109,13 +112,18 @@ class Waystones:
             tier = settlement_tier(s)
             if tier > 0 and tier > settlement_tier(self._homes.get((s.x, s.y))):
                 self._homes[s.x, s.y] = s
+        from ..dungeon.gen import dungeon_sites            # the dungeons import this package
+
+        lairs = {(s.x, s.y): s for s in dungeon_sites(world)}
+        self._deeps = {(x, y): (lairs[x, y], tier) for x, y, tier in world.hearts        # tile -> (dungeon site, tier)
+                       if tier >= rules.dungeon_danger and (x, y) in lairs and (x, y) not in self._homes}
         self._stones: dict[tuple[int, int], Waystone | None] = {}
         self._told: dict[int, list[int]] = {}
 
     # ------------------------------------------------------------- where ----
     def has_stone(self, tx: int, ty: int) -> bool:
         """Whether a tile is meant to have a stone; quick, looks at no ground."""
-        if (tx, ty) in self._homes:
+        if (tx, ty) in self._homes or (tx, ty) in self._deeps:
             return True
         f = self.world.fields
         if bool(f["ocean"][ty, tx]) or int(f["water"][ty, tx]) == WATER_LAKE or int(f["biome"][ty, tx]) == Biome.GLACIER:
@@ -134,22 +142,27 @@ class Waystones:
         return self.in_tile(s.x, s.y)
 
     def _raise(self, tx: int, ty: int) -> Waystone | None:
+        from ..dungeon.gen import entrance_of
+
         v = self.cfg.voxels_per_tile
         rng = py_rng(self.cfg.seed, "waystone-place", tx, ty)
-        site = self._homes.get((tx, ty))
+        site, (deep, danger) = self._homes.get((tx, ty)), self._deeps.get((tx, ty), (None, None))
         if site is not None:
             inn = service_buildings(self.world, site.id).get("inn")
             around = (inn.x + inn.w // 2, inn.y + inn.h // 2) if inn else (tx * v + v // 2, ty * v + v // 2)
             sid, name, rings = f"s{site.id}", f"Waystone of {site.name}", range(6, 120, 2)
+        elif deep is not None:                             # in sight of the stairs, but out of reach of them
+            around, rings = entrance_of(self.world, deep), range(_CLEAR + 2, 120, 2)
+            sid, name = f"w{tx},{ty}", f"The Waystone at {deep.name}"
         else:
             around = tuple(t * v + v // 2 + rng.randint(-v // 4, v // 4) for t in (tx, ty))
             sid, name, rings = f"w{tx},{ty}", f"The {rng.choice(_HOW)} {rng.choice(_WHAT)}", range(0, v // 4, 6)
         for r in rings:
             for dx, dy in ((r, 0), (0, r), (-r, 0), (0, -r), (r, r), (-r, r), (r, -r), (-r, -r)) if r else ((0, 0),):
                 x, y = around[0] + dx, around[1] + dy
-                if self._free(x, y, 1 if site is not None else _CLEAR):
+                if self._free(x, y, 1 if site is not None or deep is not None else _CLEAR):
                     return Waystone(sid, name, (tx, ty), (x % self.cfg.world_voxels_x if self.cfg.wrap_x else x, y),
-                                    site.id if site is not None else None)
+                                    site.id if site is not None else None, danger)
         return None                                        # nothing but water and roofs
 
     def _free(self, x: int, y: int, gap: int) -> bool:
@@ -276,7 +289,7 @@ class Waystones:
     def destinations(self, origin: Waystone, party=None) -> list[dict]:
         """Where the party can go from a stone, nearest first: one row per destination for a menu."""
         gold = total_gold(party) if party is not None else None
-        rows = [{"id": s.id, "name": s.name, "tile": s.tile, "wild": s.wild, "known": s.id in self.touched,
+        rows = [{"id": s.id, "name": s.name, "tile": s.tile, "wild": s.wild, "danger": s.danger, "known": s.id in self.touched,
                  "distance": round(self.distance(origin, s), 1), "toll": self.toll(origin, s)}
                 for s in {s.id: s for s in self.known + self.told(origin)}.values() if s.id != origin.id]
         for r in rows:
