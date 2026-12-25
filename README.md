@@ -517,7 +517,7 @@ Kreaturenliste `data/fauna.py`.
 
 ```bash
 python -m worldgen.rpg --seed 7 --level 3 --foes wolf:3 zombie:2   # Gruppe auswürfeln und kämpfen lassen
-python -m pytest tests/test_rpg.py                                  # 37 Tests, ca. 3 s
+python -m pytest tests/test_rpg.py                                  # 44 Tests, ca. 5 s
 ```
 
 ```python
@@ -609,11 +609,16 @@ von drei. Ein Stufenaufstieg braucht rund 15 bis 25 solcher Kämpfe. Magier, Pri
 Psioniker und Bischöfe beginnen mit Schleuder und 40 Steinen in der Hand und der Nahkampfwaffe im
 Gepäck, damit sie auch aus der hinteren Reihe angreifen.
 
+**Automatischer Aufstieg.** Reine Zauberer stecken die Hälfte ihrer Skillpunkte ins Zauberbuch und lernen
+neben Kampfzaubern auch Knock-Knock, Divine Trap, Detect Secret und Levitate. Levitate ist wie im Original
+ein Zauber der Stufe 5: automatisch um Charakterstufe 14, mit allen Punkten im Buch um Stufe 10.
+
 **Herkunft der Zahlen.** Geprüft gegen die Wizardry-VI-FAQ von Stephen S. Lee (stützt sich auf den
 Editor Cosmic Forge und eigene Tests) und das Handbuch von Wizardry Gold: Startwerte und Resistenzen der
 Völker, Klassenanforderungen, Trefferpunktwürfel, Fehlchance, Erfahrungstabellen, Skillpunkte,
 Zauberstufen und Machtstufen, Tragkraft und Überladung, Angriffsarten, Reichweiten, tödlicher Treffer
-(Kirijutsu 0,2 % je Punkt, Ninja +5 %). Nirgends veröffentlicht und deshalb eigene Formeln im Stil der
+(Kirijutsu 0,2 % je Punkt, Ninja +5 %). Stufen, Kosten und Bücher der Zauber stammen aus zwei
+übereinstimmenden Zauberlisten im Netz. Nirgends veröffentlicht und deshalb eigene Formeln im Stil der
 Vorlage: die genaue Rechnung für Treffen, Durchdringen, Schaden und Initiative, dazu Monsterwerte und
 Erfahrung je Monster. Bewusst nicht übernommen: die Paraden Block/Dodge/Guard, Resistenzen je Klasse, der
 Wechsel der Bischofs-Zauberstufen und die Manaregeneration je Reich (Rasten liegt in `worldgen/play/`).

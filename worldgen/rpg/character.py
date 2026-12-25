@@ -30,6 +30,9 @@ _FIRST_SPELLS = {
     "alchemy": ("heal_wounds", "acid_splash", "sleep", "poison"),
     "theosophy": ("mental_attack", "heal_wounds", "sleep", "bless"),
 }
+# spells without use in a fight that every party wants in a dungeon; the automatic choice picks them too
+_EXPLORING_SPELLS = ("knock_knock", "divine_trap", "detect_secret", "levitate")
+BOOK_SHARE = 0.5           # of a pure caster's skill points, when they are spent automatically
 
 
 @dataclass
@@ -432,6 +435,11 @@ class Character(Actor):
             primary.append(w.skill)
         others = [s.key for s in SKILLS if self.may_learn(s.key) and s.key not in primary
                   and (self.skill(s.key) > 0 or not s.by_use)]
+        # the spellbook opens the spell levels, so casters put half their points there first
+        books = [b for b in self.cls.spellbooks if self.skill(b) < self.rules.skill_cap]
+        if books and self.cls.spell_start == 1:
+            for _ in range(int(self.skill_points * BOOK_SHARE + 0.5)):
+                self.train(min(books, key=self.skill), 1)
         guard = 0
         while self.skill_points > 0 and guard < 400:
             guard += 1
@@ -517,7 +525,11 @@ class Character(Actor):
         self.spell_picks += max(n, len(picks))
         if not picks and options and auto_spells:
             combat = [s for s in options if s.combat] or options
-            for _ in range(n):
+            helpful = [s for s in options if s.key in _EXPLORING_SPELLS]
+            known = [SPELL_BY_KEY[k] for k in self.spells]
+            if helpful and sum(s.combat for s in known) > 3 * sum(not s.combat for s in known):
+                picks.append(min(helpful, key=lambda s: (s.level, _EXPLORING_SPELLS.index(s.key))).key)
+            for _ in range(n - len(picks)):
                 if not combat:
                     break
                 lowest = min(s.level for s in combat)
