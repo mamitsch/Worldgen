@@ -228,8 +228,17 @@ class Dungeon:
 
     @property
     def recommended_level(self) -> int:
-        """Party level for the first floor: the level of its monsters."""
-        return self.floors[0].tier
+        """Party level for the first floor, see ``recommended``."""
+        return self.recommended(1)
+
+    def recommended(self, depth: int) -> int:
+        """Party level at which a floor can be cleared without losing more than a member or two.
+
+        Measured with parties in starting gear that clear a whole floor on autopilot: the first floor
+        with its small packs is fine at the level of its monsters, the others need a level more, and a
+        floor with a boss two."""
+        f = self.floor(depth)
+        return f.tier + (0 if depth == 1 else 2 if f.boss is not None else 1)
 
     @property
     def bosses(self) -> list[Pack]:
@@ -239,7 +248,7 @@ class Dungeon:
         return {"name": self.name, "theme": self.theme, "surface_level": self.surface_level,
                 "recommended_level": self.recommended_level, "floors": self.depth,
                 "site_id": self.site_id, "entrance": self.entrance,
-                "levels": [{"depth": f.depth, "tier": f.tier, "rooms": len(f.rooms), "traps": len(f.traps),
+                "levels": [{"depth": f.depth, "tier": f.tier, "recommended_level": self.recommended(f.depth), "rooms": len(f.rooms), "traps": len(f.traps),
                             "chests": len(f.chests), "fountains": len(f.fountains),
                             "secret_doors": len(f.secret_doors()),
                             "encounters": [asdict(p) for p in f.packs.values()]} for f in self.floors]}
