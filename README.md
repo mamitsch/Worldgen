@@ -184,8 +184,8 @@ führt hinein, statt der Karte erscheint die bekannte Ebene mit Türen, Truhen, 
 Treppen (`dungeon.DungeonBook`, `Delve.view`). Die Knöpfe folgen `Delve.actions()`; ein Klick auf ein bekanntes
 Feld läuft dorthin und hält an, sobald etwas geschieht. Bei Schlössern, Fallen und Truhen fragt die UI, wer es
 versuchen soll, mit den Chancen (`Delve.odds`); hilfreiche Zauber stehen als Knopf dabei
-(`T` Detect Secret, `K` Knock-Knock, `Y` Divine Trap, `L` Levitate). Am Eingang steht die
-empfohlene Stufe. Kämpfe nutzen den normalen Kampfbildschirm. Nach einer
+(`T` Detect Secret, `K` Knock-Knock, `Y` Divine Trap, `L` Levitate). Am Eingang und auf jeder
+Treppe nach unten steht die empfohlene Stufe, rot, wenn die Gruppe darunter liegt. Kämpfe nutzen den normalen Kampfbildschirm. Nach einer
 Niederlage erwacht die Gruppe wie an der Oberfläche in der letzten Stadt.
 
 Alle Regeln kommen aus `worldgen.rpg`, `worldgen.play` und `worldgen.dungeon`; die UI würfelt nichts selbst. `Use` legt Ausrüstung an oder ab und verbraucht Tränke und Schriftrollen, auch außerhalb des Kampfs. Gesammelte Pflanzen liegen vorerst nur im Gepäck der Gruppe. Neue Aktionen kommen in `default_actions()`.

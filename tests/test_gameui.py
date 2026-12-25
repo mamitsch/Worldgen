@@ -1059,3 +1059,26 @@ def test_the_land_ahead_is_prepared_without_being_known(game):
     game.x = x1
     game.crossed()
     assert f.here == east and not waits                      # no pause worth a word
+
+
+def test_a_stair_down_shows_the_level_of_the_next_floor(game):
+    pygame = pytest.importorskip("pygame")
+    os.environ["SDL_VIDEODRIVER"] = "dummy"
+    from gameui.app import App
+
+    app = App(game, (1280, 800))
+    try:
+        game.x, game.y = game.dungeons.entrance(game.nearest_dungeon()[0])
+        game.enter_dungeon()
+        notes = []
+        app.map_note = lambda area, words, fine: notes.append((words, fine))
+        app.draw()
+        assert not notes
+        d = game.delve
+        d.here.cleared.update(d.floor.packs)
+        d.pos = d.prev = d.floor.down
+        d._look()
+        app.draw()
+        assert notes[0][0].startswith("Floor 2: recommended from level") and not notes[0][1]
+    finally:
+        pygame.quit()

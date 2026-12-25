@@ -284,6 +284,9 @@ class App:
             self.text(f"floor {v['depth']} of {v['floors']}, level {v['tier']}", (rect.x + 22 + used, rect.y + 6), "body", DIM,
                       max_width=max(0, rect.w - clock_w - used - 50))
             self.hits.append((area, lambda pos: g.delve_walk(*self.delveview.tile_at(pos))))
+            sign = v["stair_sign"]
+            if sign is not None:
+                self.map_note(area, sign["text"] + (" Its boss is still alive." if sign["boss"] else ""), sign["ready"])
             return
         if g.mode == "local":
             self.local.draw(self.screen, area)
@@ -304,12 +307,14 @@ class App:
         else:
             note = g.route_note()
         if note is not None:
-            words, fine = note
-            strip = pygame.Rect(area.x + 8, area.bottom - 34, area.w - 16, 26)
-            pygame.draw.rect(self.screen, PANEL, strip, border_radius=4)
-            pygame.draw.rect(self.screen, ACCENT if fine else C_HP, strip, 1, border_radius=4)
-            self.text(words, strip.move(0, 4).midtop, "body", TEXT if fine else (240, 130, 110), "center",
-                      max_width=strip.w - 12)
+            self.map_note(area, *note)
+
+    def map_note(self, area: pygame.Rect, words: str, fine: bool) -> None:
+        """A line of text along the lower edge of the map, red when it is a warning."""
+        strip = pygame.Rect(area.x + 8, area.bottom - 34, area.w - 16, 26)
+        pygame.draw.rect(self.screen, PANEL, strip, border_radius=4)
+        pygame.draw.rect(self.screen, ACCENT if fine else C_HP, strip, 1, border_radius=4)
+        self.text(words, strip.move(0, 4).midtop, "body", TEXT if fine else (240, 130, 110), "center", max_width=strip.w - 12)
 
     def draw_battle(self, rect: pygame.Rect, area: pygame.Rect) -> None:
         g, b = self.game, self.game.battle
