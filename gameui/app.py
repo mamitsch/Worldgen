@@ -630,8 +630,8 @@ class App:
         t = g.world.tile(tx, ty)
         self.text("Journal", (r.x, r.y), "title", ACCENT)
         self.text(g.clock_label(), (r.right, r.y + 3), "body", TEXT, "right")
-        self.button(pygame.Rect(r.x + 110, r.y - 2, 88, 26), "Save (F5)", lambda _pos: self.write_save(), dim=not g.can_save)
-        self.button(pygame.Rect(r.x + 204, r.y - 2, 88, 26), "Load (F9)", lambda _pos: self.ask_load())
+        self.button(pygame.Rect(r.x + 110, r.y, 88, 25), "Save (F5)", lambda _pos: self.write_save(), dim=not g.can_save)
+        self.button(pygame.Rect(r.x + 204, r.y, 88, 25), "Load (F9)", lambda _pos: self.ask_load())
         y = r.y + 32
         rows = (("Place", g.place_name()), ("Biome", nice(t.biome)), ("World tile", f"{tx}, {ty}"),
                 ("Position", f"{g.x}, {g.y}"), ("Elevation", f"{t.elevation_m:.0f} m"),
