@@ -52,7 +52,9 @@ class WorldConfig:
     start_level: float = 1.0             # level of a start area that is not given one (1 = harmless, 20 = deadliest)
     level_edge_band: float = 0.6         # share of the way from the edge to the middle over which a cell's level
     #                                      blends into the wild level of the land around it
-    wild_level_min: float = 3.0          # wild level of tame, neutral, unmagical land
+    wild_level_min: float = 3.0          # wildness of tame, neutral, unmagical land, before the danger zones
+    danger_zones: bool = True            # lay out danger tiers 1 to 9, see ``stages/danger.py``. False: the monster level
+    #                                      follows the wildness of the land alone, as in worlds made before the zones
     cavern_level_step: float = 2.0       # levels added per cavern layer below the surface
     wizardry_share: float = 1.0          # weight of Wizardry monsters against Dwarf Fortress creatures
     # --- voxel scale ---

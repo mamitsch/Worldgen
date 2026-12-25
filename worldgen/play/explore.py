@@ -33,7 +33,7 @@ WILD = 0.0
 
 @dataclass(frozen=True)
 class ExploreRules:
-    level_step: float = 1.5        # monster level a cell gains per cell of distance from home ...
+    level_step: float = 1.5        # only in worlds without danger zones: monster level a cell gains per cell of distance from home ...
     #                                ... until that reaches the wild level of the land; from there on cells are wild
     active_cells: int = 9          # cells the simulation keeps awake around the party
     haven_radius: float = 48.0     # voxels around the inn of the start town that have the start level at least ...
@@ -87,7 +87,8 @@ class Crossing:
 
 
 def _danger_word(danger: float) -> str:
-    return ("quiet", "watchful", "dangerous", "perilous", "deadly")[min(4, int(max(0.0, danger - 1) // 4))]
+    from ..stages.danger import WORDS, tier_of
+    return WORDS[tier_of(danger) - 1]
 
 
 class Frontier:
@@ -176,7 +177,11 @@ class Frontier:
         The home cell has the start level. Around it the level climbs by ``level_step``
         per cell, so the first steps out of the home cell are not the full wilderness;
         where that climb reaches the wild level of the land, the cell is simply wild (0).
+        In a world with danger zones the map itself is the promise: every other cell is as
+        dangerous as its zone says, and the starts lie in tame country anyway.
         """
+        if self.cfg.danger_zones and self.home is not None and cell != self.home:
+            return WILD
         home = self.home if self.home is not None else cell
         ring = self.distance(home, cell)
         tame = self.cfg.start_level + ring * self.rules.level_step

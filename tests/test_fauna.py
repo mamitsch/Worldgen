@@ -75,7 +75,7 @@ def test_level_weight_keeps_strong_monsters_out_of_weak_places():
 
 # ------------------------------------------------------------- world map ----
 def test_wild_level_follows_savagery_evil_and_magic():
-    w = world()
+    w = generate_world(WorldConfig.preset(SIZE, seed=3), until="history")       # before the danger zones are laid out
     f = w.fields
     wild = f["wild_level"]
     assert wild.min() >= w.config.wild_level_min - 1.5 and wild.max() <= A.MAX_LEVEL
@@ -187,7 +187,8 @@ def test_creatures_stand_swim_and_fly_in_the_right_voxels():
         for c in area.creatures:
             sp = A.BY_KEY[c.species]
             lx, ly = c.x - area.origin[0], c.y - area.origin[1]
-            assert (c.kind, c.level, c.source) == (sp.kind, sp.level, sp.source)
+            assert (c.kind, c.source) == (sp.kind, sp.source)
+            assert c.level == sp.level or c.level > sp.level and not sp.benign       # an elder of a dangerous place
             assert (lx, ly, c.z) not in spots
             spots.add((lx, ly, c.z))
             layers[c.layer] += 1
@@ -207,7 +208,7 @@ def test_creatures_stand_swim_and_fly_in_the_right_voxels():
         for group, members in area.packs().items():
             assert len({m.species for m in members}) == 1
             sp = A.BY_KEY[members[0].species]
-            assert len(members) <= sp.group[1]
+            assert len(members) <= (sp.group[1] if sp.benign else max(sp.group[1], fauna.MAX_HEADS))
             xs, ys = [m.x for m in members], [m.y for m in members]
             assert max(xs) - min(xs) <= 2 * fauna.PACK_RADIUS and max(ys) - min(ys) <= 2 * fauna.PACK_RADIUS
         summary = area.fauna_summary()
@@ -253,7 +254,7 @@ def test_cells_of_different_level_dock_seamlessly_in_any_order():
     for g in both:
         members = a1.packs()[g] + b1.packs()[g]
         assert len({m.species for m in members}) == 1
-        assert len(members) <= A.BY_KEY[members[0].species].group[1]
+        assert len(members) <= max(A.BY_KEY[members[0].species].group[1], fauna.MAX_HEADS)
     spots = [(c.x, c.y, c.z) for c in a1.creatures + b1.creatures]
     assert len(spots) == len(set(spots))
 

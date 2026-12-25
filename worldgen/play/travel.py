@@ -52,6 +52,7 @@ class TravelRules:
     meet_per_level: float = 0.5        # per monster level of the land
     meet_max: float = 6.0
     meet_settled: float = 0.25         # multiplier in a tile with a village, town or city
+    detour: float = 0.5                # hours on land this many times longer count per level it is above the party
     quiet_hours: int = 6               # hours of peace after such a fight (``clock.keep_quiet`` counts as well)
 
 
@@ -97,11 +98,13 @@ def _slowness(world, x: int, y: int, rules: TravelRules) -> float:
     return rules.mountain if b == Biome.MOUNTAIN else rules.rough if b in _ROUGH else 1.0
 
 
-def plan_route(world, start: tuple[int, int], goal: tuple[int, int], rules: TravelRules = TRAVEL_RULES) -> Route:
+def plan_route(world, start: tuple[int, int], goal: tuple[int, int], rules: TravelRules = TRAVEL_RULES,
+               level: float | None = None) -> Route:
     """The quickest way on foot between two world tiles. Raises ``TravelError`` if the sea lies between.
 
     The party may start on the dry strip of a sea tile (a beach), but never crosses water:
-    a diagonal step needs land on at least one side.
+    a diagonal step needs land on at least one side. With the ``level`` of the party the way goes around
+    land that is too dangerous for it, unless the detour would be very long.
     """
     cfg = world.config
     start, goal = (int(start[0]), int(start[1])), (int(goal[0]), int(goal[1]))
@@ -121,6 +124,14 @@ def plan_route(world, start: tuple[int, int], goal: tuple[int, int], rules: Trav
     def slow(t):
         return 1.0 if _wet(world, *t) else _slowness(world, *t, rules)
 
+    def dread(t):
+        if level is None:
+            return 1.0
+        return 1.0 + rules.detour * max(0.0, float(world.fields["wild_level"][t[1], t[0]]) - level - 1.0)
+
+    def hours(a, b):
+        return rules.hours_per_tile * math.hypot(min(1, abs(a[0] - b[0])), min(1, abs(a[1] - b[1]))) * (slow(a) + slow(b)) / 2
+
     best, came, queue = {start: 0.0}, {}, [(0.0, start)]
     while queue:
         cost, tile = heapq.heappop(queue)
@@ -135,7 +146,7 @@ def plan_route(world, start: tuple[int, int], goal: tuple[int, int], rules: Trav
             if dx and dy and all(s is None or _wet(world, *s)
                                  for s in (neighbour(*tile, dx, 0), neighbour(*tile, 0, dy))):
                 continue
-            c = cost + rules.hours_per_tile * math.hypot(dx, dy) * (slow(tile) + slow(n)) / 2
+            c = cost + hours(tile, n) * dread(n)
             if c < best.get(n, math.inf) - 1e-9:
                 best[n], came[n] = c, tile
                 heapq.heappush(queue, (c, n))
@@ -145,7 +156,7 @@ def plan_route(world, start: tuple[int, int], goal: tuple[int, int], rules: Trav
     while path[-1] != start:
         path.append(came[path[-1]])
     path.reverse()
-    return Route(path, [best[b] - best[a] for a, b in zip(path, path[1:])], rules)
+    return Route(path, [hours(a, b) for a, b in zip(path, path[1:])], rules)
 
 
 @dataclass

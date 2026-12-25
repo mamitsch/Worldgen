@@ -105,6 +105,8 @@ def _weights(world, site) -> dict[str, float]:
         w = {"crypt": 5.0, "hive": 1.0, "warren": 1.0, "lair": 0.5}
     elif site.ruin_cause in ("arcane_surge", "cataclysm"):
         w = {"rift": 4.0, "magma": 1.0, "frost": 0.5, "storm": 1.0, "stone": 0.7}
+    elif site.kind == "lair":
+        w = {"lair": 2.0, "dragon": 1.5, "hive": 1.5, "warren": 1.5, "rift": 1.0, "crypt": 0.7, "stone": 0.7}
     elif site.ruined is not None:
         w = {"den": 2.0, "warren": 2.0, "lair": 1.5, "dragon": 1.2, "hive": 1.2, "crypt": 0.7}
     else:                                                   # catacombs under the living

@@ -120,7 +120,8 @@ class _Asleep:
 
 _AGENT_FIELDS = (("uid", np.int64), ("sp", np.int32), ("gx", np.int64), ("gy", np.int64), ("uz", np.float64),
                  ("dom", np.int8), ("lift", np.int8), ("hx", np.int64), ("hy", np.int64), ("hunger", np.float64),
-                 ("heading", np.int8), ("pack", np.int32), ("mood", np.int8), ("slot", np.int64))
+                 ("heading", np.int8), ("pack", np.int32), ("mood", np.int8), ("slot", np.int64),
+                 ("lv", np.int16))           # lv: level of a creature that is not of its species' level, else 0
 _DAY = 24 * 60
 _RESPAWN_CHECK = 30                        # game minutes between two looks for packs that are due
 
@@ -305,6 +306,7 @@ class LifeSim:
                 dom = LAND
             a["dom"][i] = dom
             a["sp"][i] = self._sp_ix[c.species]
+            a["lv"][i] = c.level if c.level != sp.level else 0
             a["gx"][i], a["gy"][i] = c.x, c.y
             a["uid"][i] = mix(self.seed, c.species, c.x, c.y, c.z) >> 1
             a["pack"][i] = self._pack(c.group)
@@ -794,7 +796,7 @@ class LifeSim:
             key = self._species[a["sp"][i]]
             s = A.BY_KEY[key]
             b = self._behaviors[a["sp"][i]]
-            out.append(LiveCreature(key, s.kind, s.level, int(a["gx"][i]), int(a["gy"][i]), int(z), int(layers[i]),
+            out.append(LiveCreature(key, s.kind, int(a["lv"][i]) or s.level, int(a["gx"][i]), int(a["gy"][i]), int(z), int(layers[i]),
                                     self._packs[a["pack"][i]], s.source, int(a["uid"][i]),
                                     (int(a["hx"][i]), int(a["hy"][i])), b.roam, round(float(a["hunger"][i]), 3),
                                     MOODS[a["mood"][i]], b.temper, b.active,
@@ -865,7 +867,8 @@ class LifeSim:
         wc = world.config
 
         def agents(d):
-            return {k: np.array(d.get(k, d["uid"]) if k == "slot" else d[k], dtype=t) for k, t in _AGENT_FIELDS}
+            old = {"slot": d["uid"], "lv": [0] * len(d["uid"])}               # saves from before these fields
+            return {k: np.array(d[k] if k in d else old[k], dtype=t) for k, t in _AGENT_FIELDS}
 
         def haven(d):
             return Haven(**d["haven"]) if d.get("haven") else None

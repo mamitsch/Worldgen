@@ -58,7 +58,15 @@ def test_cells_form_a_grid_around_the_planet(world):
     assert f.here is None
 
 
-def test_levels_climb_from_home_to_the_wild(world):
+def test_every_cell_but_the_home_is_as_dangerous_as_its_zone(world):
+    f = Frontier(world)
+    f.home = f.cell_of(*_home(world))
+    assert f.level_for(f.home) == world.config.start_level
+    assert all(f.level_for(c) == 0 for c in f.neighbours(f.home))
+
+
+def test_without_zones_levels_climb_from_home_to_the_wild():
+    world = generate_world(WorldConfig.preset("smaller", seed=7, danger_zones=False))
     f = Frontier(world)
     x, y = _home(world)
     f.home = f.cell_of(x, y)

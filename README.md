@@ -18,6 +18,7 @@ python -m worldgen --seed 7 --legends             # Völker, Kriege, Ruinen, Art
 python -m worldgen --seed 7 --civ 0               # Chronik eines Volkes
 python -m worldgen --seed 7 --site 12             # ein Ort oder eine Ruine mit Grundriss
 python -m worldgen --seed 7 --settlements         # lebende Reiche mit Städten, Dörfern, Höfen und Minen
+python -m worldgen --seed 7 --danger              # Gefahrenzonen als Textkarte, dazu die Prüfung der Welt
 python -m pytest tests                            # Tests
 ```
 
@@ -121,12 +122,16 @@ Pfeiltasten oder WASD, `1` bis `6` wählt die Figur, `Tab` den Reiter, Klick auf
 Tiere und Monster der Umgebung kommen aus dem Generator und leben in der Lebenssimulation
 (`worldgen.sim.LifeSim`): Jeder Schritt und jede Aktion der Gruppe lässt Spielzeit vergehen, in der sie
 weiterziehen. Tiere als Kreise, alles andere als Rauten, die Farbe zeigt die Stufe. Die Zelle, in der die
-Gruppe startet, hat die Startstufe, alle anderen die Wildnisstufe. Bis zu neun Zellen um die Gruppe sind
+Gruppe startet, hat die Startstufe, alle anderen die Stufe ihrer Gefahrenzone. Bis zu neun Zellen um die Gruppe sind
 aktiv, weiter entfernte schlafen. Feindliche Wesen kommen von selbst auf die Gruppe zu.
 
 **Erschaffung.** Das Spiel beginnt mit der Charaktererschaffung wie in Wizardry: Volk wählen, Bonuspunkte
 würfeln, Klasse nach Mindestwerten, restliche Punkte auf die Attribute verteilen. Bis zu sechs Figuren,
 `Companions` füllt freie Plätze mit fertigen Gefährten. `--quick` überspringt die Erschaffung.
+
+**Startzelle.** Danach wählt der Spieler auf der Weltkarte, wo es losgeht: Sterne markieren die sicheren
+Startorte, `Tab` oder ein Klick wechselt, `Enter` beginnt. Die Weltkarte färbt das Land nach Gefahr und zeigt
+die Herde als Rauten mit ihrer Zahl; `O` schaltet die Farben um. Das Journal nennt die Zone der Gruppe.
 
 **Kampf.** Tritt die Gruppe neben ein feindliches Wesen (alles außer gewöhnlichen Tieren) oder greift
 sie mit `Attack` an, weicht die Karte dem Kampfbild: die Gegner in bis zu vier Gruppen, rechts bleibt die
@@ -253,7 +258,8 @@ jump = net.travel(party, here, city_id)     # Jump: .position (dort steht die Gr
 - **Naht.** Der Boden einer Zelle hängt nur vom Seed und ihrer Lage ab, deshalb passt eine neue Zelle an jeden
   vorhandenen Nachbarn, egal welche zuerst berechnet wurde: Voxel, Flüsse, Gebäude über die Grenze, und die
   Monsterstufe, die am Rand jeder Zelle die Wildnisstufe des Landes ist.
-- **Stufe neuer Zellen.** Die Heimatzelle hat `start_level`. Mit jeder Zelle Abstand steigt die Stufe um
+- **Stufe neuer Zellen.** Mit Gefahrenzonen hat jede Zelle außer der Heimatzelle die Stufe ihrer Zone. Der Rest dieses
+  Punkts gilt nur für Welten ohne Zonen (alte Spielstände): Die Heimatzelle hat `start_level`. Mit jeder Zelle Abstand steigt die Stufe um
   `ExploreRules.level_step` (1,5), bis sie die Wildnisstufe des Landes erreicht; ab dort ist eine Zelle
   einfach Wildnis. Die Stufe wird bei der ersten Berechnung festgelegt und bleibt.
 - **Sicherer Start.** `frontier.start` legt zusätzlich eine zahme Zone (`stages.fauna.Haven`) um das Gasthaus der
@@ -292,7 +298,10 @@ book.to_dict(); book.load(data, party)      # Spielstand
 `python -m worldgen.dungeon --seed 7` listet die Dungeons einer Welt, mit `--site 4` zeigt es die Ebenen, und
 `--surface 1 --floors 3 --play --party-level 5` schickt eine Gruppe auf Autopilot hindurch.
 
-- **Tiefe.** 3, 6 oder 9 Ebenen, immer ein Vielfaches von drei: Vorläufergewölbe und große Hauptstädte 9, Festungen,
+- **Tiefe.** Immer ein Vielfaches von drei und höchstens dreimal die Gefahrenstufe des Orts, also 3 bis 27 Ebenen. Unter
+  einem Gefahrenherd die volle Tiefe, unter Ruinen und Gewölben mindestens die Hälfte, unter lebenden Orten höchstens 9.
+  Ab Ebenenstufe 32 werden Bosse nach und nach weicher (`DEEP_FROM`, `DEEP_FADE`), weil Figuren höchstens Stufe 50
+  erreichen. In Welten ohne Gefahrenzonen: 3, 6 oder 9 Ebenen, Vorläufergewölbe und große Hauptstädte 9, Festungen,
   Tempel, Städte und Minen 6, alles andere 3.
 - **Stufen.** Hat die Oberfläche Stufe S, hat Ebene 1 Stufe S+1, Ebene 2 S+2 und so weiter. S ist die Stufe der Zelle, in der
   der Eingang liegt, und steht ab dem ersten Betreten fest.
@@ -301,6 +310,8 @@ book.to_dict(); book.load(data, party)      # Spielstand
 - **Begegnungen.** Entweder Monster der Ebenenstufe, eine größere Horde niedrigerer Stufe oder ein einzelnes
   Unikat mit Namen, eine Stufe höher (höchstens eins je Ebene). Dazu selten umherziehende Monster in den Gängen.
   Auf der ersten Ebene sind die Rudel auf 60 % verkleinert (`FIRST_FLOOR_PACKS`), die Stufen bleiben.
+- **Nachschub.** Sieben Tage nach einem Sieg haben neue Monster den Raum bezogen (`REFILL_DAYS`), geprüft beim Betreten der
+  Ebene. Bosse kommen nicht wieder, Truhen bleiben leer.
 - **Themen.** Jeder Dungeon hat eines (`THEMES` in `themes.py`): Insekten, Untote, Goblins und Trolle, Kobolde und Drachen,
   Magma, Frost, Stein, Sturm, Maschinen, Dämonen, Gesetzlose oder wilde Bestien. Es legt fest, welche Arten dort leben, von schwach
   nach stark: Magma beginnt mit Glutkäfern und Magmaechsen und endet über Magmabasilisken und Magmaelementare beim
@@ -350,7 +361,8 @@ while stop.kind == "encounter":             # stop.creatures, stop.at_night, sto
 # Gruppe in stop.tile absetzen, dann frontier.move(gx, gy, via="travel")
 ```
 
-- **Weg.** Schnellster Weg über Land, 6 Stunden je Weltkachel, in Sumpf, Dschungel, Sand und Schnee das
+- **Weg.** Der Weg macht Umwege um Land, das für die Gruppe zu gefährlich ist, und das Spiel nennt die höchste
+  Gefahr unterwegs. Sonst schnellster Weg über Land, 6 Stunden je Weltkachel, in Sumpf, Dschungel, Sand und Schnee das
   Anderthalbfache, im Gebirge das Doppelte. Meer und Seen sind nicht begehbar, andere Landmassen erreicht man nur per Portal.
 - **Tage.** 12 Stunden Marsch, dann Lager bis 6 Uhr nach den Regeln von `play.rest`. Nach einem Überfall schläft
   die Gruppe den Rest der Nacht ungestört.
@@ -412,6 +424,7 @@ Plattengrenzen, Ozeane mit Schelf und Tiefsee).
 | `worldgen/balance.py` | misst die Häufigkeit der Minerale und kalibriert die Platzierung |
 | `worldgen/data/materials.py` | Gesteine, Erze, Edelsteine, arkane Minerale, Wirtsgesteine, Sollhäufigkeit, Oberflächenvorkommen |
 | `worldgen/data/balance_table.py` | erzeugte Kalibriertabelle, mit `python -m worldgen.balance --write` neu schreiben |
+| `worldgen/stages/danger.py` | Gefahrenzonen, Gefahrenherde, Startorte und ihre Prüfung |
 | `worldgen/stages/fauna.py` | Wildnisstufe der Welt, Stufe einer Zelle, Kreaturen je Kachel, Rudel im Startgebiet |
 | `worldgen/data/fauna.py` | 257 Kreaturen: Tierwelt aus Dwarf Fortress, Monster aus Wizardry 1 und 6 bis 8, je mit Stufe |
 | `worldgen/data/flora.py` | Pflanzenarten der Biome und der drei Höhlenebenen |
@@ -441,6 +454,40 @@ Plan und Architektur stehen im Dokument "Weltgenerator: Plan und Architektur".
 - **Oberfläche.** Linsen im Boden (Ton, Torf, Raseneisenerz, Salz, Schwefel, Bauxit, Kaolin), Seifen in
   Flussbetten (Gold, Zinnstein, Platin, Edelsteine) und Ausbisse von Lagerstätten.
 
+## Gefahrenzonen
+
+`worldgen/stages/danger.py` läuft als letzte Stufe der Welt und gibt jeder Landkachel eine Gefahrenstufe von 1 bis 9
+(`world.fields["danger"]`).
+
+| Stufe | Monsterstufe des Lands | Köpfe je Rudel etwa | Ebenen höchstens | Stufe der letzten Ebene |
+| --- | --- | --- | --- | --- |
+| 1 | 2 | 3 | 3 | 5 |
+| 2 | 3 | 3 | 6 | 9 |
+| 3 | 5 | 3 | 9 | 14 |
+| 4 | 7 | 3 | 12 | 19 |
+| 5 | 10 | 3 | 15 | 25 |
+| 6 | 13 | 3,5 | 18 | 31 |
+| 7 | 17 | 4 | 21 | 38 |
+| 8 | 20 | 5 | 24 | 44 |
+| 9 | 23 | 6,5 | 27 | 50 |
+
+- **Verdopplung.** Bedrohung = Trefferpunkte mal Schaden aller Köpfe eines Rudels (`threat`). Sie wächst je Stufe um das
+  Zwei- bis Dreifache. An echten Rudeln aus vier Welten gemessen verdoppelt sie sich im Schnitt je Stufe (1,6 bis 3,1).
+- **Herde.** Gefahr fällt von Gipfeln (`world.hearts`) nach außen ab, der Weg dorthin führt also immer durch schwächeres
+  Land. Unter jedem Herd liegt ein Dungeon mit voller Tiefe; fehlt dort eine Ruine, entsteht ein Schlund (`Site.kind == "lair"`).
+  Hohe Herde sind selten und halten Abstand voneinander, mittlere sind häufig.
+- **Startorte.** `world.starts`: Orte mit Gasthaus auf Land der Stufe 1, der beste zuerst. Jeder hat auf dem Landweg höchstens vier
+  Kacheln weiter Land der Stufe 2 oder mehr, und von jedem kommt man zu Fuß oder über ein Portal in den Rest der Welt.
+- **Prüfung.** `check(world)` zählt Kacheln, Herde und Startorte und nennt Mängel: zu wenige Startorte, zu wenig zahmes Land,
+  kein Herd ab Stufe 7 oder eine Lücke in den Ebenenstufen der Dungeons. `run` legt die Zonen bis zu sechsmal, je nach
+  Mangel zahmer oder kühner, und behält die beste. In der kleinsten Weltgröße (`pocket`) reicht der Platz in etwa jeder
+  dritten Welt nur für Stufe 5 oder 6.
+- **Erfahrung.** Der Anteil einer Figur hängt vom Stufenabstand ab (`rules.xp_share`): bis zwei Stufen unter ihr voll, danach
+  halbiert er sich je zwei Stufen, für stärkere Gegner gibt es 10 % je Stufe mehr (höchstens 50 %).
+- **Alte Spielstände.** `WorldConfig.danger_zones` fehlt dort und gilt als aus: Die Welt bleibt, wie sie war.
+
+Zahlen in `LEVELS`, `HEADS` und `DangerRules`.
+
 ## Fauna und Monsterstufe
 
 - **Kreaturen.** Jede Art hat eine Stufe von 1 (Hase, Bubbly Slime) bis 20 (Bronzekoloss), Lebensräume
@@ -449,13 +496,15 @@ Plan und Architektur stehen im Dokument "Weltgenerator: Plan und Architektur".
   Wizardry. Riesentiere und Tiermenschen gibt es wie in Dwarf Fortress nur in wilden Gegenden, Untote
   nur in verderbten, Konstrukte und Dämonen nur bei starker arkaner Strömung.
 - **Stufe einer Zelle.** `level` ist ein Eingabewert des Startgebiets. Er gilt in der Mitte. Zum Rand
-  hin geht er in die Wildnisstufe über (`wild_level`, ein Feld der Weltkarte aus Wildheit, Gesinnung und
-  arkaner Strömung, meist 3 bis 10), der äußerste Streifen hat genau die Wildnisstufe. Ein Startgebiet
+  hin geht er in die Wildnisstufe über (`wild_level`, ein Feld der Weltkarte, das aus den Gefahrenzonen kommt), der äußerste Streifen hat genau die Wildnisstufe. Ein Startgebiet
   der Stufe 1 hat deshalb innen harmlose Tiere und am Rand stärkere Monster. Weil die Wildnisstufe nur
   vom Ort abhängt, passen Nachbarzellen an der Grenze immer zusammen, egal welche Stufe sie haben und
   in welcher Reihenfolge sie entstehen. Jede Höhlenebene liegt zwei Stufen höher (`cavern_level_step`).
 - **Auswahl.** An einem Ort der Stufe N lebt nichts über Stufe N + 1. Gewöhnliche Tiere stellen bei
   Stufe 1 etwa 90 Prozent, ihr Anteil sinkt mit der Stufe auf 15 Prozent.
+- **Älteste.** In Land ab Stufe 5 stehen auch schwächere Arten auf mindestens 90 % der Stufe des Orts
+  (`individual_level`), bis Stufe 40. So hat gefährliches Land genug Arten, obwohl die stärkste Stufe 20 hat.
+  Einzelgänger tun sich dort zusammen, in den höchsten Zonen sind alle Rudel größer (höchstens neun Köpfe).
 - **Platzierung.** Wie die Pflanzen ohne Zufallsfolge: Die Welt ist in Felder von 16 Voxeln geteilt, ein
   Hash entscheidet je Feld über Rudel, Art und Standorte. Rudel an einer Grenze sind von beiden Seiten
   dasselbe Rudel. `fauna_density`, `start_level`, `level_edge_band`, `wild_level_min` und

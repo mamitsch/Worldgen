@@ -209,6 +209,8 @@ def wandering_pack(world, tile: tuple[int, int], danger: float, night: bool, rng
                    rules: RestRules = REST_RULES, sleepers: int = 6) -> list[Prowler]:
     """Draw an ambush from the creatures that live in a world tile at this level."""
     from ..data import fauna
+    from ..stages.danger import HEADS, heads_of
+    from ..stages.fauna import individual_level, pack_heads
     pool = []
     for key, share in world.fauna(tile[0], tile[1], level=max(1.0, float(danger))).get("land", []):
         species = fauna.BY_KEY[key]
@@ -225,9 +227,12 @@ def wandering_pack(world, tile: tuple[int, int], danger: float, night: bool, rng
             species = s
             break
     lo, hi = species.group
-    count = clamp(rng.randint(lo, hi), 1, rules.max_pack)
-    pack = [Prowler(species.key, species.level) for _ in range(count)]
-    return _within_budget(pack, pack_budget(danger, sleepers, rules), rules)
+    cfg = getattr(world, "config", None)                  # None: a dungeon stands in for the world, its floors set the numbers
+    count = clamp(pack_heads(cfg, species, rng.randint(lo, hi), danger, rng.random()), 1, rules.max_pack)
+    more = max(1.0, heads_of(danger) / HEADS[0]) if cfg is not None and cfg.danger_zones else 1.0
+    level = individual_level(cfg, species, danger)
+    pack = [Prowler(species.key, level) for _ in range(count)]
+    return _within_budget(pack, more * pack_budget(danger, sleepers, rules), rules)
 
 
 def _nearby_pack(creatures: list, rules: RestRules) -> list:

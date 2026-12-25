@@ -82,6 +82,8 @@ def site_structures(world, site) -> list[Structure]:
 
 
 def _build(world, site) -> list[Structure]:
+    if site.kind == "lair":             # a hole in the ground; nobody built anything
+        return []
     from .stages.settlements import PASTURES, PONDS
     S = world.config.region_tile_voxels
     plan = world.site_plan(site.id)

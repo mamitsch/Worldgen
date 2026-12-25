@@ -24,6 +24,7 @@ import random
 from dataclasses import dataclass, field, replace
 
 from ..core import py_rng
+from ..play.clock import MINUTES_PER_DAY
 from ..play.rest import _plural, camp as _camp
 from ..rpg import rules as R
 from ..rpg.combat import Encounter
@@ -49,6 +50,7 @@ TITAN_ACTIONS = (0, 8)            # a titan acts twice a round, and a third time
 TITAN_AIM = 1.5                   # percent per level that its blows hit more often: armour alone does not stop it
 TITAN_RESOLVE, LEADER_RESOLVE = 60, 25      # percent per round to throw off sleep, paralysis and fear
 BOSS_RETREAT = 25                 # percent added to the chance to run: a boss does not leave its hall
+REFILL_DAYS = 7                   # so long after its monsters were slain a room has new ones, but never a boss
 CONTENTS = 2                      # raise it when a seed fills its floors differently, see ``Delve._restock``
 POISON_STEPS = 40                 # poison of traps and fountains wears off after this many steps or rounds
 POISON_BITE = 5                   # ... and costs a hit point every so many steps, but never the last one
@@ -87,6 +89,7 @@ class _FloorState:
     divined: set = field(default_factory=set)        # chest ids whose trap a spell has named: ``inspected`` is certain
     passed: set = field(default_factory=set)         # secret doors already walked past (one passive check each)
     warned: set = field(default_factory=set)         # rooms at whose door the party has stopped for a warning
+    slain_at: dict = field(default_factory=dict)     # room id -> minute of the clock at which its monsters died
 
     def to_dict(self) -> dict:
         out = {}
@@ -280,7 +283,7 @@ class Delve:
         boss = self.dungeon.floor(below).boss is not None and self.dungeon.floor(below).boss not in self.state[below].cleared
         return {"depth": below, "recommended_level": need, "party_level": level, "ready": level is None or level >= need,
                 "boss": boss, "guarded": f.boss is not None and f.boss not in self.here.cleared, "position": f.down,
-                "text": f"Floor {below}{', home of a boss' if boss else ''}: recommended from level {need}."}
+                "text": f"Floor {below}{', home of a boss' if boss else ''}: recommended from level {self.dungeon.recommended_text(below)}."}
 
     def text(self) -> list[str]:
         v = self.view()
@@ -506,7 +509,7 @@ class Delve:
         st.warned.add(hall.id)
         level, need = party_level(self.party), self.dungeon.recommended(self.depth)
         ready = level is None or level >= need
-        return Note("boss_door", f"The hall of a boss lies ahead: recommended from level {need}. "
+        return Note("boss_door", f"The hall of a boss lies ahead: recommended from level {self.dungeon.recommended_text(self.depth)}. "
                     + ("One more step wakes it." if ready else f"The party is only level {int(level)}. One more step wakes it."),
                     {"at": to, "recommended_level": need, "party_level": level, "ready": ready})
 
@@ -556,6 +559,8 @@ class Delve:
             notes = [Note("victory", "The way is clear.", {"pack": pack.id, "kind": pack.kind})]
             if pack.room >= 0:
                 self.here.cleared.add(pack.room)
+                if self.clock is not None:
+                    self.here.slain_at[pack.room] = self.clock.minutes
             if pack.kind == BOSS:
                 last = self.depth == self.dungeon.depth
                 notes.append(Note("boss_slain", f"{pack.name.split(',')[0]} is dead. "
@@ -1006,7 +1011,7 @@ class Delve:
         self._tick(STEP_MINUTES)
         self._look()
         return [Note("descend", f"Floor {self.depth} of {self.dungeon.depth}. The air grows colder.",
-                     {"depth": self.depth, "tier": self.floor.tier})]
+                     {"depth": self.depth, "tier": self.floor.tier})] + self._refill()
 
     def ascend(self) -> list[Note]:
         b = self._blocked()
@@ -1021,15 +1026,33 @@ class Delve:
         self.depth -= 1
         self.prev = self.pos = self.floor.down
         self._look()
-        return [Note("ascend", f"Back up to floor {self.depth}.", {"depth": self.depth})]
+        return [Note("ascend", f"Back up to floor {self.depth}.", {"depth": self.depth})] + self._refill()
 
     def enter(self, depth: int | None = None) -> list[Note]:
-        """Come back into the dungeon after leaving it. Everything found and slain stays as it was."""
+        """Come back into the dungeon after leaving it. Everything found stays as it was, and the slain stay
+        slain until others have moved in, see ``_refill``."""
         self.over = None
         self.depth = depth or 1
         self.prev = self.pos = self.floor.up
         self._look()
-        return [Note("enter", f"The party enters {self.dungeon.name}.", {"depth": self.depth})]
+        return [Note("enter", f"The party enters {self.dungeon.name}.", {"depth": self.depth})] + self._refill()
+
+    def _refill(self) -> list[Note]:
+        """On arrival at a floor: rooms whose monsters died ``REFILL_DAYS`` ago have new ones. Bosses stay
+        dead and chests stay empty. Without a clock nothing changes."""
+        if self.clock is None:
+            return []
+        f, st, now = self.floor, self.here, self.clock.minutes
+        here = f.room_at(*self.pos)
+        back = []
+        for room in sorted(st.cleared):
+            since = st.slain_at.setdefault(room, now)     # an old save does not know when: count from today
+            if room != f.boss and room in f.packs and (here is None or room != here.id) and now - since >= REFILL_DAYS * MINUTES_PER_DAY:
+                back.append(room)
+        for room in back:
+            st.cleared.discard(room)
+            del st.slain_at[room]
+        return [Note("refilled", "Fresh tracks: new monsters have moved in here.", {"rooms": back})] if back else []
 
     # ---------------------------------------------------------------- resting
     def camp(self, hours: int | None = None) -> list[Note]:

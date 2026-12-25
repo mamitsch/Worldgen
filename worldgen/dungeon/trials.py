@@ -4,7 +4,8 @@
     delve.actions()                                      # has "meditate" in the hall of the last boss
 
 Every skill that knows the two tiers has a dungeon for each of them, in every world with a dungeon: Legendary
-among the harder half of the dungeons, Divine among the hardest quarter. The hall of the last boss is the
+in one whose last floor is made for a grandmaster (``BANDS``), Divine in one for a legend, but never in the very
+worst places. A world without such dungeons takes the harder half and the hardest quarter of those it has. The hall of the last boss is the
 place. Once the boss is slain, a grandmaster finds the Legendary insight there by meditating. A legend who
 meditates calls up the spirit of the boss, three levels above them, with lesser echoes at its side, and has to beat it.
 Bosses slain long ago count, so nobody can spoil a trial by coming too early.
@@ -13,18 +14,18 @@ from __future__ import annotations
 
 from ..core import mix, py_rng
 from ..rpg.legends import LEGENDS
-from .gen import BOSS_EVERY, dungeon_sites, floors_for
+from .gen import dungeon_sites, site_floors
 
 SPIRIT_LEVELS_ABOVE = 3
+BANDS = {"legendary": (16, 30), "divine": (29, 45)}      # monster level of the last floor
+MIN_HOMES = 3                       # fewer dungeons than this in a band: the hardest ones serve instead
 ECHOES = 3                          # beside the spirit, at the level of the party: alone it would be no trial
 SPIRIT_MIGHT = 0.7                  # it fights like a titan, but its echoes make up for the rest: about half the parties win
 
 
 def _hardness(world, site) -> float:
     """Level of the last boss, near enough, without building the dungeon."""
-    floors = floors_for("precursor_vault") if site.kind == "precursor_vault" else \
-        floors_for(site.original_kind or site.kind, site.peak_population) if site.ruined is not None else BOSS_EVERY
-    return floors + float(world.fields["wild_level"][site.y, site.x])
+    return site_floors(world, site) + float(world.fields["wild_level"][site.y, site.x])
 
 
 def trials(world) -> dict[int, dict[str, tuple[str, ...]]]:
@@ -35,7 +36,10 @@ def trials(world) -> dict[int, dict[str, tuple[str, ...]]]:
     sites = sorted(dungeon_sites(world), key=lambda s: (-_hardness(world, s), s.id))
     out: dict[int, dict[str, tuple[str, ...]]] = {}
     for tier, share in (("legendary", 2), ("divine", 4)):
-        homes = sites[: max(1, len(sites) // share)] if sites else []
+        lo, hi = BANDS[tier]
+        homes = [s for s in sites if lo <= _hardness(world, s) <= hi]
+        if len(homes) < MIN_HOMES or not world.config.danger_zones:
+            homes = sites[: max(1, len(sites) // share)] if sites else []
         rng = py_rng(mix(world.config.seed, "trials", tier))
         keys = sorted(LEGENDS)
         rng.shuffle(keys)
