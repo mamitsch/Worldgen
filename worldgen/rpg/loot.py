@@ -30,9 +30,9 @@ MAX_ITEMS_PER_FIGHT = 4                                                # a drago
 JACKPOT_CHANCE = 0.05                                                  # a find 3 to 6 levels above its place
 TROPHY_CHANCE = 80                                                     # percent per fallen beast; else it is spoilt
 TOP_LEVEL = 50                                                         # highest level of a find
-MADE_FROM, MADE_SHARE = 21, 0.8                                        # finds of this level and more are mostly made pieces
+MADE_FROM, MADE_SHARE = 21, 0.25                                       # so many finds of this level and more are made pieces: most the party makes itself
 RUNED_SHARE = 0.5                                                      # ... rings and amulets this often carry a rune
-HIDE_CHANCE, ESSENCE_CHANCE = 35, 30                                   # percent per fallen creature that has it
+HIDE_CHANCE, ESSENCE_CHANCE = 20, 25                                   # percent per fallen creature that has it
 _ESSENCE_KINDS = frozenset({"undead", "demon", "elemental", "construct", "illusion", "dragon"})
 CURSED_WEIGHT = 0.4                                                    # cursed pieces are rarer than honest ones
 
