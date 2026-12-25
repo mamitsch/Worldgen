@@ -17,6 +17,7 @@ MIN_SIZE = (960, 600)
 BG, PANEL, PANEL_HI = (22, 20, 18), (36, 32, 28), (58, 50, 40)
 BORDER, TEXT, DIM, ACCENT = (96, 82, 62), (228, 218, 198), (150, 140, 122), (222, 176, 84)
 C_HP, C_STAMINA, C_XP = (178, 60, 50), (88, 150, 84), (120, 110, 170)
+C_MAGIC, C_CURSED = (130, 178, 226), (206, 96, 150)
 C_REALM = {"Fire": (212, 92, 48), "Water": (70, 128, 200), "Air": (150, 200, 214), "Earth": (140, 150, 78),
            "Mental": (176, 110, 200), "Divine": (228, 208, 130)}
 _MOVES = {pygame.K_UP: (0, -1), pygame.K_DOWN: (0, 1), pygame.K_LEFT: (-1, 0), pygame.K_RIGHT: (1, 0),
@@ -221,6 +222,12 @@ class App:
             self.text({combat.WON: "The fight is won.", combat.LOST: "The party was beaten.",
                        combat.FLED: "The party got away."}[b.state], (inner.x, inner.y), "title", ACCENT)
             self.button(pygame.Rect(inner.x, inner.y + 36, 180, 48), "Continue", lambda _pos: g.end_battle(), hint="ENTER")
+            spoils = b.spoils()
+            for k, line in enumerate(spoils[:6]):
+                self.text(line, (inner.x + 200, inner.y + 34 + k * 18), "body" if k else "bold", TEXT if k else ACCENT,
+                          max_width=inner.w - 200)
+            if len(spoils) > 6:
+                self.text(f"and {len(spoils) - 6} more, see the log.", (inner.x + 200, inner.y + 34 + 108), "small", DIM)
             return
         i = b.current
         if i is None:
@@ -257,7 +264,7 @@ class App:
             return
         verbs = b.verbs()
         keys = {combat.FIGHT: "F", combat.PARRY: "P", combat.SPELL: "S", combat.USE: "U", combat.RUN: "R",
-                combat.HIDE: "H", combat.BERSERK: "B", combat.BREATHE: "A", combat.DISPEL: "D"}
+                combat.HIDE: "H", combat.BERSERK: "B", combat.BREATHE: "A", combat.DISPEL: "D", combat.SWITCH: "W"}
         shown = list(combat.VERBS[:5]) + [v for v in combat.VERBS[5:] if v in verbs]
         n = len(shown) + 1
         bw = (inner.w - 6 * (n - 1)) // n
@@ -275,9 +282,12 @@ class App:
         notes = []
         if c.spells:
             notes.append(f"Spell: {c.spells[min(g.selected_spell, len(c.spells) - 1)].name}")
-        usable = [it for it in c.inventory if it.key and rpg.ITEM_BY_KEY[it.key].spell]
+        usable = [it for it in c.inventory if it.usable]
+        picked = c.inventory[min(g.selected_item, len(c.inventory) - 1)] if c.inventory else None
         if usable:
-            notes.append(f"Use: {c.inventory[min(g.selected_item, len(c.inventory) - 1)].name}")
+            notes.append(f"Use: {(picked if picked.usable else usable[0]).name}")
+        if c.ammo:
+            notes.append(f"Shooting: {c.ammo}")
         if notes:
             self.text("   ".join(notes) + ". Pick another in the tabs above.", (inner.x, y), "small", DIM, max_width=inner.w)
         if c.attacks:
@@ -410,9 +420,10 @@ class App:
         for i, item in enumerate(c.inventory):
             row = pygame.Rect(r.x, y, r.w, 22)
             self.list_row(row, i == g.selected_item, lambda _pos, i=i: setattr(g, "selected_item", i))
-            if item.equipped:
-                self.text("E", (r.x + 8, y + 2), "bold", ACCENT)
-            self.text(item.name, (r.x + 30, y + 2), "body", TEXT, max_width=r.w - 240)
+            if item.equipped or item.loaded:
+                self.text("E" if item.equipped else "L", (r.x + 8, y + 2), "bold", ACCENT)
+            colour = C_CURSED if item.cursed else C_MAGIC if item.magical else TEXT if item.can_use else DIM
+            self.text(item.name, (r.x + 30, y + 2), "body", colour, max_width=r.w - 240)
             self.text(item.kind, (r.right - 190, y + 2), "body", DIM)
             self.text(str(item.qty), (r.right - 80, y + 2), "body", TEXT, "right")
             self.text(f"{item.weight * item.qty:.1f}", (r.right - 6, y + 2), "body", TEXT, "right")
@@ -421,9 +432,14 @@ class App:
         y += 10
         pygame.draw.line(self.screen, BORDER, (r.x, y), (r.right, y))
         y = self.paragraph(item.description or "Nothing special.", r.x, y + 8, r.w)
-        hint = ("Use (U) puts it away." if item.equipped else "Use (U) equips it.") if item.slot else \
-            "Use (U) uses it." if item.key else ""
-        self.text(f"{hint} E marks worn items.".strip(), (r.x, y + 4), "small", DIM)
+        hint = "Use (U) loads it." if item.kind == "ammo" else \
+            ("Use (U) puts it away." if item.equipped else "Use (U) equips it.") if item.slot else \
+            "Use (U) uses it." if item.usable else ""
+        if not item.can_use:
+            hint = f"{c.name} cannot use this."
+        self.text(f"{hint} E marks worn items, L the loaded ammunition.".strip(), (r.x, y + 4), "small", DIM)
+        if c.ammo:
+            self.text(f"In hand: {c.ammo}", (r.x, y + 22), "small", DIM)
 
     def tab_spellbook(self, r: pygame.Rect) -> None:
         g, c = self.game, self.game.character
@@ -878,7 +894,7 @@ class App:
         g, b = self.game, self.game.battle
         keys = {pygame.K_f: combat.FIGHT, pygame.K_p: combat.PARRY, pygame.K_s: combat.SPELL, pygame.K_u: combat.USE,
                 pygame.K_r: combat.RUN, pygame.K_h: combat.HIDE, pygame.K_b: combat.BERSERK, pygame.K_a: combat.BREATHE,
-                pygame.K_d: combat.DISPEL}
+                pygame.K_d: combat.DISPEL, pygame.K_w: combat.SWITCH}
         if event.key == pygame.K_TAB:
             self.tab = (self.tab + (-1 if event.mod & pygame.KMOD_SHIFT else 1)) % len(TABS)
         elif b.state != combat.ONGOING:

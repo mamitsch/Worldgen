@@ -58,9 +58,9 @@ class Room:
 
 ROOMS = {r.key: r for r in (
     Room("stable", "Stables", 0, 1.0, (), "Straw and a roof. No better than a camp, but nothing will eat you."),
-    Room("common", "Common Room", 5, 2.0, (), "A cot by the fire and a bowl of stew."),
-    Room("room", "Private Room", 20, 4.0, (), "A real bed. Wounds close overnight."),
-    Room("suite", "Royal Suite", 60, 4.0, ("poisoned", "diseased"),
+    Room("common", "Common Room", 2, 2.0, (), "A cot by the fire and a bowl of stew."),
+    Room("room", "Private Room", 10, 4.0, (), "A real bed. Wounds close overnight."),
+    Room("suite", "Royal Suite", 40, 4.0, ("poisoned", "diseased"),
          "Feather beds, a bath and the house healer, who draws out poison and disease."),
 )}
 

@@ -48,6 +48,7 @@ class RestRules:
     ambush_settled: float = 0.25        # multiplier inside a settlement (sleeping in the street)
     near_radius: int = 24               # voxels: how far "close" reaches
     max_pack: int = 8                   # creatures in one ambush
+    pack_budget: float = 0.6            # summed monster levels of an ambush per living sleeper and danger level
     wake_base: int = 55                 # percent chance to be awake when the fight starts ...
     wake_per_speed: int = 2             # ... plus this per point of speed
 
@@ -146,8 +147,29 @@ def _is_hostile(creature) -> bool:
     return species is None or not species.benign
 
 
+def pack_budget(danger: float, sleepers: int, rules: RestRules = REST_RULES) -> float:
+    """Summed monster levels an ambush may have: it grows with the place and with the party.
+
+    The fauna of a level 1 cell still knows packs of six; a raid on a camp is only the
+    few of them that stumble on it, so a new party in the start cell meets one or two.
+    """
+    return max(1.0, float(danger)) * max(1, sleepers) * rules.pack_budget
+
+
+def _within_budget(creatures: list, budget: float, rules: RestRules) -> list:
+    """The first creatures whose levels fit the budget; always at least one."""
+    out, total = [], 0.0
+    for c in creatures[: rules.max_pack]:
+        level = max(1, int(getattr(c, "level", 1) or 1))
+        if out and total + level > budget:
+            break
+        out.append(c)
+        total += level
+    return out
+
+
 def wandering_pack(world, tile: tuple[int, int], danger: float, night: bool, rng: random.Random,
-                   rules: RestRules = REST_RULES) -> list[Prowler]:
+                   rules: RestRules = REST_RULES, sleepers: int = 6) -> list[Prowler]:
     """Draw an ambush from the creatures that live in a world tile at this level."""
     from ..data import fauna
     pool = []
@@ -167,7 +189,8 @@ def wandering_pack(world, tile: tuple[int, int], danger: float, night: bool, rng
             break
     lo, hi = species.group
     count = clamp(rng.randint(lo, hi), 1, rules.max_pack)
-    return [Prowler(species.key, species.level) for _ in range(count)]
+    pack = [Prowler(species.key, species.level) for _ in range(count)]
+    return _within_budget(pack, pack_budget(danger, sleepers, rules), rules)
 
 
 def _nearby_pack(creatures: list, rules: RestRules) -> list:
@@ -259,9 +282,12 @@ def sleep(party, clock: GameClock, hours: int | None = None, *, safe: bool = Fal
                     if _is_hostile(c) and getattr(c, "awake", True)]
             chance = ambush_chance(danger, clock.is_dark, bool(near), settled, rules)
             if rng.random() * 100 < chance:
-                pack, source = _nearby_pack(near, rules), "nearby"
+                awake = sum(1 for m in members if m.alive)
+                pack = _within_budget(_nearby_pack(near, rules), pack_budget(danger, awake, rules), rules)
+                source = "nearby"
                 if not pack and world is not None and tile is not None:
-                    pack, source = wandering_pack(world, tile, danger, clock.is_dark, rng, rules), "wandering"
+                    pack = wandering_pack(world, tile, danger, clock.is_dark, rng, rules, awake)
+                    source = "wandering"
                 if pack:
                     result.ambush = Ambush(list(pack), n - 1, source=source)
                     break

@@ -143,6 +143,13 @@ dunkeln die Karte ab. `Camp` (Taste `R`) schlägt ein Lager auf (`play.camp`); w
 Kampf. In einer Kachel mit Siedlung öffnet `Town` (Taste `N`) die Stadt statt der Karte: Gasthaus mit
 Zimmern und die Läden mit Kaufen und Verkaufen für die gewählte Figur.
 
+**Gegenstände, Munition, Beute.** Das Inventar zeigt Stapel mit Stückzahl (Pfeile, Wurfwaffen, Tränke), `E` für
+Getragenes und `L` für die geladene Munition; magische Stücke sind blau, verfluchte rosa. `Use` (Taste `U`)
+legt an oder ab, lädt die gewählte Munition oder benutzt Tränke, Schriftrollen und Stäbe (`rpg.use_item`).
+Im Kampf wechselt `Switch` (Taste `W`) die Waffe (`rpg.Equip`, kostet die Runde), die Zeile unter den
+Befehlen nennt die Munition in der Hand. Nach einem Sieg stehen Erfahrung, Gold und Fundstücke neben
+`Continue`.
+
 Alle Regeln kommen aus `worldgen.rpg` und `worldgen.play`; die UI würfelt nichts selbst. `Use` legt Ausrüstung an oder ab und verbraucht Tränke und Schriftrollen, auch außerhalb des Kampfs. Gesammelte Pflanzen liegen vorerst nur im Gepäck der Gruppe. Neue Aktionen kommen in `default_actions()`.
 
 ## Zeit, Rasten, Gasthäuser und Läden
@@ -168,7 +175,7 @@ if night.ambush:                            # Überfall: night.ambush.creatures,
 
 - **Uhr.** Minuten seit Mitternacht von Tag 1. Dämmerung 5 bis 7 Uhr, Tag bis 19, Abend bis 21, dann Nacht. Wer auf Zeit reagiert, meldet sich mit `subscribe` an.
 - **Schlaf.** Wie in Wizardry kommen Ausdauer (4 Stunden) und Zauberpunkte (8 Stunden) schnell zurück, Trefferpunkte langsam: im Lager etwa ein Viertel pro Nacht, im Gemeinschaftsraum die Hälfte, im Zimmer alles. Gift und Krankheit verhindern die Heilung; die Suite der Städte kuriert beides. Wer abends einkehrt, schläft bis 7 Uhr.
-- **Überfall.** Draußen wird jede Stunde gewürfelt: 2 % plus 1 % je Monsterstufe des Orts (höchstens 12 %), nachts das Anderthalbfache, plus 10 %, wenn feindliche Kreaturen in der Nähe wach sind. Dann greift deren Rudel an, sonst ein Rudel aus der Fauna der Kachel (nachts eher Untote). Wer nicht rechtzeitig aufwacht, beginnt den Kampf schlafend. Alle Zahlen stehen in `RestRules`.
+- **Überfall.** Draußen wird jede Stunde gewürfelt: 2 % plus 1 % je Monsterstufe des Orts (höchstens 12 %), nachts das Anderthalbfache, plus 10 %, wenn feindliche Kreaturen in der Nähe wach sind. Dann greift deren Rudel an, sonst ein Rudel aus der Fauna der Kachel (nachts eher Untote). Die Größe des Trupps richtet sich nach Monsterstufe und Gruppengröße (Summe der Monsterstufen höchstens 0,6 je Schläfer und Stufe), in der Startzelle also ein bis drei schwache Gegner. Wer nicht rechtzeitig aufwacht, beginnt den Kampf schlafend. Alle Zahlen stehen in `RestRules`.
 - **Läden.** Das Sortiment kommt zur Laufzeit aus `worldgen.rpg.items`: Dorf (Gemischtwaren mit Grundausstattung, Heiltränken und Munition), Stadt (dazu Waffen, Rüstungen, Alchemist), Großstadt (dazu Bogner und Magieladen, alle Stufen). Preis = `Item.value` mal Aufschlag (Dorf 1,25, Stadt 1,1, Großstadt 1,0), Ankauf zur Hälfte, beides um bis zu 8 % je nach Persönlichkeit der Figur. Läden haben eine eigene Kasse, füllen Verbrauchsware täglich auf und bekommen wöchentlich neue Ware. Verfluchtes wird weder verkauft noch angekauft.
 - **Siedlungen.** `services_for` richtet sich nach `Site.rank` und setzt Gasthaus und Läden in die Gebäude aus `worldgen.layout.service_buildings`. Großstädte haben einen Platz für ein Portal.
 
