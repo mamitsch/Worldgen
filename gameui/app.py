@@ -1143,18 +1143,23 @@ class App:
         inner = rect.inflate(-20, -20)
         self.text(c.message, (inner.x, inner.y), "body", TEXT, max_width=inner.w)
         buttons = (("Roll bonus", "F2", c.reroll, False), ("Create", "ENTER", self.creation_create, c.full),
-                   ("Companions", "F3", c.fill, c.full), ("Begin", "F5", g.begin_adventure, not c.members))
-        bw = (inner.w - 18) // 4
+                   ("Companions", "F3", c.fill, c.full), ("Dismiss", "F4", self.creation_dismiss, not c.members), ("Begin", "F5", g.begin_adventure, not c.members))
+        bw = (inner.w - 24) // 5
         for k, (label, key, run, dim) in enumerate(buttons):
             self.button(pygame.Rect(inner.x + k * (bw + 6), inner.y + 30, bw, 52), label, lambda _pos, run=run: run(),
                         hint=key, dim=dim)
-        self.text("Type to change the name. Companions fills the empty places with ready-made characters.",
-                  (inner.x, inner.y + 94), "small", DIM, max_width=inner.w)
+        self.text(c.advice, (inner.x, inner.y + 92), "small", TEXT, max_width=inner.w)
+        self.text("Type to change the name. Companions fills empty places, Dismiss removes one.",
+                  (inner.x, inner.y + 110), "small", DIM, max_width=inner.w)
 
     def creation_create(self) -> None:
         c = self.game.creation
         if c.create() is not None:
             self.game.active = len(c.members) - 1
+
+    def creation_dismiss(self) -> None:
+        self.game.creation.dismiss(self.game.active)
+        self.game.refresh()
 
     def creation_key(self, event: pygame.event.Event) -> None:
         c = self.game.creation
@@ -1164,6 +1169,8 @@ class App:
             c.reroll()
         elif event.key == pygame.K_F3:
             c.fill()
+        elif event.key == pygame.K_F4:
+            self.creation_dismiss()
         elif event.key == pygame.K_F5:
             self.game.begin_adventure()
         elif event.key == pygame.K_TAB:
@@ -1332,7 +1339,7 @@ class App:
         self.text(stone.name, (r.x, r.y), "bold", ACCENT, max_width=r.w - 150)
         self.text(f"Party: {g.party_gold()} gold", (r.right, r.y), "body", DIM, "right")
         self.button(pygame.Rect(r.x, r.y + 28, 150, 44), "Save game", lambda _pos: self.save_here(), hint="F5")
-        self.paragraph("The game is saved at waystones only. Every settlement has one, and a few stand in the wild.",
+        self.paragraph("The game is saved at waystones only. Every settlement and every dungeon from danger 4 on has one, and a few stand in the wild.",
                        r.x + 162, r.y + 32, r.w - 162, "small", DIM)
         y = r.y + 88
         self.text("Travel to", (r.x, y), "bold", ACCENT)
@@ -1349,7 +1356,7 @@ class App:
             self.list_row(row, False, lambda _pos, to=d["id"]: g.leap(to))
             self.text(d["name"], (row.x + 6, row.y + 3), "bold", TEXT if d["affordable"] else DIM, max_width=r.w - 110)
             self.text(f"{d['toll']} gold", (row.right - 6, row.y + 3), "body", ACCENT if d["affordable"] else (150, 70, 60), "right")
-            what = g.biome_name(d["tile"]) if d["wild"] else g.world.sites[int(d["id"][1:])].kind
+            what = f"dungeon in danger zone {d['danger']}" if d["danger"] else g.biome_name(d["tile"]) if d["wild"] else g.world.sites[int(d["id"][1:])].kind
             self.text(f"{nice(what)}, {d['distance']:.0f} tiles away" + ("" if d["known"] else ", known in this city only, double toll"),
                       (row.x + 6, row.y + 22), "small", DIM, max_width=r.w - 12)
             y += 44
