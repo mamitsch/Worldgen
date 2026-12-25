@@ -21,6 +21,13 @@ def game(world):
     return Game(world)
 
 
+@pytest.fixture(autouse=True)
+def saves(tmp_path, monkeypatch):
+    """No test writes into the saves of whoever runs it."""
+    monkeypatch.setenv("WORLDGEN_SAVES", str(tmp_path / "saves"))
+    return tmp_path / "saves"
+
+
 def _foes(*species):
     """Placed creatures at their species' own level, two of each."""
     from worldgen.data import fauna
@@ -688,3 +695,133 @@ def test_dungeon_screen_draws_and_takes_keys_and_clicks(game):
         app.draw()
     finally:
         pygame.quit()
+
+
+# ----------------------------------------------------- saving, quitting ----
+def _same(a, b) -> bool:
+    import json
+    text = lambda v: json.dumps(v, sort_keys=True, default=lambda x: x.item())
+    return text(a) == text(b)
+
+
+def test_save_and_load_bring_everything_back(game, world):
+    from gameui import save
+
+    m = game.rpg.members[1]
+    m.give("arrow", 7)
+    m.give("mana_potion")
+    m.gold, m.hp = 321, max(1, m.hp - 1)
+    m.add_condition("poisoned", 5)
+    game.gathered.add((game.x + 1, game.y))
+    game.wait()
+    shop = game.town_here().shops[0]
+    game.open_town()
+    game.town_service = shop.id
+    game.trade(next(r for r in game.shelf() if r["affordable"])["key"])
+    game.leave_town()
+    game.x, game.y = game.dungeons.entrance(game.nearest_dungeon()[0])
+    game.enter_dungeon()
+    d = game.delve
+    d.here.spent_traps.add((3, 3))
+    path = save.save(game)
+    back = save.load(path, world)
+    assert (back.x, back.y, back.minutes, back.log) == (game.x, game.y, game.minutes, game.log)
+    assert back.delve is not None and back.delve.pos == d.pos and (3, 3) in back.delve.here.spent_traps
+    assert back.delve.party is back.rpg and not back.busy
+    old, new = save.to_dict(game), save.to_dict(back)
+    for part in ("party", "services", "portals", "dungeons", "game", "gathered"):
+        assert _same(old[part], new[part]), part
+    assert _same(old["frontier"]["cells"], new["frontier"]["cells"])
+    uids = lambda st: sorted(u for a in [st["agents"]] + [c["agents"] for c in st["dormant"]] for u in a["uid"])
+    assert uids(old["sim"]) == uids(new["sim"])
+    twin = back.rpg.members[1]
+    assert twin.count("arrow") == m.count("arrow") and twin.gold == m.gold and twin.has("poisoned")
+    back.delve_do("ascend")
+    assert back.delve is None and back.creatures_near(5) is not None      # the surface goes on
+
+
+def test_other_party_keeps_its_save_and_a_strange_world_is_refused(game, world, saves):
+    from gameui import save
+    from gameui.game import Game
+
+    path = save.save(game)
+    save.save(game)
+    assert len(list(saves.iterdir())) == 1
+    save.save(Game(world))
+    assert sorted(p.name for p in saves.iterdir()) == sorted([path.name, path.name.replace(".json.gz", "-old.json.gz")])
+    assert save.newest() == path
+    data = save.read(path)
+    data["fingerprint"] += 1
+    with pytest.raises(save.SaveError):
+        save.restore(data, world)
+    path.write_bytes(b"broken")
+    with pytest.raises(save.SaveError):
+        save.read(path)
+    game.fight(_foes("kobold"))
+    with pytest.raises(save.SaveError):
+        save.to_dict(game)
+
+
+def test_escape_asks_and_the_game_can_be_saved_and_loaded(game):
+    pygame = pytest.importorskip("pygame")
+    os.environ["SDL_VIDEODRIVER"] = "dummy"
+    from gameui import save
+    from gameui.app import App
+
+    app = App(game, (1280, 800))
+    try:
+        _key(pygame, app, pygame.K_ESCAPE)
+        app.draw()
+        assert app.running and app.dialog is not None and len(app.hits) == 3
+        x = game.x
+        _key(pygame, app, pygame.K_RIGHT)                       # the question comes first
+        assert game.x == x
+        _key(pygame, app, pygame.K_ESCAPE)
+        assert app.running and app.dialog is None
+        game.open_town()
+        game.stay("stable" if any(r["key"] == "stable" for r in game.town.inn.listing(game.rpg))
+                  else game.town.inn.listing(game.rpg)[0]["key"])
+        assert save.path_for(game.cfg).exists()                 # a rest saves by itself
+        _key(pygame, app, pygame.K_ESCAPE)                      # leaves the town only
+        assert app.dialog is None and game.town is None
+        minutes = game.minutes
+        game.wait()
+        _key(pygame, app, pygame.K_F9)
+        _key(pygame, app, pygame.K_RETURN)
+        assert app.game is not game and app.game.minutes == minutes and app.game.saver is not None
+        app.draw()
+        _key(pygame, app, pygame.K_ESCAPE)
+        _key(pygame, app, pygame.K_RETURN)
+        assert not app.running
+    finally:
+        pygame.quit()
+
+
+def test_shop_counts_the_gold_of_the_whole_party(game):
+    game.open_town()
+    game.town_service = game.town.shops[0].id
+    for m in game.rpg.members:
+        m.gold = 0
+    assert not any(r["affordable"] for r in game.shelf())
+    row = game.shelf()[0]
+    game.rpg.members[2].gold = 10_000
+    assert all(r["affordable"] for r in game.shelf())
+    game.trade(row["key"])
+    assert game.rpg.members[2].name in game.log[-1] and "Gold from the others" in game.log[-1]
+
+
+def test_town_opens_only_near_its_buildings(game):
+    from gameui.game import TOWN_REACH
+
+    assert game.town_in_reach
+    home = game.x, game.y
+    tile = game.tile_xy
+    v = game.cfg.voxels_per_tile
+    game.x, game.y = tile[0] * v + 2, tile[1] * v + 2           # the corner of the same world tile
+    steps, _dx, _dy = game.town_distance()
+    assert steps > TOWN_REACH
+    game.open_town()
+    assert game.town is None and str(steps) in game.log[-1]
+    game.x, game.y = home
+    game.open_town()
+    assert game.town is not None
