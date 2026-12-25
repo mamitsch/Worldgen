@@ -338,6 +338,9 @@ def test_losses_survive_sleep_and_saving():
     sim.advance(4 * 24 * 60, max_ticks=0)
     assert not any(c.group == group for c in sim.creatures())        # its cell sleeps
     twin = LifeSim.restore(world(), json.loads(json.dumps(sim.state())), sim.config)
+    twin.advance(60, max_ticks=0)                                    # nobody knows yet who lived in the sleeping cell
+    sim.advance(60, max_ticks=0)
+    assert twin._losses == sim._losses != {}
     for s in (sim, twin):
         s.activate(*kb)
         s.advance(60, max_ticks=0)

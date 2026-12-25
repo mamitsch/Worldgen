@@ -105,19 +105,30 @@ def total_gold(party) -> int:
     return sum(m.gold for m in _members(party))
 
 
-def pay(party, amount: int, payer=None) -> None:
-    """Take ``amount`` gold from the party: first from ``payer``, then from the others in marching order."""
+def pay(party, amount: int, payer=None) -> dict[str, int]:
+    """Take ``amount`` gold from the party: first from ``payer``, then from the others in marching order.
+
+    Returns who paid how much (name -> gold)."""
     amount = int(amount)
     members = _members(party)
     if amount > sum(m.gold for m in members):
         raise ShopError(f"The party cannot afford {amount} gold.")
     order = ([payer] if payer is not None else []) + [m for m in members if m is not payer]
+    shares: dict[str, int] = {}
     for m in order:
         part = min(m.gold, amount)
-        m.gold -= part
-        amount -= part
-        if amount <= 0:
-            return
+        if part > 0:
+            m.gold -= part
+            amount -= part
+            shares[m.name] = shares.get(m.name, 0) + part
+    return shares
+
+
+def shares_text(shares: dict[str, int], buyer: str | None) -> str:
+    """" (Sil 10, Ol 5 chip in)" when others than the buyer paid, otherwise empty."""
+    others = [f"{name} {gold}" for name, gold in shares.items() if name != buyer]
+    return "" if not others else f" ({', '.join(others)} {'chip in' if len(others) > 1 else 'chips in'})" \
+        if buyer else f" (paid by {', '.join(others)})"
 
 
 def pool_gold(party, to) -> int:
@@ -182,6 +193,7 @@ class Receipt:
     gold: int                 # what changed hands
     character: str
     text: str = ""
+    shares: dict = field(default_factory=dict)     # name -> gold, who paid
 
     def to_dict(self) -> dict:
         return dict(self.__dict__)
@@ -290,9 +302,15 @@ class Shop:
             return 0
         return int(it.value * pieces * kind.buy_rate * (2.0 - self.haggle(seller)))
 
-    def listing(self, buyer=None) -> list[dict]:
-        """The shelf as plain data for a user interface, cheapest first within each kind."""
+    def listing(self, buyer=None, party=None) -> list[dict]:
+        """The shelf as plain data for a user interface, cheapest first within each kind.
+
+        With ``party``, ``affordable`` counts the pooled gold, as ``buy`` does; ``needs_pool`` marks
+        what the buyer can only get if the others chip in. Without it only the buyer's gold counts.
+        """
         self.refresh()
+        own = buyer.gold if buyer is not None else None
+        gold = total_gold(party) if party is not None else own
         rows = []
         for source, second in ((self.stock, False), (self.second_hand, True)):
             for key, n in source.items():
@@ -305,7 +323,8 @@ class Shop:
                     "pieces": 1 if second else bundle_of(it), "stock": n, "second_hand": second,
                     "level": item_level(it), "weight": it.weight, "description": it.description,
                     "usable": bool(buyer.can_use(it)) if buyer is not None and hasattr(buyer, "can_use") else True,
-                    "affordable": buyer is None or buyer.gold >= price})
+                    "affordable": gold is None or gold >= price,
+                    "needs_pool": own is not None and gold >= price > own})
         return sorted(rows, key=lambda r: (r["kind"], r["price"], r["name"], r["second_hand"]))
 
     def buying(self, seller) -> list[dict]:
@@ -343,14 +362,15 @@ class Shop:
         if cost > have:
             raise ShopError(f"{it.name} costs {cost} gold; {buyer.name if not pool else 'the party'} has {have}.")
         pieces = count * (1 if second_hand else bundle_of(it))
-        pay(party if pool else [buyer], cost, buyer)
+        shares = pay(party if pool else [buyer], cost, buyer)
         _give(buyer, it, pieces)
         shelf[key] -= count
         if not shelf[key]:
             del shelf[key]
         self.gold += cost
         return Receipt("buy", key, it.name, pieces, cost, buyer.name,
-                       f"{buyer.name} buys {_count_name(it, pieces)} for {cost} gold.")
+                       f"{buyer.name} buys {_count_name(it, pieces)} for {cost} gold"
+                       f"{shares_text(shares, buyer.name)}.", shares)
 
     def sell(self, party, seller, key, count: int = 1) -> Receipt:
         """``seller`` sells ``count`` pieces of something carried (not worn) to the shop."""

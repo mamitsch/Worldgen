@@ -20,6 +20,7 @@ from ..core import mix, py_rng
 from .clock import GameClock
 from .rest import REST_RULES, RestResult, RestRules, sleep
 from .shops import MARKUP, SHOP_KINDS, Shop, ShopError, pay, total_gold
+from .temple import Temple
 
 VILLAGE, TOWN, CITY = 1, 2, 3
 _RANK_TIER = {"city": CITY, "town": TOWN, "village": VILLAGE, "hamlet": 0}
@@ -142,6 +143,7 @@ class Services:
     shops: list = field(default_factory=list)
     portal: bool = False                   # cities have a place for a portal (built by a later stage)
     portal_position: tuple | None = None
+    temple: Temple | None = None           # towns and cities; its building has the role "temple"
 
     def shop(self, kind: str) -> Shop:
         for s in self.shops:
@@ -150,7 +152,7 @@ class Services:
         raise ShopError(f"{self.name} has no {SHOP_KINDS[kind].name.lower() if kind in SHOP_KINDS else kind}.")
 
     def at(self, gx: int, gy: int, reach: int = 0):
-        """The inn or shop whose building covers the voxel column (gx, gy), or None."""
+        """The inn or shop whose building covers the voxel column (gx, gy), or None (temple: ``.temple``)."""
         for s in ([self.inn] if self.inn else []) + self.shops:
             box = getattr(s, "_box", None)
             if box and box[0] - reach <= gx < box[2] + reach and box[1] - reach <= gy < box[3] + reach:
@@ -162,6 +164,9 @@ class Services:
                  "position": self.inn.position}] if self.inn else []
         rows += [{"service": "shop_" + s.kind, "id": s.id, "name": s.name, "keeper": s.keeper,
                   "position": s.position} for s in self.shops]
+        if self.temple:
+            rows.append({"service": "temple", "id": self.temple.id, "name": self.temple.name,
+                         "keeper": self.temple.keeper, "position": self.temple.position})
         if self.portal:
             rows.append({"service": "portal", "id": f"{self.settlement}:portal", "name": "Portal", "keeper": "",
                          "position": self.portal_position})
@@ -218,6 +223,10 @@ def services_for(world, settlement, clock: GameClock | None = None) -> Services:
         shop = Shop(f"{sid}:{kind}", kind, title, tier, seed, keeper, race, sid, clock=clock)
         _place(shop, built.get("shop_" + kind))
         out.shops.append(shop)
+    if tier >= TOWN:
+        rng = py_rng(seed, "temple")
+        out.temple = Temple(f"{sid}:temple", f"the Temple of {name}", tier, _keeper(world, race, rng), race, sid)
+        _place(out.temple, built.get("temple"))
     out.portal = tier == CITY if not built else "portal" in built
     if "portal" in built:
         s = built["portal"]
@@ -232,6 +241,33 @@ class ServiceBook:
         self.world = world
         self.clock = clock or GameClock()
         self._services: dict = {}
+        self.last_visit: int | None = None      # id of the settlement the party was in last
+
+    def visit(self, settlement) -> Services:
+        """The party is in this settlement now; after a defeat it wakes here. Takes a site, its id or ``Services``."""
+        sid = settlement.settlement if isinstance(settlement, Services) else getattr(settlement, "id", settlement)
+        services = self.at(sid)
+        if services.tier:
+            self.last_visit = sid
+        return services
+
+    def refuge(self, tile: tuple[int, int] | None = None):
+        """The site a beaten party is brought to: the last one visited, else the nearest one to ``tile``."""
+        if self.last_visit is not None:
+            return self.world.sites[self.last_visit]
+        living = [s for s in self.world.sites if settlement_tier(s)]
+        if not living:
+            return None
+        if tile is None:
+            return max(living, key=settlement_tier)
+        cfg = self.world.config
+
+        def distance(s) -> int:
+            dx = abs(s.x - tile[0])
+            if cfg.wrap_x:
+                dx = min(dx, cfg.width - dx)
+            return dx * dx + (s.y - tile[1]) ** 2
+        return min(living, key=distance)
 
     def at(self, settlement) -> Services:
         """Services of a settlement (a site object or its id)."""
@@ -265,12 +301,15 @@ class ServiceBook:
 
     # ------------------------------------------------------------------ save
     def to_dict(self) -> dict:
-        return {"clock": self.clock.to_dict(),
+        return {"clock": self.clock.to_dict(), "last_visit": self.last_visit,
                 "shops": {s.id: s.to_dict() for sv in self._services.values() for s in sv.shops}}
 
     def load(self, data: dict) -> None:
         """Restore clock and shelves from ``to_dict``; shops are rebuilt from the world first."""
-        self.clock.minutes = int(data.get("clock", {}).get("minutes", self.clock.minutes))
+        clock = data.get("clock", {})
+        self.clock.minutes = int(clock.get("minutes", self.clock.minutes))
+        self.clock.quiet_until = int(clock.get("quiet_until", 0))
+        self.last_visit = data.get("last_visit")
         for shop_id, state in data.get("shops", {}).items():
             sid = state.get("settlement")
             if isinstance(sid, int) and 0 <= sid < len(self.world.sites):

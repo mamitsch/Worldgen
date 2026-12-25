@@ -1,10 +1,12 @@
 """The window: map on the left half, party sheets in tabs on the right, log and action panel below."""
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 import pygame
 
 from .game import Action, Game, default_actions, delve_actions, direction, nice
-from . import combat
+from . import combat, save
 from .mapview import BattleView, DelveView, LocalMap, WorldMap, creature_colour
 from worldgen import rpg
 
@@ -37,6 +39,14 @@ def layout(width: int, height: int) -> dict[str, pygame.Rect]:
             "log": pygame.Rect(0, top, half, bottom), "actions": pygame.Rect(half, top, width - half, bottom)}
 
 
+@dataclass
+class Dialog:
+    """A question over the whole window. ``choices``: (label, key, what to do); the last one is the way out by Esc."""
+    title: str
+    text: str
+    choices: list
+
+
 class App:
     def __init__(self, game: Game, size: tuple[int, int] = (1280, 800), actions: list[Action] | None = None):
         pygame.init()
@@ -51,7 +61,9 @@ class App:
         self.battleview = BattleView(game)
         self.delveview = DelveView(game)
         self.log_scroll = 0
+        self.dialog: Dialog | None = None                 # a question that has to be answered first
         self.running = True
+        game.saver = self.write_save
         self.hits: list[tuple[pygame.Rect, object]] = []
         names = "dejavusans,verdana,arial,helvetica"
         self.fonts = {"small": pygame.font.SysFont(names, 13), "body": pygame.font.SysFont(names, 15),
@@ -122,6 +134,116 @@ class App:
         self.draw_sheet(self.rects["sheet"])
         self.draw_log(self.rects["log"])
         self.draw_actions(self.rects["actions"])
+        if self.dialog is not None:
+            self.draw_dialog()
+
+    # ------------------------------------------------- saving, questions ----
+    def ask(self, title: str, text: str, choices: list) -> None:
+        self.dialog = Dialog(title, text, choices)
+
+    def answer(self, run) -> None:
+        self.dialog = None
+        if run is not None:
+            run()
+
+    def draw_dialog(self) -> None:
+        d = self.dialog
+        w, h = self.screen.get_size()
+        shade = pygame.Surface((w, h), pygame.SRCALPHA)
+        shade.fill((0, 0, 0, 150))
+        self.screen.blit(shade, (0, 0))
+        box = pygame.Rect(0, 0, 520, 180)
+        box.center = (w // 2, h // 2)
+        pygame.draw.rect(self.screen, PANEL, box, border_radius=6)
+        pygame.draw.rect(self.screen, ACCENT, box, 2, border_radius=6)
+        self.text(d.title, (box.x + 20, box.y + 16), "title", ACCENT, max_width=box.w - 40)
+        self.paragraph(d.text, box.x + 20, box.y + 48, box.w - 40)
+        self.hits = []                                    # nothing behind the question can be clicked
+        n = len(d.choices)
+        bw = (box.w - 40 - 8 * (n - 1)) // n
+        for k, (label, key, run) in enumerate(d.choices):
+            self.button(pygame.Rect(box.x + 20 + k * (bw + 8), box.bottom - 66, bw, 48), label,
+                        lambda _pos, run=run: self.answer(run), hint="ENTER" if key == pygame.K_RETURN else pygame.key.name(key).upper())
+
+    def dialog_key(self, event: pygame.event.Event) -> None:
+        key = pygame.K_RETURN if event.key == pygame.K_KP_ENTER else event.key
+        for _label, k, run in self.dialog.choices:
+            if key == k:
+                self.answer(run)
+                return
+        if key == pygame.K_ESCAPE:
+            self.answer(self.dialog.choices[-1][2])
+
+    def quit(self) -> None:
+        self.running = False
+
+    def ask_quit(self) -> None:
+        """Esc on the map, or the window's close button."""
+        g = self.game
+        stay = ("Keep playing", pygame.K_ESCAPE, None)
+        if g.can_save:
+            self.ask("Leave the game?", "The game is saved and goes on from here next time.",
+                     [("Save and quit", pygame.K_RETURN, self.save_and_quit), ("Quit, no save", pygame.K_q, self.quit), stay])
+        else:
+            self.ask("Leave the game?", "A fight cannot be saved. The game would go on from the last save." if g.battle is not None
+                     else "There is nothing to save yet: the party has not set out.", [("Quit", pygame.K_q, self.quit), stay])
+
+    def write_save(self, game: Game | None = None) -> bool:
+        g = game or self.game
+        try:
+            save.save(g)
+        except save.SaveError as err:
+            g.say(str(err))
+            return False
+        g.say("Game saved.")
+        return True
+
+    def save_and_quit(self) -> None:
+        if self.write_save():
+            self.quit()
+
+    def ask_load(self) -> None:
+        path = save.path_for(self.game.cfg)
+        try:
+            label = save.read(path)["label"] if path.exists() else None
+        except save.SaveError as err:
+            self.game.say(str(err))
+            return
+        if label is None:
+            self.game.say("There is no saved game of this world yet.")
+            return
+        self.ask("Load the saved game?", f"{label}. What happened since the last save is lost.",
+                 [("Load", pygame.K_RETURN, self.load_save), ("Cancel", pygame.K_ESCAPE, None)])
+
+    def offer_save(self) -> None:
+        """At the start: go on with the saved game of this world, or begin with a new party."""
+        path = save.path_for(self.game.cfg)
+        if not path.exists():
+            return
+        try:
+            label = save.read(path)["label"]
+        except save.SaveError as err:
+            self.game.say(str(err))
+            return
+        self.ask("Welcome back", f"A party is waiting: {label}. A new party does not delete it, the old save is kept once.",
+                 [("Continue", pygame.K_RETURN, self.load_save), ("New party", pygame.K_n, None)])
+
+    def load_save(self) -> bool:
+        try:
+            game = save.load(save.path_for(self.game.cfg), self.game.world)
+        except save.SaveError as err:
+            self.game.say(str(err))
+            return False
+        self.set_game(game)
+        game.say("Game loaded.")
+        return True
+
+    def set_game(self, game: Game) -> None:
+        self.game = game
+        game.saver = self.write_save
+        self.local, self.worldmap = LocalMap(game, self.local.zoom), WorldMap(game)
+        self.battleview, self.delveview = BattleView(game), DelveView(game)
+        self.log_scroll = 0
 
     # -------------------------------------------------------------- map ----
     def map_area(self) -> pygame.Rect:
@@ -508,6 +630,8 @@ class App:
         t = g.world.tile(tx, ty)
         self.text("Journal", (r.x, r.y), "title", ACCENT)
         self.text(g.clock_label(), (r.right, r.y + 3), "body", TEXT, "right")
+        self.button(pygame.Rect(r.x + 110, r.y, 88, 25), "Save (F5)", lambda _pos: self.write_save(), dim=not g.can_save)
+        self.button(pygame.Rect(r.x + 204, r.y, 88, 25), "Load (F9)", lambda _pos: self.ask_load())
         y = r.y + 32
         rows = (("Place", g.place_name()), ("Biome", nice(t.biome)), ("World tile", f"{tx}, {ty}"),
                 ("Position", f"{g.x}, {g.y}"), ("Elevation", f"{t.elevation_m:.0f} m"),
@@ -607,7 +731,7 @@ class App:
             self.text(f"{c.name} trades: {c.gold} gold, party {g.party_gold()} gold.", (inner.x, inner.y), "title", ACCENT,
                       max_width=inner.w)
             self.button(pygame.Rect(inner.x, inner.y + 36, 180, 48), "Leave town", lambda _pos: g.leave_town(), hint="ESC")
-            self.text("Click a row to rent, buy, sell or travel. 1 to 6 picks who pays and carries.", (inner.x, inner.y + 96),
+            self.text("Click a row to rent, buy, sell or travel. 1 to 6 picks who buys. If that purse is short, the others chip in.", (inner.x, inner.y + 96),
                       "small", DIM, max_width=inner.w)
             return
         self.panel(rect)
@@ -636,6 +760,7 @@ class App:
             b = pygame.Rect(x0 + (i % cols) * (bw + 6), inner.y + (i // cols) * (bh + 6), bw, bh)
             label = "Local" if a.id == "map" and g.mode == "world" else a.label
             dim = (a.id == "travel") != (g.mode == "world") and a.id in ("travel", "look", "search", "gather")
+            dim = dim or (a.id == "town" and not g.town_in_reach)
             dim = dim or (a.id == "enter" and g.entrance_here() is None)
             dim = dim or (a.id == "level" and not (g.character and g.character.owes_choices))
             self.button(b, label, lambda _pos, a=a: self.run_action(a), hint=a.hotkey.upper(), dim=dim)
@@ -644,7 +769,7 @@ class App:
         self.button(pygame.Rect(zx, inner.y + bh + 6, zoom_w, bh), "−", lambda _pos: self.local.change_zoom(-1), hint="zoom")
         y = inner.y + rows * (bh + 6) + 2
         if y + 16 <= inner.bottom:
-            self.text("Arrows/WASD move · 1-6 character · Tab sheet · click map to look",
+            self.text("Arrows/WASD move · 1-6 character · Tab sheet · F5 save · F9 load",
                       (x0, y), "small", DIM, max_width=inner.right - x0)
 
     def draw_delve_actions(self, inner: pygame.Rect, x0: int) -> None:
@@ -676,14 +801,17 @@ class App:
     def handle(self, event: pygame.event.Event) -> None:
         g = self.game
         if event.type == pygame.QUIT:
-            self.running = False
+            if self.dialog is not None:                   # closed twice: the player means it
+                self.quit()
+            else:
+                self.ask_quit()
         elif event.type == pygame.VIDEORESIZE:
             w, h = max(event.w, MIN_SIZE[0]), max(event.h, MIN_SIZE[1])
             if (w, h) != (event.w, event.h):
                 self.screen = pygame.display.set_mode((w, h), pygame.RESIZABLE)
         elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             self.click(event.pos)
-        elif event.type == pygame.MOUSEWHEEL:
+        elif event.type == pygame.MOUSEWHEEL and self.dialog is None:
             pos = pygame.mouse.get_pos()
             if self.rects["log"].collidepoint(pos):
                 self.log_scroll += event.y * 2
@@ -691,11 +819,19 @@ class App:
                 self.shop_scroll = max(0, getattr(self, "shop_scroll", 0) - event.y * 3)
             elif self.rects["map"].collidepoint(pos) and g.mode == "local" and g.delve is None:
                 self.local.change_zoom(1 if event.y > 0 else -1)
+        elif event.type == pygame.KEYDOWN and self.dialog is not None:
+            self.dialog_key(event)
+        elif event.type == pygame.KEYDOWN and event.key == pygame.K_F5 and g.creation is None:
+            self.write_save()
+        elif event.type == pygame.KEYDOWN and event.key == pygame.K_F9:
+            self.ask_load()
         elif event.type == pygame.KEYDOWN:
             if event.key == pygame.K_ESCAPE and g.town is not None:
                 g.leave_town()
+            elif event.key == pygame.K_ESCAPE and g.levelup is not None:
+                g.close_levelup()
             elif event.key == pygame.K_ESCAPE:
-                self.running = False
+                self.ask_quit()
             elif g.town is not None:
                 if pygame.K_1 <= event.key <= pygame.K_9:
                     self.select_character(event.key - pygame.K_1)
@@ -883,7 +1019,7 @@ class App:
             self.button(pygame.Rect(x2 + w2 - 164 + k * 84, y - 4, 80, 26), label,
                         lambda _pos, k=k: setattr(g, "town_selling", bool(k)), active=g.town_selling == bool(k))
         yy = y + 30
-        rows = shop.buying(g.member) if g.town_selling else shop.listing(g.member)
+        rows = shop.buying(g.member) if g.town_selling else g.shelf()
         if not rows:
             self.text(f"{g.character.name} carries nothing this shop wants." if g.town_selling else "The shelves are empty.",
                       (x2, yy), "body", DIM)
