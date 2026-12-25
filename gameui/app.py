@@ -731,6 +731,9 @@ class App:
             self.text(f"{c.name} trades: {c.gold} gold, party {g.party_gold()} gold.", (inner.x, inner.y), "title", ACCENT,
                       max_width=inner.w)
             self.button(pygame.Rect(inner.x, inner.y + 36, 180, 48), "Leave town", lambda _pos: g.leave_town(), hint="ESC")
+            if g.town_shop() is not None and g.has_trophies:
+                self.button(pygame.Rect(inner.x + 188, inner.y + 36, 180, 48), "Sell all trophies", lambda _pos: g.sell_trophies(),
+                            hint="whole party")
             self.text("Click a row to choose it. 1 to 6 picks who buys; the others chip in if needed.", (inner.x, inner.y + 96),
                       "small", DIM, max_width=inner.w)
             return

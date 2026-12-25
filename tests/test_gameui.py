@@ -871,3 +871,18 @@ def test_defeat_on_the_surface_leads_back_to_the_last_town(game):
     game.end_battle()
     assert game.party_gold() == 300 and all(m.alive and m.hp > 1 or m.max_hp < 3 for m in game.rpg.members)
     assert game.town_here().settlement == town.settlement and game.town_in_reach
+
+
+def test_all_trophies_are_sold_at_once(game):
+    from worldgen import rpg
+
+    trophy = next(it for it in rpg.ITEM_BY_KEY.values() if it.kind == "trophy")
+    game.open_town()
+    game.town_service = next(sh.id for sh in game.town.shops if sh.kind == "general")
+    assert not game.has_trophies
+    game.rpg.members[0].give(trophy.key, 3)
+    game.rpg.members[4].give(trophy.key, 2)
+    gold = game.party_gold()
+    assert game.has_trophies
+    game.sell_trophies()
+    assert not game.has_trophies and game.party_gold() > gold

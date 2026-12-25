@@ -965,6 +965,22 @@ class Game:
             self.say(str(err))
         self.refresh()
 
+    @property
+    def has_trophies(self) -> bool:
+        return any(row["kind"] == "trophy" for m in self.rpg.members for row in m.sheet()["inventory"])
+
+    def sell_trophies(self) -> None:
+        """Sell every pelt, fang and shell of the whole party to the open shop."""
+        shop = self.town_shop()
+        if shop is None:
+            return
+        try:
+            for receipt in shop.sell_trophies(self.rpg):
+                self.say(receipt.text)
+        except ShopError as err:
+            self.say(str(err))
+        self.refresh()
+
     def party_gold(self) -> int:
         return total_gold(self.rpg)
 
