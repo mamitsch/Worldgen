@@ -48,6 +48,8 @@ class RestRules:
     ambush_night: float = 1.5           # multiplier in the dark
     ambush_near: float = 10.0           # added when hostile creatures are already close
     ambush_settled: float = 0.25        # multiplier inside a settlement (sleeping in the street)
+    ambush_per_night: float = 50.0      # percent: the hourly chance never adds up to more than this per full rest
+    ambush_pause: int = 12              # hours without another ambush after one: at most one per night
     near_radius: int = 24               # voxels: how far "close" reaches
     max_pack: int = 8                   # creatures in one ambush
     pack_budget: float = 0.6            # summed monster levels of an ambush per living sleeper and danger level
@@ -127,6 +129,11 @@ class RestResult:
     log: list = field(default_factory=list)
 
     @property
+    def remaining_hours(self) -> int:
+        """Hours of the planned rest an ambush cut off. Sleeping on after the fight is undisturbed."""
+        return self.planned_hours - self.hours
+
+    @property
     def interrupted(self) -> bool:
         return self.ambush is not None
 
@@ -162,6 +169,11 @@ def ambush_chance(danger: float, night: bool = False, near: bool = False, settle
     if settled:
         p *= rules.ambush_settled
     return round(p, 2)
+
+
+def hourly_cap(hours: int, rules: RestRules = REST_RULES) -> float:
+    """Percent per hour at which a rest of ``hours`` is ambushed with ``ambush_per_night`` percent."""
+    return 100.0 * (1.0 - (1.0 - rules.ambush_per_night / 100.0) ** (1.0 / max(hours, rules.hours)))
 
 
 def _is_hostile(creature) -> bool:
@@ -304,10 +316,11 @@ def sleep(party, clock: GameClock, hours: int | None = None, *, safe: bool = Fal
     sleepers = [_Sleeper(m, quality, rules) for m in members if m.alive]
     result = RestResult(place, safe, 0, planned, {})
     for n in range(1, planned + 1):
-        if not safe:
+        if not safe and not clock.is_quiet:
             near = [c for c in (hostiles_near(rules.near_radius) if hostiles_near else [])
                     if _is_hostile(c) and getattr(c, "awake", True)]
             chance = ambush_chance(danger, clock.is_dark, bool(near), settled, rules)
+            chance = min(chance, hourly_cap(planned, rules))
             if rng.random() * 100 < chance:
                 awake = sum(1 for m in members if m.alive)
                 pack = _within_budget(_nearby_pack(near, rules), pack_budget(danger, awake, rules), rules)
@@ -317,6 +330,7 @@ def sleep(party, clock: GameClock, hours: int | None = None, *, safe: bool = Fal
                     source = "wandering"
                 if pack:
                     result.ambush = Ambush(list(pack), n - 1, source=source)
+                    clock.keep_quiet(rules.ambush_pause)
                     break
         clock.advance(MINUTES_PER_HOUR)
         result.hours = n
