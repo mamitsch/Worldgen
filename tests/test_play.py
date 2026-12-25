@@ -162,13 +162,22 @@ def test_nearby_hostiles_are_the_ones_that_attack(party):
     for i in range(60):
         for m in party.members:
             m.conditions.clear()
-        r = camp(party, GameClock(22 * 60), danger=1, hostiles_near=near, rng=random.Random(i))
+        r = camp(party, GameClock(22 * 60), danger=20, hostiles_near=near, rng=random.Random(i))
         if r.interrupted:
             got = r
             break
     assert got is not None and calls
     assert got.ambush.source == "nearby" and got.ambush.creatures == pack
     del wolves
+    for i in range(60):                       # in a low-level cell only part of the pack finds the camp
+        for m in party.members:
+            m.conditions.clear()
+        r = camp(party, GameClock(22 * 60), danger=0.5, hostiles_near=near, rng=random.Random(i))
+        if r.interrupted:
+            n = len(r.ambush.creatures)
+            assert 1 <= n <= len(pack) and r.ambush.creatures == pack[:n]
+            assert n == 1 or n * hostile.level <= 0.6 * len(party.members)
+            break
     # only harmless animals around and no world to draw from: nobody attacks
     for i in range(30):
         assert not camp(party, GameClock(22 * 60), danger=20, hostiles_near=lambda r: deer,
@@ -401,3 +410,44 @@ def test_camp_with_the_life_simulation(world, party):
     assert len(ticks) == r.hours
     if r.interrupted:
         assert r.encounter(party).monsters.standing
+
+
+def test_ambush_size_follows_cell_level_and_party(world):
+    """Start cell: a new party meets a few weak monsters, never a full war band."""
+    from worldgen.data import fauna
+    from worldgen.play.rest import pack_budget, wandering_pack
+    assert pack_budget(1, 4) < pack_budget(1, 6) < pack_budget(3, 6)
+    tiles = [(s.x, s.y) for s in world.sites][:6]
+    for sleepers in (2, 4, 6):
+        for i in range(60):
+            pack = wandering_pack(world, tiles[i % len(tiles)], 1, True, random.Random(i), sleepers=sleepers)
+            levels = [p.level for p in pack]
+            assert not pack or len(pack) == 1 or sum(levels) <= pack_budget(1, sleepers)
+            assert all(fauna.BY_KEY[p.species].level <= 2 for p in pack)
+    big = max(len(wandering_pack(world, tiles[i % len(tiles)], 6, True, random.Random(i))) for i in range(60))
+    small = max(len(wandering_pack(world, tiles[i % len(tiles)], 1, True, random.Random(i))) for i in range(60))
+    assert small <= 3 and big >= small
+
+
+def test_new_party_survives_a_night_in_the_start_cell(world):
+    tiles = [(s.x, s.y) for s in world.sites][:4]
+    specs = [("A", "dwarf", "fighter"), ("B", "elf", "mage"), ("C", "human", "priest"), ("D", "hobbit", "thief")]
+    fights = wins = 0
+    for i in range(60):
+        p = create_party(specs, seed=i)
+        r = camp(p, GameClock(21 * 60), world=world, tile=tiles[i % len(tiles)], danger=1, rng=random.Random(i))
+        if r.ambush:
+            fights += 1
+            wins += r.encounter(p, seed=i).run().winner == "party"
+    assert fights >= 5 and wins >= fights * 0.85
+
+
+def test_new_party_can_afford_bed_and_supplies():
+    p = create_party([("A", "dwarf", "fighter"), ("B", "elf", "mage"), ("C", "human", "priest"),
+                      ("D", "hobbit", "thief")], seed=3)
+    village = services_for(None, place("village"))
+    gold = total_gold(p)
+    week = 7 * village.inn.price("common", p)
+    potion = village.shop("general").price("heal_potion")
+    assert week + 2 * potion <= gold                   # a week of beds and two potions from the starting purse
+    assert village.inn.price("common", p) <= 12        # about what one easy fight pays
