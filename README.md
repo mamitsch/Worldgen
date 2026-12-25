@@ -262,6 +262,7 @@ from worldgen.dungeon import DungeonBook
 
 book = DungeonBook(world, frontier, clock)
 site = book.at(gx, gy)                      # Eingang in Reichweite? sonst None; book.nearest(gx, gy) sucht den nächsten
+book.sign(site, party)                      # Schild am Eingang: "... 3 floors, recommended from level 2.", ready, visited
 delve, notes = book.enter(site, party)      # Note: .kind für das Programm, .text für den Spieler, .data
 notes = delve.move(1, 0)                    # ein Schritt; Karte und Dinge für den Bildschirm: delve.view()
 delve.actions()                             # "search", "open chest", "drink", "pick door", "descend", "camp" ...
@@ -281,12 +282,20 @@ book.to_dict(); book.load(data, party)      # Spielstand
   der Eingang liegt, und steht ab dem ersten Betreten fest.
 - **Begegnungen.** Entweder Monster der Ebenenstufe, eine größere Horde niedrigerer Stufe oder ein einzelnes
   Unikat mit Namen, eine Stufe höher (höchstens eins je Ebene). Dazu selten umherziehende Monster in den Gängen.
+  Auf der ersten Ebene sind die Rudel auf 60 % verkleinert (`FIRST_FLOOR_PACKS`), die Stufen bleiben.
 - **Bosse.** Auf jeder dritten Ebene, zwei Stufen über der Ebene und mit Leibwache. Er bewacht die Treppe nach
   unten, auf der letzten Ebene den Hort.
 - **Geheimtüren** sehen wie Wand aus, bis jemand sie im Vorbeigehen oder beim Suchen findet (Scouting). Dahinter liegt
   immer eine Truhe. Kein Pflichtweg führt durch eine Geheimtür oder ein Schloss.
 - **Fallen** liegen in Gängen und in Truhen: Pfeile, Gruben, Klingen, Gas, Flammen, Alarm, Teleporter, Manaraub.
-  Scouting bemerkt sie, Skulduggery entschärft sie und öffnet Schlösser; Gewalt geht auch, löst aber die Falle aus.
+- **Fertigkeiten.** Scouting findet Geheimtüren und bemerkt Bodenfallen, bevor sie auslösen; Diebe, Barden und Ninjas
+  bemerken Fallen auch mit Skulduggery. Skulduggery untersucht Truhen (wer patzt, nennt eine falsche Falle), entschärft Fallen und
+  öffnet Schlösser an Türen und Truhen. Ein Fertigkeitspunkt ist ein Prozent; dazu kommen 25 für eine Hauptfertigkeit der
+  Klasse oder 12, wenn die Klasse sie lernen kann, das Attribut und zwei je Stufe. Wer beim Entschärfen weit danebenliegt, löst die
+  Falle aus. `delve.odds(aktion)` nennt die Chance jeder Figur.
+- **Gewalt.** Schlösser lassen sich mit Stärke aufbrechen. Das löst die Falle einer Truhe aus und macht an Türen Lärm.
+- **Zauber.** `delve.spells()` und `delve.cast(figur, zauber, macht)`: Knock-Knock öffnet Schlösser, Divine Trap nennt
+  die Falle einer Truhe und irrt nie, Detect Secret zeigt Geheimtüren und Fallen in der Nähe, Levitate trägt über Gruben.
 - **Brunnen** heilen, füllen Zauberpunkte oder Ausdauer auf, reinigen, vergiften oder schläfern ein. Was einer tut, zeigt
   erst der erste Schluck; nach drei bis sechs Schlucken ist er trocken.
 

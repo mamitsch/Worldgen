@@ -11,6 +11,7 @@ class DungeonBook:
         book = DungeonBook(world, frontier, clock)
         site = book.at(gx, gy)                 # after a step: is there an entrance here?
         if site:
+            book.sign(site, party)["text"]     # "Catacombs of ...: 3 floors, recommended from level 2."
             delve, notes = book.enter(site, party)
         ...                                    # until delve.over is "left" or "defeat"
 
@@ -53,6 +54,20 @@ class DungeonBook:
         if not has_dungeon(site):
             raise ValueError(f"{site.name} has no dungeon")
         return self.world.dungeon(site.id, self.surface_level(site))
+
+    def sign(self, site, party=None) -> dict:
+        """What stands at the entrance: name, floors, recommended level, and a line of text for the player.
+        ``ready`` is False when the party (average level of the living) is below the recommendation."""
+        d = self.dungeon(site)
+        need = d.recommended_level
+        alive = [m for m in (party.members if hasattr(party, "members") else party or []) if m.alive]
+        level = sum(m.level for m in alive) / len(alive) if alive else None
+        delve = self.delves.get(site.id)
+        return {"name": d.name, "floors": d.depth, "recommended_level": need, "party_level": level,
+                "ready": level is None or level >= need, "visited": delve is not None,
+                "bosses_slain": sum(f.boss in delve.state[f.depth].cleared for f in d.floors if f.boss is not None)
+                if delve else 0,
+                "text": f"{d.name}: {d.depth} floors, recommended from level {need}."}
 
     def enter(self, site, party) -> tuple:
         """Go down. Returns (delve, notes); a dungeon visited before is as the party left it."""
