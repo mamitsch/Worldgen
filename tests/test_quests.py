@@ -1,0 +1,274 @@
+"""Quest boards: what they offer, how quests are done and paid, and that a save keeps them."""
+import json
+import os
+
+import pytest
+
+from worldgen import WorldConfig, generate_world
+from worldgen.data import fauna
+from worldgen.play import ShopError, settlement_tier
+from worldgen.quests import CLEAR, CULL, HUNT, KINDS, LETTER, QUEST_RULES
+from gameui import combat, save
+from gameui.game import Game
+
+DAY = 24 * 60
+
+
+@pytest.fixture(scope="module")
+def world():
+    return generate_world(WorldConfig.preset("pocket", seed=7))
+
+
+@pytest.fixture()
+def game(world):
+    return Game(world)
+
+
+@pytest.fixture(autouse=True)
+def saves(tmp_path, monkeypatch):
+    monkeypatch.setenv("WORLDGEN_SAVES", str(tmp_path / "saves"))
+
+
+def _home(game):
+    return game.world.sites[game.town_here().settlement]
+
+
+def _take(game, kind):
+    """The first quest of a kind that some board of the world offers in some week."""
+    q = game.quests
+    for _ in range(6):
+        for site in game.world.sites:
+            if settlement_tier(site):
+                for n in q.board(site, game.rpg):
+                    if n.kind == kind:
+                        return q.take(n.id)
+        game.clock.minutes += 7 * DAY
+    raise AssertionError(f"no board offers {kind}")
+
+
+def _win(game):
+    """Fight the open battle to the end with a party that cannot lose."""
+    for m in game.rpg.members:
+        m.max_hp = m.hp = 5000
+    game.battle.enc.run()
+    game.battle_events([])
+    assert game.battle.state == combat.WON
+    game.end_battle()
+
+
+def test_boards_offer_work_that_exists_and_can_be_reached(world, game):
+    kinds = set()
+    for site in world.sites:
+        tier = settlement_tier(site)
+        assert game.quests.has_board(site) == (tier > 0)
+        if not tier:
+            continue
+        notices = game.quests.board(site, game.rpg)
+        assert 0 < len(notices) <= QUEST_RULES.notices[tier]
+        assert notices[0].kind in (HUNT, CULL)                       # something to fight comes first
+        assert game.quests.board(site, game.rpg) is notices          # the same all week
+        for q in notices:
+            kinds.add(q.kind)
+            x, y = q.tile
+            assert not world.fields["ocean"][y, x] and q.gold > 0 and q.xp > 0 and q.count > 0 and not q.done
+            if q.kind == HUNT:
+                assert not fauna.BY_KEY[q.species].benign and q.name in q.title
+            if q.kind == LETTER:
+                assert q.payer != site.id and game.quests.has_board(q.payer)
+            if q.kind == CLEAR:
+                assert world.sites[q.dungeon] and q.level == game.dungeons.dungeon(world.sites[q.dungeon]).recommended(q.depth)
+    assert kinds == set(KINDS)
+
+
+def test_no_two_boards_send_the_party_to_the_same_target(world, game):
+    notices = [q for s in world.sites if settlement_tier(s) for q in game.quests.board(s, game.rpg)]
+    dens = [q.tile for q in notices if q.kind in (HUNT, CULL)]
+    dungeons = [q.dungeon for q in notices if q.kind == CLEAR]
+    assert len(set(dens)) == len(dens) and len(set(dungeons)) == len(dungeons)
+
+
+def test_new_notices_go_up_every_week_and_taken_quests_stay(game):
+    home, q = _home(game), game.quests
+    before = [n.title for n in q.board(home, game.rpg)]
+    taken = q.take(q.board(home, game.rpg)[0].id)
+    assert taken not in q.board(home, game.rpg) and q.open == [taken]
+    with pytest.raises(ShopError):
+        q.take(taken.id)
+    taken.deadline = None
+    game.clock.minutes += 7 * DAY
+    assert [n.title for n in q.board(home, game.rpg)] != before and q.open == [taken]
+    q.drop(taken.id)
+    assert not q.open
+
+
+def test_a_party_can_only_carry_so_many(game):
+    q, sites = game.quests, [s for s in game.world.sites if settlement_tier(s)]
+    ids = [n.id for s in sites for n in q.board(s, game.rpg)]
+    for i in ids[:QUEST_RULES.max_open]:
+        q.take(i)
+    with pytest.raises(ShopError):
+        q.take(ids[QUEST_RULES.max_open])
+    q.give("defend", sites[0], title="Hold the wall", text="", level=5)       # what is not from a board always fits
+    assert len(q.open) == QUEST_RULES.max_open + 1
+
+
+def test_a_hunt_ends_at_the_den_and_is_paid_at_the_board(game):
+    q = _take(game, HUNT)
+    game.place_in_tile(*q.tile)
+    game.crossed()
+    assert any(q.name in line for line in game.log)                  # its tracks are found
+    x, y = game.quests.den_of(q)
+    assert game.walkable(x, y) and 0 < game.quests.gap(q, game.x, game.y)[0]
+    step = next(d for d in ((1, 0), (-1, 0), (0, 1), (0, -1)) if game.walkable(x + d[0], y + d[1]) and game.creature_at(x, y) is None)
+    game.x, game.y, game.grace = x + step[0], y + step[1], 0
+    game.crossed()
+    game.move(-step[0], -step[1])
+    assert game.battle is not None and game.battle.quest is q and not game.battle.indoors
+    assert any(g.given == q.name for g in game.battle.groups)
+    _win(game)
+    assert q.done and game.quests.near(x, y) is None
+    payer = game.world.sites[q.payer]
+    with pytest.raises(ShopError):
+        game.quests.claim(q.id, next(s for s in game.world.sites if s.id != payer.id), game.rpg)
+    gold, xp = game.party_gold(), [m.xp for m in game.rpg.members]
+    game.town = game.book.at(payer)
+    game.claim_quest(q.id)
+    assert game.party_gold() == gold + q.gold and all(m.xp > b for m, b in zip(game.rpg.members, xp))
+    assert not game.quests.open and game.quests.finished == 1
+
+
+def test_only_monsters_in_the_named_land_count(game):
+    q = _take(game, CULL)
+
+    class Fallen:
+        def __init__(self, key):
+            self.template = type("T", (), {"key": key})
+    beast = Fallen(next(s.key for s in fauna.BY_KEY.values() if s.benign))
+    monster = Fallen(next(s.key for s in fauna.BY_KEY.values() if not s.benign))
+    far = ((q.tile[0] + 5) % game.cfg.width, q.tile[1])
+    assert not game.quests.slain(far, [monster]) and not game.quests.slain(q.tile, [beast])
+    assert game.quests.slain(q.tile, [monster, beast, monster]) == [q] and q.progress == 2
+    game.quests.slain(((q.tile[0] + 1) % game.cfg.width, q.tile[1]), [monster] * 99)
+    assert q.done and q.progress == q.count
+
+
+def test_a_dungeon_quest_is_done_with_its_boss(game):
+    q = _take(game, CLEAR)
+    site = game.world.sites[q.dungeon]
+    game.x, game.y = game.dungeons.entrance(site)
+    game.enter_dungeon()
+    game.delve.passages[game.delve._who] = q.depth - 1
+    game.delve_notes([])
+    assert not q.done
+    game.delve.passages[game.delve._who] = q.depth
+    game.delve_notes([])
+    assert q.done and "done" in game.log[-1]
+
+
+def test_a_letter_is_paid_where_it_goes(game):
+    q = _take(game, LETTER)
+    assert not game.quests.due(q.giver) and game.quests.due(q.payer) == [q]
+    game.town = game.book.at(q.payer)
+    game.claim_quest(q.id)
+    assert not game.quests.open
+
+
+def test_an_urgent_quest_is_lost_when_its_days_are_over_and_others_wait(game):
+    home, heard = _home(game), []
+    game.quests.subscribe(lambda q, what: heard.append((q.id, what)))
+    slow = game.quests.give("errand", home, title="No hurry", text="", level=1)
+    late = game.quests.give("errand", home, title="Hurry", text="", level=1, days=2)
+    kept = game.quests.give("errand", home, title="In time", text="", level=1, days=2, count=2)
+    game.pass_time(DAY)
+    assert game.quests.hours_left(late) == 24 and game.quests.hours_left(slow) is None
+    game.quests.advance(kept, 2)
+    game.pass_time(2 * DAY)
+    assert game.quests.open == [slow, kept] and (late.id, "failed") in heard and (kept.id, "done") in heard
+    assert "too late" in " ".join(game.log)
+
+
+def test_quests_that_come_from_no_board(game):
+    home, heard = _home(game), []
+    game.quests.subscribe(lambda q, what: heard.append(what))
+    deadline = game.minutes + 3 * DAY
+    q = game.quests.give("defend", home, id="defend:1:1", title="Hold the wall", text="They come at night.", level=3,
+                         gold=60, xp=600, deadline=deadline, can_drop=False, data={"wave": 2})
+    with pytest.raises(ValueError):
+        game.quests.give("defend", home, id="defend:1:1", title="", text="", level=3)
+    assert game.quests.drop(q.id) is None and game.quests.get("defend:1:1") is q
+    book = json.loads(json.dumps(game.quests.to_dict()))
+    game.quests.load(book)
+    q = game.quests.get("defend:1:1")
+    assert q.data == {"wave": 2} and q.deadline == deadline and not q.can_drop
+    game.rpg.members[0].hp = 0
+    game.rpg.members[0].conditions["dead"] = None
+    living = [m for m in game.rpg.members if m.alive]
+    gold, xp = game.party_gold(), [m.xp for m in living]
+    game.quests.finish(q.id, game.rpg)
+    assert game.party_gold() == gold + 60 and [m.xp - b for m, b in zip(living, xp)] == [600 // len(living)] * len(living)
+    game.quests.give("defend", home, id="defend:1:2", title="Again", text="", level=3)
+    game.quests.fail("defend:1:2")
+    assert heard == ["taken", "done", "paid", "taken", "failed"] and not game.quests.open
+
+
+def test_a_save_keeps_boards_and_quests(game, world):
+    home = _home(game)
+    hunt = _take(game, HUNT)
+    game.quests.den_of(hunt)
+    cull = _take(game, CULL)
+    cull.progress = 1
+    game.quests.board(home, game.rpg)
+    back = save.load(save.save(game), world)
+    assert back.quests.to_dict() == game.quests.to_dict()
+    assert back.quests.open == game.quests.open
+    assert back.quests.board(home, back.rpg) == game.quests.board(home, game.rpg)
+    assert back.quests._next == game.quests._next
+    back.quests.beaten(back.quests.get(hunt.id))                     # and the game hears of it as before
+    assert hunt.name in back.log[-1] and not hunt.done
+
+
+def test_a_save_from_before_the_quests_loads(game, world):
+    data = save.to_dict(game)
+    del data["quests"]
+    back = save.restore(json.loads(json.dumps(data, default=lambda v: v.item())), world)
+    assert not back.quests.open and back.quests.board(_home(back), back.rpg)
+
+
+@pytest.mark.parametrize("size", [(1280, 800), (960, 600)])
+def test_the_board_and_the_quest_log_draw_and_take_clicks(game, size):
+    pygame = pytest.importorskip("pygame")
+    os.environ["SDL_VIDEODRIVER"] = "dummy"
+    from gameui.app import TABS, App
+
+    app = App(game, size)
+    try:
+        app.tab = TABS.index("Quests")
+        app.draw()
+        game.open_town()
+        app.open_service("quests")
+        app.draw()
+        first = game.notices()[0]
+        row = next(r for r, run in app.hits if getattr(run, "__defaults__", None) and first in run.__defaults__)
+        app.click(row.center)
+        assert game.quests.open == [first]
+        app.draw()                                       # it is in the log now, with a button to drop it
+        app.ask_drop(first)
+        app.draw()
+        app.dialog_key(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_k, mod=0))
+        assert game.quests.open == [first]
+        first.payer = game.town.settlement
+        game.quests.advance(first, first.count)
+        app.draw()
+        row = next(r for r, run in app.hits if getattr(run, "__defaults__", None) and first in run.__defaults__)
+        app.click(row.center)
+        assert not game.quests.open
+        game.leave_town()
+        hunt = _take(game, HUNT)
+        game.toggle_map()
+        app.draw()
+        game.toggle_map()
+        game.place_in_tile(*hunt.tile)
+        game.crossed()
+        app.draw()
+    finally:
+        pygame.quit()

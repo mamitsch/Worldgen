@@ -81,13 +81,14 @@ class Battle:
         self.orders: dict[int, tuple[str, object]] = {}   # member index -> (label, rules order)
         self.pending: Pending | None = None
         self.indoors = False                              # fought in a dungeon: no sky, no placed creatures
+        self.quest = None                                 # the hunt this fight is about, see ``worldgen.quests``
 
     @classmethod
     def of(cls, party: "rpg.Party", enc) -> "Battle":
         """A battle over an encounter somebody else has set up, such as a dungeon."""
         b = cls.__new__(cls)
         enc.award_xp = False                              # the game hands it out, so levels wait for their screen
-        b.party, b.enc, b.sources, b.orders, b.pending, b.indoors = party, enc, {}, {}, None, True
+        b.party, b.enc, b.sources, b.orders, b.pending, b.indoors, b.quest = party, enc, {}, {}, None, True, None
         return b
 
     # -------------------------------------------------------------- state ----
@@ -282,6 +283,10 @@ class Battle:
     def opening(self) -> list[str]:
         """What happened before the first round, such as who slipped into the shadows."""
         return [e.text for e in self.enc.opening if e.text]
+
+    def fallen(self) -> list:
+        """The monsters that did not survive, without those that were called up during the fight."""
+        return [m for g in self.enc.monsters.groups for m in g if not m.alive and not m.summoned]
 
     def slain(self) -> list:
         """The placed creatures that did not survive."""
