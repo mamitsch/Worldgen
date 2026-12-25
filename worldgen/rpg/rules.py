@@ -139,6 +139,8 @@ class Rules:
     max_attacks: int = 2                    # primary attacks; the manual allows two more with a second weapon
     max_secondary: int = 2
     max_swings: int = 3
+    # hit points
+    starting_hp_bonus: int = 6              # once, at creation: keeps the first fights survivable (not Wizardry)
     # stamina
     swing_stamina: int = 1
     cast_stamina: int = 2

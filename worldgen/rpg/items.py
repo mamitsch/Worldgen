@@ -391,18 +391,19 @@ assert len(ITEM_BY_KEY) == len(ITEMS), "duplicate item key"
 STARTING_STACKS = {"arrow": 60, "quarrel": 30, "stone": 40, "powder_shot": 20, "throwing_knife": 8,
                    "shuriken": 15, "poison_dart": 8, "javelin": 4}
 
-# what a new character of each class carries
+# what a new character of each class carries; the first weapon is wielded. Casters start with a sling,
+# so that they can fight from the back row, and keep their melee weapon in the pack
 STARTING_KIT = {
     "fighter": ("long_sword", "buckler", "leather_cuirass", "leather_leggings", "leather_helm", "leather_boots"),
-    "mage": ("quarterstaff", "robes", "sandals", "scroll_sleep"),
-    "priest": ("mace", "buckler", "robes", "leather_boots", "heal_potion"),
+    "mage": ("sling", "stone", "quarterstaff", "robes", "sandals", "scroll_sleep"),
+    "priest": ("sling", "stone", "mace", "buckler", "robes", "leather_boots", "heal_potion"),
     "thief": ("dagger", "leather_cuirass", "cloth_pants", "leather_boots", "throwing_knife"),
     "ranger": ("short_bow", "arrow", "dagger", "leather_cuirass", "leather_leggings", "leather_boots"),
-    "alchemist": ("dagger", "robes", "sandals", "stink_bomb", "heal_potion"),
+    "alchemist": ("sling", "stone", "dagger", "robes", "sandals", "stink_bomb", "heal_potion"),
     "bard": ("short_sword", "leather_cuirass", "cloth_pants", "leather_boots", "lute"),
-    "psionic": ("dagger", "robes", "sandals"),
+    "psionic": ("sling", "stone", "dagger", "robes", "sandals"),
     "valkyrie": ("spear", "leather_cuirass", "leather_leggings", "leather_helm", "leather_boots"),
-    "bishop": ("quarterstaff", "robes", "sandals", "heal_potion"),
+    "bishop": ("sling", "stone", "quarterstaff", "robes", "sandals", "heal_potion"),
     "lord": ("broadsword", "heater_shield", "chain_hauberk", "leather_leggings", "leather_boots"),
     "samurai": ("katana", "wakizashi", "robes", "cloth_pants", "sandals"),
     "monk": ("robes", "cloth_pants", "sandals"),
