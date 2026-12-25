@@ -1213,3 +1213,21 @@ def test_the_level_up_screen_names_the_trial(game):
     assert game.character.higher_dao == "Sharpness" and "Legendary" in " ".join(str(x) for x in game.log[-3:])
     app.draw()
     game.close_levelup()
+
+
+def test_a_long_note_on_the_map_is_wrapped_not_cut(game):
+    pygame = pytest.importorskip("pygame")
+    os.environ["SDL_VIDEODRIVER"] = "dummy"
+    from gameui.app import App
+
+    app = App(game, (1280, 800))
+    try:
+        shown, real = [], app.text
+        app.text = lambda s, *a, **k: (shown.append(s), real(s, *a, **k))[1]
+        words = " ".join(["The walls are smooth with resin, and something clicks in the dark."] * 3)
+        area = app.map_area()
+        app.map_note(area, words, True)
+        assert len(shown) > 1 and " ".join(shown) == words
+        assert all(app.fonts["body"].size(line)[0] <= area.w - 16 for line in shown)
+    finally:
+        pygame.quit()
