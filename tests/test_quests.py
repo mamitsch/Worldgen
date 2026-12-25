@@ -6,8 +6,8 @@ import pytest
 
 from worldgen import WorldConfig, generate_world
 from worldgen.data import fauna
-from worldgen.play import ShopError, settlement_tier
-from worldgen.quests import BOARD_KINDS, CLEAR, CULL, FETCH, HUNT, LETTER, PEOPLE_KINDS, QUEST_RULES, RELIC, RESCUE, STRAY
+from worldgen.play import ShopError, gather, settlement_tier
+from worldgen.quests import BOARD_KINDS, CLEAR, CULL, FETCH, HUNT, LETTER, ORE, PEOPLE_KINDS, PLANTS, QUEST_RULES, RELIC, RESCUE, STRAY
 from gameui import combat, save
 from gameui.game import Game
 
@@ -57,7 +57,6 @@ def _win(game):
 
 
 def test_boards_offer_work_that_exists_and_can_be_reached(world, game):
-    kinds = set()
     for site in world.sites:
         tier = settlement_tier(site)
         assert game.quests.has_board(site) == (tier > 0)
@@ -68,7 +67,6 @@ def test_boards_offer_work_that_exists_and_can_be_reached(world, game):
         assert notices[0].kind in (HUNT, CULL)                       # something to fight comes first
         assert game.quests.board(site, game.rpg) is notices          # the same all week
         for q in notices:
-            kinds.add(q.kind)
             x, y = q.tile
             assert not world.fields["ocean"][y, x] and q.gold > 0 and q.xp > 0 and q.count > 0 and not q.done
             if q.kind == HUNT:
@@ -77,6 +75,14 @@ def test_boards_offer_work_that_exists_and_can_be_reached(world, game):
                 assert q.payer != site.id and game.quests.has_board(q.payer)
             if q.kind == CLEAR:
                 assert world.sites[q.dungeon] and q.level == game.dungeons.dungeon(world.sites[q.dungeon]).recommended(q.depth)
+
+
+def test_every_kind_of_notice_goes_up_sooner_or_later(world, game):
+    kinds = set()
+    for _ in range(6):
+        for site in world.sites:
+            kinds |= {q.kind for q in game.quests.board(site, game.rpg)}
+        game.clock.minutes += 7 * DAY
     assert kinds == set(BOARD_KINDS)
 
 
@@ -187,6 +193,43 @@ def test_goods_are_counted_kept_from_the_shop_and_handed_over(game):
     a.give(q.goods, 1)
     game.quests.claim(q.id, payer, game.rpg)
     assert sum(m.count(q.goods) for m in game.rpg.members) == 1
+
+
+@pytest.mark.parametrize("kind", [ORE, PLANTS])
+def test_ore_and_plants_are_there_and_only_what_the_party_gathers_counts(game, kind, monkeypatch):
+    q, payer, first = _take(game, kind), None, game.rpg.members[0]
+    q.deadline, payer = None, game.world.sites[q.payer]
+    first.give(q.goods, q.count)                                       # bought in a shop
+    assert not game.quests.due(payer, game.rpg) and "0 of" in game.quest_state(q)
+    first.take(q.goods, q.count)
+    game.place_in_tile(*q.tile)
+    game.crossed()
+    assert "Search (F)" in game.quest_state(q)
+    monkeypatch.setattr(game, "pass_time", lambda *_a, **_k: None)     # nothing disturbs the work
+    n, size = game.cfg.region_tiles_per_world_tile, game.cfg.chunk_size
+    for k in range(n * n):
+        if game.quests.ready(q, game.rpg):
+            break
+        c = game.world.chunk(q.tile[0] * n + k % n, q.tile[1] * n + k // n)
+        spots = [(s.dx, s.dy) for s in gather.seams(game.world, c.origin[0] + size // 2, c.origin[1] + size // 2, gather.reach(game.rpg), 4)
+                 if gather.ORE_OF[s.mineral][0] == q.goods] if kind == ORE else \
+            [(p.x - c.origin[0] - size // 2, p.y - c.origin[1] - size // 2) for p in c.plants if p.layer == 0 and gather.material_of(p.species) == q.goods]
+        for dx, dy in spots[:8]:
+            game.x, game.y = c.origin[0] + size // 2 + dx, c.origin[1] + size // 2 + dy
+            game.clock.minutes += 1
+            game.dig() if kind == ORE else game.gather()
+    assert game.quests.due(payer, game.rpg) == [q]
+    had = sum(m.count(q.goods) for m in game.rpg.members)
+    game.quests.claim(q.id, payer, game.rpg)
+    assert sum(m.count(q.goods) for m in game.rpg.members) == had - q.count
+
+
+def test_a_piece_counts_for_one_quest_only(game):
+    a = _take(game, ORE)
+    b = game.quests.give(ORE, a.giver, title="More", text="", level=1)
+    b.goods, b.count = a.goods, 5
+    game.quests.gathered([("wood", 9), (a.goods, a.count + 2)])
+    assert (a.progress, b.progress) == (a.count, 2)
 
 
 def _down(game, q):
