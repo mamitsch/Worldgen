@@ -412,15 +412,21 @@ class Shop:
         return Receipt("sell", it.key, it.name, count, gold, seller.name,
                        f"{seller.name} sells {_count_name(it, count)} for {gold} gold.")
 
-    def sell_trophies(self, party) -> list[Receipt]:
+    def sell_trophies(self, party, keep: dict | None = None) -> list[Receipt]:
         """Everybody empties the hunting bag: sells every trophy this shop wants, dearest first,
-        until its purse is empty. Raises ``ShopError`` when nothing could be sold."""
+        until its purse is empty. ``keep``: item key -> pieces the party holds back. Raises ``ShopError`` when nothing could be sold."""
         self.refresh()
-        bag = [(self.offer(it, m), m, it, n) for m in _members(party) if m.alive
-               for it, n in m.stacks() if it.kind == "trophy"]
+        bag, keep = [], dict(keep or {})
+        for m in _members(party):
+            for it, n in m.stacks() if m.alive else ():
+                if it.kind == "trophy":
+                    held = min(n, keep.get(it.key, 0))
+                    keep[it.key] = keep.get(it.key, 0) - held
+                    if n > held:
+                        bag.append((self.offer(it, m), m, it, n - held))
         bag = sorted((b for b in bag if b[0] > 0), key=lambda b: -b[0])
         if not bag:
-            raise ShopError(f"The party has no trophies {self.name} wants.")
+            raise ShopError(f"The party has no trophies {self.name} wants." + (" Some are kept for a quest." if any(keep or ()) else ""))
         receipts = []
         for _, m, it, n in bag:
             while n > 0 and self.offer(it, m, n) > self.gold:

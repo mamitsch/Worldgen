@@ -11,7 +11,7 @@ def main() -> None:
     ap.add_argument("--size", help="pocket, smaller, small, medium, large or a side length in world tiles")
     ap.add_argument("--tile", nargs=2, type=int, metavar=("X", "Y"), help="world tile to start in")
     ap.add_argument("--window", nargs=2, type=int, default=(1280, 800), metavar=("W", "H"))
-    ap.add_argument("--tab", type=int, default=0, help="sheet tab to open first, 0 to 4")
+    ap.add_argument("--tab", type=int, default=0, help="sheet tab to open first, 0 to 5")
     ap.add_argument("--world-map", action="store_true", help="open on the world map")
     ap.add_argument("--quick", action="store_true", help="skip character creation and take the ready-made party")
     ap.add_argument("--battle", action="store_true", help="open in a fight with the nearest creatures")

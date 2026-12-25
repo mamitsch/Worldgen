@@ -1,7 +1,7 @@
 """Save games: one file per party, compressed JSON.
 
 Stored is only what play has changed: the party, the clock, the creatures, the calculated cells, the shops,
-the waystones and the dungeons. The land itself comes from the seed again, so a save fits the world it was made in
+the waystones, the dungeons and the quests. The land itself comes from the seed again, so a save fits the world it was made in
 and is refused for any other.
 
 A party has one save, written at waystones. Leaving the game anywhere else writes a second one beside it, the
@@ -152,8 +152,10 @@ def _revive_character(d: dict):
 
 
 def fingerprint(world: World) -> int:
-    """Tells whether the generator still makes the same land and the same places from this seed."""
-    places = ";".join(f"{s.id},{s.kind},{s.x},{s.y},{s.name}" for s in world.sites)
+    """Tells whether the generator still makes the same land and the same places from this seed.
+
+    Strongholds are left out: they came later and stand behind all other sites, so older saves still fit."""
+    places = ";".join(f"{s.id},{s.kind},{s.x},{s.y},{s.name}" for s in world.sites if s.kind != "stronghold")
     return zlib.crc32(places.encode(), zlib.crc32(np.ascontiguousarray(world.fields["elevation"]).tobytes()))
 
 
@@ -168,7 +170,8 @@ def to_dict(game: Game) -> dict:
             "party": [_character(m) for m in game.rpg.members],
             "game": {k: getattr(game, k) for k in _PLAIN}, "gathered": sorted(game.gathered), "mined": sorted(game.mined),
             "services": game.book.to_dict(), "sim": game.sim.state(), "frontier": game.frontier.to_dict(),
-            "stones": game.stones.to_dict(), "dungeons": game.dungeons.to_dict(),
+            "stones": game.stones.to_dict(), "keeps": game.keeps.to_dict(), "dungeons": game.dungeons.to_dict(),
+            "quests": game.quests.to_dict(),
             "delve": game._delve_site.id if game.delve is not None else None}
 
 
@@ -243,6 +246,9 @@ def restore(data: dict, world: World) -> Game:
         found = [(g.stones.of(int(k)), v) for k, v in data["portals"]["attuned"].items()]
         g.stones.load({"touched": {stone.id: when or 0 for stone, when in found if stone is not None}})
     g.dungeons.load(data["dungeons"], party)
+    if "quests" in data:                                     # older saves have none
+        g.quests.load(data["quests"])
+    g.keeps.load(data.get("keeps", {}))                      # nothing in saves from before the strongholds
     for k in _PLAIN:
         setattr(g, k, data["game"][k])
     g.gathered = {tuple(p) for p in data["gathered"]}

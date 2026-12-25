@@ -185,7 +185,7 @@ def test_a_rune_of_power_strengthens_spells():
 
     def healed():
         b = p.members[0]
-        b.max_hp, b.hp, healer.sp = 999, 1, {k: 99 for k in healer.sp}
+        b.max_hp, b.hp, healer.sp = 999, 1, {k: [99, 99] for k in healer.sp}
         cast_outside_combat(healer, spell, 5, b, rng=random.Random(5))
         return b.hp - 1
     plain = healed()

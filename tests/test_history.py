@@ -24,8 +24,9 @@ _cache = {}
 
 
 def _built(w):
-    """The sites somebody built; the lairs of the danger zones are only holes in the ground."""
-    return [s for s in w.sites if s.kind != "lair"]
+    """The sites somebody built; the lairs of the danger zones are only holes in the ground,
+    and the strongholds beside them follow rules of their own, see test_strongholds.py."""
+    return [s for s in w.sites if s.kind not in ("lair", "stronghold")]
 
 
 def world(seed=3):

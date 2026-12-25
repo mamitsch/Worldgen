@@ -46,7 +46,8 @@ def trainers(world) -> dict[int, tuple[str, ...]]:
         return known
     from ..data.cultures import CULTURES
     from .services import settlement_tier
-    places = [(settlement_tier(s), s) for s in getattr(world, "sites", ())]
+    places = [(settlement_tier(s), s) for s in getattr(world, "sites", ())
+              if getattr(s, "kind", "") != "stronghold"]          # soldiers, no masters
     homes = []
     for tier in (3, 2, 1):
         if len(homes) < MIN_COPIES:
