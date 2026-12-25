@@ -316,6 +316,8 @@ def test_a_defence_from_the_first_wave_to_the_last(world):
     g.keeps.used(site)
     g.pass_time(1)
     assert h.state == WARNED and h.bound
+    (quest,) = g.quests.open
+    assert quest.kind == "defend" and not quest.can_drop and "arrives in" in g.quest_state(quest)
     g.pass_time(49 * 60)
     assert h.state == SIEGE
     waves = 0
@@ -341,7 +343,21 @@ def test_a_defence_from_the_first_wave_to_the_last(world):
             data = json.loads(json.dumps(save.to_dict(g), default=lambda v: v.item()))
             again = save.restore(data, world)
             assert again.keeps.holds[site] == h
+            assert again.keeps.quests is again.quests and again.quests.get(quest.id) is not None
+    assert not g.quests.open and g.quests.finished == 1 and any("receives" in t for t in g.log)
     assert waves == g.keeps.waves(site) and h.standing == g.keeps.rules.defended
+
+
+def test_a_missed_defence_loses_the_quest_and_the_standing(world):
+    g, site = _at_the_gate(world)
+    h = g.keeps.holds[site]
+    h.pressure = 100.0
+    g.keeps.used(site)
+    g.pass_time(1)
+    assert g.quests.open
+    for _ in range(80):
+        g.pass_time(60)
+    assert not g.quests.open and g.quests.finished == 0 and h.standing == g.keeps.rules.broken
 
 
 def test_saves_from_before_the_strongholds_still_load(world):
