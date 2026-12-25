@@ -131,7 +131,7 @@ class LocalMap:
                 x -= cfg.world_voxels_x
             box = pygame.Rect(x * t, (st.y - oy) * t, st.w * t, st.h * t)
             if st.kind == "building":
-                art.house(surf, box, ROLE_COLOUR.get(st.role.split("_")[0], (150, 82, 58)), st.ruined, st.x + st.y)
+                art.house(surf, box, roof_of(self.game, st), st.ruined, st.x + st.y)
             elif st.kind == "field":
                 colour = _FIELD_COLOUR.get(st.label, (150, 160, 80))
                 grows = st.label not in ("pasture", "livestock", "fallow", "honey")
@@ -328,9 +328,12 @@ class LocalMap:
             self._draw_entrances(screen, rect, ox, oy)    # never hidden by a tree
         dark = int((1.0 - game.clock.light) * 190)             # dusk and night dim the land, not the party marker
         if dark > 0:
-            shade = pygame.Surface(rect.size, pygame.SRCALPHA)
-            shade.fill((8, 10, 30, dark))
-            screen.blit(shade, rect.topleft)
+            if self.retro:
+                screen.blit(art.night(rect.size, dark, max(110, 9 * z)), rect.topleft)
+            else:
+                shade = pygame.Surface(rect.size, pygame.SRCALPHA)
+                shade.fill((8, 10, 30, dark))
+                screen.blit(shade, rect.topleft)
         centre = (rect.centerx - z // 2 + z // 2, rect.centery - z // 2 + z // 2)
         for foe, px, foot in self._foes if self.retro else ():       # dangers stay visible in the dark
             self._ring(screen, creature_colour(foe), px, foot)
@@ -476,16 +479,31 @@ def built_on(game: Game, cx: int, cy: int) -> np.ndarray:
 _BUILT: dict[tuple[int, int], tuple[list, np.ndarray]] = {}
 
 
-def laid_on(game: Game, cx: int, cy: int) -> tuple[int, float] | None:
-    """Snow on glaciers and cold land, loose stones in rocky deserts; the ground itself knows only its material."""
+_HOME_ROOFS = ((150, 82, 58), (122, 92, 62), (112, 116, 132), (178, 148, 90), (108, 122, 92))       # tile, wood, slate, thatch, turf
+
+
+def roof_of(game: Game, st) -> tuple[int, int, int]:
+    """The colour of a roof: that of the service in the house, else that of the people who built the place."""
+    role = st.role.split("_")[0]
+    if role in ROLE_COLOUR:
+        return ROLE_COLOUR[role]
+    race = game.world.sites[st.site_id].race or ""
+    return _HOME_ROOFS[sum(map(ord, race)) % len(_HOME_ROOFS)]
+
+
+def laid_on(game: Game, cx: int, cy: int) -> tuple:
+    """Snow on glaciers and cold land, loose stones in rocky deserts, pools in wetlands; see ``art.cover``. The ground
+    itself knows only its material."""
     s, v, f = game.cfg.chunk_size, game.cfg.voxels_per_tile, game.world.fields
     tx, ty = (cx * s + s // 2) // v, (cy * s + s // 2) // v
     biome, cold = Biome(int(f["biome"][ty, tx])), float(f["temperature"][ty, tx])
     if biome == Biome.GLACIER:
-        return art.SNOW, 0.96
+        return ((art.SNOW, 0.96),)
     if cold < 0 and biome not in (Biome.LAKE, Biome.OCEAN_ARCTIC, Biome.OCEAN_TEMPERATE):
-        return art.SNOW, round(min(0.85, 0.15 - cold * 0.05), 1)
-    return (art.STONES, 0.4) if biome == Biome.DESERT_ROCK else None
+        return ((art.SNOW, round(min(0.85, 0.15 - cold * 0.05), 1)),)
+    if biome in (Biome.MARSH, Biome.SWAMP, Biome.MANGROVE):
+        return (art.MIRE, 1.0), (art.POOL, 0.15)
+    return ((art.STONES, 0.4),) if biome == Biome.DESERT_ROCK else ()
 
 
 def creature_colour(c) -> tuple[int, int, int]:
@@ -760,24 +778,33 @@ def draw_stair(screen: pygame.Surface, box: pygame.Rect, down: bool) -> None:
 
 
 class DelveView:
-    """The known part of a dungeon floor, whole floor in view."""
+    """The known part of a dungeon floor from above: the whole floor, or what is around the party."""
 
-    def __init__(self, game: Game):
+    def __init__(self, game: Game, retro: bool = False):
         self.game = game
+        self.retro = retro
         self._origin, self._tile = (0, 0), 1
 
     def tile_at(self, pos: tuple[int, int]) -> tuple[int, int]:
         return (pos[0] - self._origin[0]) // self._tile, (pos[1] - self._origin[1]) // self._tile
 
-    def draw(self, screen: pygame.Surface, rect: pygame.Rect) -> None:
+    def draw(self, screen: pygame.Surface, rect: pygame.Rect, span: int | None = None, facing: tuple[int, int] | None = None) -> None:
+        """``span``: how many tiles around the party to show, None for the whole floor. ``facing``: draw the party as an
+        arrow which points there."""
         v = self.game.delve.view()
         n = v["size"]
-        t = self._tile = max(4, min(rect.w, rect.h) // n)
+        t = self._tile = max(4, min(rect.w, rect.h) // (span or n))
         ox, oy = self._origin = rect.centerx - n * t // 2, rect.centery - n * t // 2
+        if span:
+            ox, oy = self._origin = tuple(c - at * t - t // 2 for c, at in zip(rect.center, v["position"]))
         clip = screen.get_clip()
         screen.set_clip(rect)
         screen.fill((8, 7, 8), rect)
         px, py = v["position"]
+        if self.retro and not span:
+            self._painted(screen, rect, v, t, ox, oy)
+            screen.set_clip(clip)
+            return
         for y, line in enumerate(v["map"]):
             for x, tile in enumerate(line):
                 if tile == " ":
@@ -785,7 +812,8 @@ class DelveView:
                 box = pygame.Rect(ox + x * t, oy + y * t, t, t)
                 if tile == "#":
                     screen.fill((74, 68, 64), box)
-                    screen.fill((96, 90, 84), (box.x, box.y, t, max(1, t // 5)))
+                    if not span:
+                        screen.fill((96, 90, 84), (box.x, box.y, t, max(1, t // 5)))
                     continue
                 lit = max(0.0, 1.0 - max(abs(x - px), abs(y - py)) / 9.0)            # the party carries a light
                 floor = tuple(int(c * (0.62 + 0.38 * lit)) for c in ((158, 140, 112) if (x + y) % 2 else (150, 133, 106)))
@@ -801,10 +829,68 @@ class DelveView:
             self._feature(screen, f, pygame.Rect(ox + f["x"] * t, oy + f["y"] * t, t, t))
         centre = (ox + px * t + t // 2, oy + py * t + t // 2)
         r = max(3, int(t * 0.36))
+        if facing is not None:
+            fx, fy = facing
+            for k, colour in ((r + 4, (20, 16, 12)), (r + 1, (255, 214, 90))):
+                pygame.draw.polygon(screen, colour, [(centre[0] + fx * k, centre[1] + fy * k), (centre[0] - fx * k - fy * k, centre[1] - fy * k + fx * k),
+                                                     (centre[0] - fx * k // 2, centre[1] - fy * k // 2), (centre[0] - fx * k + fy * k, centre[1] - fy * k - fx * k)])
+            screen.set_clip(clip)
+            return
         pygame.draw.circle(screen, (20, 16, 12), centre, r + 2)
         pygame.draw.circle(screen, (244, 200, 72), centre, r)
         pygame.draw.circle(screen, (150, 40, 30), centre, max(1, r // 2))
         screen.set_clip(clip)
+
+    def _painted(self, screen: pygame.Surface, rect: pygame.Rect, v: dict, t: int, ox: int, oy: int) -> None:
+        """The whole floor with the walls and the ground of its theme and pictures of what is on it."""
+        from .crawl import fabric, look_of
+        wall, floor, _ceiling, _glow = look_of(self.game.delve.dungeon.theme)
+        px, py = v["position"]
+        wall, floor = (art._keep(("plan", *what, t), lambda what=what: pygame.transform.smoothscale(
+            pygame.surfarray.make_surface(fabric(*what)), (4 * t, 4 * t))) for what in (wall, floor))
+        at = lambda x, y: v["map"][y][x] if 0 <= y < v["size"] and 0 <= x < v["size"] else " "
+        for y, line in enumerate(v["map"]):
+            for x, tile in enumerate(line):
+                if tile == " ":
+                    continue
+                box = pygame.Rect(ox + x * t, oy + y * t, t, t)
+                part = pygame.Rect(x % 4 * t, y % 4 * t, t, t)
+                far = max(abs(x - px), abs(y - py))
+                light = int(255 * (0.5 + 0.5 * max(0.0, 1.0 - far / 9.0)))
+                if tile == "#":
+                    face = at(x, y + 1) not in "# "           # the side of the wall that looks at the viewer
+                    screen.blit(wall, box, part)
+                    screen.fill((light,) * 3 if face else (light * 5 // 9,) * 3, box, special_flags=pygame.BLEND_RGB_MULT)
+                    if face:
+                        screen.fill((0, 0, 0), (box.x, box.bottom - max(1, t // 10), t, max(1, t // 10)))
+                    continue
+                screen.blit(floor, box, part)
+                screen.fill((light,) * 3, box, special_flags=pygame.BLEND_RGB_MULT)
+                if at(x, y - 1) == "#":
+                    screen.fill((130, 130, 130), (box.x, box.y, t, max(2, t // 4)), special_flags=pygame.BLEND_RGB_MULT)
+                if tile in "+LS":
+                    screen.blit(art.sprite("thing/door_locked" if tile == "L" else "thing/door", t, (170, 150, 214) if tile == "S" else None), box)
+        for f in v["features"]:
+            name = "item/node_" + f["what"] if f["kind"] == "node" else \
+                "thing/" + f["kind"] + ("_open" if f.get("open") else "_dry" if f.get("dry") else "")
+            image, box = art.sprite(name, t), pygame.Rect(ox + f["x"] * t, oy + f["y"] * t, t, t)
+            if image is not None:
+                screen.blit(image, box)
+            else:
+                self._feature(screen, f, box)
+        lead = next((c for c in [self.game.character, *self.game.party] if c is not None and c.alive and c.look), None)
+        n = max(26, t * 3 // 2)
+        hero = art.figure(lead.look, n) if lead is not None else None
+        centre = ox + px * t + t // 2, oy + py * t + t // 2
+        if hero is None:
+            pygame.draw.circle(screen, (244, 200, 72), centre, max(3, t // 3))
+            return
+        spot = hero.get_rect(midbottom=(centre[0], centre[1] + t // 2))
+        rim = art.outline(hero)
+        for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+            screen.blit(rim, spot.move(dx, dy))
+        screen.blit(hero, spot)
+        draw_pointer(screen, centre[0], spot.y - 3)
 
     @staticmethod
     def _feature(screen: pygame.Surface, f: dict, box: pygame.Rect) -> None:
@@ -912,7 +998,7 @@ class BattleView:
     def _backdrop(self, rect: pygame.Rect, horizon: int, night: bool) -> pygame.Surface:
         game = self.game
         if game.battle.indoors:
-            return scenery.hall(rect.size, horizon)
+            return scenery.hall(rect.size, horizon, game.delve.dungeon.theme if game.delve is not None else "crypt")
         tx, ty = game.tile_xy
         col = game.column(game.x, game.y)
         top = int(col[0].top[col[1], col[2]]) if col is not None else 0

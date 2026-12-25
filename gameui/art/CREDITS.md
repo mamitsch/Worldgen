@@ -8,7 +8,7 @@ repository lists under an unknown licence are not used; `tools/build_art.py` ref
 The other animals, tools and plants (`draw/...` in `tools/art_recipes.py`) and all ground textures are drawn by the code
 of this project.
 
-The 451 tiles in use:
+The 463 tiles in use:
 
 - releases/Ancient/Oct-5-2010/UNUSED/features/rock_stairs_down.png
 - releases/Ancient/Oct-5-2010/UNUSED/features/rock_stairs_up.png
@@ -91,10 +91,14 @@ The 451 tiles in use:
 - releases/Nov-2015/item/amulet/crystal_red.png
 - releases/Nov-2015/item/amulet/crystal_white.png
 - releases/Nov-2015/item/amulet/eye_green.png
+- releases/Nov-2015/item/amulet/face1_gold.png
 - releases/Nov-2015/item/amulet/face2.png
 - releases/Nov-2015/item/amulet/penta_green.png
 - releases/Nov-2015/item/amulet/stone2_blue.png
+- releases/Nov-2015/item/amulet/stone2_green.png
+- releases/Nov-2015/item/amulet/stone2_red.png
 - releases/Nov-2015/item/armour/animal_skin1.png
+- releases/Nov-2015/item/armour/animal_skin2.png
 - releases/Nov-2015/item/armour/boots1_brown.png
 - releases/Nov-2015/item/armour/boots3_stripe.png
 - releases/Nov-2015/item/armour/boots4_green.png
@@ -105,7 +109,10 @@ The 451 tiles in use:
 - releases/Nov-2015/item/armour/glove2.png
 - releases/Nov-2015/item/armour/glove4.png
 - releases/Nov-2015/item/armour/glove5.png
+- releases/Nov-2015/item/armour/gold_dragon_hide.png
+- releases/Nov-2015/item/armour/ice_dragon_hide.png
 - releases/Nov-2015/item/armour/leather_armour1.png
+- releases/Nov-2015/item/armour/mottled_dragon_hide.png
 - releases/Nov-2015/item/armour/plate1.png
 - releases/Nov-2015/item/armour/ring_mail1.png
 - releases/Nov-2015/item/armour/ring_mail2.png
@@ -126,7 +133,10 @@ The 451 tiles in use:
 - releases/Nov-2015/item/misc/misc_orb.png
 - releases/Nov-2015/item/misc/misc_phial.png
 - releases/Nov-2015/item/misc/misc_stone.png
+- releases/Nov-2015/item/misc/misc_stone_inert.png
+- releases/Nov-2015/item/misc/runes/rune_elven.png
 - releases/Nov-2015/item/potion/brilliant_blue.png
+- releases/Nov-2015/item/potion/brown.png
 - releases/Nov-2015/item/potion/bubbly.png
 - releases/Nov-2015/item/potion/cloudy.png
 - releases/Nov-2015/item/potion/cyan.png
@@ -135,8 +145,10 @@ The 451 tiles in use:
 - releases/Nov-2015/item/potion/i-curing.png
 - releases/Nov-2015/item/potion/i-heal-wounds.png
 - releases/Nov-2015/item/potion/i-magic.png
+- releases/Nov-2015/item/potion/magenta.png
 - releases/Nov-2015/item/potion/murky.png
 - releases/Nov-2015/item/potion/orange.png
+- releases/Nov-2015/item/potion/puce.png
 - releases/Nov-2015/item/potion/ruby.png
 - releases/Nov-2015/item/potion/sky_blue.png
 - releases/Nov-2015/item/potion/white.png

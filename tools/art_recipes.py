@@ -500,6 +500,57 @@ kind_instrument   draw/lute
 kind_trophy       armour/animal_skin1
 supplies          food/bread_ration + food/apple:x=6:y=7
 kind_supply       food/bread_ration
+copper_ore            misc/misc_stone_inert + draw/nuggets:tint=d07840
+iron_ore              misc/misc_stone_inert + draw/nuggets:tint=a05848
+tin_ore               misc/misc_stone_inert + draw/nuggets:tint=b8c0c8
+lead_ore              misc/misc_stone_inert + draw/nuggets:tint=6c7488
+white_ore             misc/misc_stone_inert + draw/nuggets:tint=f0f0e8
+brimstone             misc/misc_stone_inert + draw/nuggets:tint=e8d840
+saltpeter             misc/misc_stone_inert + draw/nuggets:tint=e8e0d0
+silver_ore            misc/misc_stone_inert + draw/nuggets:tint=dce8f4
+gold_ore              misc/misc_stone_inert + draw/nuggets:tint=f8d048
+platinum_ore          misc/misc_stone_inert + draw/nuggets:tint=c8e8e8
+star_iron_ore         misc/misc_stone_inert + draw/nuggets:tint=7c98f0
+adamantine_ore        misc/misc_stone_inert + draw/nuggets:tint=50d8a0
+coal                  misc/misc_stone_inert:tint=34343c:dark=0.8
+sun_or_void           misc/misc_stone_inert + misc/runes/rune_elven:big=0.7
+aether_crystal        misc/misc_crystal:tint=b880f8
+hide                  armour/animal_skin1
+thick_hide            armour/animal_skin2:tint=8a6848
+drake_hide            armour/swamp_dragon_hide
+wyrm_hide             armour/mottled_dragon_hide
+titan_hide            armour/gold_dragon_hide
+abyss_hide            armour/ice_dragon_hide:tint=6848a0
+healing_herb          draw/herb + draw/flower:tint=f06868
+mana_root             draw/horns:tint=6080e0
+ghost_orchid          draw/flower:tint=c8e0f8
+ember_moss            draw/moss:tint=f07030
+sun_moss              draw/moss:tint=f8d850
+blood_thorn           draw/herb:tint=b03030
+aether_bloom          draw/flower:tint=c080f8
+arcane_dust           draw/pouch + draw/nuggets:tint=b090f0:y=-8:big=0.8
+bright_dust           draw/pouch + draw/nuggets:tint=f8e890:y=-8:big=0.8
+astral_essence        misc/misc_orb:tint=88a8ff
+runic_essence         misc/misc_orb:tint=ff9848
+eternal_essence       misc/misc_orb:tint=f0f0ff
+primal_essence        misc/misc_orb:tint=70e080
+gemstone              amulet/stone2_green
+precious_gem          amulet/stone2_red
+wood                  draw/log
+fibre                 draw/bundle
+superior_heal_potion  potion/ruby:light=1.4 + draw/nuggets:tint=ffffff:big=0.4:y=2
+supreme_heal_potion   potion/ruby + draw/nuggets:tint=f8d048:big=0.4:y=2
+elixir_of_life        potion/golden:tint=ff6080:light=1.2
+balm_of_the_company   potion/magenta
+elixir_of_mana        potion/sky_blue:light=1.2
+draught_of_giants     potion/brown
+ironskin_draught      potion/puce:gray
+draught_of_heroes     potion/golden
+dragonfire_bomb       draw/bomb:tint=ff3818 + draw/nuggets:tint=f8d048:big=0.5
+stormglass            draw/bomb:tint=70a8ff:light=1.2
+star_bomb             draw/bomb:tint=e8d8ff + draw/nuggets:tint=fff0a0:big=0.5
+silver_ring           2010/rings/ring_ivory:gray:light=1.2
+gold_amulet           amulet/face1_gold
 kind_misc         misc/misc_box
 kind_plant        draw/herb
 kind_material     misc/misc_stone

@@ -7,6 +7,7 @@ import pygame
 
 from .game import Action, Game, default_actions, delve_actions, direction, nice, road_actions
 from . import art, combat, craftview, save
+from .crawl import CrawlView
 from .iso import IsoMap
 from .mapview import TIER_COLOUR, BattleView, DelveView, LocalMap, WorldMap, creature_colour
 from worldgen import generate_world, rpg
@@ -31,6 +32,25 @@ _MOVES = {pygame.K_UP: (0, -1), pygame.K_DOWN: (0, 1), pygame.K_LEFT: (-1, 0), p
 _PAD = (("NW", -1, -1), ("N", 0, -1), ("NE", 1, -1), ("W", -1, 0), ("", 0, 0), ("E", 1, 0),
         ("SW", -1, 1), ("S", 0, 1), ("SE", 1, 1))
 _PAD_NAME = {(dx, dy): name for name, dx, dy in _PAD}
+
+
+def draw_walk(screen: pygame.Surface, box: pygame.Rect, dx: int, dy: int, colour: tuple) -> None:
+    """The sign of a movement button in the first-person view: a straight arrow to walk, a bent one to turn. The
+    corners step aside."""
+    c, r = pygame.Vector2(box.center), box.w * 0.26
+    if dy == 0:                                           # turn: up, then to the side
+        points = [c + (-dx * r * 0.7, r), c + (-dx * r * 0.7, -r * 0.35), c + (dx * r * 0.3, -r * 0.35)]
+        pygame.draw.lines(screen, colour, False, points, 4)
+        tip = c + (dx * r * 0.2, -r * 0.35)
+        way = pygame.Vector2(dx, 0)
+    else:
+        way = pygame.Vector2(dx, 0) if dx else pygame.Vector2(0, dy)
+        pygame.draw.line(screen, colour, c - way * r, c + way * r * 0.2, 4)
+        tip = c + way * r * 0.1
+        if dx:                                            # a wall beside the way tells it from a turn
+            pygame.draw.line(screen, colour, c + way * r * 1.25 + (0, -r), c + way * r * 1.25 + (0, r), 2)
+    across = pygame.Vector2(-way.y, way.x)
+    pygame.draw.polygon(screen, colour, [tip + way * r * 0.9, tip + across * r * 0.6, tip - across * r * 0.6])
 
 
 def layout(width: int, height: int) -> dict[str, pygame.Rect]:
@@ -66,7 +86,8 @@ class App:
         self.flat, self.iso = LocalMap(game, retro=self.retro), IsoMap(game)
         self.worldmap = WorldMap(game, self.retro)
         self.battleview = BattleView(game, self.retro)
-        self.delveview = DelveView(game)
+        self.first_person = save.settings().get("first_person", True)      # a dungeon through the party's eyes or its plan
+        self.delveview, self.crawl = DelveView(game, self.retro), CrawlView(game)
         self.log_scroll = 0
         self.quest_scroll = 0                             # quests scrolled past in the quest log
         self.dialog: Dialog | None = None                 # a question that has to be answered first
@@ -312,7 +333,8 @@ class App:
         game.on_wait = self.draw_wait
         self.flat, self.iso = LocalMap(game, self.flat.zoom, self.retro), IsoMap(game, self.iso.width, self.iso.turn)
         self.worldmap = WorldMap(game, self.retro)
-        self.battleview, self.delveview = BattleView(game, self.retro), DelveView(game)
+        self.battleview, self.delveview = BattleView(game, self.retro), DelveView(game, self.retro)
+        self.crawl = CrawlView(game)
         self.log_scroll = 0
         self._load_error = ""
 
@@ -328,9 +350,29 @@ class App:
             self.toggle_retro()
         save.keep_setting("angled", self.angled)
 
+    @property
+    def crawling(self) -> bool:
+        """Whether the dungeon is seen through the eyes of the party. This view needs the pictures of the retro look."""
+        return self.first_person and self.retro and self.game.delve is not None
+
+    def toggle_eyes(self) -> None:
+        """Switch between the view from the party's eyes and the plan of the floor."""
+        self.first_person = not (self.first_person and self.retro)
+        if self.first_person and not self.retro:
+            self.toggle_retro()
+        save.keep_setting("first_person", self.first_person)
+
     def step(self, right: int, down: int) -> None:
         """Move towards a direction of the screen."""
         g = self.game
+        if self.crawling:                                 # left and right turn, the upper corners step aside
+            if down == 0:
+                self.crawl.turn(right)
+            elif right:
+                self.crawl.step(0, right)
+            else:
+                self.crawl.step(-down)
+            return
         if self.local is self.iso and g.mode == "local" and g.delve is None:
             right, down = self.iso.steer(right, down)
         g.move(right, down)
@@ -339,7 +381,7 @@ class App:
         """Between the pictures and the plain shapes of the first version. The choice is kept for the next start."""
         self.retro = not self.retro
         self.flat.set_retro(self.retro)
-        self.worldmap.retro = self.battleview.retro = self.retro
+        self.worldmap.retro = self.battleview.retro = self.delveview.retro = self.retro
         save.keep_setting("retro", self.retro)
 
     def icon(self, image: pygame.Surface | None, x: int, y: int) -> None:
@@ -377,12 +419,16 @@ class App:
             return
         if g.delve is not None:
             v = g.delve.view()
-            self.delveview.draw(self.screen, area)
+            if self.crawling:
+                self.crawl.draw(self.screen, area)
+                self.hits.append((area, lambda pos: self.crawl.click(pos, area)))
+            else:
+                self.delveview.draw(self.screen, area)
+                self.hits.append((area, lambda pos: g.delve_walk(*self.delveview.tile_at(pos))))
             clock_w = self.text(g.clock_label(), (rect.right - 10, rect.y + 6), "body", DIM, "right")
             used = self.text(v["dungeon"], (rect.x + 10, rect.y + 5), "bold", ACCENT, max_width=rect.w - clock_w - 200)
             self.text(f"floor {v['depth']} of {v['floors']}, level {v['tier']}", (rect.x + 22 + used, rect.y + 6), "body", DIM,
                       max_width=max(0, rect.w - clock_w - used - 50))
-            self.hits.append((area, lambda pos: g.delve_walk(*self.delveview.tile_at(pos))))
             sign = v["stair_sign"]
             if sign is not None:
                 self.map_note(area, sign["text"] + (" Its boss is still alive." if sign["boss"] else ""), sign["ready"])
@@ -990,6 +1036,10 @@ class App:
         for i, (label, dx, dy) in enumerate(_PAD):                      # movement pad
             b = pygame.Rect(inner.x + (i % 3) * (cell + 4), inner.y + (i // 3) * (cell + 4), cell, cell)
             if label:
+                if self.crawling:                         # arrows instead of names: seen from the party there is no north
+                    self.button(b, "", lambda _pos, dx=dx, dy=dy: self.step(dx, dy))
+                    draw_walk(self.screen, b, dx, dy, TEXT)
+                    continue
                 if self.local is self.iso and g.mode == "local" and g.delve is None:       # named after where it leads
                     label = _PAD_NAME[self.iso.steer(dx, dy)]
                 self.button(b, label, lambda _pos, dx=dx, dy=dy: self.step(dx, dy), dim=g.mode != "local")
@@ -1048,7 +1098,8 @@ class App:
             floating = g.delve.view()["floating"]
             self.text("Who should try? The best comes first, Enter picks them." if g.delve_ask is not None else
                       f"The party floats for {floating} more steps." if floating else
-                      f"Click a known tile to walk there. Supplies: {g.supplies_text()}.",
+                      f"Up walks, left and right turn · F8 plan · Supplies: {g.supplies_text()}." if self.crawling else
+                      f"Click a known tile to walk there. {'F8 first person · ' if self.retro else ''}Supplies: {g.supplies_text()}.",
                       (x0, y), "small", DIM, max_width=inner.right - x0)
 
     def run_action(self, action: Action) -> None:
@@ -1097,6 +1148,8 @@ class App:
             self.ask_load()
         elif event.type == pygame.KEYDOWN and event.key == pygame.K_F6:
             self.toggle_retro()
+        elif event.type == pygame.KEYDOWN and event.key == pygame.K_F8:
+            self.toggle_eyes()
         elif event.type == pygame.KEYDOWN and event.key == pygame.K_F7:
             self.toggle_angle()
         elif event.type == pygame.KEYDOWN and event.key in (pygame.K_PAGEUP, pygame.K_PAGEDOWN) and self.local is self.iso:

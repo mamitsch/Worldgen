@@ -45,6 +45,7 @@ STEP_MINUTES, SEARCH_MINUTES, LOCK_MINUTES = 1, 10, 5
 SEARCH_RADIUS = 2
 SEARCH_BONUS = 20                 # looking on purpose is easier than noticing in passing
 WANDER_CHANCE = 0.012             # per step
+LIGHT = 4                         # tiles the party sees along a passage
 FULL_PARTY = 6                    # encounters are sized for this many; smaller parties meet fewer monsters, see ``pack_scale``
 BOSS_HP, TITAN_HP = 1.5, 2.5      # times the hit points of a unique monster
 TITAN_ACTIONS = (0, 8)            # a titan acts twice a round, and a third time from the later level
@@ -501,7 +502,8 @@ class Delve:
         return self.rng.randint(1, 100) <= clamp(25 + 3 * m.attr(what) + m.level - 3 * tier, 5, 90)
 
     def _look(self) -> None:
-        """Mark what the party sees from where it stands: the whole room it is in, or the tiles around."""
+        """Mark what the party sees from where it stands: the whole room it is in, or the tiles around and as far
+        along the passages as its light reaches. Doors, open ones too, hide what is behind them."""
         f, st = self.floor, self.here
         x, y = self.pos
         room = f.room_at(x, y)
@@ -512,6 +514,12 @@ class Delve:
         for dy in (-1, 0, 1):
             for dx in (-1, 0, 1):
                 st.seen.add((x + dx, y + dy))
+        for dx, dy in DIRECTIONS.values():
+            for k in range(1, LIGHT + 1):
+                tx, ty = x + dx * k, y + dy * k
+                st.seen.update(((tx, ty), (tx + dy, ty + dx), (tx - dy, ty - dx)))
+                if f.tile(tx, ty) != FLOOR:
+                    break
 
     def _blocked(self) -> list[Note] | None:
         if self.over:

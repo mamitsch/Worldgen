@@ -239,22 +239,25 @@ def battle_ground(size: tuple[int, int], horizon: int, texture: np.ndarray, biom
     return out
 
 
-def hall(size: tuple[int, int], horizon: int, wall: tuple = (112, 104, 98), floor: tuple = (128, 112, 90)) -> pygame.Surface:
-    """The room of a dungeon behind a fight."""
-    key = ("hall", size, horizon, wall, floor)
+def hall(size: tuple[int, int], horizon: int, theme: str = "crypt") -> pygame.Surface:
+    """The room of a dungeon behind a fight, built like the walls of its theme."""
+    from .crawl import CELL, fabric, look_of
+    key = ("hall", size, horizon, theme)
     if key not in _BACK:
+        wall, floor, _ceiling, glow = look_of(theme)
         w, h, hz = size[0] // GRAIN + 1, size[1] // GRAIN + 1, horizon // GRAIN
-        surf = pygame.Surface((w, h))
-        surf.blit(art.surface_of(wall, "masonry", w, hz), (0, 0))
-        dark = pygame.surfarray.make_surface(np.repeat((np.clip(1.1 - abs(np.arange(w) - w / 2) / w * 1.5, 0, 1)[:, None] * np.linspace(0.45, 0.8, hz)[None, :] * 255)
-                                                       .astype(np.uint8)[..., None], 3, 2))
-        surf.blit(dark, (0, 0), special_flags=pygame.BLEND_RGB_MULT)
-        ground = floor_in_depth(art.texture(floor, "cobble"), w, h - hz) * np.linspace(0.5, 1.05, h - hz)[None, :, None]
-        surf.blit(pygame.surfarray.make_surface(np.clip(ground, 0, 255).astype(np.uint8)), (0, hz))
+        t = fabric(*wall)
+        x, y = np.arange(w), np.arange(hz)
+        back = t[(x + 11) % len(t)][:, (y * CELL // hz) % len(t[0])].astype(np.float32)
+        torches = (w // 5, w * 4 // 5)
+        lit = 0.42 + sum(0.75 / (1 + ((x[:, None] - at) ** 2 + (y[None, :] - hz * 0.45) ** 2) / 420) for at in torches)
+        back *= np.clip(np.round(lit * 10) / 10, 0, 1.25)[..., None] * glow
+        ground = floor_in_depth(fabric(*floor), w, h - hz) * np.linspace(0.55, 1.08, h - hz)[None, :, None] * glow
+        surf = pygame.surfarray.make_surface(np.clip(np.concatenate([back, ground], 1), 0, 255).astype(np.uint8))
         pygame.draw.line(surf, (24, 20, 20), (0, hz), (w, hz), 2)
-        for x in (w // 5, w * 4 // 5):
-            pygame.draw.rect(surf, (40, 30, 26), (x - 1, hz // 2, 3, 12))
-            for r, c in ((7, (120, 60, 20)), (4, (240, 150, 50)), (2, (255, 236, 160))):
-                pygame.draw.circle(surf, c, (x, hz // 2 - 3), r)
+        for at in torches:
+            pygame.draw.rect(surf, (40, 30, 26), (at - 1, hz // 2, 3, 12))
+            for r, c in ((5, (190, 92, 30)), (3, (244, 160, 56)), (1, (255, 240, 180))):
+                pygame.draw.circle(surf, c, (at, hz // 2 - 3), r)
         _BACK[key] = pygame.transform.scale(surf, (w * GRAIN, h * GRAIN))
     return _BACK[key]
