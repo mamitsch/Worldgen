@@ -53,6 +53,23 @@ def pause_path(game: Game) -> Path:
     return path.with_name(path.name.replace(".json.gz", "-pause.json.gz"))
 
 
+def settings() -> dict:
+    """How the player wants the window to look. Nothing of a game, so it is not part of a save."""
+    try:
+        found = json.loads((folder() / "window.json").read_text(encoding="utf-8"))
+        return found if isinstance(found, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def keep_setting(name: str, value) -> None:
+    try:
+        folder().mkdir(parents=True, exist_ok=True)
+        (folder() / "window.json").write_text(json.dumps(settings() | {name: value}), encoding="utf-8")
+    except OSError:
+        pass                                              # a full disk only means that the choice is not remembered
+
+
 def files(cfg: WorldConfig | None = None) -> list[Path]:
     """The saves of a world, or of all worlds, newest first."""
     name = _world_name(cfg) if cfg is not None else ""

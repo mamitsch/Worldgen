@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from ..core import py_rng
 from ..rpg import items as catalogue
 from ..rpg.rules import clamp
+from . import supplies
 
 _RANGED_SKILLS = ("bow", "sling", "throwing", "firearms")
 
@@ -257,7 +258,7 @@ class Shop:
             if not self.carries(it):
                 continue
             if is_staple(it):
-                shelf[it.key] = rng.randint(4, 9) + (4 if it.kind == "ammo" else 0)
+                shelf[it.key] = rng.randint(4, 9) + (4 if it.kind in ("ammo", supplies.KIND) else 0)
             elif getattr(it, "magical", False):
                 if rng.random() < PRESENCE[self.tier] * RARE:      # enchanted pieces are the weekly specials
                     shelf[it.key] = 1
@@ -311,7 +312,7 @@ class Shop:
         return int(min(each, PURSE[self.tier]) * pieces)
 
     def listing(self, buyer=None, party=None) -> list[dict]:
-        """The shelf as plain data for a user interface, cheapest first within each kind.
+        """The shelf as plain data for a user interface, supplies on top, then cheapest first within each kind.
 
         With ``party``, ``affordable`` counts the pooled gold, as ``buy`` does; ``needs_pool`` marks
         what the buyer can only get if the others chip in. Without it only the buyer's gold counts.
@@ -333,7 +334,7 @@ class Shop:
                     "usable": bool(buyer.can_use(it)) if buyer is not None and hasattr(buyer, "can_use") else True,
                     "affordable": gold is None or gold >= price,
                     "needs_pool": own is not None and gold >= price > own})
-        return sorted(rows, key=lambda r: (r["kind"], r["price"], r["name"], r["second_hand"]))
+        return sorted(rows, key=lambda r: (r["kind"] != supplies.KIND, r["kind"], r["price"], r["name"], r["second_hand"]))
 
     def buying(self, seller) -> list[dict]:
         """What the shop would pay for each thing the character carries (not what is worn)."""
@@ -354,6 +355,7 @@ class Shop:
     def buy(self, party, buyer, key: str, count: int = 1, pool: bool = True, second_hand: bool | None = None) -> Receipt:
         """``buyer`` buys ``count`` bundles of an item. With ``pool`` the rest of the party chips in.
 
+        Supplies are spread over all packs then, and the shop sells no more than fit in.
         ``second_hand``: None takes from the regular shelf first, True/False forces one of the two.
         """
         self.refresh()
@@ -370,15 +372,22 @@ class Shop:
         if cost > have:
             raise ShopError(f"{it.name} costs {cost} gold; {buyer.name if not pool else 'the party'} has {have}.")
         pieces = count * (1 if second_hand else bundle_of(it))
+        spread = it.kind == supplies.KIND and pool              # the whole party carries what it will eat
+        if spread and supplies.room(party, it) < pieces:
+            raise ShopError(f"The packs are full: no room for {_count_name(it, pieces)}.")
         shares = pay(party if pool else [buyer], cost, buyer)
-        _give(buyer, it, pieces)
+        if spread:
+            supplies.stow(party, it, pieces)
+        else:
+            _give(buyer, it, pieces)
         shelf[key] -= count
         if not shelf[key]:
             del shelf[key]
         self.gold += cost
         return Receipt("buy", key, it.name, pieces, cost, buyer.name,
                        f"{buyer.name} buys {_count_name(it, pieces)} for {cost} gold"
-                       f"{shares_text(shares, buyer.name)}.", shares)
+                       f"{shares_text(shares, buyer.name)}."
+                       + (f" The party has {supplies.text(party)}." if spread else ""), shares)
 
     def sell(self, party, seller, key, count: int = 1) -> Receipt:
         """``seller`` sells ``count`` pieces of something carried (not worn) to the shop."""

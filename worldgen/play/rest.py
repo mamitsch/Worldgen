@@ -7,11 +7,17 @@ while the party sleeps. Outside a safe place every hour can bring an ambush;
 then the rest ends early and some of the party are still asleep when the
 fight begins.
 
+A bed at an inn includes board. Outside, a full rest takes one portion of
+supplies per living member (``supplies.py``). A party without any still sleeps,
+but heals slowly and only up to a part of its strength, however often it rests:
+enough to walk home, not enough to go on as if nothing had happened.
+
 Nothing here draws or asks: ``sleep`` returns a ``RestResult`` and the caller
 starts the fight with ``result.encounter(party)`` if there was an ambush.
 """
 from __future__ import annotations
 
+import math
 import random
 from dataclasses import dataclass, field
 from typing import Callable
@@ -19,6 +25,7 @@ from typing import Callable
 from ..core import py_rng
 from ..rpg import rules as R
 from ..rpg.rules import REALMS, clamp
+from . import supplies
 from .clock import MINUTES_PER_HOUR, GameClock
 
 # what a night's sleep takes away again (the same list as ``Character.rest``)
@@ -41,6 +48,10 @@ class RestRules:
     slept_off_after: int = 6            # hours of unbroken sleep that clear the lesser conditions
     morning: int = 7                    # inns wake their guests at this hour
     max_hours: int = 12                 # nobody sleeps longer in one go
+    # sleeping outside without supplies; with part of what is needed the numbers lie in between
+    hungry_rate: float = 0.5            # healing and mana per hour, as a share of the usual
+    hungry_hp: float = 0.5              # hit points come back only up to this share of the maximum
+    hungry_sp: float = 0.25             # ... and spell points up to this share
     # ambush, percent per hour of sleep outside
     ambush_base: float = 2.0
     ambush_per_level: float = 1.0       # per monster level of the place
@@ -127,6 +138,8 @@ class RestResult:
     restored: dict                      # name -> {"hp": n, "stamina": n, "spell_points": n}
     ambush: Ambush | None = None
     cost: int = 0
+    portions: int = 0                   # supplies used up
+    fed: float = 1.0                    # share of the supplies the sleepers needed that they had
     cured: list = field(default_factory=list)      # (name, condition) healed by the house
     log: list = field(default_factory=list)
 
@@ -149,7 +162,7 @@ class RestResult:
 
     def to_dict(self) -> dict:
         return {"place": self.place, "safe": self.safe, "hours": self.hours, "planned_hours": self.planned_hours,
-                "restored": self.restored, "cost": self.cost, "cured": [list(c) for c in self.cured],
+                "restored": self.restored, "cost": self.cost, "portions": self.portions, "fed": self.fed, "cured": [list(c) for c in self.cured],
                 "interrupted": self.interrupted, "log": list(self.log),
                 "ambush": None if self.ambush is None else {
                     "hour": self.ambush.hour, "source": self.ambush.source, "species": self.ambush.species,
@@ -250,7 +263,7 @@ def _nearby_pack(creatures: list, rules: RestRules) -> list:
 class _Sleeper:
     """Restores one character a little every hour without losing fractions."""
 
-    def __init__(self, ch, quality: float, rules: RestRules):
+    def __init__(self, ch, quality: float, rules: RestRules, fed: float = 1.0):
         self.ch = ch
         self.hp0, self.st0 = ch.hp, ch.stamina
         self.sp0 = {r: ch.sp[r][0] for r in REALMS} if hasattr(ch, "sp") else {}
@@ -263,6 +276,11 @@ class _Sleeper:
         else:
             regen = mana_regen(ch, rules)
             self.sp_rate = {r: float(regen[r]) for r in self.sp0}
+        rate = rules.hungry_rate + (1.0 - rules.hungry_rate) * fed
+        self.hp_rate *= rate
+        self.sp_rate = {r: v * rate for r, v in self.sp_rate.items()}
+        self.hp_top = math.ceil(ch.max_hp * (rules.hungry_hp + (1.0 - rules.hungry_hp) * fed))
+        self.sp_top = {r: math.ceil(ch.sp[r][1] * (rules.hungry_sp + (1.0 - rules.hungry_sp) * fed)) for r in self.sp0}
 
     def hour(self, n: int) -> None:
         ch = self.ch
@@ -270,9 +288,9 @@ class _Sleeper:
             return
         ch.stamina = min(ch.max_stamina, max(ch.stamina, self.st0 + int(self.st_rate * n + 0.999)))
         for realm, rate in self.sp_rate.items():
-            ch.sp[realm][0] = min(ch.sp[realm][1], max(ch.sp[realm][0], self.sp0[realm] + int(rate * n + 0.999)))
+            ch.sp[realm][0] = max(ch.sp[realm][0], min(self.sp_top[realm], self.sp0[realm] + int(rate * n + 0.999)))
         if not (ch.has(R.POISONED) or ch.has(R.DISEASED)):
-            ch.hp = min(ch.max_hp, max(ch.hp, self.hp0 + int(self.hp_rate * n + 0.999)))
+            ch.hp = max(ch.hp, min(self.hp_top, self.hp0 + int(self.hp_rate * n + 0.999)))
 
     def gained(self) -> dict:
         ch = self.ch
@@ -287,6 +305,17 @@ def _sleep_off(ch) -> None:
         del ch.conditions[cond]
 
 
+def _supper(party, clock: GameClock, hours: int, eaters: int, rules: RestRules) -> tuple[int, float]:
+    """Use up the supplies for a rest of ``hours``: (portions, share of the need that was there).
+
+    What an interrupted rest left over (``clock.fed_hours``) is used first. A nap takes its share of a portion."""
+    owed = min(float(hours), clock.fed_hours)
+    due = math.ceil(eaters * (hours - owed) / max(hours, rules.hours) - 1e-9)
+    eaten = supplies.eat(party, due)
+    clock.fed_hours -= owed
+    return eaten, (owed + (hours - owed) * (eaten / due if due else 1.0)) / hours
+
+
 def _members(party) -> list:
     return list(party.members if hasattr(party, "members") else party)
 
@@ -295,10 +324,11 @@ def sleep(party, clock: GameClock, hours: int | None = None, *, safe: bool = Fal
           danger: float = 1.0, world=None, tile: tuple[int, int] | None = None, settled: bool = False,
           hostiles_near: Callable[[int], list] | None = None, rng: random.Random | None = None,
           sim=None, position: tuple[int, int] | None = None,
-          place: str = "camp", rules: RestRules = REST_RULES) -> RestResult:
+          place: str = "camp", supplied: bool = True, rules: RestRules = REST_RULES) -> RestResult:
     """Let the party sleep for ``hours`` (default: a full rest) and advance the clock.
 
     ``safe``           no ambush can happen (an inn).
+    ``supplied``       the sleepers need no supplies of their own (``camp`` says False).
     ``quality``        multiplier on healing: 1 is a camp, 4 heals fully in a night.
     ``danger``         monster level of the place, drives the ambush chance.
     ``world, tile``    where the party sleeps (world tile); used to draw wandering monsters.
@@ -320,8 +350,16 @@ def sleep(party, clock: GameClock, hours: int | None = None, *, safe: bool = Fal
     planned = clamp(int(hours if hours is not None else rules.hours), 1, rules.max_hours)
     members = _members(party)
     rng = rng or py_rng("rest", clock.minutes, len(members), sum(m.hp for m in members))
-    sleepers = [_Sleeper(m, quality, rules) for m in members if m.alive]
-    result = RestResult(place, safe, 0, planned, {})
+    living = [m for m in members if m.alive]
+    portions, fed = (0, 1.0) if supplied or not living else _supper(party, clock, planned, len(living), rules)
+    sleepers = [_Sleeper(m, quality, rules, fed) for m in living]
+    result = RestResult(place, safe, 0, planned, {}, portions=portions, fed=round(fed, 3))
+    if not supplied:
+        left = supplies.portions(party)
+        if portions:
+            result.log.append(f"The party uses {portions} portion{'s' if portions != 1 else ''} of supplies, {left or 'none'} left.")
+        if fed < 0.999:
+            result.log.append(("Too few supplies" if fed > 0 else "No supplies") + ": hungry and cold, the party can recover only in part.")
     for n in range(1, planned + 1):
         if not safe and not clock.is_quiet:
             near = [c for c in (hostiles_near(rules.near_radius) if hostiles_near else [])
@@ -348,6 +386,8 @@ def sleep(party, clock: GameClock, hours: int | None = None, *, safe: bool = Fal
             _sleep_off(s.ch)
     result.restored = {s.ch.name: s.gained() for s in sleepers}
     if result.ambush is not None:
+        if not supplied:
+            clock.fed_hours += fed * (planned - result.hours)
         for s in sleepers:
             ch = s.ch
             spd = ch.attr("spd") if hasattr(ch, "attributes") else 10
@@ -372,4 +412,5 @@ def camp(party, clock: GameClock, hours: int | None = None, **kw) -> RestResult:
     """Sleep outside. See ``sleep``; pass ``danger``, ``world`` and ``tile`` (and ``hostiles_near``)."""
     kw.setdefault("safe", False)
     kw.setdefault("place", "camp")
+    kw.setdefault("supplied", False)
     return sleep(party, clock, hours, **kw)

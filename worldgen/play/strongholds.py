@@ -354,7 +354,8 @@ class Strongholds:
         else:
             pack = make_pack(rng, 0, -1, HORDE if h.waves_beaten % 2 == 0 else STANDARD, level, theme)
         alive = sum(1 for m in party.members if m.alive)
-        fight = Encounter(party, spawn_pack(pack, rng, alive), seed=mix(key, h.waves_beaten, self.clock.minutes) & 0x7FFFFFFF,
+        fight = Encounter(party, spawn_pack(pack, rng, alive, members=len(party.members)),
+                          seed=mix(key, h.waves_beaten, self.clock.minutes) & 0x7FFFFFFF,
                           dark=self.clock.is_dark if dark is None else dark)
         count = sum(len(g) for g in fight.monsters.groups)
         last = h.waves_beaten == self.waves(site) - 1

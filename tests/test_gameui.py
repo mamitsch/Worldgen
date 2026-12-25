@@ -93,6 +93,27 @@ def test_gather_puts_a_plant_into_the_pack(game):
     assert game.plant_at(game.x, game.y) is not None        # a tree stays where it is
 
 
+def test_supplies_are_shown_gathered_and_eaten(game, world):
+    from worldgen.model import Plant
+    from worldgen.play import supplies
+    assert supplies.portions(game.rpg) == 12 and game.camp_hint() == "R · 2x"      # what a new party sets out with
+    g, lx, ly = game.column(game.x, game.y)
+    g.plants[(lx, ly)] = Plant("blueberry", "shrub", game.x, game.y, int(g.surface[lx, ly]) + 1)
+    before = game.minutes
+    game.gather()
+    assert supplies.portions(game.rpg) == 13 and game.minutes == before + 30 and game.plant_at(game.x, game.y) is None
+    game.rest()
+    assert supplies.portions(game.rpg) == 7 and any("6 portions of supplies" in line for line in game.log)
+    game.end_battle() if game.battle is None else _beat(game)
+    supplies.eat(game.rpg, 99)
+    assert game.camp_hint() == "R · none" and game.supplies_text() == "none"
+    _road(game, world, 14)
+    note, fine = game.route_note()
+    assert "the party has 0" in note and not fine
+    supplies.outfit(game.rpg, 5)
+    assert "the party has 30" in game.route_note()[0]
+
+
 def test_creatures_come_from_the_generated_cell_and_then_roam(game, world):
     e = game.cfg.embark_size
     cell = game.cell_of(game.x, game.y)
@@ -1486,3 +1507,22 @@ def test_a_long_note_on_the_map_is_wrapped_not_cut(game):
         assert all(app.fonts["body"].size(line)[0] <= area.w - 16 for line in shown)
     finally:
         pygame.quit()
+
+
+def test_a_party_may_be_as_small_as_one(world):
+    game = Game(world, create=True)
+    c = game.creation
+    assert not game.begin_adventure() and "One to six" in c.advice
+    c.name = "Solveig"
+    assert c.create() is not None and "Alone" in c.advice
+    c.fill()
+    assert "full party" in c.advice
+    while len(c.members) > 2:
+        c.dismiss(len(c.members) - 1)
+    game.active = 5
+    game.refresh()
+    assert "each of 2 gets 3 times" in c.advice and len(game.party) == 2 and game.active == 1
+    c.dismiss(1)
+    c.dismiss(7)
+    assert [m.name for m in c.members] == ["Solveig"] and game.begin_adventure()
+    assert game.settle() and [m.name for m in game.party] and len(game.rpg.members) == 1

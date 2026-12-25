@@ -28,7 +28,7 @@ from .monsters import guess_size
 from .rules import Dice
 
 SLOTS = ("weapon", "offhand", "head", "torso", "legs", "hands", "feet", "cloak", "accessory", "accessory2")
-KINDS = ("weapon", "armor", "shield", "ammo", "accessory", "potion", "bomb", "scroll", "wand", "instrument", "trophy", "misc")
+KINDS = ("weapon", "armor", "shield", "ammo", "accessory", "potion", "bomb", "scroll", "wand", "instrument", "trophy", "supply", "misc")
 AMMO_FAMILIES = ("arrow", "bolt", "stone", "shot")
 # item level by price, for items that do not state one
 _LEVEL_BY_VALUE = ((40, 1), (100, 2), (200, 3), (350, 4), (600, 6), (1000, 8), (1800, 10), (3500, 12),
@@ -91,8 +91,8 @@ class Item:
 
     @property
     def stackable(self) -> bool:
-        """Held as a count, not as single pieces: ammunition, thrown weapons and trophies."""
-        return self.kind in ("ammo", "trophy") or self.skill == "throwing"
+        """Held as a count, not as single pieces: ammunition, thrown weapons, trophies and supplies."""
+        return self.kind in ("ammo", "trophy", "supply") or self.skill == "throwing"
 
     @property
     def magical(self) -> bool:
@@ -384,6 +384,10 @@ TROPHY_OF = {species: Item(t.key, t.name, "trophy", None, t.weight, t.value, lev
                            description="a trophy of the hunt, worth its price to a trader")
              for species, t in build_trophies(guess_size).items()}
 ITEMS += TROPHY_OF.values()
+
+# --- supplies: one portion is what one sleeper needs for a night outside, see ``play/supplies.py``
+ITEMS.append(Item("supplies", "Supplies", "supply", None, 5, 2, bundle=6, level=1,
+                  description="food, firewood and salve for one member of the party and one night outside an inn"))
 ITEM_BY_KEY = {i.key: i for i in ITEMS}
 assert len(ITEM_BY_KEY) == len(ITEMS), "duplicate item key"
 
