@@ -314,11 +314,11 @@ book.to_dict(); book.load(data, party)      # Spielstand
   selbst beim Hort. Es führt hinaus (Aktion `portal`) und bleibt offen. Beim nächsten Betreten beginnt die Gruppe dort
   (`delve.beaten`), die Ebenen darüber sind für sie geschlossen, der besiegte Boss auch. In einem ganz bezwungenen Dungeon bleibt nur
   die letzte Halle, dort meditiert man für Legendär und Göttlich.
-- **Neuer Anlauf.** Wer den Dungeon ohne Sieg über den nächsten Boss verlässt oder darin fällt, beginnt wieder oben an diesen drei
-  Ebenen, und ihre Monster sind zurück. Karte, geöffnete Truhen und entschärfte Fallen bleiben.
+- **Nachschub.** Geräumte Räume sind nach einer Stunde je Gefahrenstufe wieder besetzt (`REFILL_HOURS`), sobald die Gruppe die Ebene neu
+  betritt. Solange sie auf der Ebene bleibt, auch beim Rasten, füllt sich nichts. Wer vor dem nächsten Boss hinausgeht
+  oder unterliegt, beginnt wieder oben an diesen drei Ebenen, findet bis dahin aber noch leere Räume. Karte, geöffnete Truhen und entschärfte Fallen bleiben.
 - **Rückkehr.** Ein Boss kommt mit seinem Hort nach einer Woche je Gefahrenstufe wieder (`BOSS_RETURN_DAYS`), aber nur für Gruppen, die ihn
   nicht besiegt haben. Mit einer einzigen Gruppe spielt das keine Rolle. Mehrere Gruppen unterscheidet `party.key`.
-  Wer lange unten bleibt, findet geräumte Räume nach sieben Tagen wieder besetzt (`REFILL_DAYS`).
 - **Themen.** Jeder Dungeon hat eines (`THEMES` in `themes.py`): Insekten, Untote, Goblins und Trolle, Kobolde und Drachen,
   Magma, Frost, Stein, Sturm, Maschinen, Dämonen, Gesetzlose oder wilde Bestien. Es legt fest, welche Arten dort leben, von schwach
   nach stark: Magma beginnt mit Glutkäfern und Magmaechsen und endet über Magmabasilisken und Magmaelementare beim
