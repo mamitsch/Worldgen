@@ -16,7 +16,7 @@ from worldgen.stages.biomes import Biome
 
 from . import combat
 from worldgen import rpg
-from worldgen.play import (Frontier, GameClock, Journey, ServiceBook, ShopError, Strongholds, TravelError, Waystone,
+from worldgen.play import (Frontier, GameClock, Guards, Journey, ServiceBook, ShopError, Strongholds, TravelError, Waystone,
                            Waystones, teachers_of, camp, fade_poison, gather, plan_route, supplies, total_gold)
 from worldgen.quests import CULL, GOODS, HUNT, LETTER, ORE, PLANTS, RESCUE, STRAY, QuestBook
 from worldgen.sim import LifeSim
@@ -32,6 +32,8 @@ _COMPASS = ("east", "south-east", "south", "south-west", "west", "north-west", "
 PREPARE_WITHIN = 72                      # steps from a cell border at which the land beyond is calculated ahead
 TOWN_REACH = 30                          # steps from the nearest building within which the town screen opens
 MINUTES_PER_STEP = 1
+GUARDS_SEE = 12                          # voxels from the party at which the guards of a town notice who follows it ...
+WALL_WATCH = 4                           # ... and from the town itself
 ACTIVE_CELLS = 9                        # cells the simulation keeps running around the party
 MAX_SIM_MINUTES = 15                    # of each stretch of time the creatures live through at most this much
 LOG_LIMIT = 200
@@ -106,11 +108,13 @@ class Game:
         self.revision = 0                                 # bumped when the ground changes, so views redraw
         self._ground: dict[tuple[int, int], Ground] = {}
         self._structures: dict[tuple[int, int], list] = {}
+        self._grounds: dict[int, tuple | None] = {}      # site -> the box around everything that is built there
         self._rings: dict[int, tuple | None] = {}        # site -> the box of its wall and the gates in it
         self.inside = None                               # the service building the party stands in
         self._new_land()
         self.clock.subscribe(lambda c, m: self.sim.advance(m, night=c.is_night, max_ticks=MAX_SIM_MINUTES))
         self.clock.subscribe(lambda c, m: self.keep_news(tick=True))
+        self.clock.subscribe(lambda c, m: self.call_guards())
         self.delve = None                                 # the dungeon the party is in; the surface waits meanwhile
         self._delve_site = None
         self.journey: Journey | None = None               # on the road between two world tiles; no local map then
@@ -154,6 +158,7 @@ class Game:
         self.quests.subscribe(self.quest_news)
         self.keeps = Strongholds(self.world, self.clock)
         self.keeps.quests = self.quests                   # a promise to defend one is a quest
+        self.guards = Guards(self.world, self.clock, self.keeps)     # who meets the monsters that follow the party into a town
 
     def _set_out(self, tx: int, ty: int) -> None:
         """Begin the game in a world tile."""
@@ -593,6 +598,52 @@ class Game:
         self.encounters += 1
         self.battle = combat.Battle.of(self.rpg, fight, indoors=False)
         self.battle_events(self.battle.opening())
+
+    # ------------------------------------------------------------- guards ----
+    def _on_ground_of(self, site_id: int, gx: int, gy: int, margin: int = 0) -> bool:
+        """Whether a voxel column lies within a settlement: between its walls, or its outermost buildings."""
+        if site_id not in self._grounds:
+            sts = [st for st in self.world.structures(site_id) if st.kind in ("building", "wall", "gate", "entrance")]
+            self._grounds[site_id] = (min(st.x for st in sts), min(st.y for st in sts), max(st.x + st.w for st in sts),
+                                      max(st.y + st.h for st in sts)) if sts else None
+        if self._grounds[site_id] is None:
+            return False
+        x0, y0, x1, y1 = self._grounds[site_id]
+        dx = gx - x0 + margin
+        if self.cfg.wrap_x:
+            dx %= self.cfg.world_voxels_x
+        return 0 <= dx < x1 - x0 + 2 * margin and y0 - margin <= gy < y1 + margin
+
+    def town_around(self):
+        """The settlement whose guards look after the party: the one whose screen is open, or in which it stands."""
+        if self.town is not None:
+            return self.town
+        town = self.town_here()
+        return town if town is not None and self._on_ground_of(town.settlement, self.x, self.y) else None
+
+    def call_guards(self) -> None:
+        """The guards of the town around the party attack every pack that has followed it there."""
+        if self.creation is not None or self.choosing or self.delve is not None or self.journey is not None \
+                or self.battle is not None or self.siege is not None:
+            return
+        trail = self.sim.followers()
+        town = self.town_around() if trail else None
+        if town is None:
+            return
+        for pack in trail:
+            if pack.distance > GUARDS_SEE and not any(self._on_ground_of(town.settlement, c.x, c.y, WALL_WATCH) for c in pack.creatures):
+                continue
+            clash = self.guards.meet(town.settlement, pack.creatures)
+            if clash is None:
+                break                                     # nobody is left to stand up to them
+            for c in clash.slain:
+                self.sim.remove(c.uid)
+            for uid, hurt in clash.hurt.items():
+                self.sim.wound(uid, hurt)
+            self.sim.forget([c.uid for c in clash.fled])
+            self._by_cell = None
+            for line in clash.log:
+                self.say(line)
 
     @property
     def minutes(self) -> int:
@@ -1363,6 +1414,8 @@ class Game:
     # ------------------------------------------------------------- quests ----
     def quest_news(self, q, what: str) -> None:
         """The quest book tells what became of a quest."""
+        if what == "paid":
+            self.guards.helped(q.payer)
         if what == "done" and q.kind != "defend":         # the garrison pays on the walls, and says so
             self.say(f"{q.title}: done. {self.payer_name(q)} pays for it.")
         elif what == "found":
@@ -1394,7 +1447,7 @@ class Game:
         if self.town is None:
             return
         try:
-            self.keeps.admit(self.town.settlement)
+            self.keeps.admit(self.town.settlement)        # any other place gives work to those it does not serve, too
             q = self.quests.take(quest_id)
         except ShopError as err:
             self.say(str(err))
@@ -1465,7 +1518,7 @@ class Game:
         if self.town is None or self.town.temple is None:
             return
         try:
-            self.keeps.admit(self.town.settlement)
+            self.guards.admit(self.town.settlement)
             self.say(self.town.temple.raise_dead(self.rpg, self.rpg.members[index]).text)
             self._served()
         except ShopError as err:
@@ -1477,7 +1530,7 @@ class Game:
         if self.town is None or self.town.school is None or self.member is None:
             return
         try:
-            self.keeps.admit(self.town.settlement)
+            self.guards.admit(self.town.settlement)
             self.say(self.town.school.teach(self.rpg, self.member, skill).text)
         except ShopError as err:
             self.say(str(err))
@@ -1602,7 +1655,7 @@ class Game:
         if self.town is None:
             return
         try:
-            self.keeps.admit(self.town.settlement)
+            self.guards.admit(self.town.settlement)
             if self.town.inn.price(room, self.rpg) <= self.party_gold():
                 self._served()                            # before the night, in which a rider may come
             night = self.town.inn.stay(self.rpg, self.clock, room)
@@ -1619,7 +1672,7 @@ class Game:
         if shop is None:
             return
         try:
-            self.keeps.admit(self.town.settlement)
+            self.guards.admit(self.town.settlement)
             deal = shop.sell if self.town_selling else shop.buy
             self.say(deal(self.rpg, self.member, key).text)
             self._served()
@@ -1637,7 +1690,7 @@ class Game:
         if shop is None:
             return
         try:
-            self.keeps.admit(self.town.settlement)
+            self.guards.admit(self.town.settlement)
             for receipt in shop.sell_trophies(self.rpg, self.quests.wanted()):
                 self.say(receipt.text)
             self._served()
