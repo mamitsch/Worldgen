@@ -554,7 +554,7 @@ def test_sign_at_the_entrance(world):
 
 def test_every_stair_names_the_level_below(quiet):
     d = quiet.dungeon
-    assert [d.recommended(f.depth) for f in d.floors] == [2, 4, 7]          # tiers 2, 3 and 4, the last with a boss
+    assert [d.recommended(f.depth) for f in d.floors] == [2, 4, 6]          # tiers 2, 3 and 4, the last with a boss
     assert quiet.stair_sign() is None
     walk(quiet, quiet.floor.down)
     sign = quiet.stair_sign()
@@ -810,7 +810,7 @@ def test_the_party_is_warned_once_at_the_door_of_a_boss():
     delve, step = at_the_boss_door(3)
     before = delve.pos
     note, = delve.move(*step)
-    assert note.kind == "boss_door" and not note.data["ready"] and "level 7" in note.text
+    assert note.kind == "boss_door" and not note.data["ready"] and "level 6" in note.text
     assert delve.pos == before and delve.fight is None
     delve = Delve(delve.dungeon, delve.party, clock=delve.clock).load(json.loads(json.dumps(delve.to_dict())))
     assert "encounter" in [n.kind for n in delve.move(*step)] and delve.fight is not None

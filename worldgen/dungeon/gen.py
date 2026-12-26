@@ -37,7 +37,11 @@ BOSS_LEVELS_ABOVE = 2                   # a boss stands this many levels above t
 TITAN_LEVELS_ABOVE = 3                  # and more, where it fights alone
 TITAN_FADES_FROM, TITAN_FADE = 17, 0.008        # its level alone outgrows a party: from this tier it loses this share per tier
 LIEUTENANT_LEVELS, GUARD_LEVELS = 2, 1  # levels of the followers against the tier, one less down to EARLY
+BOSS_READY = 2                          # levels above its floor at which a party is ready for a boss
 EARLY = 8                               # up to this tier parties have few answers: bosses are gentler
+BOSS_EDGE = ((9, 1.0), (14, 1.25), (32, 1.25), (47, 1.0))
+# ^ (tier, factor on the strength of a boss): in between, a party with the gear of its level has answers to everything.
+#   Below, some still wear what they started with; the last bosses of the world are hard enough without
 EARLY_MIGHT = 0.8                       # share of a boss's strength at tier 1, rising to all of it
 SWARM_LEVEL = 0.75                      # level of a swarm as a share of the tier: many grow dangerous faster than one
 GUARDS, SWARM = (4, 5), (9, 12)         # how many there are; a second lieutenant replaces two guards
@@ -267,15 +271,14 @@ class Dungeon:
     def recommended(self, depth: int) -> int:
         """Party level at which a floor can be cleared without losing more than a member or two.
 
-        Measured with parties in starting gear that clear a whole floor on autopilot: the first floor
-        with its small packs is fine at the level of its monsters, the others need a level more, and a
-        floor with a boss three."""
+        The first floor with its small packs is fine at the level of its monsters, the others need a level more. At two
+        levels above its floor a rested party with the gear of its level beats a boss about nine times in ten."""
         from ..rpg.rules import DEFAULT_RULES
         return min(DEFAULT_RULES.max_level, self._wanted(depth))
 
     def _wanted(self, depth: int) -> int:
         f = self.floor(depth)
-        return f.tier + (0 if depth == 1 else 3 if f.boss is not None else 1)
+        return f.tier + (0 if depth == 1 else BOSS_READY if f.boss is not None else 1)
 
     def recommended_text(self, depth: int) -> str:
         """The same for a sign; "50+" where even the highest level is less than it should be."""
@@ -335,6 +338,16 @@ def make_pack(rng, pid: int, room: int, kind: str, tier: int, theme: str, size: 
     return make_boss(rng, pid, room, tier, theme)
 
 
+def boss_edge(tier: float) -> float:
+    """The factor of ``BOSS_EDGE`` at a tier, in a straight line from one entry to the next."""
+    if tier <= BOSS_EDGE[0][0]:
+        return BOSS_EDGE[0][1]
+    for (a, x), (b, y) in zip(BOSS_EDGE, BOSS_EDGE[1:]):
+        if tier <= b:
+            return x + (y - x) * (tier - a) / (b - a)
+    return BOSS_EDGE[-1][1]
+
+
 def make_boss(rng, pid: int, room: int, tier: int, theme: str, variant: str | None = None) -> Pack:
     """The boss of a floor, in one of three variants (``variant`` asks for a certain one):
 
@@ -348,7 +361,7 @@ def make_boss(rng, pid: int, room: int, tier: int, theme: str, variant: str | No
     s = _species(rng, tier - 1, tier + BOSS_LEVELS_ABOVE, theme, solo=True)
     name = unique_name(rng, s.key)
     early = tier <= EARLY
-    might = round(t.might * min(1.0, EARLY_MIGHT + (1 - EARLY_MIGHT) * (tier - 1) / EARLY), 2)
+    might = round(boss_edge(tier) * t.might * min(1.0, EARLY_MIGHT + (1 - EARLY_MIGHT) * (tier - 1) / EARLY), 2)
     if variant == TITAN:
         return Pack(pid, room, BOSS, [(s.key, tier + TITAN_LEVELS_ABOVE, 1)], name, variant,
                     might=round(might * (1 - TITAN_FADE * min(20, max(0, tier - TITAN_FADES_FROM))), 2))

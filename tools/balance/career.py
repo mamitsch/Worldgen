@@ -25,6 +25,7 @@ from worldgen.core import py_rng
 from worldgen.data import fauna as F
 from worldgen.data.behavior import HOSTILE, behavior_of
 from worldgen.dungeon import THEMES, generate_dungeon, make_boss, spawn_pack
+from worldgen.dungeon.gen import BOSS_READY
 from worldgen.play import supplies
 from worldgen.play.clock import GameClock
 from worldgen.play.rest import camp
@@ -125,7 +126,7 @@ class Career:
             for i, p in enumerate(packs):
                 out.append((p, chests[i] if i < len(chests) else None))
         if level >= 5:
-            out.append((make_boss(self.rng, 0, 0, level - 3, d.theme), None))
+            out.append((make_boss(self.rng, 0, 0, level - BOSS_READY, d.theme), None))
         return out
 
     def outing(self) -> None:

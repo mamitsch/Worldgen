@@ -51,7 +51,7 @@ from .core import py_rng
 from .data import fauna
 from .data.reagents import BY_KEY as MATERIAL
 from .dungeon.delve import monster_template, pack_scale, party_level
-from .dungeon.gen import BOSS_EVERY, dungeon_sites, site_floors, unique_name
+from .dungeon.gen import BOSS_EVERY, BOSS_READY, dungeon_sites, site_floors, unique_name
 from .play import gather
 from .play.clock import GameClock
 from .play.services import settlement_tier
@@ -360,7 +360,7 @@ class QuestBook:
             depth = self._beaten(s.id) + BOSS_EVERY
             if depth > site_floors(self.world, s):
                 continue                                          # nothing left to do down there
-            wanted = self.dungeons.surface_level(s) + depth + 3   # as ``Dungeon.recommended``, without building it
+            wanted = self.dungeons.surface_level(s) + depth + BOSS_READY   # as ``Dungeon.recommended``, without building it
             found.append((self._cost(site, (s.x, s.y), wanted, level, rng), s.id, depth))
         if not found:
             return None
