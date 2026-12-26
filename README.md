@@ -961,6 +961,9 @@ etwa Bergbau und Schmieden (`CRAFT_TALENTS`).
   `Take apart` zerlegt magische Funde zu Essenz und einfache Stücke zu Material.
 - **Schwierigkeit:** 4 + 1,6 × Stufe. Bei gleichem Skill gelingen 70 %, je Punkt zwei Prozent mehr. Ein Fehlschlag kostet die
   halben Zutaten, nie das Stück. Niemand arbeitet an Dingen, die mehr als vier Stufen über der eigenen liegen.
+- **Verkauf:** Für Selbstgemachtes zahlen Läden nur nach dem Wert der Zutaten, für verzauberte Funde den alten Wert plus Zutaten.
+  Fertigen für den Verkauf lohnt also nicht. Die Gruppe merkt sich dafür ihre eigenen Stücke (`Party.made`); hat sie dasselbe
+  Stück auch gefunden, geht das eigene zuerst weg.
 - **Handwerker mieten:** In Siedlungen arbeiten andere mit dem Material der Gruppe für 5 × Stufe² Gold (Verzaubern doppelt),
   sicher, aber ohne bessere Qualität. Im Dorf bis etwa Stufe 10, in der Stadt bis 28, in der Großstadt alles.
 

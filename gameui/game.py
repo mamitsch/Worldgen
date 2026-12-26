@@ -762,6 +762,7 @@ class Game:
         if self.battle is not None and self.battle.state != combat.ONGOING:
             away = self.battle.state != combat.WON
             self.battle = None
+            self.rpg.prune_made()                         # arrows shot and potions drunk
             self.grace = 6 if away else 0                 # a few steps before the same pack can pounce again
             if self.siege is not None:                    # back to the yard, where the next wave can be met
                 self.town, self.siege = self.book.at(self.siege), None
