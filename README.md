@@ -435,6 +435,9 @@ book.to_dict(); book.load(data, party)      # Spielstand
   aus Feuer, Frost, Stein oder Sturm widerstehen ihrem Element und sind für das Gegenteil anfällig. Der Eingang verrät das Thema.
 - **Bosse.** Auf jeder dritten Ebene. Er bewacht die Treppe nach unten, auf der letzten Ebene den Hort. Drei Varianten, das Thema
   verschiebt die Häufigkeit (`make_boss`):
+  Empfohlen sind zwei Stufen über der Ebene (`BOSS_READY`): ausgeruht und mit der Ausrüstung ihrer Stufe gewinnt eine Sechsergruppe
+  dort etwa neun von zehn Kämpfen, vier Ebenen zu tief nur noch etwa jeden zweiten. Zwischen Ebenenstufe 9 und 47 sind Bosse dafür
+  bis zu ein Viertel stärker (`BOSS_EDGE`), davor und beim letzten Boss der Welt nicht.
   - *Titan:* allein, drei Stufen über der Ebene, zwei oder drei Aktionen je Runde, trifft auch schwere Rüstung und schüttelt Schlaf,
     Lähmung und Furcht oft ab.
   - *Kriegsherr:* zwei Stufen darüber, hinter Wachen und einem oder zwei Unterbossen mit eigenem Namen.
