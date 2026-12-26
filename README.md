@@ -194,7 +194,9 @@ Reisegruppe neben den Gebäuden; `Town` nennt dort den Ort mit Abstand und Richt
 Getragenes und `L` für die geladene Munition; magische Stücke sind blau, verfluchte rosa. `Use` (Taste `U`)
 legt an oder ab, lädt die gewählte Munition oder benutzt Tränke, Schriftrollen und Stäbe (`rpg.use_item`).
 Im Kampf wechselt `Switch` (Taste `W`) die Waffe (`rpg.Equip`, kostet die Runde), die Zeile unter den
-Befehlen nennt die Munition in der Hand. Nach einem Sieg stehen Erfahrung, Gold und Fundstücke neben
+Befehlen nennt die Munition in der Hand. `Enter` (`Repeat`) lässt alle, die
+noch keinen Befehl haben, das Gleiche tun wie in der Runde davor (`Battle.repeat`), sonst kämpfen; Heiler wählen, wer es am
+nötigsten hat. Nach einem Sieg stehen Erfahrung, Gold und Fundstücke neben
 `Continue`.
 
 **Siedlungen.** Die Karte zeichnet Straßen, Gebäude, Mauern, Felder und Teiche der lebenden Orte

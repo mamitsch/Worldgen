@@ -464,6 +464,29 @@ def test_the_run_button_tells_the_chance_and_who_follows(game):
     assert "nobody" in combat.Battle(game.rpg, _foes("deer"), seed=1).run_note()
 
 
+def test_enter_repeats_the_orders_of_the_last_round(game):
+    party = game.rpg
+    battle = combat.Battle(party, _foes("ogre", "ogre", "wolf"), seed=3)
+    battle.choose(combat.PARRY)
+    caster = next(i for i, m in enumerate(party.members) if any(s.hostile for s in m.castable()))
+    while battle.current != caster:
+        battle.choose(combat.PARRY)
+    spell = next(s for s in party.members[caster].castable() if s.hostile and s.key in {o["key"] for o in battle.options()["spells"]})
+    battle.choose(combat.SPELL, spell=spell.key)
+    if battle.pending is not None and battle.pending.ask == "power":
+        battle.power(1)
+    if battle.pending is not None:
+        battle.target(battle.pending.groups[0])
+    assert battle.repeat() and not battle.orders and battle.habits[caster][:2] == (combat.SPELL, spell.key)
+    for _ in range(60):                                   # and so on to the end, whatever happens
+        if battle.state != combat.ONGOING:
+            break
+        before = battle.round
+        battle.repeat()
+        assert battle.pending is None and not battle.orders and (battle.round > before or battle.state != combat.ONGOING)
+    assert battle.state != combat.ONGOING
+
+
 def test_one_key_lets_everybody_run(game):
     battle = combat.Battle(game.rpg, _foes("wolf"), seed=1)
     battle.choose(combat.PARRY)

@@ -625,6 +625,9 @@ class App:
         if b.orders:
             self.button(pygame.Rect(inner.x + len(shown) * (bw + 6), y, bw, 52), "Back", lambda _pos: self.battle_back(),
                         hint="BKSP")
+        else:
+            self.button(pygame.Rect(inner.x + len(shown) * (bw + 6), y, bw, 52), "Repeat", lambda _pos: self.battle_do(b.repeat()),
+                        hint="ENTER")
         y += 62
         notes = []
         if c.spells:
@@ -640,7 +643,7 @@ class App:
         if c.attacks:
             self.text("Attack: " + "; ".join(c.attacks), (inner.x, y + 18), "small", DIM, max_width=inner.w)
         self.text(b.run_note() + (" Shift+R: all run." if combat.RUN in verbs else ""), (inner.x, y + 36), "small", DIM, max_width=inner.w)
-        self.text("Pick the spell and the thing to use in the tabs above.", (inner.x, y + 54), "small", DIM, max_width=inner.w)
+        self.text("Enter: all as last round, or fight. Pick spells and things to use in the tabs above.", (inner.x, y + 54), "small", DIM, max_width=inner.w)
 
     def click_map(self, pos) -> None:
         if self.game.mode == "local":
@@ -1934,6 +1937,8 @@ class App:
                     self.battle_do(b.ally(n))
                 elif n < len(b.groups):
                     self.battle_do(b.target(b.groups[n].index))
+        elif event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
+            self.battle_do(b.repeat())
         elif event.key == pygame.K_r and event.mod & pygame.KMOD_SHIFT and combat.RUN in b.verbs():
             self.battle_do(b.run_all())
         elif event.key in keys:

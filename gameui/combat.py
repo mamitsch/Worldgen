@@ -82,6 +82,7 @@ class Battle:
             foe.hp = max(1, round(foe.max_hp * (1 - getattr(c, "hurt", 0.0))))        # wounds of an earlier fight
         self.orders: dict[int, tuple[str, object]] = {}   # member index -> (label, rules order)
         self.pending: Pending | None = None
+        self.habits: dict[int, tuple] = {}                # member index -> what it did last, see ``repeat``
         self.indoors = False                              # fought in a dungeon: no sky, no placed creatures
         self.quest = None                                 # the hunt this fight is about, see ``worldgen.quests``
 
@@ -91,6 +92,7 @@ class Battle:
         b = cls.__new__(cls)
         enc.award_xp = False                              # the game hands it out, so levels wait for their screen
         b.party, b.enc, b.sources, b.orders, b.pending, b.indoors, b.quest = party, enc, {}, {}, None, indoors, None
+        b.habits = {}
         return b
 
     # -------------------------------------------------------------- state ----
@@ -166,6 +168,8 @@ class Battle:
             return [f"{self.party.members[i].name} cannot {LABELS.get(verb, verb).lower()} now."]
         o = self.options()
         everyone = tuple(g.index for g in self.groups)
+        if verb in (PARRY, HIDE):
+            self.habits[i] = (verb, "", 1, None)
         if verb == PARRY:
             return self._accept("Parry", rpg.Defend())
         if verb == RUN:
@@ -242,6 +246,9 @@ class Battle:
 
     def _finish(self, p: Pending, target) -> list[str]:
         label = p.label
+        if p.verb != USE:                                 # nobody drinks a potion a round without being told
+            aim = target if target is None or isinstance(target, int) else self.party.members.index(target)
+            self.habits[self.current] = (p.verb, p.spell.key if p.spell is not None else "", p.power, aim)
         if isinstance(target, int):
             g = self.group(target)
             label += f" at {g.given or nice(g.species)}"
@@ -268,6 +275,35 @@ class Battle:
             self.pending = None
         elif self.orders:
             self.orders.pop(max(self.orders))
+
+    def repeat(self) -> list[str]:
+        """Everyone who has no order yet does what they did last, or fights. Healers look for who needs it most."""
+        texts, self.pending = [], None
+        for _ in range(len(self.party.members) - len(self.orders)):
+            i = self.current
+            verb, spell, power, aim = self.habits.get(i, (FIGHT, "", 1, None))
+            known = {s["key"]: s["max_power"] for s in self.options()["spells"]} if verb == SPELL else {}
+            hurt = [(m.hp / m.max_hp, k) for k, m in enumerate(self.party.members) if m.alive and m.hp < m.max_hp]
+            if verb == SPELL:
+                sp = rpg.SPELL_BY_KEY[spell]
+                if spell not in known or self.party.members[i].spell_points(sp.realm) < sp.cost or sp.kind == "heal" and not hurt:
+                    verb = FIGHT                          # out of points, or nobody to heal
+                elif sp.kind == "heal" and aim is not None:
+                    aim = min(hurt)[1]
+            if verb not in self.verbs():
+                verb = FIGHT if FIGHT in self.verbs() else PARRY
+            texts = self.choose(verb, spell)
+            while self.pending is not None:
+                p = self.pending
+                if p.ask == "power":
+                    texts = self.power(min(power, p.max_power))
+                elif p.ask == "group":
+                    texts = self.target(aim if aim in p.groups and self.group(aim) is not None else p.groups[0])
+                else:
+                    texts = self.ally(aim if aim is not None else i)
+            if not self.orders:                           # the round has been played
+                break
+        return texts
 
     def run_all(self) -> list[str]:
         """Everyone who has no order yet runs. Those who cannot run parry."""

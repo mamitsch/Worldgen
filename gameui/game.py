@@ -958,6 +958,9 @@ class Game:
             self.say(f"{m.name} reaches level {gained.level}: {gained.hp:+d} hit points.")
         elif m.skill_points > 0 or m.spell_picks > 0 or self.character.owes_choices:
             gained = None
+        elif m.level >= m.rules.max_level:
+            self.say(f"{m.name} has reached the highest level.")
+            return
         else:
             self.say(f"{m.name} needs {max(0, m.xp_next - m.xp)} more experience for level {m.level + 1}.")
             return
