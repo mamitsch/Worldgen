@@ -142,6 +142,12 @@ Dungeons (`LOOKS` in `crawl.py`), auch hinter einem Kampf. Die Ansicht zeigt nur
 in Gängen jetzt vier Felder weit (`LIGHT` in `worldgen/dungeon/delve.py`) statt eines. Treppen sind aus Blöcken gebaut und stimmen von allen Seiten: hinauf durch
 eine Öffnung in der Decke, hinab durch eine im Boden. `delve.stair_way` sagt, in welche Richtung man sie betritt.
 
+**Tuschezeichnung (Prototyp).** `F10` zeigt Karte, Weltkarte, Dungeon und Kampf als japanische Tuschezeichnung (Sumi-e) auf
+Papier und schaltet wieder zurück; die Wahl steht wie die anderen in `window.json`. Zwei Wege stehen nebeneinander
+(`gameui/ink.py`): Die Weltkarte ist aus den Weltdaten mit Pinselstrichen gemalt (`world_scroll`), das Meer bleibt Papier.
+Alle anderen Ansichten malen die Bilder des Retro-Looks mit flachen Tönen statt Pixelmustern (`art.set_plain`) und legen
+sie als Lavierung mit Pinsellinien neu an (`ink.wash`). Figuren, Bäume und Schilder sind darunter noch Pixelbilder.
+
 Tiere und Monster der Umgebung kommen aus dem Generator und leben in der Lebenssimulation
 (`worldgen.sim.LifeSim`): Jeder Schritt und jede Aktion der Gruppe lässt Spielzeit vergehen, in der sie
 weiterziehen. Tiere als Kreise, alles andere als Rauten, die Farbe zeigt die Stufe. Die Zelle, in der die
