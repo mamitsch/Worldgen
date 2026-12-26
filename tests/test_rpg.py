@@ -5,7 +5,7 @@ import pytest
 
 from worldgen.core import py_rng
 from worldgen.data import fauna
-from worldgen.data.races import RACES
+from worldgen.data.races import RACES, RETIRED
 from worldgen.rpg import (BRANCH_BY_KEY, CRAFT_SKILLS, CLASSES, DIVINE, HIGHER_DAOS, ELEMENT_BY_KEY, ELEMENTS, GRANDMASTER, LEGENDARY, LEGENDS,
                           PATH_BY_KEY, PATHS, cast, ITEM_BY_KEY, ITEMS, PLAYABLE, PROFILE_BY_KEY, SAMPLE_MONSTERS, SKILL_BY_KEY,
                           SPELL_BY_KEY, SPELLS, Attack, Breathe, Cast, Defend, Dice, Dispel, Encounter, Flee, Hide,
@@ -51,8 +51,8 @@ def test_dice():
 
 def test_every_civilised_race_is_playable():
     civilised = {r.key for r in RACES if r.civilized}
-    assert civilised == set(PLAYABLE) == set(PROFILE_BY_KEY)
-    assert len(PLAYABLE) == 22
+    assert civilised == set(PROFILE_BY_KEY) and civilised - RETIRED == set(PLAYABLE)
+    assert len(PLAYABLE) == 18
     for p in PROFILE_BY_KEY.values():
         assert 52 <= sum(p.attributes.values()) <= 66, p.key
         assert set(p.resist) == set(R.REALMS)

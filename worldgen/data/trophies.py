@@ -55,15 +55,15 @@ _FISH, _FUR = ("Fillet", "general"), ("Pelt", "armor")
 # where the words above would mislead, or the name would stutter: species -> (full name, trade)
 _NAMED = {"river_otter": ("River Otter Pelt", "armor"), "elk_bird": ("Elk Bird Feathers", "general"),
           "creeping_eye": ("Creeping Eye Lens", "magic"), "nightwing": ("Nightwing Membrane", "alchemist"),
-          "will_o_wisp": ("Onibi Dust", "magic"), "chimera": ("Nue Gall", "alchemist"),
+          "will_o_wisp": ("Ghost Fire Dust", "magic"), "chimera": ("Taotie Gall", "alchemist"),
           "sea_serpent": ("Sea Jiao Scales", "armor"), "rutherer": ("Rutherer Pelt", "armor"),
           "bronze_colossus": ("Bronze Colossus Heart", "magic"), "creeping_coin": ("Coin Spirit Metal", "magic"),
-          "gargoyle": ("Chiwen Horn", "alchemist"), "seeker": ("Kamaitachi Sickle", "armor"), "apus": ("Yayu Pelt", "general"),
-          "hogar": ("Boar Yaoguai Tusks", "armor"), "flack": ("Hundun Skin", "magic"), "bleeb": ("Suiko Scales", "general"),
+          "gargoyle": ("Chiwen Horn", "alchemist"), "seeker": ("Yellow Weasel Pelt", "armor"), "apus": ("Yayu Pelt", "general"),
+          "hogar": ("Boar Yaoguai Tusks", "armor"), "flack": ("Hundun Skin", "magic"), "bleeb": ("Shuihu Scales", "general"),
           "gaze_hound": ("Tiangou Fang", "magic"), "depth_dweller": ("Shrimp Soldier Shell", "general"),
           "stone_basilisk": ("Bixi Shell", "armor"), "thunder_basilisk": ("Kui Drum Hide", "armor"), "fire_salamander": ("Fire Rat Pelt", "armor"),
-          "sea_monster": ("Umibozu Pearl", "armor"), "lightning_lizard": ("Raiju Pelt", "armor"), "magma_basilisk": ("Suanni Mane", "armor"),
-          "dread_widow": ("Jorogumo Silk", "armor")}
+          "sea_monster": ("Kun Pearl", "armor"), "lightning_lizard": ("Thunder Beast Pelt", "armor"), "magma_basilisk": ("Suanni Mane", "armor"),
+          "dread_widow": ("Demoness Silk", "armor")}
 
 
 @dataclass(frozen=True)

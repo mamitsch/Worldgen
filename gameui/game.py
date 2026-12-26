@@ -11,6 +11,7 @@ import numpy as np
 from worldgen import World
 from worldgen.data import fauna as fauna_data
 from worldgen.data import materials as M
+from worldgen.data.aspects import BY_ASPECT
 from worldgen.data.lore import about, called
 from worldgen.stages import danger
 from worldgen.stages.biomes import Biome
@@ -932,7 +933,7 @@ class Game:
         self.sim.follow([c.uid for c in chase])
         if chase:
             hunts = any(c.nature == "hunter" for c in chase)
-            names = ", ".join(sorted({called(c.species) for c in chase if not hunts or c.nature == "hunter"}))
+            names = ", ".join(sorted({called(c.species, c.aspect) for c in chase if not hunts or c.nature == "hunter"}))
             self.say(f"Hunters are on your trail: {names}. They will find any camp." if hunts else f"Still after you: {names}.")
 
     def _tell_levels(self) -> None:
@@ -1148,7 +1149,7 @@ class Game:
             if self.hostile(blocker):
                 self.start_battle(blocker)
             else:
-                self.say(f"{a(called(blocker.species)).capitalize()} is in the way.")
+                self.say(f"{a(called(blocker.species, blocker.aspect)).capitalize()} is in the way.")
             return False
         before = self.tile_xy
         self.x, self.y = self.wrap(nx), ny
@@ -1223,8 +1224,8 @@ class Game:
             text += f" {stone.name} stands here."
         creature = self.creature_at(gx, gy)
         if creature is not None:
-            what = about(creature.species)
-            text += f" {a(called(creature.species)).capitalize()} is here ({nice(creature.kind)}, level {creature.level})" + (f": {what}." if what else ".")
+            what = "; ".join(t for t in (about(creature.species), BY_ASPECT[creature.aspect].about if creature.aspect else "") if t)
+            text += f" {a(called(creature.species, creature.aspect)).capitalize()} is here ({nice(creature.kind)}, level {creature.level})" + (f": {what}." if what else ".")
         return text
 
     def look(self, gx: int | None = None, gy: int | None = None) -> None:
@@ -1285,10 +1286,10 @@ class Game:
                         found[mat.key] = (d, dx, dy)
         seen: dict[str, tuple[float, int, int, object]] = {}
         for t in self.creatures_near(radius * 3):
-            seen.setdefault(t[3].species, t)
-        for species, (d, dx, dy, c) in list(seen.items())[:4]:
+            seen.setdefault((t[3].species, t[3].aspect), t)
+        for (species, aspect), (d, dx, dy, c) in list(seen.items())[:4]:
             where = "right here" if d < 1 else f"{count(round(d), 'step')} to the {direction(dx, dy)}"
-            self.say(f"Tracks of {a(called(species))} (level {c.level}) {where}.")
+            self.say(f"Tracks of {a(called(species, aspect))} (level {c.level}) {where}.")
         below = gather.seams(self.world, self.x, self.y, gather.reach(self.rpg), 2, self.mined)
         told: dict = {}
         for q in below:

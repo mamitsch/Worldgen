@@ -25,6 +25,7 @@ from .core import py_rng
 
 BUILDING, WALL, FIELD, POND, YARD = "building", "wall", "field", "pond", "yard"
 GATE, ENTRANCE = "gate", "entrance"             # an opening in a wall; a stair from the ground down to a room
+SLANT = 8                                       # columns a stair may start beside its room, where the ground above is built over
 DOORSTEP = 3                                    # voxel columns per side of an entrance
 
 
@@ -77,18 +78,26 @@ def _roles(site, plan) -> dict[int, str]:
 
 def _entrances(plan, roles: dict[int, str]) -> list[tuple]:
     """(room, x, y) of the stairs from the ground to the rooms below: one to every inn, shop and temple down there, and
-    one to every other room right below the ground. Each lies above its room, where nothing else stands."""
+    one to every other room right below the ground. Each lies above its room, where nothing else stands. Where another
+    building covers all of an inn, shop or temple, its stair starts just north or south of it."""
     n = DOORSTEP
     taken = [(r.x, r.y, r.w, r.h) for r in plan.rooms if r.level == 0]
     out = []
+
+    def free(spots, gap: int):
+        return next((q for q in spots if not any(q[0] < x + w + gap and x < q[0] + n + gap and q[1] < y + h + gap and y < q[1] + n + gap
+                                                 for x, y, w, h in taken)), None)
+
     for r in sorted((r for r in plan.rooms if r.level < 0 and (r.id in roles or r.level == -1)),
                     key=lambda r: (r.id not in roles, r.id)):
         mx, my = r.x + (r.w - n) // 2, r.y + (r.h - n) // 2
         spots = sorted(((x, y) for x in range(r.x, r.x + r.w - n + 1) for y in range(r.y, r.y + r.h - n + 1)),
                        key=lambda q: (abs(q[0] - mx) + abs(q[1] - my), q))
-        spot = next((q for gap in ((1, 0) if r.id in roles else (1,)) for q in spots
-                     if not any(q[0] < x + w + gap and x < q[0] + n + gap and q[1] < y + h + gap and y < q[1] + n + gap
-                                for x, y, w, h in taken)), None)
+        spot = free(spots, 1)
+        if spot is None and r.id in roles:
+            beside = ((x, y) for d in range(1, SLANT + 1) for y in (r.y - d, r.y + r.h - n + d)
+                      for x in range(r.x, r.x + r.w - n + 1) if 0 <= y <= plan.size - n)
+            spot = free(spots, 0) or free(beside, 0)
         if spot is not None:
             taken.append((*spot, n, n))
             out.append((r, *spot))

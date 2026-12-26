@@ -27,11 +27,12 @@ from ..core import py_rng
 from ..play.clock import MINUTES_PER_DAY
 from ..play.gather import NODE_DAYS, NODE_KINDS, nodes, work_node
 from ..play.rest import camp as _camp
+from ..data.aspects import aspect_of
 from ..data.behavior import STALKER
 from ..rpg import rules as R
 from ..rpg.combat import Encounter
 from ..rpg.loot import Loot, hand_out, handed_text, stack_name, treasure_chest
-from ..rpg.monsters import SIZE_MIGHT, SIZES, MonsterTemplate
+from ..rpg.monsters import SIZE_MIGHT, SIZES, MonsterTemplate, varied
 from ..rpg.magic import cast_outside_combat, use_item_outside_combat
 from ..rpg.rules import Dice, clamp
 from ..rpg.legends import FINDER_BONUS, FINDER_FLOOR
@@ -183,9 +184,11 @@ def pack_scale(living: int, members: int | None = None) -> float:
     return full * living / members
 
 
-def spawn_pack(pack: Pack, rng, party_size: int = FULL_PARTY, share: float = 1.0, members: int | None = None) -> list:
+def spawn_pack(pack: Pack, rng, party_size: int = FULL_PARTY, share: float = 1.0, members: int | None = None,
+               aspect_key: tuple | None = None) -> list:
     """The monsters of an encounter as groups for ``Encounter``, the nearest first. A boss with followers
-    stands behind them. ``party_size`` counts the living, ``members`` all of the party."""
+    stands behind them. ``party_size`` counts the living, ``members`` all of the party. With an ``aspect_key``
+    (seed, name) the pack may have an aspect (``data.aspects``), always the same for the same key; a boss has none."""
     scale = share * pack_scale(party_size, members)
     groups = []
     names = ([pack.name] if pack.kind in (UNIQUE, BOSS) else []) + list(pack.lieutenants)
@@ -196,6 +199,8 @@ def spawn_pack(pack: Pack, rng, party_size: int = FULL_PARTY, share: float = 1.0
             n = 1
         else:
             tpl = monster_template(key, level)
+            if aspect_key is not None:
+                tpl = varied(tpl, aspect_of(*aspect_key, key, level))
             n = max(3 if pack.kind == HORDE else 1, round(count * scale))
         groups.append(tpl.spawn_group(rng, n))
     return groups[1:] + groups[:1] if pack.variant else groups
@@ -669,7 +674,8 @@ class Delve:
 
     def _start_fight(self, pack: Pack, share: float = 1.0, hunt: dict | None = None) -> list[Note]:
         """``hunt``: the pack comes after the party, it does not wait in its room."""
-        groups = spawn_pack(pack, self.rng, len(self.alive), share, len(self.members))
+        groups = spawn_pack(pack, self.rng, len(self.alive), share, len(self.members),
+                            (self.dungeon.seed, f"{self.depth}:{pack.room}:{pack.id}"))
         self.fight_depth = None
         if hunt is not None:                                # those who are left, with their wounds
             self.fight_depth = hunt["depth"]

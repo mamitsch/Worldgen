@@ -15,10 +15,11 @@ import numpy as np
 import pygame
 
 from worldgen.data import materials as M
+from worldgen.data.aspects import BY_ASPECT
 from worldgen.rpg.items import ITEM_BY_KEY
 
 from . import beasts, brush, folk
-from . import yaoguai  # noqa: F401  adds its pictures to beasts.KINDS
+from . import yaoguai                      # also adds its pictures to beasts.KINDS
 
 FOLDER = Path(__file__).parent / "art"
 TILE = 16                           # pixels per voxel column in the textures
@@ -93,8 +94,20 @@ def plant_picture(shape: str, size: int, seed: int = 0, tint: tuple | None = Non
     return _keep(("plant", shape, size, seed % 4, colour), lambda: brush.plant(shape, size, colour, seed % 4))
 
 
-def creature(species: str, size: int = 32, flip: bool = False) -> pygame.Surface | None:
-    return sprite(f"creature/{species}", size, None, flip)
+def creature(species: str, size: int = 32, flip: bool = False, aspect: str = "") -> pygame.Surface | None:
+    """The picture of a species; one with an aspect (``worldgen.data.aspects``) is painted with its signs in the
+    ink look and washed with its colour in the other."""
+    plain = sprite(f"creature/{species}", size, None, flip)
+    if plain is None or not aspect:
+        return plain
+
+    def wash():
+        if INK and beasts.painted(species):
+            return pygame.transform.flip(yaoguai.variant(species, size, aspect), flip, False)
+        image = plain.copy()
+        image.fill(BY_ASPECT[aspect].tint, special_flags=pygame.BLEND_RGB_MULT)
+        return image
+    return _keep(("aspect", species, size, flip, aspect), wash)
 
 
 def item_name(key: str, kind: str, name: str = "") -> str:

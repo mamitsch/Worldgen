@@ -578,7 +578,7 @@ class IsoMap:
                     if cell is None:
                         continue
                     size = max(18, w)
-                    image = art.creature(c.species, size, bool(c.x & 1))
+                    image = art.creature(c.species, size, bool(c.x & 1), c.aspect)
                     ring = mapview.creature_colour(c) if c.kind != "animal" else None
                     foot = put(cell, image if image is not None else c, 0, 0 if ring else size * 3 // 5, ring)
                     if ring:

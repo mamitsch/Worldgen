@@ -1,7 +1,7 @@
 """Peoples of the world: five from Dwarf Fortress, the others from the folklore of Asia.
 
 ``source`` records where a people comes from. The keys are older than the names
-("trang" are the Tsuchigumo) and never change, since saved games and pictures go
+("dane" are the Huli) and never change, since saved games and pictures go
 by them; the word for one member of a people is in ``lore.folk``.
 
 habitats use biome categories (see stages/biomes.py). Scores 0..1:
@@ -63,4 +63,7 @@ RACES: list[Race] = [
     _R("ancient", "The Ancients", "original: immortals who ascended and shut the gate of heaven", ("grassland", "mountain", "hills", "forest", "desert", "tundra", "wetland"),
        0.2, 1.0, 1.0, civilized=False, starfaring=True),
 ]
+# Peoples that have left the world. Worlds made before (``WorldConfig.retired_peoples``) still have them, and so do the
+# characters of saved games; nobody new can be one.
+RETIRED = frozenset({"trang", "umpani", "lizardman", "munk"})
 RACE_BY_KEY = {r.key: r for r in RACES}

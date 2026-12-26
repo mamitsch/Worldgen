@@ -19,11 +19,13 @@ from __future__ import annotations
 
 import math
 import random
+from collections import Counter
 from dataclasses import dataclass, field
 from typing import Callable
 
 from ..core import py_rng
 from ..data.behavior import OVERAWED_LEVELS, overawed
+from ..data.aspects import aspect_of
 from ..data.lore import called
 from ..rpg import rules as R
 from ..rpg.rules import REALMS, clamp
@@ -119,6 +121,7 @@ class Prowler:
     """A creature of an ambush that was not on the map before: species key and level."""
     species: str
     level: int
+    aspect: str = ""
 
 
 @dataclass
@@ -135,9 +138,13 @@ class Ambush:
             out[c.species] = out.get(c.species, 0) + 1
         return out
 
+    @property
+    def names(self) -> dict[str, int]:
+        """How many of each there are, by the name a player reads."""
+        return dict(Counter(called(c.species, getattr(c, "aspect", "")) for c in self.creatures))
+
     def text(self) -> str:
-        parts = [f"{n} {_plural(called(k)) if n > 1 else called(k)}"
-                 for k, n in self.species.items()]
+        parts = [f"{n} {_plural(k) if n > 1 else k}" for k, n in self.names.items()]
         return "Ambush! " + ", ".join(parts) + (" fall" if len(self.creatures) > 1 else " falls") + " upon the camp."
 
 
@@ -274,7 +281,8 @@ def wandering_pack(world, tile: tuple[int, int], danger: float, night: bool, rng
     level = individual_level(cfg, species, danger)
     if cfg is not None and overawed(species.key, level, party_level, rules.overawed_levels):
         return []                                         # in a dungeon there is nowhere to keep away to
-    pack = [Prowler(species.key, level) for _ in range(count)]
+    aspect = aspect_of(cfg.seed, f"wanderers:{tile[0]},{tile[1]}:{count}", species.key, level) if cfg is not None else ""
+    pack = [Prowler(species.key, level, aspect) for _ in range(count)]
     return _within_budget(pack, more * pack_budget(danger, sleepers, rules), rules)
 
 

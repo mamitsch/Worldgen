@@ -190,7 +190,7 @@ class Guards:
         foes = spawn_creatures(creatures, key & 0x7FFFFFFF)    # [(monster, creature)]
         template = MonsterTemplate.derive("guard", level, ("humanoid",), name="Guard", group=(r.squad, r.squad), toughness=r.toughness)
         clash = Clash(site, level, ready)
-        kinds = Counter(called(c.species) for c in creatures)
+        kinds = Counter(called(c.species, getattr(c, "aspect", "")) for c in creatures)
         first = min(r.squad, ready)
         clash.log.append(f"{', '.join(count(n, k) for k, n in kinds.items())} followed the party into {name}. "
                          + (f"A squad of {first} guards of level {level} attacks." if first > 1 else f"The last guard, level {level}, attacks."))

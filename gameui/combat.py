@@ -33,13 +33,14 @@ class Group:
     level: int
     flying: bool
     members: list                   # the monsters still in the fight
+    aspect: str = ""                # see ``worldgen.data.aspects``
     given: str = ""                 # the name of a unique monster or a boss
 
     @property
     def name(self) -> str:
         if self.given:
             return self.given
-        n, label = len(self.members), called(self.species).title()
+        n, label = len(self.members), called(self.species, self.aspect).title()
         return f"{n} {label if n == 1 else plural(label)}"
 
 
@@ -61,20 +62,22 @@ class Battle:
     def __init__(self, party: "rpg.Party", creatures: list, seed: int = 0, dark: bool = False, surprised: bool = False):
         kept, count = [], {}
         for c in creatures:                               # at most four groups of nine, as on the Wizardry screen
-            if c.species not in count and len(count) >= MAX_GROUPS:
+            kin = (c.species, getattr(c, "aspect", ""))
+            if kin not in count and len(count) >= MAX_GROUPS:
                 continue
-            if count.get(c.species, 0) < MAX_PER_GROUP:
-                count[c.species] = count.get(c.species, 0) + 1
+            if count.get(kin, 0) < MAX_PER_GROUP:
+                count[kin] = count.get(kin, 0) + 1
                 kept.append(c)
         self.party = party
         self.enc = rpg.encounter_from_creatures(party, kept, seed, award_xp=False, dark=dark, surprised=surprised)
-        by_species = {g[0].template.key: g for g in self.enc.monsters.groups}
-        seen: dict[str, int] = {}
+        by_kin = {(g[0].template.key, g[0].template.aspect): g for g in self.enc.monsters.groups}
+        seen: dict[tuple, int] = {}
         self.sources = {}                                 # monster uid -> the placed creature it stands for
         for c in kept:
-            k = seen.get(c.species, 0)
-            seen[c.species] = k + 1
-            foe = by_species[c.species][k]
+            kin = (c.species, getattr(c, "aspect", ""))
+            k = seen.get(kin, 0)
+            seen[kin] = k + 1
+            foe = by_kin[kin][k]
             self.sources[foe.uid] = c
             foe.hp = max(1, round(foe.max_hp * (1 - getattr(c, "hurt", 0.0))))        # wounds of an earlier fight
         self.orders: dict[int, tuple[str, object]] = {}   # member index -> (label, rules order)
@@ -109,8 +112,8 @@ class Battle:
             if live:
                 t = g[0].template
                 kind = next((k for k in _DRAWN_KINDS if k in t.kinds), "monster")
-                given = t.name if t.name.lower() != called(t.key) else ""
-                out.append(Group(i, t.key, kind, t.level, "flying" in t.kinds, live, given))
+                given = t.name if t.name.lower() != called(t.key, t.aspect) else ""
+                out.append(Group(i, t.key, kind, t.level, "flying" in t.kinds, live, t.aspect, given))
         return out
 
     def group(self, index: int) -> Group | None:
@@ -147,7 +150,7 @@ class Battle:
         chasers = self.enc.pursuers()
         if not chasers:
             return "If you run, nobody comes after you."
-        names = sorted({called(t.template.key) for t in chasers})
+        names = sorted({called(t.template.key, t.template.aspect) for t in chasers})
         who = ", ".join(names[:2]) + (" and others" if len(names) > 2 else "")
         return f"If you run, you will be {'hunted' if chasers[0].template.nature == STALKER else 'followed'} by: {who}."
 
@@ -248,7 +251,7 @@ class Battle:
             self.habits[self.current] = (p.verb, p.spell.key if p.spell is not None else "", p.power, aim)
         if isinstance(target, int):
             g = self.group(target)
-            label += f" at {g.given or called(g.species)}"
+            label += f" at {g.given or called(g.species, g.aspect)}"
             target = g.members[0]                         # an actor names its group even after others have fallen
         elif target is not None:
             label += f" on {target.name}"

@@ -1,14 +1,14 @@
 """What the creatures and peoples are called.
 
-The world is an eastern one: spirit veins, sects, yaoguai and yokai, on top of the wildlife and the peoples of
+The world is an eastern one: spirit veins, sects, demons and yaoguai, on top of the wildlife and the peoples of
 Dwarf Fortress. The keys in ``fauna`` and ``races`` are older than that and never change, because saved games,
 pictures and the tables of behaviour go by them; whatever a player reads goes through ``called``.
 
-    called("orc")        # "lesser oni"
-    about("orc")         # "a horned brute with an iron club"
-    folk("trang")        # "tsuchigumo", for one member of a people
+    called("orc")        # "horned yaoguai"
+    about("orc")         # "a squat brute with one horn and an iron club"
+    folk("dane")         # "huli", for one member of a people
 
-The names come from old folklore only: none from living novels or games, no real people as a monster, and nobody
+The monsters are those of Chinese myth and of xianxia, none of them purely Japanese. The names come from old folklore only: none from living novels or games, no real people as a monster, and nobody
 who is worshipped today as a foe.
 """
 from __future__ import annotations
@@ -17,7 +17,7 @@ from __future__ import annotations
 CREATURES: dict[str, tuple[str, str]] = {
     "bubbly_slime": ("marsh slime", ""),
     "bushwacker": ("greenwood bandit", ""),
-    "orc": ("lesser oni", "a horned brute with an iron club"),
+    "orc": ("horned yaoguai", "a squat brute with one horn and an iron club"),
     "creeping_crud": ("grave mould", ""),
     "creeping_coin": ("coin spirits", "old coins that woke up"),
     "gas_cloud": ("miasma", ""),
@@ -25,28 +25,28 @@ CREATURES: dict[str, tuple[str, str]] = {
     "wererat": ("rat yaoguai", "a beast that learned to take human shape"),
     "shade": ("wandering ghost", ""),
     "medusalizard": ("feiyi", "a winged snake, omen of drought"),
-    "grave_mist": ("enenra", "a yokai made of smoke"),
+    "grave_mist": ("yin mist", "the cold breath of old graves"),
     "gaze_hound": ("tiangou", "a heavenly dog that bites the moon"),
     "spirit": ("hungry ghost", ""),
-    "murphys_ghost": ("noppera-bo", "a ghost without a face"),
+    "murphys_ghost": ("lost-way ghost", "it leads travellers in circles until they drop"),
     "dragon_puppy": ("young jiao", "a hornless water dragon, not yet grown"),
     "were_bear": ("bear yaoguai", "a beast that learned to take human shape"),
     "gargoyle": ("chiwen", "a roof-ridge beast that has left its roof"),
     "nightstalker": ("painted skin", "a ghost wearing a human face"),
     "weretiger": ("tiger yaoguai", "a beast that learned to take human shape"),
     "wyvern": ("teng snake", "a wingless snake that flies on mist"),
-    "bleeb": ("suiko", "a water tiger with the scales of a fish"),
-    "ogre_lord": ("red oni", "a chief of the oni"),
+    "bleeb": ("shuihu", "a water tiger with the scales of a fish"),
+    "ogre_lord": ("mountain demon king", "every bandit peak and every cave bows to one"),
     "gorgon": ("fei", "a plague ox with one eye and the tail of a snake"),
-    "chimera": ("nue", "the head of a monkey, the legs of a tiger, a snake for a tail"),
+    "chimera": ("taotie", "all mouth and hunger, one of the Four Perils"),
     "lifestealer": ("wuchang", "one of the black and white soul takers"),
     "vampire": ("flying jiangshi", "an old hopping corpse that drains qi"),
     "gas_dragon": ("miasma jiao", "a swamp dragon with poisonous breath"),
-    "will_o_wisp": ("onibi", "a ghost fire"),
+    "will_o_wisp": ("ghost fire", "a flame without warmth, seen over graves"),
     "fire_giant": ("kuafu giant", "of the giants who chased the sun"),
     "frost_giant": ("frost rakshasa", "a man-eating demon of the ice"),
     "lesser_demon": ("rakshasa", "a man-eating demon with tusks"),
-    "earth_giant": ("daidarabotchi", "a giant whose footprints are lakes"),
+    "earth_giant": ("longbo giant", "of the giants who fished up the turtles that carried islands"),
     "poison_giant": ("plague rakshasa", "a man-eating demon of the swamps"),
     "dragon_zombie": ("bone dragon", ""),
     "fire_dragon": ("red dragon", "long, whiskered and wingless"),
@@ -54,9 +54,9 @@ CREATURES: dict[str, tuple[str, str]] = {
     "flack": ("hundun", "chaos itself: no face, six legs, four wings"),
     "greater_demon": ("heavenly demon", "a demon that tempts cultivators"),
     "maelific": ("ghost king", ""),
-    "noxious_slime": ("nuppeppo", "a walking lump of dead flesh"),
+    "noxious_slime": ("shirou", "a lump of flesh with eyes that grows back when cut"),
     "picus": ("zhen", "a bird with poisonous feathers"),
-    "seeker": ("kamaitachi", "a weasel with sickle claws"),
+    "seeker": ("yellow weasel", "an old weasel that has learned to bewitch"),
     "hogar": ("boar yaoguai", "a beast that learned to take human shape"),
     "depth_dweller": ("shrimp soldier", "a foot soldier of the Dragon King"),
     "apus": ("yayu", "a swift man-eating beast"),
@@ -75,10 +75,10 @@ CREATURES: dict[str, tuple[str, str]] = {
     "lava_lord": ("lava king", ""),
     "death_lord": ("judge of the dead", "an official of the underworld with brush and ledger"),
     "pixie": ("flower sprite", ""),
-    "satyr": ("satori", "an ape that reads thoughts"),
+    "satyr": ("xingxing", "an ape that knows your name and loves wine"),
     "unicorn": ("qilin", "a gentle, scaled deer with the head of a dragon"),
     "harpy": ("guhuo bird", "a night bird that steals children"),
-    "ogre": ("blue oni", "a horned giant with an iron club"),
+    "ogre": ("blue-faced demon", "a blue face, long fangs and a taste for travellers"),
     "troll": ("shanxiao", "a mountain demon with a painted face"),
     "sasquatch": ("yeren", "a wild man of the forests"),
     "griffon": ("qiongqi", "a winged tiger, one of the Four Perils"),
@@ -92,17 +92,17 @@ CREATURES: dict[str, tuple[str, str]] = {
     "dragon": ("true dragon", "long, antlered, with a pearl under its chin"),
     "merperson": ("jiaoren", "sea folk whose tears are pearls"),
     "sea_serpent": ("sea jiao", ""),
-    "sea_monster": ("umibozu", "a black giant rising from a calm sea"),
+    "sea_monster": ("kun", "a fish so large that nobody knows its length"),
     "cave_dragon": ("earth dragon", "a blind, long-bodied dragon"),
     "zombie": ("jiangshi", "a stiff, hopping corpse with a talisman on its brow"),
     "ghoul": ("wangliang", "a grave robber that eats the dead"),
-    "phase_spider": ("omukade", "a centipede as long as a street"),
-    "dread_widow": ("jorogumo", "a spider that can take a human shape"),
+    "phase_spider": ("flying centipede", "a centipede as long as a street"),
+    "dread_widow": ("spider demoness", "a spider that takes a human shape and weaves silk halls"),
     "hive_tyrant": ("gu queen", "the last survivor of a jar of venomous things"),
     "tomb_mummy": ("armoured jiangshi", "a hopping corpse in burial armour"),
-    "crypt_wraith": ("onryo", "a ghost bound by a grudge"),
+    "crypt_wraith": ("vengeful ghost", "a ghost bound by a grudge"),
     "ancient_lich": ("corpse immortal", "a cultivator who refused to die"),
-    "bugbear": ("amanojaku", "a small, contrary demon"),
+    "bugbear": ("lesser yaoguai", "the foot soldier of every demon king"),
     "cave_troll": ("cave shanxiao", ""),
     "war_troll": ("war shanxiao", ""),
     "stone_troll": ("stone shanxiao", ""),
@@ -121,13 +121,13 @@ CREATURES: dict[str, tuple[str, str]] = {
     "ice_basilisk": ("ice toad", "a toad whose breath freezes"),
     "frost_elemental": ("frost spirit", ""),
     "ice_golem": ("ice warrior", ""),
-    "frost_wraith": ("yuki-onna", "a ghost of the snow"),
+    "frost_wraith": ("snow ghost", "a traveller who froze and still walks"),
     "frost_wyrm": ("frost dragon", "a white, long-bodied dragon"),
     "stone_basilisk": ("bixi", "a dragon tortoise that carries stone tablets"),
     "earth_elemental": ("earth spirit", ""),
     "crystal_golem": ("jade warrior", ""),
-    "storm_harpy": ("crow tengu", "a winged fighter with the head of a crow"),
-    "lightning_lizard": ("raiju", "a beast that rides the lightning"),
+    "storm_harpy": ("thunder hawk", "a hawk that nests in thunderclouds"),
+    "lightning_lizard": ("thunder beast", "a beast that rides the lightning"),
     "wind_elemental": ("wind spirit", ""),
     "thunder_basilisk": ("kui", "a one-legged ox with a voice like thunder"),
     "storm_elemental": ("storm spirit", ""),
@@ -169,10 +169,11 @@ PEOPLES: dict[str, tuple[str, str]] = {
 }
 
 
-def called(species: str) -> str:
-    """The name of a species within a sentence: "lesser oni", "wolf"."""
+def called(species: str, aspect: str = "") -> str:
+    """The name of a species within a sentence: "horned yaoguai", "wolf"; with an aspect "flame horned yaoguai"."""
     found = CREATURES.get(species)
-    return found[0] if found else species.replace("_", " ")
+    name = found[0] if found else species.replace("_", " ")
+    return f"{aspect} {name}" if aspect else name
 
 
 def about(species: str) -> str:

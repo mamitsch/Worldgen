@@ -442,7 +442,7 @@ class LocalMap:
         """A plant or creature with its feet in the middle of the lower edge of its square."""
         n = self.sprite_size
         if hasattr(what, "level"):
-            image = art.creature(what.species, n, bool(what.x & 1))
+            image = art.creature(what.species, n, bool(what.x & 1), what.aspect)
             if image is None:
                 self._draw_creature(screen, what, px, foot - self.zoom // 2)
                 return
@@ -1253,7 +1253,7 @@ class BattleView:
                 ink.fallen(screen, x0 + (k * 0.8 - 0.4) * n * (-1) ** k * 0.7, base + n * 0.05 + k % 3 * 5, n, g.index * 17 + k)
             if mouse and box.collidepoint(mouse):
                 ink.slash(screen, box)
-        image = art.creature(g.species, n)
+        image = art.creature(g.species, n, aspect=g.aspect)
         hovers = g.flying and (g.kind not in ("animal", "giant") or "bat" in g.species)        # birds sit on the ground
         for k, m in enumerate(g.members):
             cx = x0 + k * step
