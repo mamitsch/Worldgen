@@ -8,6 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from worldgen import rpg
+from worldgen.rpg import bags
 
 ATTRIBUTE_NAMES = {"str": "Strength", "int": "Intelligence", "pie": "Piety", "vit": "Vitality", "dex": "Dexterity",
                    "spd": "Speed", "per": "Personality", "kar": "Karma"}
@@ -46,7 +47,7 @@ class Item:
 
 
 # the groups of the pack, in display order: heading, kinds
-GROUPS = (("Weapons and ammunition", ("weapon", "ammo")), ("Armour", ("armor", "shield")), ("Jewellery", ("accessory",)),
+GROUPS = (("Bags", ("bag",)), ("Weapons and ammunition", ("weapon", "ammo")), ("Armour", ("armor", "shield")), ("Jewellery", ("accessory",)),
           ("Potions, scrolls and tools", ("potion", "bomb", "scroll", "wand", "instrument")), ("Supplies", ("supply", "plant")),
           ("Trophies and materials", ("trophy", "material")))
 
@@ -125,6 +126,7 @@ class Character:
     higher_dao: str | None = None   # what element and path have become
     higher_hint: str = ""           # what they can become, or what it does once it is there
     look: tuple = ()                # keys of race, sex and profession, for the picture
+    space: dict = field(default_factory=dict)       # slots of the pack: used, slots, bags, special
 
     @property
     def alive(self) -> bool:
@@ -185,7 +187,7 @@ def view(ch: "rpg.Character", extra: list[Item] | None = None) -> Character:
         ammo, s["skill_points"], s["spell_picks"], s["can_level_up"], tuple(s["roots"]), s["element"], s["path"],
         s["element_waits"], s["path_waits"], h["name"] if h and h["open"] else None,
         "" if not h else f"Dao of {h['name']}: {h['text']}" + ("." if h["open"] else ", once a skill of the path is Legendary."),
-        (s["race"], s["sex"], s["class"]))
+        (s["race"], s["sex"], s["class"]), s["space"])
 
 
 def describe_item(it) -> str:
@@ -212,6 +214,12 @@ def describe_item(it) -> str:
         parts.append("may crumble when used")
     if it.cursed:
         parts.append("cursed: it cannot be taken off")
+    if it.kind == "bag":
+        parts.append(it.description)
+    else:
+        each, stack = bags.slots_each(it), bags.stack_of(it)
+        if each > 1 or stack > 1:
+            parts.append(f"{stack} to a slot" if stack > 1 else f"takes {each} slots")
     if it.value:
         parts.append(f"worth {it.value} gold")
     return (", ".join(parts) or "Nothing special").capitalize() + "."
