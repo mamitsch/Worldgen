@@ -107,6 +107,7 @@ class Game:
         self.revision = 0                                 # bumped when the ground changes, so views redraw
         self._ground: dict[tuple[int, int], Ground] = {}
         self._structures: dict[tuple[int, int], list] = {}
+        self._rings: dict[int, tuple | None] = {}        # site -> the box of its wall and the gates in it
         self.inside = None                               # the service building the party stands in
         self._new_land()
         self.clock.subscribe(lambda c, m: self.sim.advance(m, night=c.is_night, max_ticks=MAX_SIM_MINUTES))
@@ -361,7 +362,29 @@ class Game:
 
     def walkable(self, gx: int, gy: int) -> bool:
         col = self.column(gx, gy)
-        return col is not None and not col[0].water[col[1], col[2]]
+        return col is not None and not col[0].water[col[1], col[2]] and not self.walled(gx, gy)
+
+    def walled(self, gx: int, gy: int) -> bool:
+        """An intact wall of a town stands on the column. Houses and the rubble of ruins let the party through."""
+        st = self.building_at(gx, gy)
+        return st is not None and st.kind == "wall" and not st.ruined
+
+    def gate_ahead(self, site_id: int) -> tuple[int, int, int] | None:
+        """(steps, dx, dy) to the nearest gate of a walled place while the party is outside its wall, else None."""
+        if site_id not in self._rings:
+            sts = self.world.structures(site_id)
+            wall = [st for st in sts if st.kind == "wall" and not st.ruined]
+            self._rings[site_id] = (min(st.x for st in wall), min(st.y for st in wall), max(st.x + st.w for st in wall),
+                                    max(st.y + st.h for st in wall), [st for st in sts if st.kind == "gate"]) if wall else None
+        if self._rings[site_id] is None:
+            return None
+        x0, y0, x1, y1, gates = self._rings[site_id]
+        w = self.cfg.world_voxels_x
+        near = lambda x: self.x + (x - self.x + w // 2) % w - w // 2 if self.cfg.wrap_x else x
+        if near(x0) <= self.x < near(x0) + x1 - x0 and y0 <= self.y < y1:
+            return None
+        ways = [(near(st.x + st.w // 2) - self.x, st.y + st.h // 2 - self.y) for st in gates]
+        return min((max(abs(dx), abs(dy)), dx, dy) for dx, dy in ways)
 
     def plant_at(self, gx: int, gy: int):
         col = self.column(gx, gy)
@@ -920,6 +943,10 @@ class Game:
         if g.water[lx, ly]:
             self.say("Deep water blocks the way.")
             return False
+        if self.walled(nx, ny):
+            gate = self.gate_ahead(self.building_at(nx, ny).site_id)
+            self.say("A wall blocks the way." + (f" The nearest gate is {gate[0]} steps {direction(*gate[1:])}." if gate else ""))
+            return False
         blocker = self.creature_at(nx, ny)
         if blocker is not None:
             if self.hostile(blocker):
@@ -1205,7 +1232,7 @@ class Game:
     @property
     def town_in_reach(self) -> bool:
         gap = self.town_distance()
-        return gap is not None and gap[0] <= TOWN_REACH
+        return gap is not None and gap[0] <= TOWN_REACH and self.gate_ahead(self.town_here().settlement) is None
 
     def shelf(self) -> list[dict]:
         """What the open shop sells. The party pools its gold, so that is what counts as affordable."""
@@ -1222,6 +1249,10 @@ class Game:
         steps, dx, dy = self.town_distance()
         if steps > TOWN_REACH:
             self.say(f"{town.name} is too far away: {steps} steps {direction(dx, dy)}.")
+            return
+        gate = self.gate_ahead(town.settlement)
+        if gate is not None:
+            self.say(f"{town.name} lies behind its wall. The nearest gate is {gate[0]} steps {direction(*gate[1:])}.")
             return
         self.town, self.town_service, self.town_selling = town, "inn" if town.inn else town.shops[0].id, False
         self.book.visit(town)
