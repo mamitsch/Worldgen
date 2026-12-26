@@ -1615,9 +1615,10 @@ class App:
         rh = 22
         fit = max(1, (area.bottom - yy - 8) // rh)
         self.shop_scroll = max(0, min(getattr(self, "shop_scroll", 0), len(rows) - fit))
+        dear = max([54] + [self.fonts["body"].size(f"{r['price']} g")[0] + 14 for r in rows if not g.town_selling])      # width of the prices
         for r in rows[self.shop_scroll:self.shop_scroll + fit]:
             row = pygame.Rect(x2, yy, w2, rh - 1)
-            self.list_row(row, False, lambda _pos, key=r["key"]: g.trade(key))
+            self.list_row(row, False, lambda _pos, r=r: self.ask_bag(r) if r["kind"] == "bag" and not g.town_selling else g.trade(r["key"]))
             if self.retro:
                 self.icon(art.item(r["key"], r["kind"], r["name"], 20), row.x + 4, row.y)
                 row = pygame.Rect(row.x + 24, row.y, row.w - 24, row.h)
@@ -1628,12 +1629,20 @@ class App:
             else:
                 ok = r["affordable"] and r["usable"]
                 name = r["name"] + (f" x{r['pieces']}" if r["pieces"] > 1 else "") + (" (used)" if r["second_hand"] else "")
-                self.text(name, (row.x + 6, row.y + 2), "body", TEXT if ok else DIM, max_width=w2 - 190)
-                self.text(r["kind"] if r["usable"] else "cannot use", (row.right - 110, row.y + 2), "small", DIM, "right")
-                self.text(f"{r['stock']} left", (row.right - 60, row.y + 4), "small", DIM, "right")
+                self.text(name, (row.x + 6, row.y + 2), "body", TEXT if ok else DIM, max_width=w2 - 136 - dear)
+                self.text(r["kind"] if r["usable"] else "cannot use", (row.right - 56 - dear, row.y + 2), "small", DIM, "right")
+                self.text(f"{r['stock']} left", (row.right - 6 - dear, row.y + 4), "small", DIM, "right")
                 self.text(f"{r['price']} g", (row.right - 6, row.y + 2), "body", ACCENT if r["affordable"] else (150, 70, 60),
                           "right")
             yy += rh
+
+    def ask_bag(self, row: dict) -> None:
+        """A bag costs a fortune: say what it does before the gold is gone."""
+        g, it = self.game, rpg.ITEM_BY_KEY[row["key"]]
+        used = len(g.character.space["bags"])
+        self.ask(f"Buy the {it.name}?", f"{it.description[:1].upper()}{it.description[1:]}. It costs {row['price']} gold, the party has {g.party_gold()}. "
+                 f"{g.character.name} uses {used} of {g.character.space['bags_most']} bags.",
+                 [("Buy it", pygame.K_RETURN, lambda: g.trade(it.key)), ("Not now", pygame.K_ESCAPE, None)])
 
     def open_service(self, key: str) -> None:
         self.shop_scroll = 0

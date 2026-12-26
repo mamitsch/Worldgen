@@ -1779,3 +1779,20 @@ def test_poison_wears_off_while_the_party_waits(game):
     for _ in range(4):
         game.wait()
     assert not m.has("poisoned") and any("poison has left" in line for line in game.log)
+
+
+def test_a_bag_is_bought_only_after_a_question(game):
+    pygame, app = _window(game, "Inventory")
+    game.open_town()
+    game.town_service = next(s.id for s in game.town.shops if s.kind == "general")
+    m = game.member
+    m.gold = 50_000
+    row = next(r for r in game.shelf() if r["key"] == "small_ore_bag")
+    app.ask_bag(row)
+    app.draw()
+    _key(pygame, app, pygame.K_ESCAPE)
+    assert m.gold == 50_000 and not m.space.special
+    app.ask_bag(row)
+    app.draw()
+    _key(pygame, app, pygame.K_RETURN)
+    assert m.gold == 50_000 - row["price"] and m.space.special == (("ore", 0, 15),)
