@@ -17,8 +17,8 @@ ATTRIBUTES = tuple(ATTRIBUTE_NAMES[k] for k in rpg.ATTRIBUTES)
 REALMS = tuple(r.capitalize() for r in rpg.REALMS)
 SKILL_CATEGORIES = ("Weaponry", "Physical", "Academic", "Personal", "Craft")
 EQUIP_SLOTS = ("Weapon", "Offhand", "Head", "Torso", "Legs", "Hands", "Feet", "Cloak", "Accessory", "Accessory2")
-DEFAULT_PARTY = [("Thorgrim", "dwarf", "fighter"), ("Sylwen", "elf", "ranger"), ("Skrit", "rattkin", "thief"),
-                 ("Oomra", "mook", "psionic"), ("Lirael", "faerie", "mage"), ("Aldous", "human", "priest")]
+DEFAULT_PARTY = [("Thorgrim", "dwarf", "fighter"), ("Sylwen", "elf", "ranger"), ("Skrit", "half_yao:fox", "thief"),
+                 ("Oomra", "yao:crow", "psionic"), ("Lirael", "half_elf", "mage"), ("Aldous", "human", "priest")]
 
 
 MOD_NAMES = {"spell_power": "spell damage and healing in percent"}
@@ -49,7 +49,7 @@ class Item:
 
 # the groups of the pack, in display order: heading, kinds
 GROUPS = (("Pouches", ("bag",)), ("Weapons and ammunition", ("weapon", "ammo")), ("Armour", ("armor", "shield")), ("Jewellery", ("accessory",)),
-          ("Pills, talismans and tools", ("potion", "bomb", "scroll", "wand", "instrument")), ("Supplies", ("supply", "plant")),
+          ("Pills, talismans and tools", ("potion", "bomb", "scroll", "wand", "instrument", "treasure")), ("Supplies", ("supply", "plant")),
           ("Trophies and materials", ("trophy", "material")))
 
 
@@ -119,7 +119,7 @@ class Character:
     skill_points: int = 0
     spell_picks: int = 0
     can_level_up: bool = False
-    roots: tuple = ()               # names of the strong and the weak root
+    roots: tuple = ()               # names of the strong root ("" for humans) and the weak ones
     element: str | None = None      # the elementary Dao
     path: str | None = None
     element_waits: bool = False     # may be chosen now, on the level-up screen
@@ -128,6 +128,13 @@ class Character:
     higher_hint: str = ""           # what they can become, or what it does once it is there
     look: tuple = ()                # keys of race, sex and profession, for the picture
     space: dict = field(default_factory=dict)       # slots of the pack: used, slots, bags, special
+    closed: tuple = ()              # elements the blood closes
+    body: tuple = ()                # (what, words) on ancestry or bloodline, body techniques and sight
+    body_short: str = ""            # the same in a few words
+    body_options: tuple = ()        # what the next step of the body can be: {"key", "name", "text"}
+    body_level: int = 0             # level and price of that step
+    body_price: int = 0
+    body_obstacle: str | None = "no step left"      # what keeps it shut; None: it can be taken now
 
     @property
     def alive(self) -> bool:
@@ -136,7 +143,7 @@ class Character:
     @property
     def owes_choices(self) -> bool:
         """A level is waiting, a new skill tier can be opened or a spell chosen."""
-        return self.alive and (self.can_level_up or self.spell_picks > 0 or self.element_waits
+        return self.alive and (self.can_level_up or self.spell_picks > 0 or self.element_waits or self.body_obstacle is None
                                or any(s.trainable and (s.obstacle is None or s.branch_options) for s in self.skills))
 
     @property
@@ -145,8 +152,9 @@ class Character:
         return self.owes_choices or (self.alive and self.skill_points > 0)
 
 
-def view(ch: "rpg.Character", extra: list[Item] | None = None) -> Character:
-    """What the sheets show of one rules character. ``extra``: party things the rules do not track."""
+def view(ch: "rpg.Character", extra: list[Item] | None = None, party=None) -> Character:
+    """What the sheets show of one rules character. ``extra``: party things the rules do not track.
+    ``party``: all members, whose packs may hold what the next step of the body needs."""
     s = ch.sheet()
     stuff = [i for i in s["inventory"] if i["kind"] == "material"]             # one row for all of them
     worn = {k.capitalize(): rpg.ITEM_BY_KEY[v].name for k, v in s["equipment"].items() if v}
@@ -172,7 +180,7 @@ def view(ch: "rpg.Character", extra: list[Item] | None = None) -> Character:
         it.loaded = it.loaded or bool(shot and it.kind == "ammo" and it.key == shot["key"])
     h = s["higher_dao"]
     ammo = "" if not shot else f"{shot['name']} x{shot['count']}" if shot["name"] else "no ammunition"
-    return Character(
+    out = Character(
         s["name"], folk(s["race"]).title(), s["class_name"], s["level"], s["hp"], s["hp_max"], s["stamina"],
         s["stamina_max"], s["xp"], s["xp_next"], s["armor_class"], s["gold"], s["load"], s["carrying_capacity"],
         {ATTRIBUTE_NAMES[k]: v for k, v in s["attributes"].items()},
@@ -189,6 +197,29 @@ def view(ch: "rpg.Character", extra: list[Item] | None = None) -> Character:
         s["element_waits"], s["path_waits"], h["name"] if h and h["open"] else None,
         "" if not h else f"Dao of {h['name']}: {h['text']}" + ("." if h["open"] else ", once a skill of the path is Legendary."),
         (s["race"], s["sex"], s["class"]), s["space"])
+    out.closed, out.body = tuple(s["closed"]), _body_words(s)
+    out.body_short = ", ".join(([f"{s['blood']['name']} {s['blood']['stage']}"] if s["blood"] else [])
+                               + [f"{t['name']} {t['depth']}" for t in s["techniques"]])
+    out.body_options, out.body_price, out.body_level = tuple(s["body_options"]), s["body_price"], s["body_level"]
+    out.body_obstacle = ch.body_obstacle(party)
+    if (blood := s["blood"]) and blood["line"]:
+        out.look = (f"{s['race']}:{blood['key']}" if s["race"] != "human" else "human", *out.look[1:])
+        if s["race"] != "human":
+            out.race = blood["name"] + " " + out.race
+    return out
+
+
+SIGHT_WORDS = {"day": "by daylight", "night": "by moonlight too", "dark": "in total darkness too"}
+
+
+def _body_words(s: dict) -> tuple:
+    if not s["blood"] and not s["techniques"]:
+        return ()                                       # made before there were bloodlines
+    out = []
+    if (b := s["blood"]):
+        out.append(("Bloodline" if b["line"] else "Ancestry", f"{b['name']}, {b['stage']}: {b['text']}"))
+    out += [("Technique", f"{t['name']}, depth {t['depth']}: {t['text']}") for t in s["techniques"]]
+    return (*out, ("Sees", SIGHT_WORDS[s["sight"]]))
 
 
 def describe_item(it) -> str:
@@ -211,6 +242,8 @@ def describe_item(it) -> str:
         parts.append(f"releases {rpg.SPELL_BY_KEY[it.spell].name} at power {it.power}")
     if it.effect == "mana":
         parts.append(f"restores {4 * it.power} spell points in every realm")
+    if it.kind == "treasure":
+        parts.append(it.description)
     if it.breaks:
         parts.append("may crumble when used")
     if it.cursed:

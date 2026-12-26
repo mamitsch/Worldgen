@@ -4,6 +4,9 @@ The peoples themselves (habitats, culture, history) live in
 ``worldgen.data.races``; this table adds what a *character* of that people
 starts with. Every civilised race there has a profile here, keyed the same.
 
+New characters are of one of the peoples of ``lineage.PEOPLE``, measured against a human. The profiles below are those
+of the older peoples, for characters of saved games and for whoever is made of them on purpose.
+
 The eleven playable Wizardry VI/VII races carry the base attributes and the
 resistances of those games, after Stephen S. Lee's Wizardry VI FAQ (which
 draws on the Cosmic Forge editor). The games know twelve kinds of resistance;
@@ -16,7 +19,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from ..data.races import RACE_BY_KEY, RACES, RETIRED
+from ..data.races import RACE_BY_KEY
+from .lineage import PEOPLE
 from .rules import ATTRIBUTES, REALMS
 
 
@@ -89,12 +93,17 @@ PROFILES: list[RaceProfile] = [
     _p("rapax", 13, 8, 7, 13, 9, 9, 3, {"fire": 30, "water": -15, "mental": 5}, size="large",
        abilities=("natural_weapons",)),
 ]
-PROFILE_BY_KEY = {p.key: p for p in PROFILES}
-PLAYABLE = tuple(r.key for r in RACES if r.civilized and r.key in PROFILE_BY_KEY and r.key not in RETIRED)
+# characters of saved games from before the bloodlines keep the profiles above, whatever their people is now
+OLD_PROFILES = {p.key: p for p in PROFILES}
+_HUMAN = dict(zip(ATTRIBUTES, (9, 8, 8, 9, 9, 8, 8)))
+PROFILE_BY_KEY = {**OLD_PROFILES,
+                  **{k: RaceProfile(k, {a: v + p.attributes.get(a, 0) for a, v in _HUMAN.items()}, {r: 0 for r in REALMS})
+                     for k, p in PEOPLE.items()}}
+PLAYABLE = tuple(PEOPLE)            # what a new character can be; the others live in the world
 
 
-def profile(race: str) -> RaceProfile:
+def profile(race: str, old: bool = False) -> RaceProfile:
     try:
-        return PROFILE_BY_KEY[race]
+        return (OLD_PROFILES if old else PROFILE_BY_KEY)[race]
     except KeyError:
         raise KeyError(f"no character profile for race {race!r}; playable: {', '.join(PLAYABLE)}") from None

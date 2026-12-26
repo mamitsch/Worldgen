@@ -27,11 +27,12 @@ from ..data.reagents import MATERIALS
 from ..data.trophies import build as build_trophies
 from . import bags
 from . import rules as R
+from .lineage import BLOODLINES, TREASURE_LEVEL
 from .monsters import guess_size
 from .rules import Dice
 
 SLOTS = ("weapon", "offhand", "head", "torso", "legs", "hands", "feet", "cloak", "accessory", "accessory2")
-KINDS = ("weapon", "armor", "shield", "ammo", "accessory", "potion", "bomb", "scroll", "wand", "instrument", "trophy", "material", "supply", "bag", "misc")
+KINDS = ("weapon", "armor", "shield", "ammo", "accessory", "potion", "bomb", "scroll", "wand", "instrument", "trophy", "material", "supply", "bag", "treasure", "misc")
 AMMO_FAMILIES = ("arrow", "bolt", "stone", "shot")
 # item level by price, for items that do not state one
 _LEVEL_BY_VALUE = ((40, 1), (100, 2), (200, 3), (350, 4), (600, 6), (1000, 8), (1800, 10), (3500, 12),
@@ -82,7 +83,7 @@ class Item:
     bonus: int = 0                  # enchantment: +5 % to hit and +1 damage, or +1 armour class, per point
     mods: tuple = ()                # (("str", 1), ("resist_fire", 20), ("resist_all", 5), ("regen", 1)) while worn
     cursed: bool = False            # cannot be taken off until the curse is lifted
-    effect: str | None = None       # use effect that is not a spell: "mana" restores 4 * power points per realm
+    effect: str | None = None       # use effect that is not a spell: "mana" restores 4 * power points per realm, "blood:fox" gives a bloodline
     trade: str | None = None        # trophies and materials: the kind of shop that deals in it besides the general store
     breaks: int = 0                 # percent chance that a reusable item crumbles when used
     level: int = 0                  # 1..20, made gear up to 50: how deep into the game it belongs; 0 = from the price
@@ -112,6 +113,10 @@ class Item:
         return bool(self.spell or self.effect)
 
     @property
+    def usable_in_battle(self) -> bool:
+        return self.usable and self.kind != "treasure"
+
+    @property
     def use_target(self) -> str:
         """Whom a use falls on: a spell target word ("ally", "group", ...), "" if not usable."""
         if self.spell:
@@ -127,6 +132,7 @@ class Item:
         return sum(v for k, v in self.mods if k == key)
 
     def usable_by(self, cls, race_profile=None) -> bool:
+        """``race_profile``: a character or the profile of a people, anything with ``abilities``."""
         if self.classes is not None and cls.key not in self.classes:
             return False
         if self.kind == "weapon":
@@ -413,6 +419,10 @@ ITEMS += [Item(m.key, m.name, "material", None, m.weight, m.value, level=m.level
 # --- supplies: one portion is what one sleeper needs for a night outside, see ``play/supplies.py``
 ITEMS.append(Item("supplies", "Supplies", "supply", None, 5, 2, bundle=6, level=1,
                   description="food, firewood and salve for one member of the party and one night outside an inn"))
+# --- heart blood: gives a human of ``lineage.TREASURE_LEVEL`` a bloodline; only the greatest bosses leave it
+ITEMS += [Item(f"heart_blood_{b.key}", f"Heart Blood of the {b.name}", "treasure", None, 0.5, 9000, effect="blood:" + b.key, consumable=True,
+               level=45, trade="magic", description=f"gives a human of level {TREASURE_LEVEL} the {b.name} bloodline")
+          for b in BLOODLINES]
 # --- spatial bags: more room in the pack, for a lot of gold
 ITEMS += bags.catalogue(Item)
 LISTED = {i.key: i for i in ITEMS}

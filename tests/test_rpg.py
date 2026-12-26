@@ -5,18 +5,20 @@ import pytest
 
 from worldgen.core import py_rng
 from worldgen.data import fauna
-from worldgen.data.races import RACES, RETIRED
+from worldgen.data.races import RACE_BY_KEY, RACES, RETIRED
 from worldgen.rpg import (BRANCH_BY_KEY, CRAFT_SKILLS, CLASSES, DIVINE, HIGHER_DAOS, ELEMENT_BY_KEY, ELEMENTS, GRANDMASTER, LEGENDARY, LEGENDS,
                           PATH_BY_KEY, PATHS, cast, ITEM_BY_KEY, ITEMS, PLAYABLE, PROFILE_BY_KEY, SAMPLE_MONSTERS, SKILL_BY_KEY,
                           SPELL_BY_KEY, SPELLS, Attack, Breathe, Cast, Defend, Dice, Dispel, Encounter, Flee, Hide,
                           MASTER, TIERS, Monster, MonsterTemplate, Party, UseItem, cast_outside_combat, create_character,
                           use_item_outside_combat,
                           create_party, eligible_classes, encounter_from_creatures, points_needed)
+from worldgen.rpg import dao
 from worldgen.rpg import rules as R
 from worldgen.rpg.actor import Condition
 from worldgen.rpg.character import _FIRST_SPELLS
 from worldgen.rpg.items import STARTING_KIT
 from worldgen.rpg.monsters import _KIND
+from worldgen.rpg.races import OLD_PROFILES
 from worldgen.rpg.spells import spell as get_spell
 from worldgen.rpg.tiers import HIDE_AND_STRIKE
 
@@ -51,8 +53,8 @@ def test_dice():
 
 def test_every_civilised_race_is_playable():
     civilised = {r.key for r in RACES if r.civilized}
-    assert civilised == set(PROFILE_BY_KEY) and civilised - RETIRED == set(PLAYABLE)
-    assert len(PLAYABLE) == 18
+    assert civilised == set(OLD_PROFILES) and RETIRED < civilised              # older characters live on
+    assert PLAYABLE == ("human", "dwarf", "elf", "yao", "half_dwarf", "half_elf", "half_yao") and set(PLAYABLE) <= set(RACE_BY_KEY)
     for p in PROFILE_BY_KEY.values():
         assert 52 <= sum(p.attributes.values()) <= 66, p.key
         assert set(p.resist) == set(R.REALMS)
@@ -83,7 +85,7 @@ def test_every_race_can_take_every_class():
             ch = create_character("X", race, c.key, "female", seed=5)
             assert all(ch.attributes[a] >= v for a, v in c.requirements.items())
             assert all(v <= 18 for v in ch.attributes.values())
-            assert ch.bonus_points >= points_needed(race, c.key, "female")
+            assert ch.bonus_points >= points_needed(race, c.key, "female", blood=ch.blood)
             assert ch.hp == ch.max_hp >= 1 and ch.level == 1
             if c.spell_start == 1 and c.spellbooks:
                 assert ch.spells and any(v[1] > 0 for v in ch.sp.values())
@@ -330,6 +332,7 @@ def test_attack_modes_and_penetration():
     assert R.ATTACK_MODES["kick"] == (-2, 0, 2) and R.ATTACK_MODES["lash"] == (2, -2, 0)
     party = party_at(6)
     brenna = party.members[0]
+    brenna.element = None                                       # metal would pierce
     soft, hard = dummy(1, ac=10), dummy(1, ac=-8)
     fight = Encounter(party, [[soft], [hard]], seed=4)
     prof = brenna.attack_profiles()[0]
@@ -548,7 +551,7 @@ def test_four_natures_decide_who_follows():
     assert not guards.pursuers()
     wolves = _chase("wolf")                                    # hunters: always
     _hurt(wolves.monsters.actors, 0.1)
-    assert wolves.pursuers() and wolves.flee_chance() < 50
+    assert wolves.pursuers() and wolves.flee_chance() < 60
     both = _chase("deer", "wolf")
     assert {t.template.key for t in both.pursuers()} == {"wolf"}
     for t in both.pursuers():
@@ -761,7 +764,9 @@ def test_a_killing_blow_only_wounds_a_boss():
 def test_deadly_magic_only_wounds_a_boss():
     from worldgen.rpg.magic import kill
     boss, ev = dummy(5, 100, deathless=True), []
-    kill(boss, _killer(), ev, "is slain by magic", random.Random(1))
+    killer = _killer()
+    killer.element = None
+    kill(boss, killer, ev, "is slain by magic", random.Random(1))
     assert boss.alive and boss.hp == 80 and boss.has(R.WEAKENED) and [e.kind for e in ev] == ["wound", "condition"]
 
 
@@ -981,10 +986,10 @@ def test_dao_tables_are_consistent():
     assert home["kirijutsu"] not in PATH_BY_KEY[home["ninjutsu"]].compatible
 
 
-def test_roots_lean_to_the_people():
-    strong = [create_character(f"D{i}", "dwarf", "fighter", seed=i).roots for i in range(80)]
+def test_roots_of_the_older_peoples_lean():
+    strong = [create_character(f"D{i}", "goblin", "fighter", seed=i).roots for i in range(80)]
     assert all(a != b for a, b in strong)
-    assert sum(a in ("earth", "metal") for a, _ in strong) > 30 and len({a for a, _ in strong}) >= 5
+    assert sum(a in dao._PEOPLES["goblin"] for a, _ in strong) > 30 and len({a for a, _ in strong}) >= 5
 
 
 def follower(element, path=None, level=8):

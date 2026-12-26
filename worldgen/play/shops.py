@@ -243,7 +243,7 @@ class Shop:
 
     def carries(self, it) -> bool:
         """Whether this shop would ever put the item on its shelf."""
-        if getattr(it, "cursed", False) or it.kind == "trophy" or it.value <= 0 or item_level(it) > MAX_ITEM_LEVEL[self.tier]:
+        if getattr(it, "cursed", False) or it.kind in ("trophy", "treasure") or it.value <= 0 or item_level(it) > MAX_ITEM_LEVEL[self.tier]:
             return False
         if shop_kind_of(it) == self.kind:
             return True

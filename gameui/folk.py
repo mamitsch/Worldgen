@@ -169,6 +169,10 @@ def _head(b: Beast, x: float, y: float, r: float, skin: tuple, kind="human", ear
             b.part(skin), b.limb([(x + r * 0.7, y), (x + r * 1.9, y - r * 0.35)], r * 0.40, r * 0.04), b.limb([(x - r * 0.7, y), (x - r * 1.7, y - r * 0.25)], r * 0.34, r * 0.04)
         elif ears == "ox":
             b.part(skin), b.limb([(x + r * 0.7, y - r * 0.1), (x + r * 1.55, y + r * 0.15)], r * 0.20, r * 0.16), b.limb([(x - r * 0.7, y - r * 0.1), (x - r * 1.45, y + r * 0.15)], r * 0.18, r * 0.14)
+        elif ears in ("point", "round"):                   # of a half-Yao, high in the hair
+            b.part(hair or skin)
+            for s in (0.72, -0.62):
+                b.limb([(x + r * s * 0.8, y - r * 0.72), (x + r * s * 1.12, y - r * (1.75 if ears == "point" else 1.18))], r * (0.36 if ears == "point" else 0.34), r * (0.05 if ears == "point" else 0.28))
         b.part(skin, None, fur)
         b.limb([(x, y - r * 0.08), (x - r * 0.04, y + r * 0.36)], r * 0.92, r * 0.66)
         if cheek is not None:
@@ -283,6 +287,10 @@ def _hat(b: Beast, kind: str | None, x: float, y: float, r: float, colour: tuple
     elif kind == "petals":
         for q in (-1.0, -0.5, 0.05, 0.6, 1.1):
             _inlay(b, [(x + r * q * 0.6, top + r * 0.25), (x + r * q * 1.25, top - r * (0.85 - abs(q) * 0.35))], 0.12, 0.03, (240, 200, 210))
+    elif kind == "sun":                                    # the disc a golden crow carries through the sky
+        b.top.append(([(x + r * 0.15, top - r * 0.75)], r * 0.62, r * 0.62, SUMI, 255)), b.top.append(([(x + r * 0.15, top - r * 0.75)], r * 0.52, r * 0.52, (240, 196, 112), 255))
+    elif kind == "spot":                                   # the red crown of a crane
+        b.top.append(([(x - r * 0.25, y - r * 0.82), (x + r * 0.45, y - r * 0.80)], r * 0.34, r * 0.30, (196, 84, 72), 255))
     elif kind == "leaf":
         b.line([(x, top), (x + 0.01, top - r * 0.6)], 0.022, 0.018), _inlay(b, [(x + 0.01, top - r * 0.55), (x + r * 0.7, top - r * 0.95)], 0.10, 0.014, (176, 204, 150))
     elif kind == "charm":                                  # the talisman that holds a jiangshi
@@ -477,6 +485,34 @@ PEOPLES: dict[str, dict] = {
     "trynnie": dict(legs=0.30, trunk=0.36, skull=0.22, big=0.85, skin=(204, 226, 178), cheek=(236, 184, 170), eyes="holes", hat="leaf", crowned=True),                                                                    # Kodama
     "rapax": dict(skin=(198, 118, 100), hair=INKY, style="wild", horns="two", tusks=True, fierce=True, big=1.28, skull=0.18, legs=0.50, trunk=0.58, tall=1.85),                                   # Oni
 }
+
+# the Yao of each bloodline: five live on in the courts of older peoples, the others are their own
+_RED, _GOLD = (206, 120, 92), (232, 196, 120)
+PEOPLES |= {
+    "yao:dragon": PEOPLES["dracon"], "yao:fox": PEOPLES["dane"], "yao:wolf": PEOPLES["rawulf"], "yao:peng": PEOPLES["helazoid"],
+    "yao:tiger": dict(skin=(228, 164, 98), **_FUR, ears="round", snout=0.04, nose=0.075, stripes=5, tails=1, tail=(0.045, 0.05, 0.035), big=1.12, skull=0.18, fierce=True),
+    "yao:phoenix": dict(skin=(250, 226, 196), hair=_RED, style="flame", wings="feather", wing=(226, 140, 104), tails=3, tail=(0.03, 0.05, 0.012), tail_colour=_GOLD, big=0.92),
+    "yao:tortoise": dict(legs=0.38, trunk=0.52, big=1.18, skull=0.17, skin=(172, 192, 158), hair=(232, 232, 224), beard=(236, 236, 228), shell=(128, 126, 98)),
+    "yao:qilin": dict(skin=(214, 206, 158), hair=(120, 158, 150), style="wild", ears="ox", horns="one", tails=1, tail=(0.035, 0.03, 0.05), tail_colour=(120, 158, 150), big=1.08),
+    "yao:crow": dict(skin=(92, 88, 100), muzzle="beak", snout=0.15, bill=_GOLD, wings="feather", wing=(84, 80, 94), crowned=True, hat="sun"),
+    "yao:serpent": dict(skin=(196, 214, 186), hair=(74, 98, 88), style="long", tails=1, tail=(0.11, 0.075, 0.010), tail_colour=(134, 168, 130), big=0.88, legs=0.54, fierce=True),
+    "yao:ape": dict(legs=0.42, trunk=0.54, skin=(168, 124, 88), **_FUR, ears="round", snout=0.02, nose=0.05, mask=(240, 208, 178), tails=1, tail=(0.03, 0.03, 0.025), fur=0.05, big=1.12, skull=0.17),
+    "yao:crane": dict(skin=(248, 246, 240), muzzle="beak", snout=0.22, bill=(120, 118, 124), wings="feather", wing=(250, 248, 242), legs=0.58, big=0.86, skull=0.135, crowned=True, hat="spot"),
+}
+PEOPLES |= {"half_dwarf": dict(legs=0.42, trunk=0.51, big=1.08, skull=0.17, skin=(236, 202, 174), hair=(136, 88, 64), men=dict(beard=(140, 92, 68)), tall=1.75),
+            "half_elf": dict(skin=(242, 220, 196), hair=(160, 122, 86), ears="long", style="tail", big=0.96, legs=0.54, tall=1.77)}
+# a human with a trace of the beast
+PEOPLES |= {f"half_yao:{k}": {**dict(hair=INKY), **look} for k, look in {
+    "dragon": dict(hair=(96, 120, 136), horns="nubs", tails=1, tail=(0.06, 0.04, 0.012), tail_colour=(156, 190, 188)),
+    "phoenix": dict(hair=_RED, style="wild"), "tiger": dict(hair=(214, 146, 84), ears="round", tails=1, tail=(0.035, 0.04, 0.03), tail_colour=(228, 164, 98)),
+    "tortoise": dict(hair=(96, 116, 92), shell=(128, 126, 98)), "qilin": dict(hair=(120, 158, 150), horns="one"),
+    "peng": dict(hair=(150, 172, 192), style="flame"),
+    "fox": dict(hair=(206, 128, 78), ears="point", tails=1, tail=(0.04, 0.10, 0.03), tail_colour=(226, 158, 104)),
+    "crow": dict(hair=(70, 66, 80), style="wild", crowned=True, hat="sun"), "wolf": dict(hair=(168, 166, 170), ears="point", tails=1, tail=(0.04, 0.09, 0.03), tail_colour=(206, 204, 202)),
+    "serpent": dict(skin=(214, 220, 196), hair=(74, 98, 88), style="long", tails=1, tail=(0.07, 0.05, 0.010), tail_colour=(134, 168, 130)),
+    "ape": dict(hair=(150, 104, 70), style="wild", tails=1, tail=(0.03, 0.03, 0.025), tail_colour=(168, 124, 88)),
+    "crane": dict(hair=(240, 238, 232), style="tail", crowned=True, hat="spot")}.items()}
+PEOPLES["yao"], PEOPLES["half_yao"] = PEOPLES["yao:dragon"], PEOPLES["half_yao:fox"]
 
 TRADES: dict[str, dict] = {
     "fighter": dict(dress="armour", coat=(168, 174, 184), trim=(150, 100, 84), pauldrons=(178, 184, 194), weapon="sword", shield=(196, 160, 116)), "mage": dict(dress="robe", coat=(128, 146, 182), trim=(236, 220, 170), weapon="talisman", hat="tall"),

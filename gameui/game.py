@@ -182,7 +182,7 @@ class Game:
         self.active = max(0, min(self.active, len(members) - 1))
         if self.creation is None:
             self.piles.collect(self.rpg, self.spot)
-        self.party = [view(m, self._forage_items() if i == self.active else None) for i, m in enumerate(members)]
+        self.party = [view(m, self._forage_items() if i == self.active else None, members) for i, m in enumerate(members)]
 
     @property
     def spot(self) -> tuple:
@@ -997,6 +997,16 @@ class Game:
                     m.train(skill, 1)
             except ValueError as err:
                 self.say(str(err).capitalize() + ".")
+            self.refresh()
+
+    def train_body(self, key: str) -> None:
+        """Take the next step of the body: the blood of the active member, or a technique."""
+        m = self.member
+        if self.levelup is not None:
+            try:
+                self.say(f"{m.name} breaks through. {m.train_body(key, self.rpg.members)}.")
+            except ValueError as err:
+                self.say(_sentence(err))
             self.refresh()
 
     def choose_branch(self, key: str) -> None:
@@ -1908,6 +1918,8 @@ class Game:
                         for n, p in enumerate(self.rpg.members)}
                 casters = [p for p in alive if pool[id(p)][1] > 0]
                 to = m if m in casters else min(casters, key=lambda p: pool[id(p)][0] / pool[id(p)][1], default=m)
+            elif item.kind == "treasure":                       # the bearer decides by carrying it
+                to = m
             else:
                 to = min(alive, key=lambda p: p.hp / max(1, p.max_hp), default=m)
             if self.delve is not None:

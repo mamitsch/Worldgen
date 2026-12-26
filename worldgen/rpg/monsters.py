@@ -63,7 +63,7 @@ _DEFAULT_KIND = dict(attacks=("bite",))
 # balance of derived stat blocks (tuned by simulation, see tests/test_rpg.py)
 BREATH_FROM = 8            # level from which dragons, and loners of some aspects, breathe
 HP_BASE, HP_PER_LEVEL = 5.0, 7.0
-DMG_BASE, DMG_PER_LEVEL = 1.2, 1.7
+DMG_BASE, DMG_PER_LEVEL = 1.2, 1.9
 TOUGH_PACK, TOUGH_MIN, TOUGH_MAX, TOUGH_DMG_MAX = 2.5, 0.7, 2.5, 1.6
 XP_SHARE = 0.155           # of the experience a fighter needs for the next level, per ordinary monster
 XP_EARLY = 0.18            # the same for monsters of level 1 and 2, whose packs are small

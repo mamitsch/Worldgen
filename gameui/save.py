@@ -146,6 +146,8 @@ def _character(ch) -> dict:
 def _revive_character(d: dict):
     d = {k: _unpack(v) for k, v in d.items()}
     ch = rpg.Character(d["name"], d["race"], d["cls_key"], d["sex"])
+    if "blood" not in d:                    # from before the bloodlines: the character stays as it was
+        ch.old_people, ch.blood, ch.blood_stage, ch.techniques = True, None, 0, {}
     vars(ch).update(d)
     ch.adopt_families()
     return ch

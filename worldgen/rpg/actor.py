@@ -109,6 +109,14 @@ class Actor:
         """Bonus of the elementary Dao, see ``dao``."""
         return 0
 
+    def gift(self, key: str) -> int:
+        """Stage (1 to 3) of the gift of an ancestry or bloodline, 0 without it, see ``lineage``."""
+        return 0
+
+    def body_mod(self, key: str) -> int:
+        """What blood and body techniques add, see ``lineage``."""
+        return 0
+
     def legend(self, skill: str) -> int:
         """0, or 1 for Legendary and 2 for Divine, see ``legends``."""
         return 0

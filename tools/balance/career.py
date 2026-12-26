@@ -37,6 +37,7 @@ from worldgen.play.waystones import WAYSTONE_RULES
 from worldgen.quests import BOARD_KINDS, QUEST_RULES, QuestBook
 from worldgen.rpg import bags, crafts, forge, loot
 from worldgen.rpg.items import ITEM_BY_KEY, ITEMS
+from worldgen.rpg.lineage import ANCESTOR
 from worldgen.rpg.magic import cast_outside_combat
 from worldgen.stages.fauna import pack_heads
 
@@ -370,6 +371,11 @@ class Career:
                 craft = {*m.cls.primary, *m.cls.spellbooks}
                 m.choose_path(max(m.path_options(), key=lambda p: (sum(s in craft for s in p.skills),
                                                                    sum(m.cls.may_learn(s) for s in p.skills))).key)
+            if m.seeks_ancestor and self.level >= 40:
+                m.insights.add(ANCESTOR)
+            while m.body_obstacle(self.P) is None:
+                options = [o["key"] for o in m.body_options()]
+                m.train_body(next((k for k in options if k in m.techniques), options[0]), self.P)
             for s in list(m.skills):
                 if m.tier_obstacle(s) == "needs a trial":
                     m.insights.add(f"{m.next_tier(s).key}:{s}")
