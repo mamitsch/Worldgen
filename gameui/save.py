@@ -171,7 +171,7 @@ def to_dict(game: Game) -> dict:
             "game": {k: getattr(game, k) for k in _PLAIN}, "gathered": sorted(game.gathered), "mined": sorted(game.mined),
             "services": game.book.to_dict(), "sim": game.sim.state(), "frontier": game.frontier.to_dict(),
             "stones": game.stones.to_dict(), "keeps": game.keeps.to_dict(), "dungeons": game.dungeons.to_dict(),
-            "quests": game.quests.to_dict(),
+            "quests": game.quests.to_dict(), "piles": game.piles.to_dict(),
             "delve": game._delve_site.id if game.delve is not None else None}
 
 
@@ -249,6 +249,7 @@ def restore(data: dict, world: World) -> Game:
     g.dungeons.load(data["dungeons"], party)
     if "quests" in data:                                     # older saves have none
         g.quests.load(data["quests"])
+    g.piles.load(data.get("piles", []))                      # older saves have none
     g.keeps.load(data.get("keeps", {}))                      # nothing in saves from before the strongholds
     for k in _PLAIN:
         setattr(g, k, data["game"][k])

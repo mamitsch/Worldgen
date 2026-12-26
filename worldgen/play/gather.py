@@ -104,11 +104,11 @@ def too_hard(who, skill: str, level: int) -> bool:
 
 def _share(party, found: list) -> list:
     living = [m for m in party if m.alive]
-    return [(ITEM_BY_KEY[k], n, hand_out(living, ITEM_BY_KEY[k], n)) for k, n in found if n > 0]
+    return [(ITEM_BY_KEY[k], part, m) for k, n in found if n > 0 for m, part in hand_out(living, ITEM_BY_KEY[k], n)]
 
 
 def _names(items: list) -> str:
-    return ", ".join(f"{stack_name(it, n)} ({who.name})" for it, n, who in items)
+    return ", ".join(f"{stack_name(it, n)} ({who.name if who is not None else 'left on the ground'})" for it, n, who in items)
 
 
 def mine(party, world, x: int, y: int, mined, clock) -> Take:

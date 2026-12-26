@@ -16,7 +16,7 @@ from worldgen.stages.biomes import Biome
 
 from . import combat
 from worldgen import rpg
-from worldgen.play import (Frontier, GameClock, Journey, ServiceBook, ShopError, Strongholds, TravelError, Waystone,
+from worldgen.play import (Frontier, GameClock, Journey, Piles, ServiceBook, ShopError, Strongholds, TravelError, Waystone,
                            Waystones, teachers_of, camp, fade_poison, gather, plan_route, supplies, total_gold)
 from worldgen.quests import CULL, GOODS, HUNT, LETTER, ORE, PLANTS, RESCUE, STRAY, QuestBook
 from worldgen.sim import LifeSim
@@ -91,6 +91,7 @@ class Game:
         self._picked: dict[tuple, tuple] = {}             # (member, "item" or "spell") -> (what, row): everybody keeps their own choice
         self.mode = "local"                               # "local" or "world" map
         self.clock = GameClock()                          # day 1, 08:00; everything that depends on time hangs on it
+        self.piles = Piles(self.clock)                    # what lies on the ground because no pack had room for it
         self.book = ServiceBook(world, self.clock)        # inns and shops of the settlements
         self.town = None                                  # the settlement's services while the town screen is open
         self.town_service = "inn"                         # "inn", "quests", "stone", "temple", "school" or the id of a shop
@@ -171,7 +172,27 @@ class Game:
         """Rebuild what the sheets show from the rules objects. Called after everything that changes them."""
         members = self.creation.members if self.creation is not None else self.rpg.members
         self.active = max(0, min(self.active, len(members) - 1))
+        if self.creation is None:
+            self.piles.collect(self.rpg, self.spot)
         self.party = [view(m, self._forage_items() if i == self.active else None) for i, m in enumerate(members)]
+
+    @property
+    def spot(self) -> tuple:
+        """What counts as one place for things on the ground: a dungeon floor, or a tile of the world."""
+        if self.delve is None:
+            return "land", *self.tile_xy
+        return self._delve_site.id if self._delve_site is not None else -1, self.delve.depth
+
+    def on_ground(self) -> list:
+        """(item, count) of what lies here, the dearest first."""
+        return self.piles.here(self.spot)
+
+    def pick_up(self, key: str | None = None) -> None:
+        """Take what lies here, all of it or one kind, as far as the packs have room."""
+        if self.battle is not None or self.over or self.creation is not None:
+            return
+        self.say(self.piles.take(self.rpg, self.spot, key))
+        self.refresh()
 
     def _forage_items(self) -> list[Item]:
         return [Item(name, "plant", qty=n, weight=0.2, description="Gathered on the way. Nobody knows a use for it yet.")
@@ -234,7 +255,7 @@ class Game:
         return self._part_with(key, n, self.rpg.members[taker])
 
     def drop(self, key: str, n: int | None = None) -> bool:
-        """The active character leaves ``n`` pieces (None: all) of a thing behind, for good."""
+        """The active character puts ``n`` pieces (None: all) of a thing on the ground."""
         return self._part_with(key, n, None)
 
     def _part_with(self, key: str, n: int | None, to) -> bool:
@@ -245,11 +266,13 @@ class Game:
             for it, have in self._pieces(key):
                 done = rpg.hand_over(m, it, to, have if n is None else min(n, have))
                 went.append(rpg.stack_name(it, done))
+                if to is None:
+                    self.piles.lay(self.spot, it.key, done)
         except ValueError as err:                         # cursed things stay on
             self.say(_sentence(err))
         if went:
             what = ", ".join(went) if len(went) < 4 else "all crafting materials"
-            self.say(f"{m.name} gives {what} to {to.name}." if to is not None else f"{m.name} leaves {what} behind.")
+            self.say(f"{m.name} gives {what} to {to.name}." if to is not None else f"{m.name} leaves {what} on the ground.")
         self.refresh()
         return bool(went)
 
@@ -837,7 +860,7 @@ class Game:
         if self.battle is not None and self.battle.state != combat.ONGOING:
             away = self.battle.state != combat.WON
             self.battle = None
-            self.rpg.prune_made()                         # arrows shot and potions drunk
+            self.rpg.prune_made(self.piles.counts())                         # arrows shot and potions drunk
             self.grace = 6 if away else 0                 # a few steps before the same pack can pounce again
             if self.siege is not None:                    # back to the yard, where the next wave can be met
                 self.town, self.siege = self.book.at(self.siege), None
@@ -1881,7 +1904,7 @@ def road_actions() -> list[Action]:
     """The buttons during a halt on a journey."""
     return [Action("travel", "Travel on", "t", Game.travel), Action("halt", "Stop here", "x", Game.halt),
             Action("cast", "Cast", "c", Game.cast), Action("use", "Use", "u", Game.use),
-            Action("level", "Level up", "v", Game.open_levelup)]
+            Action("level", "Level up", "v", Game.open_levelup), Action("take", "Pick up", ",", Game.pick_up)]
 
 
 def delve_actions(game: Game) -> list[Action]:
@@ -1901,6 +1924,8 @@ def delve_actions(game: Game) -> list[Action]:
     out += [Action("spell", *DELVE_SPELLS.get(r["spell"], (r["name"], "")), lambda g, r=r: g.delve_spell(r),
                    " · ".join(t for t in (DELVE_SPELLS.get(r["spell"], ("", ""))[1].upper(), r["who"]) if t))
             for r in best.values()]
+    if game.on_ground():
+        out.append(Action("take", "Pick up", ",", Game.pick_up))
     return out + [Action("cast", "Cast", "c", Game.cast), Action("use", "Use", "u", Game.use),
                   Action("level", "Level", "v", Game.open_levelup)]
 
@@ -1914,4 +1939,5 @@ def default_actions() -> list[Action]:
             A("use", "Use", "u", Game.use), A("wait", "Wait", ".", Game.wait),
             A("map", "World", "m", Game.toggle_map), A("travel", "Travel", "t", Game.travel),
             A("enter", "Enter", "e", Game.step_up),
-            A("level", "Level", "v", Game.open_levelup), A("town", "Town", "n", Game.open_town), A("craft", "Craft", "h", Game.open_workshop)]
+            A("level", "Level", "v", Game.open_levelup), A("town", "Town", "n", Game.open_town), A("craft", "Craft", "h", Game.open_workshop),
+            A("take", "Pick up", ",", Game.pick_up)]

@@ -384,3 +384,27 @@ def test_crafting_in_the_game(world):
         assert save.restore(old, world).mined == set()
     finally:
         pygame.quit()
+
+
+def test_dropping_a_self_made_piece_does_not_make_it_a_find(world):
+    from gameui.game import Game
+    game = Game(world)
+    p, r = game.rpg, crafts.recipe("smithing:short_sword:1")
+    give(p, r)
+    work = crafts.craft(p, p.members[0], r, random.Random(1), skill=50)
+    owner = next(m for m in p.members if work.item in m.inventory)
+    owner.inventory.remove(work.item)
+    game.piles.lay(game.spot, work.item.key)
+    p.prune_made(game.piles.counts())
+    assert p.made_worth(work.item.key) == []                                  # not at hand
+    game.piles.take(p, game.spot)
+    assert p.made_worth(work.item.key) == [crafts.material_value(r)]
+
+
+def test_taking_apart_with_full_packs(world, monkeypatch):
+    p = party(12)
+    p.members[1].give("the_avenger")
+    for m in p.members:
+        monkeypatch.setattr(type(m), "room_for", lambda self, it: 0)
+    work = crafts.salvage(p, p.members[1], crafts.find_target(p, "the_avenger"), random.Random(2))
+    assert work.ok and p.members[0].left["bright_dust"] == work.count

@@ -29,7 +29,7 @@ from ..play.gather import NODE_DAYS, NODE_KINDS, nodes, work_node
 from ..play.rest import _plural, camp as _camp
 from ..rpg import rules as R
 from ..rpg.combat import Encounter
-from ..rpg.loot import Loot, hand_out, stack_name, treasure_chest
+from ..rpg.loot import Loot, hand_out, handed_text, stack_name, treasure_chest
 from ..rpg.monsters import SIZE_MIGHT, SIZES, MonsterTemplate
 from ..rpg.magic import cast_outside_combat, use_item_outside_combat
 from ..rpg.rules import Dice, clamp
@@ -968,11 +968,11 @@ class Delve:
         alive = self.alive
         for i, m in enumerate(alive):
             m.gold += loot.gold // len(alive) + (i < loot.gold % len(alive))
-        got = [(it, n, hand_out(alive, it, n)) for it, n in loot.items]
+        got = [(it, part, m) for it, n in loot.items for m, part in hand_out(alive, it, n)]
         notes.append(Note("loot", f"In the chest: {loot.describe()}.",
-                          {"gold": loot.gold, "items": [(it.key, n, m.name) for it, n, m in got]}))
+                          {"gold": loot.gold, "items": [(it.key, n, m.name if m is not None else None) for it, n, m in got]}))
         for it, n, m in got:
-            notes.append(Note("item", f"{m.name} takes {stack_name(it, n)}.", {"item": it.key, "count": n, "who": m.name}))
+            notes.append(Note("item", handed_text(it, [(m, n)]), {"item": it.key, "count": n, "who": m.name if m is not None else None}))
         return notes
 
     # ----------------------------------------------------------------- magic
