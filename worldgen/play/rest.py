@@ -49,6 +49,7 @@ class RestRules:
     hp_vit_divisor: int = 3             # ... plus vitality / this
     slept_off_after: int = 6            # hours of unbroken sleep that clear the lesser conditions
     morning: int = 7                    # inns wake their guests at this hour
+    poison_minutes: int = 6             # one turn of poison wears off in this time: a trap's 40 turns in 4 hours
     max_hours: int = 12                 # nobody sleeps longer in one go
     # sleeping outside without supplies; with part of what is needed the numbers lie in between
     hungry_rate: float = 0.5            # healing and mana per hour, as a share of the usual
@@ -80,6 +81,22 @@ MANA_REGEN_RACE = {"faerie": 1, "lizardman": -1}
 _REGEN_REALMS = ("fire", "water", "air", "earth", "mental", "divine")
 
 REST_RULES = RestRules()
+
+
+def fade_poison(party, before: int, now: int, rules: RestRules = REST_RULES) -> list[str]:
+    """Let poison wear off while the clock goes from ``before`` to ``now`` (minutes) outside fights and dungeons,
+    where rounds and steps count instead. Returns the names of those who are rid of it."""
+    turns = now // rules.poison_minutes - before // rules.poison_minutes
+    cured = []
+    for ch in _members(party) if turns > 0 else ():
+        poison = ch.conditions.get(R.POISONED)
+        if poison is None or poison.turns == R.PERMANENT or not ch.alive:
+            continue
+        poison.turns -= turns
+        if poison.turns <= 0:
+            ch.cure(R.POISONED)
+            cured.append(ch.name)
+    return cured
 
 
 def mana_regen(ch, rules: RestRules = REST_RULES) -> dict[str, int]:
@@ -270,6 +287,7 @@ class _Sleeper:
     def __init__(self, ch, quality: float, rules: RestRules, fed: float = 1.0):
         self.ch = ch
         self.hp0, self.st0 = ch.hp, ch.stamina
+        self.healing = 0                    # hours slept free of poison and disease: only these close wounds
         self.sp0 = {r: ch.sp[r][0] for r in REALMS} if hasattr(ch, "sp") else {}
         vit = ch.attr("vit") if hasattr(ch, "attributes") else 10
         full = max(1.0, ch.max_hp * rules.hp_share + vit / rules.hp_vit_divisor) * quality
@@ -294,7 +312,8 @@ class _Sleeper:
         for realm, rate in self.sp_rate.items():
             ch.sp[realm][0] = max(ch.sp[realm][0], min(self.sp_top[realm], self.sp0[realm] + int(rate * n + 0.999)))
         if not any(ch.has(c) for c in _NO_HEALING):
-            ch.hp = max(ch.hp, min(self.hp_top, self.hp0 + int(self.hp_rate * n + 0.999)))
+            self.healing += 1
+            ch.hp = max(ch.hp, min(self.hp_top, self.hp0 + int(self.hp_rate * self.healing + 0.999)))
 
     def gained(self) -> dict:
         ch = self.ch
@@ -381,10 +400,14 @@ def sleep(party, clock: GameClock, hours: int | None = None, *, safe: bool = Fal
                     result.ambush = Ambush(list(pack), n - 1, source=source)
                     clock.keep_quiet(rules.ambush_pause)
                     break
+        before = clock.minutes
         clock.advance(MINUTES_PER_HOUR)
         result.hours = n
         for s in sleepers:
-            s.hour(n)
+            s.hour(n)                       # an hour that begins with poison heals nothing
+        cured = fade_poison(living, before, clock.minutes, rules)
+        if cured:
+            result.log.append(f"The poison has left {', '.join(cured)}.")
     if result.ambush is None and result.hours >= rules.slept_off_after:
         for s in sleepers:
             _sleep_off(s.ch)

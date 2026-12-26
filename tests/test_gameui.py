@@ -1830,3 +1830,11 @@ def test_words_and_names_of_ores():
     assert (count(1, "tile"), count(2, "tile")) == ("1 tile", "2 tiles")
     assert gather.signs_of("hematite") == "hematite (Iron Ore)" and gather.signs_of("brimstone") == "brimstone"
     assert "hematite" in gather.minerals_of("iron_ore")
+
+
+def test_poison_wears_off_while_the_party_waits(game):
+    m = game.rpg.members[0]
+    m.add_condition("poisoned", 6)
+    for _ in range(4):
+        game.wait()
+    assert not m.has("poisoned") and any("poison has left" in line for line in game.log)
