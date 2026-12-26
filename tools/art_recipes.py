@@ -500,6 +500,10 @@ kind_instrument   draw/lute
 kind_trophy       armour/animal_skin1
 supplies          food/bread_ration + food/apple:x=6:y=7
 kind_supply       food/bread_ration
+kind_bag          draw/pouch:tint=8a5cd0:big=1.15
+bag_herb          draw/pouch:tint=5c9c44:big=1.15
+bag_ore           draw/pouch:tint=7c8ca4:big=1.15 + draw/nuggets:tint=e09848:big=0.5
+bag_part          draw/pouch:tint=b06438:big=1.15
 copper_ore            misc/misc_stone_inert + draw/nuggets:tint=d07840
 iron_ore              misc/misc_stone_inert + draw/nuggets:tint=a05848
 tin_ore               misc/misc_stone_inert + draw/nuggets:tint=b8c0c8

@@ -167,11 +167,11 @@ def to_dict(game: Game) -> dict:
         raise SaveError("The game cannot be saved during a fight, on a journey or before the party sets out.")
     return {"version": VERSION, "config": asdict(game.cfg), "fingerprint": fingerprint(game.world),
             "label": f"{game.clock.label()}, {game.place_name()}",
-            "party": [_character(m) for m in game.rpg.members],
+            "party": [_character(m) for m in game.rpg.members], "made": game.rpg.made,
             "game": {k: getattr(game, k) for k in _PLAIN}, "gathered": sorted(game.gathered), "mined": sorted(game.mined),
             "services": game.book.to_dict(), "sim": game.sim.state(), "frontier": game.frontier.to_dict(),
             "stones": game.stones.to_dict(), "keeps": game.keeps.to_dict(), "dungeons": game.dungeons.to_dict(),
-            "quests": game.quests.to_dict(),
+            "quests": game.quests.to_dict(), "piles": game.piles.to_dict(),
             "delve": game._delve_site.id if game.delve is not None else None}
 
 
@@ -233,6 +233,7 @@ def restore(data: dict, world: World) -> Game:
     if fingerprint(world) != data["fingerprint"]:
         raise SaveError("The saved game belongs to another world, or the world generator has changed since.")
     party = rpg.Party([_revive_character(d) for d in data["party"]])
+    party.made = {k: list(v) for k, v in data.get("made", {}).items()}
     g = Game(world, party=party, place=False)
     here = data["frontier"]["here"]
     e = world.config.embark_size
@@ -248,6 +249,7 @@ def restore(data: dict, world: World) -> Game:
     g.dungeons.load(data["dungeons"], party)
     if "quests" in data:                                     # older saves have none
         g.quests.load(data["quests"])
+    g.piles.load(data.get("piles", []))                      # older saves have none
     g.keeps.load(data.get("keeps", {}))                      # nothing in saves from before the strongholds
     for k in _PLAIN:
         setattr(g, k, data["game"][k])

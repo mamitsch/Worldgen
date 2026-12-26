@@ -8,6 +8,7 @@ import random
 
 from worldgen import rpg
 from worldgen.names import make_name
+from worldgen.words import a
 
 PARTY_SIZE = 6
 ALLOCATABLE = tuple(a for a in rpg.ATTRIBUTES if a != "kar")        # karma is rolled, never bought
@@ -59,7 +60,7 @@ class Creation:
         if cls not in self.eligible():
             c = rpg.CLASS_BY_KEY[cls]
             why = f"only {c.sex} characters" if c.sex and c.sex != self.sex else f"{self.needed(cls)} bonus points"
-            self.message = f"A {c.name} takes {why}."
+            self.message = f"{a(c.name).capitalize()} takes {why}."
             return False
         self.cls = cls
         self.extra = {}

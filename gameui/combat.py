@@ -8,6 +8,7 @@ from dataclasses import dataclass
 
 from worldgen import rpg
 from worldgen.data.behavior import STALKER
+from worldgen.words import plural
 
 FIGHT, PARRY, SPELL, USE, RUN = "fight", "parry", "spell", "use", "run"
 HIDE, BERSERK, BREATHE, DISPEL, SWITCH = "hide", "berserk", "breathe", "dispel", "switch"
@@ -42,9 +43,7 @@ class Group:
         if self.given:
             return self.given
         n, label = len(self.members), nice(self.species).title()
-        if n != 1 and not label.endswith("s"):
-            label = label[:-1] + "ves" if label.endswith("f") else label + "s"
-        return f"{n} {label}"
+        return f"{n} {label if n == 1 else plural(label)}"
 
 
 @dataclass
@@ -295,7 +294,7 @@ class Battle:
             return []
         lines = [f"{r.xp_each} experience each" + (f", {r.gold} gold" if getattr(r, "gold", 0) else "") + "."]
         for it, n, who in getattr(r, "loot", []):
-            lines.append(f"{who.name}: {it.name}" + (f" x{n}" if n > 1 else ""))
+            lines.append(f"{who.name if who is not None else 'No room for'}: {it.name}" + (f" x{n}" if n > 1 else ""))
         return lines
 
     def opening(self) -> list[str]:

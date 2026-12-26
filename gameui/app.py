@@ -12,10 +12,12 @@ from .iso import IsoMap
 from .mapview import TIER_COLOUR, BattleView, DelveView, LocalMap, WorldMap, creature_colour
 from worldgen import generate_world, rpg
 from worldgen.stages.danger import LEVELS
+from worldgen.words import count
 
 from .creation import ALLOCATABLE, PARTY_SIZE
 from .party import ATTRIBUTE_NAMES, ATTRIBUTES, EQUIP_SLOTS, GROUPS, REALMS, SKILL_CATEGORIES, group_of
 
+SORT_NAMES = {"herb": "Herbs", "ore": "Ore", "part": "Monster parts"}       # what the special bags hold
 TABS = ("Character", "Inventory", "Spellbook", "Skills", "Journal", "Quests")
 ROW_H = 23                                       # of the lists in the sheet
 DETAIL = 3                                       # lines kept free below them for the words on the picked row, so that the list never jumps
@@ -806,7 +808,12 @@ class App:
         g, c = self.game, self.game.character
         self.text(f"{c.name}'s pack", (r.x, r.y), "title", ACCENT)
         self.text(f"{c.load:.0f} of {c.capacity:.0f} lb    {c.gold} gold", (r.right, r.y + 3), "body", TEXT, "right")
-        y = r.y + 30
+        s = c.space
+        full = s["used"] >= s["slots"]
+        self.text(f"{s['used']} of {s['slots']} slots" + "".join(f"    {SORT_NAMES[k['sort']]} {k['used']} of {k['slots']}" for k in s["special"]),
+                  (r.x, r.y + 26), "small", C_HP if full else TEXT, max_width=r.w - 120)
+        self.text(f"{len(s['bags'])} of {s['bags_most']} bags", (r.right, r.y + 26), "small", DIM, "right")
+        y = r.y + 48
         if not c.inventory:
             self.text("The pack is empty.", (r.x, y + 4), "body", DIM)
             return
@@ -838,6 +845,10 @@ class App:
                 last = group_of(item)
                 rows.append((heading(GROUPS[last][0] if last < len(GROUPS) else "Other things"), None))
             rows.append((thing(i, item), i))
+        lying = g.on_ground()
+        if lying:
+            rows.append((heading("On the ground (click to pick up)"), None))
+            rows += [(self.ground_row(it, n, edge), None) for it, n in lying]
         item = c.inventory[g.selected_item]
         words = self.wrap(item.description or "Nothing special.", r.w - (76 if self.retro else 0))
         line = self.fonts["body"].get_linesize()
@@ -868,6 +879,18 @@ class App:
             for k, (label, key, run) in enumerate((("Give to", "Shift+G", self.ask_give), ("Drop", "Shift+D", self.ask_leave))):
                 self.button(pygame.Rect(below.x + k * 158, y, 150, 28), f"{label} ({key})", lambda _pos, run=run: run())
             self.text("Shift+arrows or wheel", (below.right, y + 7), "small", DIM, "right", max_width=below.w - 320)
+
+    def ground_row(self, it, n: int, edge: int):
+        """A row for something that lies here; a click picks it up."""
+        def paint(row: pygame.Rect) -> None:
+            self.list_row(row, False, lambda _pos: self.game.pick_up(it.key))
+            if self.retro:
+                self.icon(art.item(it.key, it.kind, it.name, 22), row.x + 26, row.y)
+            self.text(it.name, (row.x + (54 if self.retro else 30), row.y + 2), "body", DIM, max_width=edge - row.x - 252)
+            self.text(it.kind, (edge - 190, row.y + 2), "body", DIM)
+            self.text(str(n), (edge - 80, row.y + 2), "body", DIM, "right")
+            self.text(f"{it.weight * n:.1f}", (edge - 6, row.y + 2), "body", DIM, "right")
+        return paint
 
     def _to_part_with(self, title: str, then) -> None:
         """Which thing, and how many of it: ask what is still open, then go on with ``then(key, n, words)``."""
@@ -915,15 +938,17 @@ class App:
         def sure(key: str, n: int | None, words: str) -> None:
             g = self.game
             asked = " A quest asks for it." if key in g.quests.wanted() else ""
-            self.ask("Leave it behind?", f"{g.character.name} drops: {words}. It is gone for good.{asked}",
+            self.ask("Leave it behind?", f"{g.character.name} drops: {words}. It lies here for a day.{asked}",
                      [("Drop it", pygame.K_RETURN, lambda: g.drop(key, n)), ("Keep it", pygame.K_ESCAPE, None)])
         self._to_part_with("Drop", sure)
 
     def bearer(self, i: int, key: str) -> str:
         """One line on a member who might take a thing: the burden, and what the thing would be to them."""
         m = self.game.rpg.members[i]
-        words = f"{m.name}, carries {m.load:.0f} of {m.carrying_capacity:.0f} lb"
+        words = f"{m.name}, {m.space.used} of {m.space.slots} slots, {m.load:.0f} of {m.carrying_capacity:.0f} lb"
         it = rpg.ITEM_BY_KEY.get(key)
+        if it is not None and not m.room_for(it):
+            return words + ", no room"
         if it is None or not (it.slot or it.usable):
             return words
         if not m.can_use(it):
@@ -1023,10 +1048,10 @@ class App:
         if near is not None:
             site, dx, dy = near
             steps = max(abs(dx), abs(dy))
-            rows += (("Dungeon", f"below {site.name}, " + (f"{steps} steps {direction(dx, dy)}" if steps else "right here")),)
+            rows += (("Dungeon", f"below {site.name}, " + (f"{count(steps, 'step')} {direction(dx, dy)}" if steps else "right here")),)
         hum = g.stones.sense(g.x, g.y) if g.delve is None and g.journey is None else None
         if hum is not None:
-            rows += (("Hum", f"a waystone, {hum[1]} steps {direction(*hum[2:])}"),)
+            rows += (("Hum", f"a waystone, {count(hum[1], 'step')} {direction(*hum[2:])}"),)
         for label, value in rows:
             self.text(label, (r.x, y), "body", DIM)
             self.text(value, (r.x + 110, y), "body", TEXT, max_width=r.w - 110)
@@ -1070,7 +1095,7 @@ class App:
             state = f"ruined in {s.ruined}" if s.ruined is not None else f"founded {s.founded}"
             self.text(s.name, (r.x, y), "body", TEXT, max_width=r.w - 260)
             self.text(f"{nice(s.kind)}, {state}", (r.right - 250, y), "body", DIM, max_width=170)
-            self.text(f"{dist(s):.0f} tiles", (r.right, y), "body", TEXT, "right")
+            self.text(count(round(dist(s)), "tile"), (r.right, y), "body", TEXT, "right")
             y += 20
 
     def tab_quests(self, r: pygame.Rect) -> None:
@@ -1166,7 +1191,7 @@ class App:
             if g.town_shop() is not None and g.has_trophies:
                 self.button(pygame.Rect(inner.x + 188, inner.y + 36, 180, 48), "Sell all trophies", lambda _pos: g.sell_trophies(),
                             hint="whole party")
-            self.text("Click a row to choose it. 1 to 6 picks who buys; the others chip in if needed.", (inner.x, inner.y + 96),
+            self.text("Click a row to choose it. 1 to 6 picks who buys; the others chip in if needed. C casts, U uses what is picked on the right.", (inner.x, inner.y + 96),
                       "small", DIM, max_width=inner.w)
             self.text(f"Supplies for camping: {g.supplies_text()}.", (inner.x, inner.y + 116), "body", TEXT, max_width=inner.w)
             return
@@ -1201,7 +1226,7 @@ class App:
             for i, a in enumerate(road_actions()):
                 b = pygame.Rect(x0 + (i % 3) * 126, inner.y + (i // 3) * 62, 120, 56)
                 self.button(b, a.label, lambda _pos, a=a: self.run_action(a), hint=a.hotkey.upper(),
-                            dim=a.id == "level" and not (g.character and g.character.has_choices))
+                            dim=a.id == "level" and not (g.character and g.character.has_choices) or a.id == "take" and not g.on_ground())
             self.text(f"The party rests by the road. Heal up, then go on. Supplies: {g.supplies_text()}.", (x0, inner.y + 126), "small", DIM,
                       max_width=inner.right - x0)
             return
@@ -1209,7 +1234,7 @@ class App:
         grid_w = inner.right - x0 - zoom_w - 8
         cols = 7
         hidden = "enter" if g.mode == "world" else "travel"          # these two share a place: one is for each map
-        shown = [a for a in self.actions if a.id != hidden]
+        shown = [a for a in self.actions if a.id != hidden and (a.id != "take" or g.on_ground())]
         rows = (len(shown) + cols - 1) // cols
         bw, bh = (grid_w - 6 * (cols - 1)) // cols, min(56, (inner.h - 6 * (rows - 1)) // rows)
         for i, a in enumerate(shown):
@@ -1251,8 +1276,29 @@ class App:
                       (x0, y), "small", DIM, max_width=inner.right - x0)
 
     def run_action(self, action: Action) -> None:
-        action.run(self.game)
         self.log_scroll = 0
+        sick = self.game.ailments() if action.id in ("rest", "camp") and not self.game.busy else []
+        if sick:
+            self.ask("Camp all the same?", " ".join(sick), [("Camp", pygame.K_RETURN, lambda: action.run(self.game)),
+                                                            ("Not now", pygame.K_ESCAPE, None)])
+        else:
+            action.run(self.game)
+
+    def ask_stay(self, room: str) -> None:
+        """Take a room. Who comes early may sleep on until morning, and who will not heal hears of it first."""
+        g = self.game
+        hour, sick = g.wakes_in_the_dark(), g.ailments(room)
+        if g.town.inn.price(room, g.rpg) > g.party_gold() or hour is None and not sick:
+            g.stay(room)
+            return
+        words = " ".join(sick)
+        leave = ("Not now", pygame.K_ESCAPE, None)
+        if hour is None:
+            self.ask("Take the room all the same?", words, [("Take it", pygame.K_RETURN, lambda: g.stay(room)), leave])
+        else:
+            self.ask("How long?", f"Eight hours of sleep end at {hour:02d}:{g.clock.minute:02d}. {words}",
+                     [("Until morning", pygame.K_RETURN, lambda: g.stay(room, True)),
+                      ("Eight hours", pygame.K_e, lambda: g.stay(room)), leave])
 
     # ------------------------------------------------------------ input ----
     def click(self, pos) -> None:
@@ -1342,6 +1388,9 @@ class App:
                     self.select_character(event.key - pygame.K_1)
                 elif event.key == pygame.K_TAB:
                     self.tab = (self.tab + 1) % len(TABS)
+                elif event.key in (pygame.K_c, pygame.K_u):
+                    (g.cast if event.key == pygame.K_c else g.use)()
+                    self.log_scroll = 0
             elif g.creation is not None:
                 self.creation_key(event)
             elif g.choosing:
@@ -1525,7 +1574,7 @@ class App:
             yy = y + 28
             for room in town.inn.listing(g.rpg):
                 row = pygame.Rect(x2, yy, w2, 62)
-                self.list_row(row, False, lambda _pos, key=room["key"]: g.stay(key))
+                self.list_row(row, False, lambda _pos, key=room["key"]: self.ask_stay(key))
                 self.text(room["name"], (row.x + 6, row.y + 3), "bold", TEXT if room["affordable"] else DIM)
                 self.text(f"{room['price']} gold" if room["price"] else "free", (row.right - 6, row.y + 3), "body",
                           ACCENT if room["affordable"] else (150, 70, 60), "right")
@@ -1584,32 +1633,41 @@ class App:
             self.button(pygame.Rect(x2 + w2 - 164 + k * 84, y - 4, 80, 26), label,
                         lambda _pos, k=k: setattr(g, "town_selling", bool(k)), active=g.town_selling == bool(k))
         yy = y + 30
-        rows = shop.buying(g.member) if g.town_selling else g.shelf()
+        rows = shop.buying(g.member, g.rpg) if g.town_selling else g.shelf()
         if not rows:
             self.text(f"{g.character.name} carries nothing this shop wants." if g.town_selling else "The shelves are empty.",
                       (x2, yy), "body", DIM)
         rh = 22
         fit = max(1, (area.bottom - yy - 8) // rh)
         self.shop_scroll = max(0, min(getattr(self, "shop_scroll", 0), len(rows) - fit))
+        dear = max([54] + [self.fonts["body"].size(f"{r['price']} g")[0] + 14 for r in rows if not g.town_selling])      # width of the prices
         for r in rows[self.shop_scroll:self.shop_scroll + fit]:
             row = pygame.Rect(x2, yy, w2, rh - 1)
-            self.list_row(row, False, lambda _pos, key=r["key"]: g.trade(key))
+            self.list_row(row, False, lambda _pos, r=r: self.ask_bag(r) if r["kind"] == "bag" and not g.town_selling else g.trade(r["key"]))
             if self.retro:
                 self.icon(art.item(r["key"], r["kind"], r["name"], 20), row.x + 4, row.y)
                 row = pygame.Rect(row.x + 24, row.y, row.w - 24, row.h)
             if g.town_selling:
-                self.text(r["name"], (row.x + 6, row.y + 2), "body", TEXT, max_width=w2 - 150)
+                self.text(r["name"] + (" (self-made)" if r["made"] else ""), (row.x + 6, row.y + 2), "body", TEXT, max_width=w2 - 150)
                 self.text(f"x{r['held']}", (row.right - 90, row.y + 2), "body", DIM, "right")
                 self.text(f"{r['offer']} g", (row.right - 6, row.y + 2), "body", ACCENT, "right")
             else:
                 ok = r["affordable"] and r["usable"]
                 name = r["name"] + (f" x{r['pieces']}" if r["pieces"] > 1 else "") + (" (used)" if r["second_hand"] else "")
-                self.text(name, (row.x + 6, row.y + 2), "body", TEXT if ok else DIM, max_width=w2 - 190)
-                self.text(r["kind"] if r["usable"] else "cannot use", (row.right - 110, row.y + 2), "small", DIM, "right")
-                self.text(f"{r['stock']} left", (row.right - 60, row.y + 4), "small", DIM, "right")
+                self.text(name, (row.x + 6, row.y + 2), "body", TEXT if ok else DIM, max_width=w2 - 136 - dear)
+                self.text(r["kind"] if r["usable"] else "cannot use", (row.right - 56 - dear, row.y + 2), "small", DIM, "right")
+                self.text(f"{r['stock']} left", (row.right - 6 - dear, row.y + 4), "small", DIM, "right")
                 self.text(f"{r['price']} g", (row.right - 6, row.y + 2), "body", ACCENT if r["affordable"] else (150, 70, 60),
                           "right")
             yy += rh
+
+    def ask_bag(self, row: dict) -> None:
+        """A bag costs a fortune: say what it does before the gold is gone."""
+        g, it = self.game, rpg.ITEM_BY_KEY[row["key"]]
+        used = len(g.character.space["bags"])
+        self.ask(f"Buy the {it.name}?", f"{it.description[:1].upper()}{it.description[1:]}. It costs {row['price']} gold, the party has {g.party_gold()}. "
+                 f"{g.character.name} uses {used} of {g.character.space['bags_most']} bags.",
+                 [("Buy it", pygame.K_RETURN, lambda: g.trade(it.key)), ("Not now", pygame.K_ESCAPE, None)])
 
     def open_service(self, key: str) -> None:
         self.shop_scroll = 0
@@ -1696,7 +1754,7 @@ class App:
             self.text(d["name"], (row.x + 6, row.y + 3), "bold", TEXT if d["affordable"] else DIM, max_width=r.w - 110)
             self.text(f"{d['toll']} gold", (row.right - 6, row.y + 3), "body", ACCENT if d["affordable"] else (150, 70, 60), "right")
             what = f"dungeon in danger zone {d['danger']}" if d["danger"] else g.biome_name(d["tile"]) if d["wild"] else g.world.sites[int(d["id"][1:])].kind
-            self.text(f"{nice(what)}, {d['distance']:.0f} tiles away" + ("" if d["known"] else ", known in this city only, double toll"),
+            self.text(f"{nice(what)}, {count(round(d['distance']), 'tile')} away" + ("" if d["known"] else ", known in this city only, double toll"),
                       (row.x + 6, row.y + 22), "small", DIM, max_width=r.w - 12)
             y += 44
         more = len(rows) - fit

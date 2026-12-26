@@ -60,10 +60,11 @@ from .play.travel import TravelError, plan_route
 from .play.waystones import _dry
 from .rpg.combat import Encounter
 from .rpg.items import ITEM_BY_KEY, TROPHY_OF
-from .rpg.loot import hand_out, random_item, stack_name
+from .rpg.loot import hand_out, handed_text, random_item, stack_name
 from .rpg.monsters import MonsterTemplate
 from .rpg.rules import xp_share
 from .stages.danger import HEADS, dry_land, heads_of, landmass
+from .words import a as _a, count as counted
 
 HUNT, CULL, CLEAR, LETTER, FETCH, RELIC, ORE, PLANTS = BOARD_KINDS = ("hunt", "cull", "clear", "letter", "fetch", "relic", "ore", "plants")
 GOODS = (FETCH, ORE, PLANTS)                     # quests that ask for pieces of an item
@@ -257,7 +258,7 @@ class QuestBook:
         """"4 tiles north-east", or "" for the same tile."""
         dx, dy = self._offset(a, b)
         n = max(abs(dx), abs(dy))
-        return f"{n} tile{'s' if n > 1 else ''} {_COMPASS[round(math.atan2(dy, dx) / (math.pi / 4)) % 8]}" if n else ""
+        return f"{counted(n, 'tile')} {_COMPASS[round(math.atan2(dy, dx) / (math.pi / 4)) % 8]}" if n else ""
 
     def _cost(self, site, tile, target: float, level: float, rng) -> float:
         r = self.rules
@@ -292,7 +293,7 @@ class QuestBook:
         base, per_level = next(g[1:] for g in r.gold if g[0] == kind)
         if rng.random() < dict(r.urgent)[kind]:
             days = days or self._days((site.x, site.y), more["tile"])
-            more["text"] += f" It cannot wait longer than {days} days."
+            more["text"] += f" It cannot wait longer than {counted(days, 'day')}."
         else:
             days = None
         gold = int(round((base + per_level * level + gold) * rng.uniform(0.9, 1.1) * (r.urgent_gold if days else 1.0), -1))
@@ -438,7 +439,8 @@ class QuestBook:
             wild = float(self.world.fields["wild_level"][tile[1], tile[0]])
             who_asks = rng.choice(("The smith", "A caravan", "The masons' guild") if kind == ORE else ("The apothecary", "The temple", "A healer") if m.family == "herb"
                                   else ("A weaver", "A rope maker", "A caravan"))
-            text = f"{who_asks} needs {count} pieces of {m.name.lower()}. {'It lies in the ground of' if kind == ORE else 'It grows in'} " \
+            ores = f" ({' or '.join(gather.minerals_of(m.key))})" if kind == ORE and gather.minerals_of(m.key) != (m.name.lower(),) else ""
+            text = f"{who_asks} needs {count} pieces of {m.name.lower()}{ores}. {'It lies in the ground of' if kind == ORE else 'It grows in'} " \
                    f"{self._region(tile)}, {self.way((site.x, site.y), tile)} of here, but any other place will do. " \
                    f"The party has to {'dig it up' if kind == ORE else 'gather it'} itself. Goods from a shop do not count."
             return self._quest(kind, site, max(1, round(wild)), party, rng, gold=round(r.goods_price * m.value * count),
@@ -777,7 +779,7 @@ class QuestBook:
             m.gold += q.gold // len(alive) + (i < q.gold % len(alive))
         item = ITEM_BY_KEY.get(q.item[0]) if q.item else None        # None: gone from the catalogue since
         if item is not None:
-            log.append(f"{hand_out(alive, item, q.item[1]).name} takes the {item.name}.")
+            log.append(handed_text(item, hand_out(alive, item, q.item[1])))
         self.open.remove(q)
         self.finished += 1
         self._tell(q, "paid")
@@ -799,6 +801,3 @@ class QuestBook:
         self.boards, self.callers = ({int(k): _Board(b["week"], [quest(d) for d in b["notices"]]) for k, b in data.get(name, {}).items()}
                                      for name in ("boards", "callers"))
 
-
-def _a(noun: str) -> str:
-    return f"{'an' if noun[0] in 'aeiou' else 'a'} {noun}"

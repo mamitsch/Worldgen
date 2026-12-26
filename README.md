@@ -185,6 +185,11 @@ bleibt am Körper. Auch die Rucksäcke der Gefallenen lassen sich leeren. Alles 
 die Regel ist `rpg.hand_over`. Beim Schmieden und Ledern fragt die Werkbank, für wen das Stück ist (`Game.craft_for`), und
 vor dem Ersetzen einer Rune wird gewarnt.
 
+**Hinweise vor dem Rasten.** Ist jemand verletzt und zugleich vergiftet oder krank, nennen Lager und Gasthaus das vorher
+(`play.ailing`). Wer im Gasthaus mitten in der Nacht aufwachen würde, kann bis zum Morgen bleiben (`Inn.stay(...,
+until_morning=True)`). Zauber (`C`) und Tränke (`U`) gehen auch im Stadtbildschirm. Höfe und Bergwerke betritt eine
+Reisegruppe neben den Gebäuden; `Town` nennt dort den Ort mit Abstand und Richtung.
+
 **Gegenstände, Munition, Beute.** Das Inventar zeigt Stapel mit Stückzahl (Pfeile, Wurfwaffen, Tränke), `E` für
 Getragenes und `L` für die geladene Munition; magische Stücke sind blau, verfluchte rosa. `Use` (Taste `U`)
 legt an oder ab, lädt die gewählte Munition oder benutzt Tränke, Schriftrollen und Stäbe (`rpg.use_item`).
@@ -460,7 +465,8 @@ book.to_dict(); book.load(data, party)      # Spielstand
 from worldgen.play import Journey, TravelError, plan_route
 
 route = plan_route(world, here, goal)       # Weltkacheln; TravelError mit lesbarem Text, wenn kein Landweg hinführt
-route.text, route.hours, route.nights       # "31 hours on foot, 3 nights in camp"
+route.text, route.hours, route.nights       # "31 hours on foot, 2 nights in camp", Aufbruch am Morgen
+route.describe(clock), route.supplies(party, clock)          # dasselbe für einen Aufbruch jetzt
 journey = Journey(world, party, clock, route, frontier)       # die verlassenen Zellen schlafen ein
 stop = journey.go()                         # läuft bis zum nächsten Halt: "encounter" oder "arrived"
 while stop.kind == "encounter":             # stop.creatures, stop.at_night, stop.log
@@ -956,6 +962,34 @@ treasure_chest(6, rng); random_item(4, rng, kinds=("potion",))
 - Noch offen: Gegenstände sind immer erkannt (kein Identify), Fallen und Schlösser an Truhen fehlen. Preise,
   Werte und Beutechancen sind eigene Zahlen im Stil von Wizardry VII, die Namen Platzhalter wie sonst auch.
 
+## Packs, Platz und Raumtaschen
+
+`worldgen/rpg/bags.py`, `worldgen/play/piles.py`. Jede Figur trägt höchstens so viel, wie Platz **und** Gewicht erlauben.
+
+```python
+ch.space                     # Space(used=9, slots=18, special=(("ore", 4, 15),), ...)
+ch.room_for("iron_ore")      # so viele Stücke passen noch
+```
+
+- **Fächer:** Ein Pack hat 12. Getragenes braucht keins, wiegt aber. Kleines stapelt sich: 60 Pfeile, 20 Wurfwaffen, 6 Vorräte,
+  5 Tränke, Bomben, Schriftrollen oder Material, 2 Trophäen je Fach. Zweihänder, Schilde und Beinkleider brauchen 2, Rumpfrüstung 3.
+- **Gewicht:** Über die volle Traglast (9 × Stärke + 4,5 × Vitalität) nimmt niemand etwas auf.
+- **Raumtaschen** geben Fächer, und ihr Inhalt wiegt nichts. Jede Figur nutzt bis zu drei. Taschen für Kräuter, Erz und Edelsteine oder
+  Monsterteile (auch Häute und Essenzen) kosten dasselbe und fassen das 2,5-Fache, aber nur ihre Sorte. Eingeräumt wird von selbst.
+
+| Größe | Fächer | Spezialtasche | Preis in Gold | zu kaufen ab |
+| --- | ---: | ---: | ---: | --- |
+| klein | 6 | 15 | 1.200 | Dorf |
+| mittel | 10 | 25 | 7.500 | Stadt |
+| groß | 16 | 40 | 32.000 | Großstadt |
+| gewaltig | 24 | 60 | 120.000 | Großstadt |
+
+- **Was nicht passt,** bleibt liegen (`Game.piles`), ebenso Abgelegtes: auf derselben Dungeon-Ebene oder Weltkachel, einen Tag lang.
+  „Pick up“ (`,`) nimmt das Wertvollste zuerst.
+- Funde gehen an die Figur, die sie brauchen kann und Platz hat, Material zuerst in eine passende Spezialtasche.
+- Gemessen (Sechsergruppe, alles aufheben): Ohne Taschen bleiben aus drei Dungeon-Ebenen etwa 40 % des Werts liegen, mit drei kleinen
+  Taschen je Figur nichts. Aus sechs Ebenen bleiben 76 %, mit kleinen 31 %, mit mittleren 1 %.
+
 ## Handwerk: Sammeln, Schmieden, Leder, Alchemie, Verzaubern
 
 ```python
@@ -995,6 +1029,9 @@ etwa Bergbau und Schmieden (`CRAFT_TALENTS`).
   `Take apart` zerlegt magische Funde zu Essenz und einfache Stücke zu Material.
 - **Schwierigkeit:** 4 + 1,6 × Stufe. Bei gleichem Skill gelingen 70 %, je Punkt zwei Prozent mehr. Ein Fehlschlag kostet die
   halben Zutaten, nie das Stück. Niemand arbeitet an Dingen, die mehr als vier Stufen über der eigenen liegen.
+- **Verkauf:** Für Selbstgemachtes zahlen Läden nur nach dem Wert der Zutaten, für verzauberte Funde den alten Wert plus Zutaten.
+  Fertigen für den Verkauf lohnt also nicht. Die Gruppe merkt sich dafür ihre eigenen Stücke (`Party.made`); hat sie dasselbe
+  Stück auch gefunden, geht das eigene zuerst weg.
 - **Handwerker mieten:** In Siedlungen arbeiten andere mit dem Material der Gruppe für 5 × Stufe² Gold (Verzaubern doppelt),
   sicher, aber ohne bessere Qualität. Im Dorf bis etwa Stufe 10, in der Stadt bis 28, in der Großstadt alles.
 

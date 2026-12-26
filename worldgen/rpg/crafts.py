@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from ..data.reagents import GRADES, TOP_GRADE, of_grade
 from . import forge as F
 from .items import ITEM_BY_KEY, ITEMS, Item
-from .loot import hand_out, stack_name
+from .loot import hand_out, handed_text, stack_name
 from .rules import clamp, stat_bonus
 from .skills import SKILL_BY_KEY
 
@@ -267,6 +267,11 @@ def changed(r: Recipe, it: Item) -> Item | None:
         return None
 
 
+def material_value(r: Recipe) -> float:
+    """What the ingredients are worth. A shop pays for self-made goods by this, so crafting for sale earns nothing."""
+    return sum(n * ITEM_BY_KEY[_serves(k)[0]].value for k, n in r.needs)
+
+
 # --------------------------------------------------------------------- work
 @dataclass
 class Work:
@@ -344,17 +349,28 @@ def craft(party, crafter, r: Recipe, rng, target: Target | None = None, forge: b
         safe = f" The {target.item.name} is unharmed." if r.change else ""
         return Work(False, f"{who} fails: {r.name}. Half of the materials are lost.{safe}{note}", r.minutes, improved=learned)
     if r.change:
+        worth = material_value(r) + _part_with(party, target.item)
         owner = _swap(target, result)
+        if hasattr(party, "note_made"):
+            party.note_made(result.key, worth)
         return Work(True, f"{who} turns the {target.item.name} into: {result.name}.{note}", r.minutes, result, 1, owner, learned)
     if r.gear and not hired:
         luck = ability(crafter, r.craft) - r.difficulty + rng.randint(-QUALITY_LUCK, QUALITY_LUCK)
         result = F.remake(result, quality=sum(luck >= q for q in QUALITY_AT))
-    if to is None:
-        owner = hand_out(_members(party), result, r.count)
-    else:
-        owner = to
-        to.give(result, r.count)
-    return Work(True, f"{who} makes {stack_name(result, r.count)}. {owner.name} takes it.{note}", r.minutes, result, r.count, owner, learned)
+    shares = hand_out(_members(party) if to is None else [to], result, r.count)
+    if hasattr(party, "note_made") and result.kind != "material":
+        party.note_made(result.key, material_value(r) / r.count, r.count)
+    owner = shares[0][0]
+    taken = f"{owner.name} takes it." if owner is not None and len(shares) == 1 else handed_text(result, shares)
+    return Work(True, f"{who} makes {stack_name(result, r.count)}. {taken}{note}", r.minutes, result, r.count, owner, learned)
+
+
+def _part_with(party, it: Item) -> float:
+    """A piece stops being what it was. What it was worth: its price if found or bought, its materials if self-made."""
+    own = party.made_worth(it.key) if hasattr(party, "made_worth") else []
+    if own:
+        party.forget_made(it.key)
+    return min(own[0], it.value) if own else it.value
 
 
 def _swap(t: Target, new: Item):
@@ -404,9 +420,13 @@ def salvage(party, crafter, t: Target, rng) -> Work:
         raise ValueError(f"{t.owner.name} is wearing the {t.item.name}")
     skill, key, n = what
     n += rng.randint(1, 100) <= ability(crafter, skill)
+    _part_with(party, t.item)
     t.owner.inventory.remove(t.item)
     it = ITEM_BY_KEY[key]
-    owner = hand_out(_members(party), it, n)
+    shares = hand_out(_members(party), it, n)
+    owner = shares[0][0]
     learned = practise(crafter, skill, min(t.item.level, it.level + 6), rng)
     note = f" {crafter.name} improves in {SKILL_BY_KEY[skill].name}." if learned else ""
+    if shares[-1][0] is None:
+        note = f" {handed_text(it, shares)}{note}"
     return Work(True, f"{crafter.name} takes the {t.item.name} apart: {stack_name(it, n)}.{note}", 20, it, n, owner, learned, [(it, n)])

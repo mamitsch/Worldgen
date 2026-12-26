@@ -13,11 +13,12 @@ from worldgen.data import fauna as fauna_data
 from worldgen.data import materials as M
 from worldgen.stages import danger
 from worldgen.stages.biomes import Biome
+from worldgen.words import a, count
 
 from . import combat
 from worldgen import rpg
-from worldgen.play import (Frontier, GameClock, Journey, ServiceBook, ShopError, Strongholds, TravelError, Waystone,
-                           Waystones, teachers_of, camp, fade_poison, gather, plan_route, supplies, total_gold)
+from worldgen.play import (ROOMS, Frontier, GameClock, Journey, Piles, ServiceBook, ShopError, Strongholds, TravelError, Waystone,
+                           Waystones, ailing, ailment_text, teachers_of, camp, fade_poison, gather, plan_route, supplies, total_gold)
 from worldgen.quests import CULL, GOODS, HUNT, LETTER, ORE, PLANTS, RESCUE, STRAY, QuestBook
 from worldgen.sim import LifeSim
 from worldgen.dungeon import BOSS, DungeonBook, dungeon_sites, trial_site
@@ -91,6 +92,7 @@ class Game:
         self._picked: dict[tuple, tuple] = {}             # (member, "item" or "spell") -> (what, row): everybody keeps their own choice
         self.mode = "local"                               # "local" or "world" map
         self.clock = GameClock()                          # day 1, 08:00; everything that depends on time hangs on it
+        self.piles = Piles(self.clock)                    # what lies on the ground because no pack had room for it
         self.book = ServiceBook(world, self.clock)        # inns and shops of the settlements
         self.town = None                                  # the settlement's services while the town screen is open
         self.town_service = "inn"                         # "inn", "quests", "stone", "temple", "school" or the id of a shop
@@ -171,7 +173,27 @@ class Game:
         """Rebuild what the sheets show from the rules objects. Called after everything that changes them."""
         members = self.creation.members if self.creation is not None else self.rpg.members
         self.active = max(0, min(self.active, len(members) - 1))
+        if self.creation is None:
+            self.piles.collect(self.rpg, self.spot)
         self.party = [view(m, self._forage_items() if i == self.active else None) for i, m in enumerate(members)]
+
+    @property
+    def spot(self) -> tuple:
+        """What counts as one place for things on the ground: a dungeon floor, or a tile of the world."""
+        if self.delve is None:
+            return "land", *self.tile_xy
+        return self._delve_site.id if self._delve_site is not None else -1, self.delve.depth
+
+    def on_ground(self) -> list:
+        """(item, count) of what lies here, the dearest first."""
+        return self.piles.here(self.spot)
+
+    def pick_up(self, key: str | None = None) -> None:
+        """Take what lies here, all of it or one kind, as far as the packs have room."""
+        if self.battle is not None or self.over or self.creation is not None:
+            return
+        self.say(self.piles.take(self.rpg, self.spot, key))
+        self.refresh()
 
     def _forage_items(self) -> list[Item]:
         return [Item(name, "plant", qty=n, weight=0.2, description="Gathered on the way. Nobody knows a use for it yet.")
@@ -234,7 +256,7 @@ class Game:
         return self._part_with(key, n, self.rpg.members[taker])
 
     def drop(self, key: str, n: int | None = None) -> bool:
-        """The active character leaves ``n`` pieces (None: all) of a thing behind, for good."""
+        """The active character puts ``n`` pieces (None: all) of a thing on the ground."""
         return self._part_with(key, n, None)
 
     def _part_with(self, key: str, n: int | None, to) -> bool:
@@ -245,11 +267,13 @@ class Game:
             for it, have in self._pieces(key):
                 done = rpg.hand_over(m, it, to, have if n is None else min(n, have))
                 went.append(rpg.stack_name(it, done))
+                if to is None:
+                    self.piles.lay(self.spot, it.key, done)
         except ValueError as err:                         # cursed things stay on
             self.say(_sentence(err))
         if went:
             what = ", ".join(went) if len(went) < 4 else "all crafting materials"
-            self.say(f"{m.name} gives {what} to {to.name}." if to is not None else f"{m.name} leaves {what} behind.")
+            self.say(f"{m.name} gives {what} to {to.name}." if to is not None else f"{m.name} leaves {what} on the ground.")
         self.refresh()
         return bool(went)
 
@@ -535,7 +559,7 @@ class Game:
                 self._scouted.add(q.id)
                 steps, dx, dy = self.quests.gap(q, self.x, self.y)
                 what = f"to the den of {q.name}" if q.kind == HUNT else f"after {q.name}"
-                self.say(f"Tracks lead {what}, {steps} steps {direction(dx, dy)}.")
+                self.say(f"Tracks lead {what}, {count(steps, 'step')} {direction(dx, dy)}.")
         self.keep_news()
 
     def creatures_in_cell(self, cell: tuple[int, int]) -> dict:
@@ -681,7 +705,7 @@ class Game:
         if site is None:
             near = self.nearest_dungeon()
             self.say("There is no way down here." + (
-                f" The nearest is {float(np.hypot(*near[1:])):.0f} steps {direction(*near[1:])}, at {near[0].name}." if near else ""))
+                f" The nearest is {count(round(float(np.hypot(*near[1:]))), 'step')} {direction(*near[1:])}, at {near[0].name}." if near else ""))
             return
         self.sim.set_actors([])                           # nobody is up here to be hunted
         self._delve_site = site
@@ -860,6 +884,7 @@ class Game:
         if self.battle is not None and self.battle.state != combat.ONGOING:
             away = self.battle.state != combat.WON
             self.battle = None
+            self.rpg.prune_made(self.piles.counts())                         # arrows shot and potions drunk
             self.grace = 6 if away else 0                 # a few steps before the same pack can pounce again
             if self.siege is not None:                    # back to the yard, where the next wave can be met
                 self.town, self.siege = self.book.at(self.siege), None
@@ -912,7 +937,7 @@ class Game:
         m = self.member
         if self.levelup is not None:
             b = m.choose_branch(key)
-            self.say(f"{m.name} becomes a {b.name} in {rpg.SKILL_BY_KEY[b.skill].name}: {b.text}.")
+            self.say(f"{m.name} becomes {a(b.name)} in {rpg.SKILL_BY_KEY[b.skill].name}: {b.text}.")
             self.refresh()
 
     def follow(self, kind: str, key: str) -> None:
@@ -988,11 +1013,18 @@ class Game:
         return False
 
     def _to_street(self, tx: int, ty: int) -> None:
-        """If the tile holds a living place with services, start in the open next to its inn."""
+        """If the tile holds a living place, start in the open next to its inn, or among the buildings of a farm or mine."""
         town = self.book.in_tile(tx, ty)
         spot = town and (town.inn.position if town.inn and town.inn.position else None)
         if not spot:
-            return
+            site = self.site_here(tx, ty)
+            houses = [st for st in self.world.structures(site.id) if st.kind == "building" and st.level == 0] \
+                if site is not None and site.ruined is None else []
+            if not houses:
+                return
+            x, y = (sum(q) / len(houses) for q in zip(*((st.x + st.w / 2, st.y + st.h / 2) for st in houses)))
+            mid = min(houses, key=lambda st: (st.x + st.w / 2 - x) ** 2 + (st.y + st.h / 2 - y) ** 2)
+            spot = mid.x + mid.w // 2, mid.y + mid.h // 2
         for r in range(4, 40):
             for dx, dy in ((0, r), (r, 0), (-r, 0), (0, -r)):
                 x, y = spot[0] + dx, spot[1] + dy
@@ -1050,7 +1082,7 @@ class Game:
             if self.hostile(blocker):
                 self.start_battle(blocker)
             else:
-                self.say(f"A {nice(blocker.species)} is in the way.")
+                self.say(f"{a(nice(blocker.species)).capitalize()} is in the way.")
             return False
         before = self.tile_xy
         self.x, self.y = self.wrap(nx), ny
@@ -1099,7 +1131,7 @@ class Game:
                 ground += f" ({nice(mat.cls)}) crops out"
         plant = self.plant_at(gx, gy)
         if plant is not None:
-            ground += f", with a {nice(plant.species)} ({nice(plant.kind)})"
+            ground += f", with {a(nice(plant.species))} ({nice(plant.kind)})"
         text = f"{ground}. Height {int(g.surface[lx, ly]) - self.cfg.z_sea:+d} levels from the sea."
         st = self.building_at(gx, gy)
         if st is not None:
@@ -1108,9 +1140,9 @@ class Game:
                 town, sid = door
                 text += f" {(lambda n: n[:1].upper() + n[1:])(self.service_name(town, sid))} stands here."
             elif st.kind == "building":
-                text += f" A {'ruined ' if st.ruined else ''}{nice(st.label)} of {self.world.sites[st.site_id].name}."
+                text += f" {a(('ruined ' if st.ruined else '') + nice(st.label)).capitalize()} of {self.world.sites[st.site_id].name}."
             elif st.kind == "entrance":
-                text += f" A stair leads down to a {nice(st.label)} of {self.world.sites[st.site_id].name}."
+                text += f" A stair leads down to {a(nice(st.label))} of {self.world.sites[st.site_id].name}."
             elif st.kind == "gate":
                 text += f" A {'broken ' if st.ruined else ''}gate of {self.world.sites[st.site_id].name}."
             elif st.kind == "yard":
@@ -1125,7 +1157,7 @@ class Game:
             text += f" {stone.name} stands here."
         creature = self.creature_at(gx, gy)
         if creature is not None:
-            text += f" A {nice(creature.species)} is here ({nice(creature.kind)}, level {creature.level})."
+            text += f" {a(nice(creature.species)).capitalize()} is here ({nice(creature.kind)}, level {creature.level})."
         return text
 
     def look(self, gx: int | None = None, gy: int | None = None) -> None:
@@ -1188,20 +1220,20 @@ class Game:
         for t in self.creatures_near(radius * 3):
             seen.setdefault(t[3].species, t)
         for species, (d, dx, dy, c) in list(seen.items())[:4]:
-            where = "right here" if d < 1 else f"{d:.0f} steps to the {direction(dx, dy)}"
-            self.say(f"Tracks of a {nice(species)} (level {c.level}) {where}.")
+            where = "right here" if d < 1 else f"{count(round(d), 'step')} to the {direction(dx, dy)}"
+            self.say(f"Tracks of {a(nice(species))} (level {c.level}) {where}.")
         below = gather.seams(self.world, self.x, self.y, gather.reach(self.rpg), 2, self.mined)
         told: dict = {}
         for q in below:
             told.setdefault(q.mineral, q)
         for q in list(told.values())[:5]:
-            where = "right here" if not (q.dx or q.dy) else f"{max(abs(q.dx), abs(q.dy))} steps to the {direction(q.dx, q.dy)}"
-            self.say(f"Signs of {nice(q.mineral)} {where}, " + (f"{q.depth} levels down." if q.depth > 1 else "close to the surface."))
+            where = "right here" if not (q.dx or q.dy) else f"{count(max(abs(q.dx), abs(q.dy)), 'step')} to the {direction(q.dx, q.dy)}"
+            self.say(f"Signs of {gather.signs_of(q.mineral)} {where}, " + (f"{count(q.depth, 'level')} down." if q.depth > 1 else "close to the surface."))
         herbs: dict = {}
         for hx, hy, species in self._herbs_near(radius):
             herbs.setdefault(species, (hx - self.x, hy - self.y))
         for species, (dx, dy) in list(herbs.items())[:3]:
-            where = "right here" if not (dx or dy) else f"{max(abs(dx), abs(dy))} steps to the {direction(dx, dy)}"
+            where = "right here" if not (dx or dy) else f"{count(max(abs(dx), abs(dy)), 'step')} to the {direction(dx, dy)}"
             self.say(f"{nice(species).capitalize()} grows {where}: {rpg.ITEM_BY_KEY[gather.material_of(species)].name}.")
         told.update(herbs)
         if not found:
@@ -1209,7 +1241,7 @@ class Game:
                 self.say("The party searches the ground and finds nothing of value.")
             return
         for key, (d, dx, dy) in sorted(found.items(), key=lambda kv: kv[1][0]):
-            where = "underfoot" if d < 1 else f"{d:.0f} steps to the {direction(dx, dy)}"
+            where = "underfoot" if d < 1 else f"{count(round(d), 'step')} to the {direction(dx, dy)}"
             self.say(f"Found {nice(key)} {where}.")
 
     def gather(self) -> None:
@@ -1314,18 +1346,31 @@ class Game:
         if town is None:
             return None
         key = (self.x, self.y)
-        if self._town_gap[0] != key:
-            w = self.cfg.world_voxels_x
-            best = (0, 0, 0)                              # a settlement without a layout is reached from anywhere
-            # buildings below the ground count too: some peoples build their inn there
-            for i, st in enumerate(s for s in self.world.structures(town.settlement) if s.kind == "building"):
-                x = self.x + (st.x - self.x + w // 2) % w - w // 2 if self.cfg.wrap_x else st.x
-                dx = max(x - self.x, 0) + min(x + st.w - 1 - self.x, 0)
-                dy = max(st.y - self.y, 0) + min(st.y + st.h - 1 - self.y, 0)
-                gap = (max(abs(dx), abs(dy)), dx, dy)
-                best = gap if i == 0 else min(best, gap)
-            self._town_gap = (key, best)
+        if self._town_gap[0] != key:                      # a settlement without a layout is reached from anywhere
+            self._town_gap = (key, self._gap_to(town.settlement) or (0, 0, 0))
         return self._town_gap[1]
+
+    def _gap_to(self, site_id: int) -> tuple[int, int, int] | None:
+        """(steps, dx, dy) from the party to the nearest building of a site; None if it has none."""
+        w, best = self.cfg.world_voxels_x, None
+        # buildings below the ground count too: some peoples build their inn there
+        for st in self.world.structures(site_id):
+            if st.kind != "building":
+                continue
+            x = self.x + (st.x - self.x + w // 2) % w - w // 2 if self.cfg.wrap_x else st.x
+            dx = max(x - self.x, 0) + min(x + st.w - 1 - self.x, 0)
+            dy = max(st.y - self.y, 0) + min(st.y + st.h - 1 - self.y, 0)
+            gap = (max(abs(dx), abs(dy)), dx, dy)
+            best = gap if best is None else min(best, gap)
+        return best
+
+    def buildings_gap(self) -> tuple | None:
+        """(site, steps, dx, dy) to the nearest building of a living place without services in this tile, such as a farm."""
+        site = self.site_here(*self.tile_xy)
+        if site is None or site.ruined is not None or self.town_here() is not None:
+            return None
+        gap = self._gap_to(site.id)
+        return (site, *gap) if gap is not None else None
 
     @property
     def town_in_reach(self) -> bool:
@@ -1342,11 +1387,17 @@ class Game:
             return
         town = self.town_here()
         if town is None:
-            self.say("There is no settlement here. The Journal lists the nearest.")
+            gap = self.buildings_gap()
+            if gap is None:
+                self.say("There is no settlement here. The Journal lists the nearest.")
+            else:                                         # a farm or a mine: people, but nothing to buy
+                site, steps, dx, dy = gap
+                self.say(f"{site.name} is {a(nice(site.kind))} without inn or shops. " + (
+                    f"Its buildings are {count(steps, 'step')} {direction(dx, dy)}." if steps > 1 else "Its buildings are right here."))
             return
         steps, dx, dy = self.town_distance()
         if steps > TOWN_REACH:
-            self.say(f"{town.name} is too far away: {steps} steps {direction(dx, dy)}.")
+            self.say(f"{town.name} is too far away: {count(steps, 'step')} {direction(dx, dy)}.")
             return
         gate = self.gate_ahead(town.settlement)
         if gate is not None:
@@ -1422,7 +1473,7 @@ class Game:
         except ShopError as err:
             self.say(str(err))
             return
-        self.say(f"The party takes a quest: {q.title}." + (f" {q.days} days are left for it." if q.days else ""))
+        self.say(f"The party takes a quest: {q.title}." + (f" {count(q.days, 'day')} {'is' if q.days == 1 else 'are'} left for it." if q.days else ""))
 
     def claim_quest(self, quest_id) -> None:
         """Collect the reward at the board of the open town."""
@@ -1471,13 +1522,13 @@ class Game:
             return text + ("Search (F) shows where to dig (B)." if q.kind == ORE else "Search (F) shows what grows here, Gather (G) picks it.")
         if q.kind in (HUNT, STRAY) and q.tile == self.tile_xy and self.delve is None and self.journey is None:
             steps, dx, dy = self.quests.gap(q, self.x, self.y)
-            text += f"{'The den' if q.kind == HUNT else q.name} is {steps} steps {direction(dx, dy)}."
+            text += f"{'The den' if q.kind == HUNT else q.name} is {count(steps, 'step')} {direction(dx, dy)}."
         elif q.dungeon is not None and q.tile == self.tile_xy:
             near = self.dungeons.entrance(self.world.sites[q.dungeon])
             w = self.cfg.world_voxels_x
             dx = (near[0] - self.x + w // 2) % w - w // 2 if self.cfg.wrap_x else near[0] - self.x
             dy = near[1] - self.y
-            text += ("" if q.progress else f"Look on floor {q.depth}.") if self.delve is not None else f"The entrance is {max(abs(dx), abs(dy))} steps {direction(dx, dy)}."
+            text += ("" if q.progress else f"Look on floor {q.depth}.") if self.delve is not None else f"The entrance is {count(max(abs(dx), abs(dy)), 'step')} {direction(dx, dy)}."
         else:
             way = self.quests.way(self.tile_xy, q.tile)
             text += f"Go {way}." if way else "Hand it in at the quest board." if q.kind == LETTER else "The party is there."
@@ -1530,7 +1581,7 @@ class Game:
         if self.cfg.wrap_x:
             dx = (dx + self.cfg.width // 2) % self.cfg.width - self.cfg.width // 2
         far = max(abs(dx), abs(s.y - ty))
-        return f"{s.name}, " + (f"{far} tiles {direction(dx, s.y - ty)}" if far else "right here")
+        return f"{s.name}, " + (f"{count(far, 'tile')} {direction(dx, s.y - ty)}" if far else "right here")
 
     # ---------------------------------------------------------- waystones ----
     def stone_here(self) -> Waystone | None:
@@ -1552,7 +1603,7 @@ class Game:
         hum = self.stones.sense(self.x, self.y)
         if hum is not None and hum[0].id not in self._hummed:
             self._hummed.add(hum[0].id)
-            self.say(f"A low hum hangs in the air. It comes from the {direction(*hum[2:])}, about {hum[1]} steps away.")
+            self.say(f"A low hum hangs in the air. It comes from the {direction(*hum[2:])}, about {count(hum[1], 'step')} away.")
 
     def _touch(self, stone: Waystone) -> None:
         if self.stones.touch(stone):
@@ -1620,7 +1671,16 @@ class Game:
     def town_shop(self):
         return next((sh for sh in self.town.shops if sh.id == self.town_service), None) if self.town else None
 
-    def stay(self, room: str) -> None:
+    def wakes_in_the_dark(self) -> int | None:
+        """Hour at which a guest who lies down now would wake, if that is no hour to set out; else None."""
+        hour = self.town.inn.wakes_at(self.clock) if self.town is not None else 12
+        return hour if hour >= 20 or hour < 5 else None
+
+    def ailments(self, room: str = "") -> list[str]:
+        """Whom a rest will not heal, and why; a room of the inn may cure it first."""
+        return [ailment_text(m, c) for m, c in ailing(self.rpg, ROOMS[room].cures if room else ()) if m.hp < m.max_hp]
+
+    def stay(self, room: str, until_morning: bool = False) -> None:
         """Take a room at the inn for the night."""
         if self.town is None:
             return
@@ -1628,7 +1688,7 @@ class Game:
             self.keeps.admit(self.town.settlement)
             if self.town.inn.price(room, self.rpg) <= self.party_gold():
                 self._served()                            # before the night, in which a rider may come
-            night = self.town.inn.stay(self.rpg, self.clock, room)
+            night = self.town.inn.stay(self.rpg, self.clock, room, until_morning=until_morning)
         except (ShopError, ValueError) as err:
             self.say(str(err))
             return
@@ -1697,9 +1757,14 @@ class Game:
             return
         self.start_battle(near[0][3])
 
+    @property
+    def hands_free(self) -> bool:
+        """Outside a fight, on the map or while the town or waystone screen is open: time for a spell or a potion."""
+        return not self.occupied or not self.over and self.battle is None and (self.town is not None or self.stone is not None)
+
     def cast(self) -> None:
         """Cast the spell picked in the Spellbook tab, outside a fight."""
-        if self.occupied:
+        if not self.hands_free:
             return
         c, m = self.character, self.member
         if not c.spells:
@@ -1737,7 +1802,7 @@ class Game:
 
     def use(self) -> None:
         """Equip or put away the item picked in the Inventory tab, or use it up (potions, scrolls)."""
-        if self.occupied:
+        if not self.hands_free:
             return
         c, m = self.character, self.member
         if not c.inventory:
@@ -1832,7 +1897,7 @@ class Game:
             self.mode = "local"
             self.fight(fast[0].creatures, "Before the party is on the road, its hunters catch up!")
             return
-        self.say(f"The party sets out for {self.place_name(self.world_cursor)}: {route.text}.")
+        self.say(f"The party sets out for {self.place_name(self.world_cursor)}: {route.describe(self.clock)}.")
         self.sim.set_actors([])
         self.journey = Journey(self.world, self.rpg, self.clock, route, self.frontier)
         self._walk_on()
@@ -1873,7 +1938,7 @@ class Game:
     def route_note(self) -> tuple[str, bool] | None:
         """For the world map: the way to the picked tile in words, and whether there is one."""
         if self.journey is not None:
-            return f"On the road: {math.ceil(self.journey.remaining)} hours to go.", True
+            return f"On the road: {count(math.ceil(self.journey.remaining), 'hour')} to go.", True
         if self.world_cursor is None or self.world_cursor == self.tile_xy:
             return None
         key = (self.tile_xy, self.world_cursor, round(self.party_level()))
@@ -1882,12 +1947,14 @@ class Game:
                 route = plan_route(self.world, *key[:2], level=self.party_level())
                 worst = max(route.path[1:], key=lambda t: self.world.fields["wild_level"][t[1], t[0]], default=self.tile_xy)
                 tier, fine = int(self.world.fields["danger"][worst[1], worst[0]]), self.zone_note(worst)[1]
-                note = route.text.capitalize() + f", through danger {tier} at worst.", fine, route
+                note = f", through danger {tier} at worst.", fine, route
             except TravelError as err:
                 note = str(err), False, None
             self._route_note = key, note
         words, fine, route = self._route_note[1]
-        need, have = (route.supplies(self.rpg), supplies.portions(self.rpg)) if route is not None else (0, 0)
+        if route is not None:                             # the nights depend on the hour, so they are not kept with the note
+            words = route.describe(self.clock).capitalize() + words
+        need, have = (route.supplies(self.rpg, self.clock), supplies.portions(self.rpg)) if route is not None else (0, 0)
         if need:                                          # not kept with the note: the packs change
             words += f" The nights take {need} supplies, the party has {have}."
         return words, fine and have >= need
@@ -1910,7 +1977,7 @@ def road_actions() -> list[Action]:
     """The buttons during a halt on a journey."""
     return [Action("travel", "Travel on", "t", Game.travel), Action("halt", "Stop here", "x", Game.halt),
             Action("cast", "Cast", "c", Game.cast), Action("use", "Use", "u", Game.use),
-            Action("level", "Level up", "v", Game.open_levelup)]
+            Action("level", "Level up", "v", Game.open_levelup), Action("take", "Pick up", ",", Game.pick_up)]
 
 
 def delve_actions(game: Game) -> list[Action]:
@@ -1930,6 +1997,8 @@ def delve_actions(game: Game) -> list[Action]:
     out += [Action("spell", *DELVE_SPELLS.get(r["spell"], (r["name"], "")), lambda g, r=r: g.delve_spell(r),
                    " · ".join(t for t in (DELVE_SPELLS.get(r["spell"], ("", ""))[1].upper(), r["who"]) if t))
             for r in best.values()]
+    if game.on_ground():
+        out.append(Action("take", "Pick up", ",", Game.pick_up))
     return out + [Action("cast", "Cast", "c", Game.cast), Action("use", "Use", "u", Game.use),
                   Action("level", "Level", "v", Game.open_levelup)]
 
@@ -1943,4 +2012,5 @@ def default_actions() -> list[Action]:
             A("use", "Use", "u", Game.use), A("wait", "Wait", ".", Game.wait),
             A("map", "World", "m", Game.toggle_map), A("travel", "Travel", "t", Game.travel),
             A("enter", "Enter", "e", Game.step_up),
-            A("level", "Level", "v", Game.open_levelup), A("town", "Town", "n", Game.open_town), A("craft", "Craft", "h", Game.open_workshop)]
+            A("level", "Level", "v", Game.open_levelup), A("town", "Town", "n", Game.open_town), A("craft", "Craft", "h", Game.open_workshop),
+            A("take", "Pick up", ",", Game.pick_up)]

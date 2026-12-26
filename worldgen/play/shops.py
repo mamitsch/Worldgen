@@ -16,6 +16,7 @@ import math
 from dataclasses import dataclass, field
 
 from ..core import py_rng
+from ..rpg import bags
 from ..rpg import items as catalogue
 from ..rpg.rules import clamp
 from . import supplies
@@ -98,7 +99,7 @@ def _sellable() -> list:
 
 def is_staple(it) -> bool:
     """Staples are always on the shelf and are refilled every day."""
-    return it.kind in ("potion", "ammo") or is_stackable(it) or item_level(it) <= BASICS_LEVEL
+    return it.kind in ("potion", "ammo") or it.kind == "bag" or is_stackable(it) or item_level(it) <= BASICS_LEVEL
 
 
 # --------------------------------------------------------------------- gold
@@ -303,21 +304,26 @@ class Shop:
             value = supplies.value(party if party is not None else [buyer])
         return max(1, math.ceil(value * pieces * MARKUP[self.tier] * self.haggle(buyer)))
 
-    def offer(self, it, seller=None, pieces: int = 1) -> int:
+    def offer(self, it, seller=None, pieces: int = 1, party=None) -> int:
         """Gold the shop pays for ``pieces`` of an item; 0 if it does not want it.
 
-        A piece never fetches more than the full purse of the shop, so great finds sell best in cities."""
+        A piece never fetches more than the full purse of the shop, so great finds sell best in cities.
+        With ``party``, what it made itself fetches only the price of the materials, and is sold first."""
         it = catalogue.item(it) if isinstance(it, str) else it
         kind = SHOP_KINDS[self.kind]
         if getattr(it, "cursed", False) or it.value <= 0:
             return 0
         if kind.buys and shop_kind_of(it) not in kind.buys:
             return 0
-        each = it.value * kind.buy_rate * (2.0 - self.haggle(seller))
-        return int(min(each, PURSE[self.tier]) * pieces)
+        own = party.made_worth(it.key)[:pieces] if hasattr(party, "made_worth") else []
+        rate = kind.buy_rate * (2.0 - self.haggle(seller))
+        each = min(it.value * rate, PURSE[self.tier])
+        if not own:
+            return int(each * pieces)
+        return max(1, int(sum(min(w * rate, each) for w in own) + each * (pieces - len(own))))
 
     def listing(self, buyer=None, party=None) -> list[dict]:
-        """The shelf as plain data for a user interface, supplies on top, then cheapest first within each kind.
+        """The shelf as plain data for a user interface, supplies and bags on top, then cheapest first within each kind.
 
         With ``party``, ``affordable`` counts the pooled gold, as ``buy`` does; ``needs_pool`` marks
         what the buyer can only get if the others chip in. Without it only the buyer's gold counts.
@@ -339,10 +345,11 @@ class Shop:
                     "usable": bool(buyer.can_use(it)) if buyer is not None and hasattr(buyer, "can_use") else True,
                     "affordable": gold is None or gold >= price,
                     "needs_pool": own is not None and gold >= price > own})
-        return sorted(rows, key=lambda r: (r["kind"] != supplies.KIND, r["kind"], r["price"], r["name"], r["second_hand"]))
+        return sorted(rows, key=lambda r: (r["kind"] != supplies.KIND, r["kind"] != "bag", r["kind"], r["price"], r["name"], r["second_hand"]))
 
-    def buying(self, seller) -> list[dict]:
-        """What the shop would pay for each thing the character carries (not what is worn)."""
+    def buying(self, seller, party=None) -> list[dict]:
+        """What the shop would pay for each thing the character carries (not what is worn).
+        ``made``: the next piece sold counts as self-made, see ``offer``."""
         seen, rows = set(), []
         carried = list(seller.inventory)
         carried += [catalogue.item(k) for k, n in getattr(seller, "ammo", {}).items()
@@ -351,9 +358,10 @@ class Shop:
             if it.key in seen:
                 continue
             seen.add(it.key)
-            each = self.offer(it, seller)
+            each = self.offer(it, seller, party=party)
             if each > 0:
-                rows.append({"key": it.key, "name": it.name, "kind": it.kind, "held": held(seller, it), "offer": each})
+                rows.append({"key": it.key, "name": it.name, "kind": it.kind, "held": held(seller, it), "offer": each,
+                             "made": bool(hasattr(party, "made_worth") and party.made_worth(it.key))})
         return sorted(rows, key=lambda r: (r["kind"], r["name"]))
 
     # ------------------------------------------------------------- trade
@@ -380,6 +388,9 @@ class Shop:
         spread = it.kind == supplies.KIND and pool              # the whole party carries what it will eat
         if spread and supplies.room(party, it) < pieces:
             raise ShopError(f"The packs are full: no room for {_count_name(it, pieces)}.")
+        if not spread and hasattr(buyer, "room_for") and buyer.room_for(it) < pieces:
+            raise ShopError(f"{buyer.name} already uses {bags.BAGS_WORN} bags. Sell one first." if it.kind == "bag" else
+                            f"{buyer.name} has no room for {_count_name(it, pieces)}.")
         shares = pay(party if pool else [buyer], cost, buyer)
         if spread:
             supplies.stow(party, it, pieces)
@@ -388,7 +399,8 @@ class Shop:
         shelf[key] -= count
         if not shelf[key]:
             del shelf[key]
-        self.gold += cost
+        if it.kind != "bag":                 # that gold goes to the maker of the bag, not into the till
+            self.gold += cost
         return Receipt("buy", key, it.name, pieces, cost, buyer.name,
                        f"{buyer.name} buys {_count_name(it, pieces)} for {cost} gold"
                        f"{shares_text(shares, buyer.name)}."
@@ -403,12 +415,16 @@ class Shop:
             raise ShopError(f"{seller.name} does not carry {_count_name(it, count)}.")
         if getattr(it, "cursed", False):
             raise ShopError(f"{self.name} will not touch the cursed {it.name}.")
-        gold = self.offer(it, seller, count)
+        if it.kind == "bag" and not bags.can_spare(seller, it):
+            raise ShopError(f"{seller.name} needs the {it.name} for what is in it.")
+        gold = self.offer(it, seller, count, party)
         if gold <= 0:
             raise ShopError(f"{self.name} does not deal in {it.name}.")
         self.refresh()
         if gold > self.gold:
             raise ShopError(f"{self.name} has only {self.gold} gold left. It takes in more every day.")
+        if hasattr(party, "forget_made"):
+            party.forget_made(it.key, count)
         _take(seller, it, count)
         seller.gold += gold
         self.gold -= gold
