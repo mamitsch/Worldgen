@@ -1795,7 +1795,7 @@ def road_actions() -> list[Action]:
     """The buttons during a halt on a journey."""
     return [Action("travel", "Travel on", "t", Game.travel), Action("halt", "Stop here", "x", Game.halt),
             Action("cast", "Cast", "c", Game.cast), Action("use", "Use", "u", Game.use),
-            Action("level", "Level up", "v", Game.open_levelup)]
+            Action("level", "Level up", "v", Game.open_levelup), Action("take", "Pick up", ",", Game.pick_up)]
 
 
 def delve_actions(game: Game) -> list[Action]:
@@ -1815,6 +1815,8 @@ def delve_actions(game: Game) -> list[Action]:
     out += [Action("spell", *DELVE_SPELLS.get(r["spell"], (r["name"], "")), lambda g, r=r: g.delve_spell(r),
                    " · ".join(t for t in (DELVE_SPELLS.get(r["spell"], ("", ""))[1].upper(), r["who"]) if t))
             for r in best.values()]
+    if game.on_ground():
+        out.append(Action("take", "Pick up", ",", Game.pick_up))
     return out + [Action("cast", "Cast", "c", Game.cast), Action("use", "Use", "u", Game.use),
                   Action("level", "Level", "v", Game.open_levelup)]
 
@@ -1828,4 +1830,5 @@ def default_actions() -> list[Action]:
             A("use", "Use", "u", Game.use), A("wait", "Wait", ".", Game.wait),
             A("map", "World", "m", Game.toggle_map), A("travel", "Travel", "t", Game.travel),
             A("enter", "Enter", "e", Game.step_up),
-            A("level", "Level", "v", Game.open_levelup), A("town", "Town", "n", Game.open_town), A("craft", "Craft", "h", Game.open_workshop)]
+            A("level", "Level", "v", Game.open_levelup), A("town", "Town", "n", Game.open_town), A("craft", "Craft", "h", Game.open_workshop),
+            A("take", "Pick up", ",", Game.pick_up)]

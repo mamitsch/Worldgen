@@ -1053,7 +1053,7 @@ class App:
             for i, a in enumerate(road_actions()):
                 b = pygame.Rect(x0 + (i % 3) * 126, inner.y + (i // 3) * 62, 120, 56)
                 self.button(b, a.label, lambda _pos, a=a: self.run_action(a), hint=a.hotkey.upper(),
-                            dim=a.id == "level" and not (g.character and g.character.has_choices))
+                            dim=a.id == "level" and not (g.character and g.character.has_choices) or a.id == "take" and not g.on_ground())
             self.text(f"The party rests by the road. Heal up, then go on. Supplies: {g.supplies_text()}.", (x0, inner.y + 126), "small", DIM,
                       max_width=inner.right - x0)
             return
@@ -1061,7 +1061,7 @@ class App:
         grid_w = inner.right - x0 - zoom_w - 8
         cols = 7
         hidden = "enter" if g.mode == "world" else "travel"          # these two share a place: one is for each map
-        shown = [a for a in self.actions if a.id != hidden]
+        shown = [a for a in self.actions if a.id != hidden and (a.id != "take" or g.on_ground())]
         rows = (len(shown) + cols - 1) // cols
         bw, bh = (grid_w - 6 * (cols - 1)) // cols, min(56, (inner.h - 6 * (rows - 1)) // rows)
         for i, a in enumerate(shown):
