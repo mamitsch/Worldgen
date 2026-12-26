@@ -37,6 +37,7 @@ import numpy as np
 from ..core import _lattice, mix
 from ..data import behavior as B
 from ..data import fauna as A
+from ..data.aspects import aspect_of
 from ..model import Creature, World
 
 GRID = 4                                   # voxels per side of one automaton cell
@@ -195,6 +196,7 @@ class LifeSim:
         self.party_level = 1.0             # ... for monsters that know better than to attack them
         self._a = _empty_agents()
         self._packs: list[str] = []
+        self._aspects: dict[tuple[str, str], str] = {}
         self._pack_size: list[int] = []            # members the generator gave each pack: births refill up to this
         self._pack_ix: dict[str, int] = {}
         self._species = [c.key for c in A.FAUNA]
@@ -1009,7 +1011,7 @@ class LifeSim:
             s = A.BY_KEY[key]
             b = self._behaviors[a["sp"][i]]
             out.append(LiveCreature(key, s.kind, int(a["lv"][i]) or s.level, int(a["gx"][i]), int(a["gy"][i]), int(z), int(layers[i]),
-                                    self._packs[a["pack"][i]], s.source, int(a["uid"][i]),
+                                    self._packs[a["pack"][i]], s.source, self._aspect(int(a["pack"][i]), key), int(a["uid"][i]),
                                     (int(a["hx"][i]), int(a["hy"][i])), b.roam, round(float(a["hunger"][i]), 3),
                                     MOODS[a["mood"][i]], b.temper, b.active,
                                     b.active != (B.DAY if self.night else B.NIGHT), str(self._t_nature[a["sp"][i]]),
@@ -1018,6 +1020,13 @@ class LifeSim:
                                                                         and not awed[i] and a["hurt"][i] <= self._t_unfit[a["sp"][i]]))))
         out.sort(key=lambda c: (c.x, c.y, c.z))
         return out
+
+    def _aspect(self, pack: int, species: str) -> str:
+        """The aspect of a pack. It goes by the level of the species, so that all of the pack have the same."""
+        at = (self._packs[pack], species)
+        if at not in self._aspects:
+            self._aspects[at] = aspect_of(self.world.config.seed, at[0], species, A.BY_KEY[species].level)
+        return self._aspects[at]
 
     def positions(self, layer: int = 0) -> dict[tuple[int, int], LiveCreature]:
         """Creatures of one layer by voxel column, for a map. Where a bird flies over a deer, the walker is listed."""

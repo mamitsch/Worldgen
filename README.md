@@ -66,10 +66,17 @@ Zauber, Pillen und Talismane, Geisteradern statt Ley-Linien, Array-Steine (`ways
 - **Schlüssel bleiben alt.** `orc`, `trang`, `valkyrie`, `fireball` stehen in Spielständen, Bildern und Regeltabellen. Was ein
   Spieler liest, kommt aus `data/lore.py` (`called("orc")` ist „lesser oni“, `about`, `folk`) oder aus dem Feld `name` von
   Volk, Klasse, Zauber und Gegenstand. Nie einen Schlüssel mit `replace("_", " ")` anzeigen.
-- **Sprachen.** `language.EASTERN` gibt Menschen und den siebzehn Völkern neue Laute. Spielstände merken sich die Namen der
+- **Sprachen.** `language.EASTERN` gibt Menschen und den Völkern aus der Folklore neue Laute. Spielstände merken sich die Namen der
   Orte, deshalb haben Welten von vorher `WorldConfig.eastern = False`. Die Geschichte ist in beiden Fällen dieselbe.
 - **Titel.** `rpg.realm_title(level)`: Qi Refining, Foundation Establishment (10), Golden Core (20), Nascent Soul (30), Spirit
   Severing (40), Ascension (50). Nur Anzeige.
+- **Monster.** Wesen der chinesischen Mythologie und des Xianxia, keine rein japanischen.
+- **Aspekte.** Jedes dieser Wesen ab Stufe 3 kann in einem Aspekt auftreten: flame, frost, thunder, venom, iron, yin, blood und
+  ab Stufe 8 ancient („flame qiongqi“). Ein Rudel teilt ihn. `data/aspects.py` rechnet ihn aus Seed und Name des Rudels aus,
+  gespeichert wird nichts; 25 % der Rudel auf Stufe 3, 1 % mehr je Stufe, höchstens 45 %. `rpg.monsters.varied` macht daraus
+  Resistenzen, Schwächen (im Kampf angezeigt), Zustände, Atem und mehr Erfahrung. Bosse und Tiere haben keinen, wessen Name schon ein Element nennt auch nicht.
+- **Völker, die es nicht mehr gibt.** `races.RETIRED` (T'Rang, Umpani, Lizardman, Munk) sind weder spielbar noch in neuen Welten.
+  Alte Spielstände laden mit `WorldConfig.retired_peoples = True` und behalten ihre Reiche und Figuren.
 - **Regeln für neue Namen.** Nur alte Folklore, nichts aus heutigen Romanen oder Spielen, keine wirklichen Menschen als
   Monster, niemand als Gegner, der heute verehrt wird.
 
@@ -576,9 +583,10 @@ Plattengrenzen, Ozeane mit Schelf und Tiefsee).
 | `worldgen/stages/danger.py` | Gefahrenzonen, Gefahrenherde, Startorte und ihre Prüfung |
 | `worldgen/stages/fauna.py` | Wildnisstufe der Welt, Stufe einer Zelle, Kreaturen je Kachel, Rudel im Startgebiet |
 | `worldgen/data/fauna.py` | 341 Kreaturen: Tierwelt aus Dwarf Fortress, Wesen aus asiatischer Folklore, je mit Stufe |
+| `worldgen/data/aspects.py` | Aspekte der Wesen: was sie sind und wer sie haben kann |
 | `worldgen/data/lore.py` | Namen und Kurzbeschreibungen der Wesen und Völker, siehe „Östliche Welt“ |
 | `worldgen/data/flora.py` | Pflanzenarten der Biome und der drei Höhlenebenen |
-| `worldgen/data/races.py` | fünf Völker aus Dwarf Fortress, siebzehn aus asiatischer Folklore |
+| `worldgen/data/races.py` | fünf Völker aus Dwarf Fortress, dreizehn aus asiatischer Folklore, dazu vier nur für alte Spielstände |
 | `worldgen/dungeon/` | Dungeons unter Ruinen, Gewölben und Städten: Ebenen, Begegnungen, Fallen, Truhen, Brunnen, Erkundung |
 | `worldgen/quests.py` | Questboards: Aufträge aus Land, Dungeons und Siedlungen, Fristen, Belohnungen |
 | `worldgen/sim/life.py` | Lebenssimulation der aktiven Zellen: zellulärer Automat (Futter, Witterung), wandernde Tiere und Monster |
@@ -830,7 +838,7 @@ use_item_outside_combat(vi, "heal_potion")           # Trank oder Schriftrolle i
 | Datei | Inhalt |
 | --- | --- |
 | `rpg/rules.py` | Attribute, Reiche, Zustände, Reichweiten, Würfel; `Rules` mit allen Stellschrauben |
-| `rpg/races.py` | Startwerte, Resistenzen und Fähigkeiten der 22 spielbaren Völker |
+| `rpg/races.py` | Startwerte, Resistenzen und Fähigkeiten der 18 spielbaren Völker |
 | `rpg/classes.py` | die 14 Klassen: Mindestwerte, Trefferwürfel, Zauberbücher, Skills, Erfahrungstabelle |
 | `rpg/skills.py` | 34 Skills: Waffen, Körper, Wissen, persönliche Skills |
 | `rpg/tiers.py` | Skill-Stufen: Obergrenze, Preis, Mindeststufe |
@@ -849,7 +857,7 @@ use_item_outside_combat(vi, "heal_potion")           # Trank oder Schriftrolle i
 **Charaktere.** Acht Attribute (Stärke, Intelligenz, Frömmigkeit, Vitalität, Geschick, Tempo, Persönlichkeit,
 Karma, höchstens 18). Jedes Volk hat Startwerte, die Klasse verlangt Mindestwerte, die Lücke füllen die
 gewürfelten Bonuspunkte. Elf Völker haben Startwerte und Resistenzen aus den Spielen (nach
-der FAQ von Stephen S. Lee), die übrigen elf (Goblins, Kobolde, Tsuchigumo, Niumo, Nezumi ...) eigene Werte
+der FAQ von Stephen S. Lee), die übrigen (Goblins, Kobolde, Nezumi ...) eigene Werte
 im selben Rahmen. Das Geschlecht ändert nichts an Werten oder Klassenwahl; die Regeln des Originals (Frauen 2 Stärke
 weniger, je 1 Persönlichkeit und Karma mehr, Walküre nur weiblich) liegen abgeschaltet in
 `Rules.sex_modifiers` und `Rules.valkyrie_female_only`. Beim Aufstieg gibt es Trefferpunkte nach den Würfeln der Klasse

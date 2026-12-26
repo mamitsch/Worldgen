@@ -32,7 +32,7 @@ from .legends import FULL_FORCE, MERCY_SHARE, STAY_HIDDEN
 from .loot import hand_out, handed_text, roll_loot, stack_name
 from .magic import Event, apply_damage, cast, grievous_wound, inflict, item_effect, item_power, kill, \
     play_chance, read_chance, wear_out
-from .monsters import Monster, MonsterTemplate
+from .monsters import Monster, MonsterTemplate, varied
 from .rally import COMMANDS, Command
 from .rules import DEFAULT_RULES, Dice, Rules, clamp
 from .spells import Spell, spell as get_spell
@@ -1222,7 +1222,7 @@ def encounter_from_creatures(party, creatures, seed=0, rules: Rules | None = Non
 
     ``creatures``: species (``worldgen.data.fauna.Creature``), species keys, or placed
     individuals (``worldgen.model.Creature`` with ``species``/``level``). Individuals of
-    the same species form one group; a (species, count) pair spawns that many.
+    the same species and aspect form one group; a (species, count) pair spawns that many.
     """
     rng = py_rng("spawn", seed)
     by_key = None
@@ -1238,9 +1238,10 @@ def encounter_from_creatures(party, creatures, seed=0, rules: Rules | None = Non
             species = by_key[c if isinstance(c, str) else c.species]
             level = getattr(c, "level", None) or species.level
             tpl = MonsterTemplate.from_creature(species, level=level) if level != species.level else MonsterTemplate.from_creature(species)
+            tpl = varied(tpl, getattr(c, "aspect", ""))
         else:
             tpl = c if isinstance(c, MonsterTemplate) else MonsterTemplate.from_creature(c)
-        g = groups.setdefault(tpl.key, [])
+        g = groups.setdefault((tpl.key, tpl.aspect), [])
         for _ in range(count):
             g.append(tpl.spawn(rng))
     for g in groups.values():

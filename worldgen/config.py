@@ -71,6 +71,7 @@ class WorldConfig:
     history_years: int = 250
     n_civilizations: int = 8
     eastern: bool = True                 # peoples speak the tongues of the eastern world; False: as in worlds made before it
+    retired_peoples: bool = False        # the peoples of ``races.RETIRED`` may found realms, as in worlds made before they left
     n_precursor_sites: int = 10
     # --- settlements ---
     settlement_density: float = 1.0      # scales the number of villages, farms and mines around a town

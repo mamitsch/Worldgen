@@ -187,6 +187,7 @@ class Creature:
     layer: int = 0                  # 0 = surface, 1..3 = cavern layer
     group: str = ""                 # members of one pack share the group
     source: str = ""                # game the species comes from
+    aspect: str = ""                # what its pack is steeped in, see ``data.aspects``; the life simulation fills it in
 
 
 @dataclass

@@ -15,6 +15,7 @@ import random
 from dataclasses import dataclass, field, replace
 
 from ..data.behavior import nature_of
+from ..data.aspects import BY_ASPECT
 from ..data.lore import called
 from . import rules as R
 from .actor import Actor, AttackProfile
@@ -60,6 +61,7 @@ _KIND = {
 _DEFAULT_KIND = dict(attacks=("bite",))
 
 # balance of derived stat blocks (tuned by simulation, see tests/test_rpg.py)
+BREATH_FROM = 8            # level from which dragons, and loners of some aspects, breathe
 HP_BASE, HP_PER_LEVEL = 5.0, 7.0
 DMG_BASE, DMG_PER_LEVEL = 1.2, 1.7
 TOUGH_PACK, TOUGH_MIN, TOUGH_MAX, TOUGH_DMG_MAX = 2.5, 0.7, 2.5, 1.6
@@ -113,6 +115,7 @@ class MonsterTemplate:
     actions: int = 1                     # turns per round; more than one only for bosses
     resolve: int = 0                     # percent chance per round to throw off what holds it (see SHACKLES)
     rally: tuple[str, ...] = ()          # commands it can give its followers, see ``rally``
+    aspect: str = ""                     # see ``data.aspects``
     temperament: str = ""                # timid, normal, hunter or territorial; empty: as its species is
 
     @property
@@ -170,7 +173,7 @@ class MonsterTemplate:
             attacks.append(MonsterAttack(mode, mode, d, 0, R.SHORT, n if first else max(1, n - 1), cond,
                                          20 + level if cond else 0,
                                          "air" if cond == R.POISONED else "earth" if cond else None))
-        if k.get("breath") and level >= 8:
+        if k.get("breath") and level >= BREATH_FROM:
             attacks.append(MonsterAttack("breath", "breath", Dice(max(1, round(per_round / 10)), 6, 0), 0, R.LONG, 1,
                                          realm=k.get("realm", k["breath"]), area=True))
         spells = tuple(s for s in k.get("spells", ()) if level >= 6)
@@ -218,6 +221,26 @@ class MonsterTemplate:
     def spawn_group(self, rng: random.Random, count: int | None = None) -> list["Monster"]:
         n = count if count is not None else rng.randint(*self.group)
         return [Monster(self, rng, f"{self.name} {i + 1}" if n > 1 else self.name) for i in range(n)]
+
+
+def varied(t: MonsterTemplate, aspect: str) -> MonsterTemplate:
+    """The same monster with an aspect (``data.aspects``): "flame", "frost" ... An empty one changes nothing."""
+    if not aspect:
+        return t
+    a = BY_ASPECT[aspect]
+
+    def times(d: Dice, f: float) -> Dice:
+        return Dice(d.n, d.sides, max(0, d.bonus + round(d.mean * (f - 1))))
+
+    blows = [replace(b, damage=times(b.damage, a.damage)) for b in t.attacks]
+    if a.condition and blows and not blows[0].condition:
+        blows[0] = replace(blows[0], condition=a.condition, chance=a.chance, realm=a.realm)
+    if a.breath and t.level >= BREATH_FROM and t.group[1] <= 2 and blows and not any(b.area for b in blows):
+        per_round = blows[0].damage.mean * blows[0].attacks
+        blows.append(MonsterAttack("breath", "breath", Dice(max(1, round(per_round / 10)), 6, 0), 0, R.LONG, 1, realm=a.realm, area=True))
+    return replace(t, name=f"{aspect.capitalize()} {t.name}", aspect=aspect, hp=times(t.hp, a.hp), ac=t.ac - a.ac,
+                   speed=clamp(t.speed + a.speed, 1, 20), attacks=tuple(blows),
+                   resist={**t.resist, **{r: t.resist.get(r, 0) + v for r, v in a.resist.items()}}, xp=round(t.xp * a.xp))
 
 
 _SIZE_WORDS = {

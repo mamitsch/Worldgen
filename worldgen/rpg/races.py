@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from ..data.races import RACE_BY_KEY, RACES
+from ..data.races import RACE_BY_KEY, RACES, RETIRED
 from .rules import ATTRIBUTES, REALMS
 
 
@@ -90,7 +90,7 @@ PROFILES: list[RaceProfile] = [
        abilities=("natural_weapons",)),
 ]
 PROFILE_BY_KEY = {p.key: p for p in PROFILES}
-PLAYABLE = tuple(r.key for r in RACES if r.civilized and r.key in PROFILE_BY_KEY)
+PLAYABLE = tuple(r.key for r in RACES if r.civilized and r.key in PROFILE_BY_KEY and r.key not in RETIRED)
 
 
 def profile(race: str) -> RaceProfile:

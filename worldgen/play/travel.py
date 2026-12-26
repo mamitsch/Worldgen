@@ -334,7 +334,7 @@ class Journey:
         self.quiet = self.rules.quiet_hours
         names: dict[str, int] = {}
         for c in pack:
-            names[called(c.species)] = names.get(called(c.species), 0) + 1
+            names[called(c.species, c.aspect)] = names.get(called(c.species, c.aspect), 0) + 1
         who = ", ".join(f"{n} {plural(k)}" if n > 1 else f"1 {k}" for k, n in names.items())
         log.append(f"On the road the party meets {who}.")
         return Stop(ENCOUNTER, tile, list(pack), False, log)

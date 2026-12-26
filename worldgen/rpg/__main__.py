@@ -6,7 +6,7 @@ import argparse
 from ..core import py_rng
 from . import SAMPLE_MONSTERS, Encounter, MonsterTemplate, create_party
 
-PARTY = [("Brenna", "dwarf", "fighter"), ("Kara", "human", "valkyrie", "female"), ("Tok", "lizardman", "samurai"),
+PARTY = [("Brenna", "dwarf", "fighter"), ("Kara", "human", "valkyrie", "female"), ("Tok", "dracon", "samurai"),
          ("Sil", "elf", "mage"), ("Odo", "gnome", "priest"), ("Miu", "felpurr", "thief")]
 
 

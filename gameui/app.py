@@ -13,6 +13,7 @@ from .iso import IsoMap
 from .look import C
 from .mapview import BattleView, DelveView, LocalMap, WorldMap, creature_colour
 from worldgen import generate_world, rpg
+from worldgen.data.aspects import BY_ASPECT
 from worldgen.data.lore import PEOPLES, called, folk
 from worldgen.stages.danger import LEVELS
 from worldgen.words import count
@@ -570,7 +571,8 @@ class App:
                 self.list_row(row, False, lambda _pos, i=grp.index: self.battle_do(b.target(i)))
             self.text(f"{n + 1}", (row.x + 6, y + 2), "bold", C.ACCENT)
             self.text(grp.name, (row.x + 28, y + 2), "bold", C.TEXT if can or not asking else C.DIM, max_width=row.w - 260)
-            self.text(f"{nice(grp.kind)}, level {grp.level}", (row.right - 6, y + 2), "body", C.DIM, "right")
+            weak = BY_ASPECT[grp.aspect].weakness if grp.aspect else ""
+            self.text(f"{f'weak to {weak}' if weak else nice(grp.kind)}, level {grp.level}", (row.right - 6, y + 2), "body", C.DIM, "right")
             y += 22
         if asking:
             for box, i in self.battleview.group_rects:
@@ -1123,16 +1125,16 @@ class App:
         y += 22
         seen: dict[str, tuple] = {}
         for found in g.creatures_near(30) if g.delve is None else []:
-            seen.setdefault(found[3].species, found)
+            seen.setdefault((found[3].species, found[3].aspect), found)
         if not seen:
             self.text("none", (r.x, y), "body", C.DIM)
             y += 20
-        for species, (d, dx, dy, c) in list(seen.items())[:5]:
+        for d, dx, dy, c in list(seen.values())[:5]:
             if self.retro:
-                self.icon(art.creature(c.species, 20), r.x - 4, y - 1)
+                self.icon(art.creature(c.species, 20, aspect=c.aspect), r.x - 4, y - 1)
             else:
                 pygame.draw.circle(self.screen, creature_colour(c), (r.x + 6, y + 9), 5)
-            self.text(called(species), (r.x + 18, y), "body", C.TEXT, max_width=r.w - 280)
+            self.text(called(c.species, c.aspect), (r.x + 18, y), "body", C.TEXT, max_width=r.w - 280)
             self.text(f"{nice(c.kind)}, level {c.level}", (r.right - 250, y), "body", C.DIM, max_width=150)
             self.text(f"{d:.0f} {direction(dx, dy)}" if d >= 1 else "here", (r.right, y), "body", C.TEXT, "right")
             y += 20

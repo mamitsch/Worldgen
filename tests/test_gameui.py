@@ -1845,7 +1845,7 @@ def test_town_walls_block_and_gates_let_through():
 
 
 def test_ruined_walls_and_houses_do_not_block():
-    world = generate_world(WorldConfig.preset("smaller", seed=2))
+    world = generate_world(WorldConfig.preset("smaller", seed=3))
     ruin = next(s for s in world.sites if s.ruined is not None and any(st.kind == "wall" for st in world.structures(s.id)))
     game = Game(world)
     assert not any(game.walled(st.x, st.y) for st in world.structures(ruin.id) if st.kind == "wall")

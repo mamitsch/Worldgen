@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 from ..core import py_rng, wrap_delta
 from ..data import materials as M
 from ..data.cultures import CULTURE_BY_RACE, HEREDITARY
-from ..data.races import RACES, RACE_BY_KEY
+from ..data.races import RACES, RACE_BY_KEY, RETIRED
 from ..language import NATURE, QUALITY, SPHERES
 from ..model import Civilization, HistoricalEvent, Site, World
 from ..stages.biomes import Biome, CATEGORY
@@ -320,6 +320,8 @@ class Simulation:
         rng, years = self.rng, self.cfg.history_years
         races = [r for r in RACES if r.civilized]
         rng.shuffle(races)
+        if not self.cfg.retired_peoples:
+            races = [r for r in races if r.key not in RETIRED]
         plan: dict[int, list] = {}
         for i, race in enumerate(races[:self.cfg.n_civilizations]):
             if race.starfaring and years >= 40:

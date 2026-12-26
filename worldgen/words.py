@@ -8,7 +8,7 @@ def a(noun: str) -> str:
 
 
 # names from the east, and others, that are the same for one and for many
-_SAME = frozenset("""oni nuppeppo jiangshi kamaitachi satori zhen amanojaku enenra feiyi wangliang noppera-bo qilin tiangou yayu bashe
+_SAME = frozenset("""taotie shirou xingxing kun shuihu oni nuppeppo jiangshi kamaitachi satori zhen amanojaku enenra feiyi wangliang noppera-bo qilin tiangou yayu bashe
     shanxiao tengu suanni jiao chiwen qiongqi raiju bixi suiko fei nue wuchang kui rakshasa omukade xingtian daidarabotchi umibozu
     yuki-onna hanba hundun bifang jorogumo yinglong horse-face jiaoren miasma yaoguai yeren huodou onibi onryo peng xiangliu
     dokkaebi tanuki kappa longren nekomata okami ze tsuchigumo niumo nezumi yaksha huli yumin kodama""".split())

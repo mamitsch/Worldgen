@@ -1,14 +1,20 @@
 """The names of the eastern world: complete, unambiguous, and without effect on worlds and games made before them."""
 import re
 
+from gameui.combat import Battle
+from gameui.save import config_of
 from worldgen import WorldConfig, generate_world, rpg
-from worldgen.data.fauna import FAUNA
+from worldgen.data.aspects import BY_ASPECT, STEEPED, aspect_of
+from worldgen.data.fauna import BY_KEY as FAUNA_BY_KEY, FAUNA
 from worldgen.data.lore import CREATURES, PEOPLES, about, called, folk
-from worldgen.data.races import RACES
+from worldgen.data.races import RACES, RETIRED
 from worldgen.language import EASTERN, PHONOLOGIES, Language
+from worldgen.model import Creature
+from worldgen.rpg.monsters import MonsterTemplate, varied
 from worldgen.words import a, plural
 
 OLD = re.compile(r"T'Rang|Umpani|Rattkin|\bMunk|\bGorn\b|\bDane\b|Helazoid|Trynnie|Rapax|Felpurr|Rawulf|\bMook|Dracon\b|Faerie|Hobbit|Gnome|"
+                 r"\boni\b|kappa|tengu|yokai|nue\b|onibi|yuki|jorogumo|omukade|kamaitachi|enenra|raiju|umibozu|"
                  r"Savant|Rynjin|Bleeb|Crocosaur|Hogar|\bFlack|Murphy|Creeping Coin|Mana\b", re.I)
 
 
@@ -22,16 +28,16 @@ def test_every_name_belongs_to_a_creature_and_only_one():
 
 
 def test_nothing_from_wizardry_is_left_to_read():
-    texts = [called(c.key) for c in FAUNA] + [about(c.key) for c in FAUNA] + [f"{n} {t}" for n, t in PEOPLES.values()]
-    texts += [r.name for r in RACES] + [f"{i.name} {i.description}" for i in rpg.ITEMS] + [s.name for s in rpg.SPELLS]
+    texts = [called(c.key) for c in FAUNA] + [about(c.key) for c in FAUNA] + [t for k, (n, t) in PEOPLES.items() if k in rpg.PLAYABLE]
+    texts += [f"{i.name} {i.description}" for i in rpg.ITEMS] + [s.name for s in rpg.SPELLS]
     found = [t for t in texts if OLD.search(t)]
     assert not found
 
 
 def test_names_read_well_in_a_sentence():
-    assert called("orc") == "lesser oni" and called("wolf") == "wolf" and called("giant_rat") == "giant rat"
-    assert plural("lesser oni") == "lesser oni" and plural("jiangshi") == "jiangshi" and plural("wolf") == "wolves"
-    assert folk("trang") == "tsuchigumo" and a(called("orc")) == "a lesser oni"
+    assert called("orc") == "horned yaoguai" and called("wolf") == "wolf" and called("giant_rat") == "giant rat"
+    assert plural("horned yaoguai") == "horned yaoguai" and plural("jiangshi") == "jiangshi" and plural("wolf") == "wolves"
+    assert folk("dane") == "huli" and a(called("orc")) == "a horned yaoguai"
     assert about("orc") and not about("wolf")
 
 
@@ -54,3 +60,44 @@ def test_older_worlds_keep_the_names_of_their_places():
     assert Language(7, "human", eastern=False).phon is PHONOLOGIES["human"] and Language(7, "human").phon is EASTERN["human"]
     assert [(s.kind, s.x, s.y, s.race) for s in old.sites] == [(s.kind, s.x, s.y, s.race) for s in new.sites]
     assert [s.name for s in old.sites] != [s.name for s in new.sites]
+
+
+def test_four_peoples_are_gone_from_new_worlds_but_not_from_old_ones():
+    assert not RETIRED & set(rpg.PLAYABLE) and RETIRED <= set(rpg.PROFILE_BY_KEY)
+    seen = set()
+    for seed in range(6):
+        w = generate_world(WorldConfig.preset("pocket", seed=seed, n_civilizations=12))
+        seen |= {c.race for c in w.civilizations} | {s.race for s in w.sites} | {r for s in w.sites for r in s.residents}
+    assert len(seen) > 8 and not RETIRED & seen
+    old = config_of({"config": {"seed": 7}})
+    assert old.retired_peoples and not old.eastern and not WorldConfig().retired_peoples
+
+
+# --------------------------------------------------------------- aspects ----
+def test_a_pack_has_one_aspect_or_none():
+    drawn = [aspect_of(7, f"pack{k}", "griffon", 12) for k in range(4000)]
+    assert drawn == [aspect_of(7, f"pack{k}", "griffon", 12) for k in range(4000)]
+    assert 0.30 < sum(map(bool, drawn)) / len(drawn) < 0.38 and set(drawn) == {""} | set(BY_ASPECT)
+    assert not any(aspect_of(7, k, "orc", 2) or aspect_of(7, k, "wolf", 9) or aspect_of(7, k, "fire_dragon", 20) for k in range(300))
+    assert "ancient" not in {aspect_of(7, k, "troll", 5) for k in range(2000)}
+    assert len(STEEPED) > 60
+
+
+def test_aspects_change_what_a_monster_can_do():
+    plain = MonsterTemplate.from_creature(FAUNA_BY_KEY["griffon"])
+    assert varied(plain, "") is plain
+    flame, frost, iron, old = (varied(plain, a) for a in ("flame", "frost", "iron", "ancient"))
+    assert flame.name == "Flame Qiongqi" and flame.resist["fire"] > plain.resist["fire"] and flame.resist["water"] < plain.resist["water"]
+    assert frost.attacks[0].condition == "slowed" and iron.ac < plain.ac and old.hp.mean > plain.hp.mean and old.xp > plain.xp
+    loner = varied(MonsterTemplate.from_creature(FAUNA_BY_KEY["cyclops"]), "frost")
+    assert any(b.area and b.realm == "water" for b in loner.attacks) and not any(b.area for b in frost.attacks)      # packs do not breathe
+    for key in STEEPED:
+        for aspect in BY_ASPECT:
+            assert varied(MonsterTemplate.from_creature(FAUNA_BY_KEY[key]), aspect).aspect == aspect
+
+
+def test_packs_of_one_species_with_different_aspects_stand_apart():
+    foes = [Creature("troll", "monster", 8, 5 + k, 5, 100, 0, f"p{k}", "", asp) for k, asp in enumerate(("", "flame", "flame", "yin"))]
+    battle = Battle(rpg.create_party([("Vi", "dane", "samurai"), ("Bo", "dwarf", "fighter")], seed=3), foes)
+    assert sorted(g.name for g in battle.groups) == ["1 Shanxiao", "1 Yin Shanxiao", "2 Flame Shanxiao"]
+    assert all(battle.sources[m.uid].aspect == m.template.aspect for g in battle.groups for m in g.members)
