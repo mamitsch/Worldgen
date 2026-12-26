@@ -549,6 +549,7 @@ Plattengrenzen, Ozeane mit Schelf und Tiefsee).
 | `worldgen/quests.py` | Questboards: Aufträge aus Land, Dungeons und Siedlungen, Fristen, Belohnungen |
 | `worldgen/sim/life.py` | Lebenssimulation der aktiven Zellen: zellulärer Automat (Futter, Witterung), wandernde Tiere und Monster |
 | `worldgen/data/behavior.py` | Verhalten je Kreaturenart: Streifradius, Unruhe, Nahrung, Verhalten gegenüber der Gruppe |
+| `tools/balance/` | Messskripte für die Balance von Stufe 1 bis 50, Ergebnisse vorher und nachher in `results.md` |
 
 Felder liegen als numpy-Arrays in `world.fields`, indiziert mit `[y, x]`. Chunks sind `[x, y, z]`.
 Plan und Architektur stehen im Dokument "Weltgenerator: Plan und Architektur".
