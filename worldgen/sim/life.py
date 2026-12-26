@@ -90,6 +90,9 @@ class SimConfig:
     heal_hours: float = 12.0            # hours in which the worst wound closes
     unfit: dict = field(default_factory=lambda: {B.NORMAL: 0.5, B.TERRITORIAL: 0.6, B.TIMID: 0.0, B.STALKER: 2.0})
     # ^ how badly hurt a creature may be and still go for the party, by nature
+    # --- who joins a fight ---
+    join_packs: int = 2                 # most packs in one fight on open land; the others stay and leave the party alone
+    join_foes: int = 12                 # most creatures in it
 
 
 @dataclass

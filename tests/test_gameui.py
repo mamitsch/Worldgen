@@ -430,6 +430,25 @@ def test_spell_orders_ask_for_power_and_target(game):
     assert spell.name in label and isinstance(order, rpg.Cast) and order.target in battle.groups[1].members
 
 
+def test_no_more_than_two_packs_join_a_fight(game, monkeypatch):
+    from dataclasses import replace
+    from types import SimpleNamespace
+    foes = [SimpleNamespace(uid=100 * g + i, group=f"land:{g}:0", species="wolf", level=3, x=game.x + 1, y=game.y, z=0, attacks=True)
+            for g in range(4) for i in range(8)]
+    monkeypatch.setattr(game, "creatures_near", lambda radius: [(1.0 + c.uid / 1000, 1, 0, c) for c in foes])
+    met, calmed = [], []
+    monkeypatch.setattr(game, "fight", lambda sources, *a, **kw: met.extend(sources))
+    monkeypatch.setattr(game.sim, "forget", lambda uids: calmed.extend(uids))
+    game.start_battle(foes[8])                                          # of the second pack
+    assert met[0] is foes[8] and len(met) == game.sim.config.join_foes == 12
+    assert [c.group for c in met].count("land:1:0") == 8 and {c.group for c in met} == {"land:1:0", "land:0:0"}
+    assert sorted(calmed + [c.uid for c in met]) == [c.uid for c in foes]      # the others let the party go
+    monkeypatch.setattr(game.sim, "config", replace(game.sim.config, join_packs=99, join_foes=99))
+    met.clear()
+    game.start_battle(foes[8])
+    assert len(met) == 32
+
+
 def test_a_fight_ends_and_the_slain_leave_the_map(game):
     near = game.creatures_near(150)
     foe = next(c for _d, _dx, _dy, c in near if c.level <= 3)

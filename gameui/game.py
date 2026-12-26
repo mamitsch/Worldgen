@@ -710,11 +710,19 @@ class Game:
         return species is None or not species.benign
 
     def start_battle(self, creature) -> None:
-        """Fight a creature together with its pack and any other hostile creature close by."""
-        near = self.creatures_near(8)
-        uid = getattr(creature, "uid", None)
-        foes = [c for d, _dx, _dy, c in near if c.group == creature.group or (d <= 3 and self.hostile(c))]
-        self.fight([creature] + [c for c in foes if c is not creature and (uid is None or getattr(c, "uid", None) != uid)])
+        """Fight a creature together with its pack and the nearest other hostile pack close by.
+
+        No more than ``join_packs`` packs and ``join_foes`` creatures come (see ``SimConfig``). Whoever else stands
+        there keeps out of it and leaves the party alone for a while."""
+        rules, uid = self.sim.config, getattr(creature, "uid", None)
+        near = [c for d, _dx, _dy, c in self.creatures_near(8) if c.group == creature.group or (d <= 3 and self.hostile(c))]
+        near = [c for c in near if c is not creature and (uid is None or getattr(c, "uid", None) != uid)]
+        packs = list(dict.fromkeys([creature.group] + [c.group for c in near]))[:rules.join_packs]
+        foes = sorted((c for c in near if c.group in packs), key=lambda c: packs.index(c.group))[:max(0, rules.join_foes - 1)]
+        out = [c.uid for c in near if c not in foes and getattr(c, "uid", None) is not None]
+        if out:
+            self.sim.forget(out)
+        self.fight([creature] + foes)
 
     # ------------------------------------------------------------ dungeons ----
     def entrance_here(self):
