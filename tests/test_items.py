@@ -391,6 +391,25 @@ def test_a_pack_has_slots_and_small_things_share_them():
     assert ch.space.used == before + 5                      # the old cuirass has taken its place
 
 
+def test_a_small_party_has_more_slots_each():
+    assert [bags.pack_slots(n) for n in range(1, 7)] == [24, 24, 24, 18, 14, 12]
+    party, crowd = Party([_hero()]), [_hero() for _ in range(5)]
+    first = party.members[0]
+    assert first.space.slots == 24
+    herbs = first.room_for("supplies")
+    first.give("heal_potion", 5 * 20)
+    for n, m in enumerate(crowd, 2):
+        party.add(m)
+        assert {c.space.slots for c in party} == {bags.pack_slots(n)}
+    assert party.pieces("heal_potion") == 100 and first.space.used > first.space.slots       # nothing is dropped ...
+    assert first.room_for("dagger") == 0 < herbs                                          # ... but nothing more fits
+    crowd[0].die()
+    assert first.space.slots == 12                                                        # the fallen count
+    for m in crowd:
+        party.remove(m)
+    assert first.space.slots == 24 and crowd[0].space.slots == 12
+
+
 def test_room_ends_by_slots_or_by_weight():
     ch = _hero()
     free = ch.space.free
@@ -488,12 +507,13 @@ def test_shops_sell_bags_by_the_size_of_the_town_and_refuse_a_full_pack():
 
 def test_a_full_bag_is_not_given_away():
     a, b = _hero(), _hero()
+    party = Party([a])
     a.give("small_ore_bag")
     a.give("iron_ore", 5 * (a.space.free + 3))
     with pytest.raises(ValueError, match="what is in it"):
         hand_over(a, ITEM_BY_KEY["small_ore_bag"], b)
     with pytest.raises(ShopError, match="what is in it"):
-        Shop("1:general", "general", "Goods", tier=3).sell(Party([a]), a, "small_ore_bag")
+        Shop("1:general", "general", "Goods", tier=3).sell(party, a, "small_ore_bag")
     a.take("iron_ore", 40)
     assert hand_over(a, ITEM_BY_KEY["small_ore_bag"], b) == 1
 

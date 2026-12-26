@@ -1,6 +1,6 @@
 """How much fits into a pack: slots, stacks, weight, and the spatial bags that make room.
 
-A pack has a few slots. Small things of a kind share one (a **stack**), big pieces of gear take two or three. What is
+A pack has a few slots, more of them in a small party: three carry as much as six, one or two at least twice as much each. Small things of a kind share one (a **stack**), big pieces of gear take two or three. What is
 worn takes none, but it weighs. Nobody can pick up more than the slots hold or more than they can carry at all.
 
 **Spatial bags** add slots, and what is inside weighs nothing. Everybody uses up to ``BAGS_WORN`` of them; a bag in
@@ -16,7 +16,8 @@ from __future__ import annotations
 from collections import Counter
 from dataclasses import dataclass
 
-PACK_SLOTS = 12
+PACK_SLOTS = 12                                            # of a member of a full party ...
+PARTY_SLOTS, MOST_SLOTS = 72, 24                           # ... a small one shares the slots of six, up to so many each
 BAGS_WORN = 3
 SPECIAL_FACTOR = 2.5
 GEAR_SLOTS = {"torso": 3, "legs": 2}                       # other worn pieces take one
@@ -81,6 +82,11 @@ class Space:
         return max(0, self.slots - self.used)
 
 
+def pack_slots(members: int) -> int:
+    """Slots of a pack without bags in a party of so many, the fallen included."""
+    return max(PACK_SLOTS, min(MOST_SLOTS, round(PARTY_SLOTS / max(1, members))))
+
+
 def carried(ch) -> dict:
     """key -> (item, count) of everything not worn, bags included."""
     from .items import ITEM_BY_KEY
@@ -95,8 +101,8 @@ def worn(ch) -> list:
     return sorted((it for it in ch.inventory if it.kind == "bag"), key=lambda b: (-b.slots, b.key))[:BAGS_WORN]
 
 
-def pack(things, bags) -> Space:
-    """Count things into the slots of a pack with these bags."""
+def pack(things, bags, own: int = PACK_SLOTS) -> Space:
+    """Count things into the slots of a pack with these bags and ``own`` slots besides."""
     room: Counter = Counter()
     for b in bags:
         room[b.holds] += b.slots
@@ -119,11 +125,11 @@ def pack(things, bags) -> Space:
         n = min(need, max(0, room[""] - used))             # the first things counted lie in the plain bags
         light += heavy * n
         used += need
-    return Space(used, PACK_SLOTS + room[""], tuple((s, inside[s], room[s]) for s in SORTS if room[s]), light)
+    return Space(used, own + room[""], tuple((s, inside[s], room[s]) for s in SORTS if room[s]), light)
 
 
 def space(ch) -> Space:
-    return pack(carried(ch).values(), worn(ch))
+    return pack(carried(ch).values(), worn(ch), pack_slots(ch.party_of))
 
 
 def can_spare(ch, bag) -> bool:
@@ -136,7 +142,7 @@ def can_spare(ch, bag) -> bool:
     bags.remove(bag)
     it, n = things[bag.key]
     things[bag.key] = it, n - 1
-    s = pack(things.values(), bags)
+    s = pack(things.values(), bags, pack_slots(ch.party_of))
     weight = ch.worn_weight + sum(i.weight * k for i, k in things.values()) - s.light
     return s.used <= s.slots and weight <= ch.carrying_capacity
 
@@ -148,10 +154,11 @@ def room_for(ch, it, most: int = 999) -> int:
     things, bags = carried(ch), worn(ch)
     had = things[it.key][1] if it.key in things else 0
     total = ch.worn_weight + sum(i.weight * n for i, n in things.values())
-    before = pack(things.values(), bags)
+    own = pack_slots(ch.party_of)
+    before = pack(things.values(), bags, own)
 
     def fits(k: int) -> bool:
-        s = pack({**things, it.key: (it, had + k)}.values(), bags)
+        s = pack({**things, it.key: (it, had + k)}.values(), bags, own)
         if s.used > max(s.slots, before.used):             # an overfull pack still takes what needs no slot
             return False
         return total + it.weight * k - s.light <= max(ch.carrying_capacity, total - before.light) + 1e-6

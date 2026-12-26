@@ -102,6 +102,7 @@ def eligible_classes(race: str, bonus: int, sex: str = "female", rules: Rules = 
 
 class Character(Actor):
     is_character = True
+    party_of = DEFAULT_RULES.party_size         # members of the party, set by ``Party``: decides the slots of a pack
 
     def __init__(self, name: str, race: str, cls: str, sex: str = "female", rules: Rules = DEFAULT_RULES):
         self._init_actor()
@@ -1244,9 +1245,17 @@ class Party:
         if len(self.members) >= self.rules.party_size:
             raise ValueError(f"a party holds at most {self.rules.party_size} characters")
         self.members.append(ch)
+        self._count()
 
     def remove(self, ch: Character) -> None:
         self.members.remove(ch)
+        ch.party_of = self.rules.party_size
+        self._count()
+
+    def _count(self) -> None:
+        """Tell the members how many they are: a small party packs more each, see ``bags.pack_slots``."""
+        for m in self.members:
+            m.party_of = len(self.members)
 
     def move(self, ch: Character, position: int) -> None:
         self.members.remove(ch)
