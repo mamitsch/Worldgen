@@ -319,6 +319,7 @@ quests.subscribe(lambda q, was: ...)            # "taken", "done", "paid", "fail
   passt; keine zwei Boards schicken in dieselbe Jagd oder denselben Dungeon.
 - **Belohnung.** Gold und Erfahrung nach der Stufe des Auftrags, bei Dungeons immer und bei Jagden manchmal ein Gegenstand.
   Die Erfahrung teilen sich die Lebenden wie nach einem Kampf, kleine Gruppen steigen also schneller auf.
+  Ein Auftrag gibt aber keiner Figur mehr als 40 % ihrer Stufe (`QuestRules.level_share`).
 - **Fristen.** Ein Teil der Jagden, Säuberungen und Briefe eilt und zahlt dafür die Hälfte mehr Gold. Die Frist beginnt mit
   der Annahme und richtet sich nach der Entfernung. Dungeons eilen nie. Was getan ist, verfällt nicht mehr.
 - Alle Zahlen stehen in `QuestRules`. Boards und Aufträge stehen im Spielstand; ältere Stände beginnen ohne Aufträge.

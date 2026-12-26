@@ -84,6 +84,7 @@ class QuestRules:
     notices: tuple[int, ...] = (0, 3, 4, 6)      # on the board of a hamlet (none), village, town, city
     callers: tuple[float, ...] = (0, 0.6, 1.0, 1.6)     # people who need help in a week, on average, in the same places
     max_open: int = 8                            # quests a party can carry at once
+    level_share: float = 0.4                     # most of a level that one quest pays a member
     reach: int = 25                              # world tiles within which a board looks for work
     # which target a board prefers: the lowest sum of these wins
     per_level: float = 1.5                       # per level between target and party
@@ -739,9 +740,15 @@ class QuestBook:
 
     @staticmethod
     def shares(q: Quest, party) -> dict:
-        """Experience for each living member (by ``uid``), by the rules of a fight: divided by their number."""
+        """Experience for each living member (by ``uid``), by the rules of a fight: divided by their number.
+
+        One quest never pays more than ``level_share`` of the way from a member's level to the next, however few
+        share it and however far above them it is."""
         alive = [m for m in party.members if m.alive]
-        return {m.uid: int(q.xp * xp_share(m.level, q.level, m.rules) / len(alive)) for m in alive}
+
+        def most(m) -> float:
+            return QUEST_RULES.level_share * (m.cls.xp_for_level(m.level + 1, m.rules) - m.cls.xp_for_level(m.level, m.rules))
+        return {m.uid: int(min(q.xp * xp_share(m.level, q.level, m.rules) / len(alive), most(m))) for m in alive}
 
     def reward(self, q: Quest, party) -> str:
         """The reward in words: "120 gold, 85 experience each, Long Sword"."""
