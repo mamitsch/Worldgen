@@ -1541,3 +1541,18 @@ def test_a_stair_leads_into_a_shop_below_the_ground():
     assert game.service_at(stair.x, stair.y + 1)[1] == "inn"
     game.move(1, 0)
     assert game.town is not None and game.town_service == "inn"
+
+
+def test_finds_without_room_lie_there_until_picked_up(game, tmp_path):
+    for m in game.rpg.members:
+        m.give("dagger", m.space.free)
+    rpg.hand_out(game.rpg.members, rpg.ITEM_BY_KEY["long_sword"])
+    game.refresh()
+    assert [(it.key, n) for it, n in game.on_ground()] == [("long_sword", 1)]
+    game.pick_up()
+    assert "full" in game.log[-1] and game.on_ground()
+    again = save.load(save.save(game, tmp_path / "pile.json.gz"), game.world)
+    assert again.on_ground() == game.on_ground()
+    game.rpg.members[0].take("dagger", 1)
+    game.pick_up()
+    assert "Long Sword" in game.log[-1] and not game.on_ground()

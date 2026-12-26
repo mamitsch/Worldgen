@@ -179,7 +179,9 @@ class Game:
     @property
     def spot(self) -> tuple:
         """What counts as one place for things on the ground: a dungeon floor, or a tile of the world."""
-        return (self._delve_site.id, self.delve.depth) if self.delve is not None else ("land", *self.tile_xy)
+        if self.delve is None:
+            return "land", *self.tile_xy
+        return self._delve_site.id if self._delve_site is not None else -1, self.delve.depth
 
     def on_ground(self) -> list:
         """(item, count) of what lies here, the dearest first."""
