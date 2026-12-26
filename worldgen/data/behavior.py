@@ -113,7 +113,7 @@ TIMID, NORMAL, STALKER, TERRITORIAL = "timid", "normal", "hunter", "territorial"
 # hunter: always follows, and stays on the trail after the party has got away
 # territorial: comes for whoever is in its territory (``roam`` + ``chase`` around its home) and follows to the edge of
 #              it, as long as it is not badly hurt
-# normal and territorial monsters this many levels below the party do not start a fight with it; 0: they all do
+# monsters other than hunters that are this many levels below the party do not start a fight with it; 0: they all do
 OVERAWED_LEVELS = 8
 _NATURE_OF_KIND = {"animal": NORMAL, "giant": TERRITORIAL, "outlaw": STALKER, "demon": STALKER,
                    "slime": TERRITORIAL, "construct": TERRITORIAL, "elemental": TERRITORIAL, "dragon": TERRITORIAL}
@@ -142,4 +142,4 @@ def nature_of(species: str, kind: str = "monster") -> str:
 def overawed(species: str, level: float, party_level: float, levels: int = OVERAWED_LEVELS) -> bool:
     """Whether a creature is so far below the party that it does not attack by itself. Hunters never are; whoever is
     attacked fights back all the same."""
-    return levels > 0 and level <= party_level - levels and nature_of(species) in (NORMAL, TERRITORIAL)
+    return levels > 0 and level <= party_level - levels and nature_of(species) != STALKER

@@ -90,7 +90,7 @@ class SimConfig:
     heal_hours: float = 12.0            # hours in which the worst wound closes
     unfit: dict = field(default_factory=lambda: {B.NORMAL: 0.5, B.TERRITORIAL: 0.6, B.TIMID: 0.0, B.STALKER: 2.0})
     # ^ how badly hurt a creature may be and still go for the party, by nature
-    overawed_levels: int = B.OVERAWED_LEVELS     # normal and territorial monsters this far below the party start no fight; 0 = off
+    overawed_levels: int = B.OVERAWED_LEVELS     # monsters other than hunters this far below the party start no fight; 0 = off
     # --- who joins a fight ---
     join_packs: int = 2                 # most packs in one fight on open land; the others stay and leave the party alone
     join_foes: int = 12                 # most creatures in it
@@ -485,9 +485,8 @@ class LifeSim:
     def _overawed(self, a) -> np.ndarray:
         """Who is too far below the party to attack it by itself, see ``behavior.overawed``."""
         most = self.party_level - self.config.overawed_levels
-        nature = self._t_nature[a["sp"]]
         level = np.where(a["lv"] > 0, a["lv"], self._t_level[a["sp"]])
-        return (self.config.overawed_levels > 0) & (level <= most) & ((nature == B.NORMAL) | (nature == B.TERRITORIAL))
+        return (self.config.overawed_levels > 0) & (level <= most) & (self._t_nature[a["sp"]] != B.STALKER)
 
     def _pick(self, uids):
         return np.isin(self._a["uid"], np.fromiter((int(u) for u in uids), dtype=np.int64))
