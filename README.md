@@ -436,7 +436,7 @@ book.to_dict(); book.load(data, party)      # Spielstand
 - **Bosse.** Auf jeder dritten Ebene. Er bewacht die Treppe nach unten, auf der letzten Ebene den Hort. Drei Varianten, das Thema
   verschiebt die Häufigkeit (`make_boss`):
   Empfohlen sind zwei Stufen über der Ebene (`BOSS_READY`): ausgeruht und mit der Ausrüstung ihrer Stufe gewinnt eine Sechsergruppe
-  dort etwa neun von zehn Kämpfen, vier Ebenen zu tief nur noch etwa jeden zweiten. Zwischen Ebenenstufe 9 und 47 sind Bosse dafür
+  dort mehr als neun von zehn Kämpfen, nach drei Ebenen voller Kämpfe etwa acht, vier Ebenen zu tief etwa jeden zweiten. Zwischen Ebenenstufe 9 und 47 sind Bosse dafür
   bis zu ein Achtel stärker (`BOSS_EDGE`), davor und beim letzten Boss der Welt nicht.
   - *Titan:* allein, drei Stufen über der Ebene, zwei oder drei Aktionen je Runde, trifft auch schwere Rüstung und schüttelt Schlaf,
     Lähmung und Furcht oft ab.
