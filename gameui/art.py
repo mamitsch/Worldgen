@@ -17,7 +17,8 @@ import pygame
 from worldgen.data import materials as M
 from worldgen.rpg.items import ITEM_BY_KEY
 
-from . import beasts, brush
+from . import beasts, brush, folk
+from . import yaoguai  # noqa: F401  adds its pictures to beasts.KINDS
 
 FOLDER = Path(__file__).parent / "art"
 TILE = 16                           # pixels per voxel column in the textures
@@ -116,22 +117,27 @@ def item(key: str, kind: str, name: str = "", size: int = 32) -> pygame.Surface:
     return sprite(item_name(key, kind, name), size)
 
 
-def figure(look: tuple, size: int = 32) -> pygame.Surface | None:
-    """A member of the party: (race, sex, profession). Skin, clothes, hair, then hat and hands."""
+def figure(look: tuple, size: int = 32, bust: bool = False) -> pygame.Surface | None:
+    """A member of the party: (race, sex, profession). Skin, clothes, hair, then hat and hands.
+
+    ``bust`` asks for head and shoulders only; the pixel art always shows the whole figure."""
     race, sex, cls = look
     s = "f" if str(sex).startswith("f") else "m"
     if not has(f"skin/{race}_{s}"):
         return None
 
     def make():
+        painted = folk.figure(race, s == "f", cls, size, bust) if INK else None
+        if painted is not None:
+            return painted
         out = pygame.Surface((32, 32), pygame.SRCALPHA)
-        folk = has(f"hair/{race}") and race != "mook" or race in ("trang", "rapax")       # no hat fits over those ears
-        for name in (f"skin/{race}_{s}", f"clothes/{cls}", f"hair/{race}_{s}", f"hair/{race}", "" if folk else f"hat/{cls}", f"hands/{cls}"):
+        bare = has(f"hair/{race}") and race != "mook" or race in ("trang", "rapax")       # no hat fits over those ears
+        for name in (f"skin/{race}_{s}", f"clothes/{cls}", f"hair/{race}_{s}", f"hair/{race}", "" if bare else f"hat/{cls}", f"hands/{cls}"):
             layer = _raw(name)
             if layer is not None:
                 out.blit(layer, (0, 0))
         return brush.brushed(out, size) if INK else fit(out, size)
-    return _keep(("figure", look, size), make)
+    return _keep(("figure", look, size, bust), make)
 
 
 def outline(image: pygame.Surface, colour: tuple = (255, 224, 120)) -> pygame.Surface:

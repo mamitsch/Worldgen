@@ -148,9 +148,10 @@ eine Öffnung in der Decke, hinab durch eine im Boden. `delve.stair_way` sagt, i
 Pastelltöne, alles auf einem Bogen Japanpapier. Blutrot kommt nur in Kämpfen vor (`look.C.fight`). `F10` wechselt zur
 Pixelgrafik und zurück; die Wahl steht als `look` in `window.json`. Gemalt wird auf weißem Grund, das Papier legt
 `ink.lay_paper` am Ende über das ganze Fenster. `gameui/brush.py` enthält Pinsel und Pflanzen, `gameui/ink.py` Gelände,
-Häuser, Weltkarte, Dungeonwände, Kampfbilder und Rahmen, `gameui/look.py` die Farben beider Looks. Tiere, Tiermenschen,
-Spinnen, Käfer und Schleime sind je Art aus ihrem Körperbau gemalt (`KINDS` in `gameui/beasts.py`). Alle anderen Monster, Figuren
-und Gegenstände entstehen aus den vorhandenen Bildern, mit Pinselkontur und Pastelltönen (`brush.brushed`).
+Häuser, Weltkarte, Dungeonwände, Kampfbilder und Rahmen, `gameui/look.py` die Farben beider Looks. Alle Wesen
+sind je Art aus ihrem Körperbau gemalt: Tiere in `gameui/beasts.py` (`KINDS`), Geister, Dämonen, Drachen und Mischwesen in
+`gameui/yaoguai.py` (`MYTHS`), die spielbaren Völker mit der Tracht ihrer Berufe in `gameui/folk.py`. Neue Wesen ohne Eintrag dort und
+alle Gegenstände entstehen aus den vorhandenen Bildern, mit Pinselkontur und Pastelltönen (`brush.brushed`).
 
 Tiere und Monster der Umgebung kommen aus dem Generator und leben in der Lebenssimulation
 (`worldgen.sim.LifeSim`): Jeder Schritt und jede Aktion der Gruppe lässt Spielzeit vergehen, in der sie
