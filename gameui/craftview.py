@@ -132,9 +132,9 @@ def draw_actions(app, rect: pygame.Rect) -> None:
     app.text(f"{g.character.name} at work", (inner.x, inner.y), "title", ACCENT, max_width=inner.w)
     ready = (recipe is None and target is not None) or (recipe is not None and shop.look(recipe)["obstacle"] is None)
     label = "Take apart" if shop.craft == SALVAGE else "Enchant" if shop.craft == "enchanting" else "Make it"
-    app.button(pygame.Rect(inner.x, inner.y + 36, 150, 48), label, lambda _pos: shop.make(), hint="ENTER", dim=not ready)
+    app.button(pygame.Rect(inner.x, inner.y + 36, 150, 48), label, lambda _pos: app.ask_make(), hint="ENTER", dim=not ready)
     hire = shop.hire(recipe) if recipe is not None else {"obstacle": "no recipe", "price": 0}
-    app.button(pygame.Rect(inner.x + 158, inner.y + 36, 150, 48), "Hire", lambda _pos: shop.make(hired=True),
+    app.button(pygame.Rect(inner.x + 158, inner.y + 36, 150, 48), "Hire", lambda _pos: app.ask_make(hired=True),
                hint=f"P, {hire['price']} gold" if hire["price"] else "P, in town", dim=hire["obstacle"] is not None)
     app.button(pygame.Rect(inner.x + 316, inner.y + 36, 150, 48), "Close", lambda _pos: g.close_workshop(), hint="ESC")
     app.text("1 to 6 picks who works. The whole party's materials are used.",
@@ -145,9 +145,9 @@ def key(app, event) -> None:
     """The keys of the screen; Escape is with the others in ``App.handle``."""
     shop = app.game.workshop
     if event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
-        shop.make()
+        app.ask_make()
     elif event.key == pygame.K_p:
-        shop.make(hired=True)
+        app.ask_make(hired=True)
     elif event.key in (pygame.K_UP, pygame.K_DOWN):
         shop.pick(max(0, min(len(shop.rows()) - 1, shop.picked + (1 if event.key == pygame.K_DOWN else -1))))
         shop.scroll = max(min(shop.scroll, shop.picked), shop.picked - 12)

@@ -19,7 +19,7 @@ from .crafts import (CRAFTS, RECIPES, Recipe, Target, Work, best_crafter, change
 from .dao import CHANGE_PRICE, ELEMENT_BY_KEY, ELEMENTS, HIGHER_BY_PAIR, HIGHER_DAOS, PATH_BY_KEY, PATHS, Element, HigherDao, Path
 from .items import ITEM_BY_KEY, ITEMS, KINDS, Item, items_of
 from .legends import LEGENDS
-from .loot import Loot, hand_out, random_item, roll_loot, treasure_chest
+from .loot import Loot, hand_out, hand_over, random_item, roll_loot, stack_name, treasure_chest
 from .magic import Event, cast, cast_outside_combat, use_item, use_item_outside_combat
 from .monsters import SAMPLE_MONSTERS, Monster, MonsterTemplate
 from .races import PLAYABLE, PROFILE_BY_KEY, RaceProfile

@@ -177,6 +177,14 @@ dunkeln die Karte ab. `Camp` (Taste `R`) schlägt ein Lager auf (`play.camp`); w
 Kampf. In einer Kachel mit Siedlung öffnet `Town` (Taste `N`) die Stadt statt der Karte: Gasthaus mit
 Zimmern und die Läden mit Kaufen und Verkaufen für die gewählte Figur.
 
+**Rucksack und Zauberbuch.** Beide Listen rollen mit dem Mausrad und mit Umschalt+Pfeiltasten; im Kampf, in der Stadt und
+unterwegs genügen die Pfeile allein. Der Rucksack ist nach Arten gruppiert, die Beschreibung steht fest darunter. Jede Figur
+behält ihre eigene Wahl von Zauber und Gegenstand. `Give to` (Umschalt+G) übergibt etwas an eine andere Figur, `Drop`
+(Umschalt+D) lässt es endgültig zurück; beides fragt nach Menge und Ziel, geht überall außer im Kampf, und Verfluchtes
+bleibt am Körper. Auch die Rucksäcke der Gefallenen lassen sich leeren. Alles läuft über `Game.give_to` und `Game.drop`,
+die Regel ist `rpg.hand_over`. Beim Schmieden und Ledern fragt die Werkbank, für wen das Stück ist (`Game.craft_for`), und
+vor dem Ersetzen einer Rune wird gewarnt.
+
 **Gegenstände, Munition, Beute.** Das Inventar zeigt Stapel mit Stückzahl (Pfeile, Wurfwaffen, Tränke), `E` für
 Getragenes und `L` für die geladene Munition; magische Stücke sind blau, verfluchte rosa. `Use` (Taste `U`)
 legt an oder ab, lädt die gewählte Munition oder benutzt Tränke, Schriftrollen und Stäbe (`rpg.use_item`).
