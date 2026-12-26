@@ -228,8 +228,8 @@ class Guards:
         if clash.change:
             before = self.refusal(site)
             self.change(site, clash.change)
-            clash.log.append(f"{name} blames the party for it. Its reputation there falls to {self.standing(site)}."
-                             + (" Nobody there serves it any longer." if before is None and self.refusal(site) else ""))
+            clash.log.append(f"{name} blames the party for it. The party's reputation there falls to {self.standing(site)}."
+                             + (" Nobody there serves it now." if before is None and self.refusal(site) else ""))
         return clash
 
     # --------------------------------------------------------------- save ----

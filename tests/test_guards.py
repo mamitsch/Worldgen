@@ -6,10 +6,10 @@ import pytest
 
 from worldgen import WorldConfig, generate_world
 from worldgen.play import GameClock, Guards, ShopError, Strongholds, settlement_tier
+from worldgen.sim import LifeSim
 from worldgen.play.guards import GUARD_RULES as RULES
 from worldgen.stages.strongholds import strongholds
 from gameui import save
-from gameui.app import App
 from gameui.game import Game
 
 DAY = 24 * 60
@@ -103,3 +103,70 @@ def test_guards_survive_a_save(world, guards):
     again = Guards(world, guards.clock, guards.keeps)
     again.load(json.loads(json.dumps(guards.to_dict())))
     assert again.report(site) == guards.report(site)
+
+
+# ------------------------------------------------------------- in the game ----
+@pytest.fixture()
+def trail(monkeypatch):
+    """The packs that follow the party, set by the test. How a pack comes to follow it is tested in test_sim.py."""
+    packs = []
+    monkeypatch.setattr(LifeSim, "followers", lambda self: list(packs), raising=False)
+    return packs
+
+
+def _follow(game, trail, species, level, n):
+    """A pack right behind the party."""
+    creatures = [SimpleNamespace(uid=10 ** 7 + i, species=species, level=level, x=game.x + 2, y=game.y) for i in range(n)]
+    trail.append(SimpleNamespace(group="pack", creatures=creatures, distance=2.0))
+    return creatures
+
+
+def test_guards_come_when_a_pack_is_in_town(world, trail, monkeypatch):
+    game = Game(world)
+    site = game.town_here().settlement
+    gone, driven, wounds = [], [], {}
+    monkeypatch.setattr(game.sim, "remove", gone.append)
+    monkeypatch.setattr(game.sim, "forget", driven.extend, raising=False)
+    monkeypatch.setattr(game.sim, "wound", wounds.__setitem__, raising=False)
+    game.open_town()
+    assert game.town_around() is game.town
+    pack = _follow(game, trail, "wolf", 1, 2)
+    game.pass_time(1)
+    assert sorted(gone + driven) == [c.uid for c in pack]
+    assert any("followed the party into" in line for line in game.log)
+    trail.clear()
+    pack = _follow(game, trail, "troll", 40, 6)                     # too strong for any town
+    game.pass_time(1)
+    assert set(wounds) >= {c.uid for c in pack if c.uid not in gone} and game.guards.ready(site) == 0
+    lines = len(game.log)
+    game.pass_time(1)                                               # nobody is left: no second fight
+    assert len(game.log) == lines
+    gold = game.party_gold()
+    game.stay("stable")
+    assert "does not serve" in game.log[-1] and game.party_gold() == gold
+    again = save.restore(json.loads(json.dumps(save.to_dict(game), default=lambda v: v.item())), world)
+    assert again.guards.standing(site) == game.guards.standing(site) < RULES.closed
+
+
+def test_no_guards_outside_of_a_town(world, trail):
+    game = Game(world)
+    game.x = game.wrap(game.x + 3000)
+    _follow(game, trail, "wolf", 1, 2)
+    game.pass_time(1)
+    assert not game.guards.watches
+
+
+def test_the_town_screen_shows_the_guard(world, monkeypatch):
+    pygame = pytest.importorskip("pygame")
+    monkeypatch.setenv("SDL_VIDEODRIVER", "dummy")
+    from gameui.app import App
+    game = Game(world)
+    app = App(game, (1280, 800))
+    try:
+        game.open_town()
+        game.guards.change(game.town.settlement, -60)
+        for service in ("guards", "inn", "quests", game.town.shops[0].id):
+            game.town_service = service
+            app.draw()
+    finally:
+        pygame.quit()

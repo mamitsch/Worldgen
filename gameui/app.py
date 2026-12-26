@@ -1524,7 +1524,7 @@ class App:
             keep["state"], f"Standing {keep['standing']}: {keep['word']}"))] if keep else []) + [("inn", town.inn.name, "Inn"), ("quests", "Quest board", "Work and rewards")]
         watch = None if keep else g.guards.report(town.settlement)
         if watch:
-            places.insert(0, ("guards", "Town guard", f"Reputation {watch['standing']}: {watch['word']}"))
+            places.insert(0, ("guards", "Town guard", f"Reputation {watch['standing']}"))
         if g.callers() or any(q.person for q in g.quests.due(town.settlement, g.rpg)):
             places.append(("people", "People", "Somebody needs help"))
         places += [(sh.id, sh.name, sh.kind_name) for sh in town.shops]
