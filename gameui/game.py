@@ -17,7 +17,7 @@ from worldgen.stages.biomes import Biome
 from . import combat
 from worldgen import rpg
 from worldgen.play import (Frontier, GameClock, Journey, ServiceBook, ShopError, Strongholds, TravelError, Waystone,
-                           Waystones, teachers_of, camp, gather, plan_route, supplies, total_gold)
+                           Waystones, teachers_of, camp, fade_poison, gather, plan_route, supplies, total_gold)
 from worldgen.quests import CULL, GOODS, HUNT, LETTER, ORE, PLANTS, RESCUE, STRAY, QuestBook
 from worldgen.sim import LifeSim
 from worldgen.dungeon import BOSS, DungeonBook, dungeon_sites, trial_site
@@ -552,8 +552,13 @@ class Game:
     def pass_time(self, minutes: int) -> None:
         """Game time passes, and the creatures of the active cells live through it."""
         self.sim.set_actors([(self.x, self.y, 0)] if self.journey is None else [])
+        before = self.clock.minutes
         self.clock.advance(minutes)
         self._by_cell = None
+        cured = fade_poison(self.rpg, before, self.clock.minutes)
+        if cured:
+            self.refresh()
+            self.say(f"The poison has left {', '.join(cured)}.")
 
     # --------------------------------------------------------- strongholds ----
     def keep_news(self, tick: bool = False) -> None:
