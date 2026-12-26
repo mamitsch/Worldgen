@@ -29,6 +29,7 @@ from .themes import QUEEN, THEMES, TITAN, WARLORD, theme_of
 
 WALL, FLOOR, DOOR, LOCKED, SECRET = "#", ".", "+", "L", "S"
 PASSABLE = (FLOOR, DOOR)
+SIDES = ((0, -1), (1, 0), (-1, 0), (0, 1))      # north first: a stair in the upper wall is seen from the front
 FLOOR_SIZE = 28                       # tiles per side
 STANDARD, HORDE, UNIQUE, BOSS = "standard", "horde", "unique", "boss"
 BOSS_EVERY = 3
@@ -178,6 +179,8 @@ class Floor:
     packs: dict = field(default_factory=dict)        # room id -> Pack
     wandering: list = field(default_factory=list)    # Packs that may turn up in the corridors
     boss: int | None = None                          # room id of the boss
+    gate: tuple[int, int] | None = None              # where the portal of a slain boss opens, on floors that can have one
+    moved: dict = field(default_factory=dict)        # where a thing stood before ``_arrange`` -> where it stands, for old saves
 
     @property
     def size(self) -> int:
@@ -190,6 +193,28 @@ class Floor:
 
     def room_at(self, x: int, y: int) -> Rect | None:
         return next((r for r in self.rooms if r.inside(x, y)), None)
+
+    def room_of(self, x: int, y: int) -> Rect | None:
+        """The room of a tile; the niche of a stair belongs to the room it opens into."""
+        room = self.room_at(x, y)
+        if room is None and (x, y) in (self.up, self.down):
+            room = next((r for dx, dy in SIDES if (r := self.room_at(x + dx, y + dy))), None)
+        return room
+
+    def places(self, room: Rect, solid=(), corners: bool = True) -> list[tuple[int, int]]:
+        """Tiles of a room where something can stand without being in the way, the best kind only: in a corner
+        (or along a wall), else at any wall. Never next to a door, a passage or the niche of a stair, and never so
+        that the free floor falls into two parts or that ``solid``, what stands there already, gets out of reach."""
+        tiles = room.tiles()
+        ahead = {(x + dx, y + dy) for x, y in _doors(self.grid, room) for dx, dy in SIDES}
+        here = {t for t in tiles if t in solid}
+        walls = {t: sum(self.tile(t[0] + dx, t[1] + dy) == WALL for dx, dy in SIDES) for t in tiles
+                 if t not in ahead and t not in here and t != room.center}
+        for want in ((2, 1) if corners else (1, 2)):
+            best = [t for t, n in walls.items() if n == want and _passes(tiles, here | {t})]
+            if best:
+                return best
+        return []
 
     def secret_doors(self) -> list:
         return [(x, y) for y, row in enumerate(self.grid) for x, t in enumerate(row) if t == SECRET]
@@ -427,6 +452,100 @@ def _secret_room(grid, rooms, rng) -> Rect | None:
     return None
 
 
+def _passes(tiles, solid) -> bool:
+    """Whether one can walk between all free tiles of a room and stand next to everything solid in it."""
+    free = {t for t in tiles if t not in solid}
+    if not free:
+        return False
+    start = min(free)
+    seen, todo = {start}, [start]
+    while todo:
+        x, y = todo.pop()
+        for n in ((x + dx, y + dy) for dx, dy in SIDES):
+            if n not in seen and n in free:
+                seen.add(n)
+                todo.append(n)
+    return len(seen) == len(free) and all(any((x + dx, y + dy) in seen for dx, dy in SIDES) for x, y in solid)
+
+
+def _niche(grid, room: Rect) -> tuple[int, int] | None:
+    """A place for a stair in the wall of a room, one tile deep, with rock behind it and on both sides. As near
+    to the middle of the wall as possible, and not across the corner from a door."""
+    ways = [(x + dx, y + dy) for x, y in _doors(grid, room) for dx, dy in SIDES]
+    found = []
+    for rank, (dx, dy) in enumerate(SIDES):
+        for x, y in room.tiles():
+            nx, ny = x + dx, y + dy
+            if room.inside(nx, ny) or not (1 <= nx < len(grid) - 1 and 1 <= ny < len(grid) - 1):
+                continue
+            rock = {(a, b): grid[ny + b * dy + a * dx][nx + b * dx + a * dy] == WALL for a in (-1, 0, 1) for b in (0, 1)}
+            if all(rock[k] for k in ((0, 0), (-1, 0), (1, 0), (0, 1))):
+                off = abs(x - room.center[0]) if dy else abs(y - room.center[1])
+                found.append(((x, y) in ways or not all(rock.values()), rank, off, nx, ny))
+    return min(found)[3:] if found else None
+
+
+def _arrange(floor: Floor, grid, rng) -> None:
+    """Give everything on a finished floor a sensible place. Rooms, monsters and what is in the chests stay as
+    they are, and ``floor.moved`` remembers where things stood, so older saves find them again.
+
+    Stairs go into niches, a portal, chests and fountains to the walls, all clear of doors and passages (see
+    ``Floor.places``). No door opens onto another door, and no trap lies on a threshold."""
+    size = len(grid)
+    for y in range(size):
+        for x in range(size):
+            if grid[y][x] == DOOR and any(grid[y + dy][x + dx] in (DOOR, LOCKED, SECRET) for dx, dy in SIDES):
+                grid[y][x] = FLOOR
+    solid: set = set()
+    floor.grid = grid
+
+    def move(old, new):
+        floor.moved[old] = new
+        solid.add(new)
+        return new
+
+    entry, far = floor.rooms[0], next((r for r in floor.rooms if r.center == floor.down), None)
+    for room, name in ((entry, "up"), (far, "down")):
+        at = _niche(grid, room) if room else None
+        if room and not at:                             # corridors on all sides: at least not in the middle
+            at = next(iter(floor.places(room, solid, corners=False)), None)
+        if at:
+            _carve(grid, *at)
+            setattr(floor, name, move(getattr(floor, name), at))
+    hall = floor.rooms[floor.boss] if floor.down is None else entry if floor.depth % BOSS_EVERY == 1 and floor.depth > 1 else None
+    if hall is not None:
+        spots = floor.places(hall, solid, corners=False)
+        floor.gate = min(spots, key=lambda t: (t[1], abs(t[0] - hall.center[0]), t)) if spots else hall.center
+        solid.add(floor.gate)
+    for things, corners in ((floor.chests, True), (floor.fountains, False)):
+        old = list(things.items())
+        things.clear()
+        for at, thing in old:
+            room = floor.room_at(*at)
+            spots = floor.places(room, solid, corners)
+            if spots:                                   # a room that is all doors has no place for it
+                thing.x, thing.y = new = move(at, rng.choice(spots))
+                things[new] = thing
+    near_doors = {(x + dx, y + dy) for y in range(size) for x in range(size) if grid[y][x] in (DOOR, LOCKED, SECRET)
+                  for dx, dy in ((0, 0), *SIDES)}
+    old = list(floor.traps.items())
+    floor.traps.clear()
+    dist = _distances(grid, floor.up)
+    halls = [t for t, n in dist.items() if n > 6 and not floor.room_at(*t) and t != floor.down and t not in near_doors]
+    for at, trap in old:
+        room = floor.room_at(*at)
+        if room is not None:
+            ahead = {(x + dx, y + dy) for x, y in _doors(grid, room) for dx, dy in SIDES}
+            spots = [t for t in room.tiles() if t not in ahead]
+        else:
+            spots = halls
+        spots = [t for t in spots if t not in solid and t not in floor.traps]
+        if spots:
+            trap.x, trap.y = new = at if at in spots else rng.choice(spots)
+            floor.moved[at] = new
+            floor.traps[new] = trap
+
+
 def build_floor(seed, depth: int, tier: int, theme: str, last: bool, size: int = FLOOR_SIZE) -> Floor:
     rng = py_rng(seed, "dungeon-floor", depth)
     dwellers = py_rng(seed, "dungeon-dwellers", depth)      # their own dice: other monsters move no trap or chest
@@ -544,6 +663,7 @@ def build_floor(seed, depth: int, tier: int, theme: str, last: bool, size: int =
             t = spot(r)
             if t:
                 floor.traps[t] = Trap(rng.choice(("dart", "blade", "flame", "gas")), t[0], t[1], 40 + 4 * tier)
+    _arrange(floor, grid, py_rng(seed, "dungeon-places", depth))
     floor.grid = ["".join(row) for row in grid]
     return floor
 

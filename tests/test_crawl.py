@@ -218,7 +218,7 @@ def test_the_light_reaches_down_a_passage_but_not_through_doors(app):
             d.here.seen.clear()
             d.pos = (x, y)
             d._look()
-            room = f.room_at(x, y)
+            room = f.room_of(x, y)
             for tx, ty in d.here.seen:
                 assert room or max(abs(tx - x), abs(ty - y)) <= LIGHT
             for dx, dy in FACES:

@@ -213,11 +213,17 @@ class Node:
 def nodes(seed: int, depth: int, floor) -> dict[tuple[int, int], Node]:
     """What can be gathered on a floor, by place. Worked out on its own, so the floor itself stays as it is."""
     rng = py_rng("nodes", seed, depth)
-    taken = {floor.up, floor.down, *floor.traps, *floor.chests, *floor.fountains, *(r.center for r in floor.rooms)}
-    free = [(x, y) for r in floor.rooms for y in range(r.y, r.y + r.h) for x in range(r.x, r.x + r.w)
-            if floor.tile(x, y) == "." and (x, y) not in taken]
+    solid = {floor.up, floor.down, floor.gate, *floor.traps, *floor.chests, *floor.fountains} - {None}
     out = {}
-    for i, at in enumerate(rng.sample(free, min(len(free), rng.randint(*NODES_PER_FLOOR)))):
+    places = {r.id: floor.places(r, solid, corners=False) for r in floor.rooms}
+    for i in range(rng.randint(*NODES_PER_FLOOR)):
+        free = [t for spots in places.values() for t in spots]          # veins and growth sit at the walls
+        if not free:
+            break
+        at = rng.choice(free)
+        solid.add(at)
+        room = floor.room_at(*at)
+        places[room.id] = floor.places(room, solid, corners=False)
         kind = rng.choices(("ore", "fungus", "crystal"), (4, 3, 3))[0]
         grade = pick_grade(floor.tier, rng)
         if kind == "crystal":
