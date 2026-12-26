@@ -299,7 +299,7 @@ def test_towns_below_the_ground_have_stairs_from_the_surface():
 def test_no_pack_lives_between_the_houses_of_a_town():
     """Also in towns without a paved yard, where the houses stand among trees."""
     from worldgen.sim import LifeSim
-    w = generate_world(WorldConfig.preset("smaller", seed=7))
+    w = generate_world(WorldConfig.preset("smaller", seed=7, courts=False))      # the world where these two towns stand
     v = w.config.voxels_per_tile
     for name in ("Kedodo", "Miha"):
         s = next(s for s in w.sites if s.name == name)

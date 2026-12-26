@@ -28,6 +28,7 @@ from ..data.behavior import NORMAL, STALKER, TERRITORIAL, TIMID
 from . import rules as R
 from .actor import Actor, AttackProfile, Condition
 from .items import ITEM_BY_KEY, Item
+from .lineage import BLINDNESS
 from .legends import FULL_FORCE, MERCY_SHARE, STAY_HIDDEN
 from .loot import hand_out, handed_text, roll_loot, stack_name
 from .magic import Event, apply_damage, cast, grievous_wound, inflict, item_effect, item_power, kill, \
@@ -141,6 +142,7 @@ class Side:
 # who finds the hidden, and who brings light into the dark
 KEEN_SENSES = frozenset({"animal", "undead", "dragon"})
 LIGHT_BEARERS = frozenset({"humanoid", "outlaw"})
+UNSEEN = (30, 15)                                       # percent to surprise foes without a light, those with keen senses less
 # gifts of the blood by stage, see ``lineage``
 FANGS = (0, 30, 40, 50)                                 # percent of hits that poison
 FURY = (0, 10, 20, 30)                                  # percent of attacks followed by another
@@ -177,9 +179,10 @@ class Result:
 
 class Encounter:
     def __init__(self, party, monsters: "list[list[Monster]] | list[Monster]", seed=0, rng: random.Random | None = None,
-                 rules: Rules | None = None, award_xp: bool = True, loot: bool = True, dark: bool = False,
+                 rules: Rules | None = None, award_xp: bool = True, loot: bool = True, dark: "bool | int" = False,
                  surprised: bool = False):
-        """``dark``: night, or an unlit dungeon. Foes that carry light spoil it. ``surprised``: the party
+        """``dark``: 1 (or True) by moonlight, 2 in total darkness. Foes that carry light spoil it. A party without a light of
+        its own (``Party.lit``) strikes badly there unless it sees in the dark, and may then surprise foes. ``surprised``: the party
         had no moment to hide before the fight."""
         members = list(party.members if hasattr(party, "members") else party)
         self.rules = rules or getattr(party, "rules", DEFAULT_RULES)
@@ -212,7 +215,8 @@ class Encounter:
         self._rallied: dict[Actor, set] = {}            # leader -> {(follower, condition)} it gave
         self._volleyed: set[int] = set()    # whose second shot has flown this round
         self.ambushed = False               # the foes cannot act in the first round
-        self.dark = dark and not any(LIGHT_BEARERS & t.kinds for t in self.monsters.actors)
+        self.dark = bool(dark) and not any(LIGHT_BEARERS & t.kinds for t in self.monsters.actors)
+        self.gloom = int(dark) if self.dark and not getattr(party, "lit", True) else 0     # what the party's own eyes must cope with
         if not surprised:
             for m in members:
                 if m.can_act and getattr(m, "stealth", -1) >= (IN_DARKNESS if self.dark else BEFORE_COMBAT):
@@ -225,6 +229,11 @@ class Encounter:
         """A legend of Ninjutsu brings the party close unseen: the foes miss the first round."""
         guide = next((m for m in self.members if m.can_act and m.legend("ninjutsu")), None)
         self.ambushed = guide is not None
+        if guide is None and self.gloom and all(not BLINDNESS[m.sight][self.gloom] for m in self.members if m.alive):
+            keen = any(t.deathless or KEEN_SENSES & t.kinds for t in self.monsters.actors)
+            if self.rng.randint(1, 100) <= UNSEEN[keen]:
+                self.ambushed = True
+                self._say("ambush", text="Without a light the party comes unseen. The foes are taken unawares.")
         if guide:
             self._say("ambush", guide, text=f"{guide.name} leads the party into an ambush. The foes are taken unawares.")
 
@@ -564,6 +573,8 @@ class Encounter:
         v -= 30 * actor.has(R.BLINDED) + 15 * actor.has(R.IRRITATED) + 10 * actor.has(R.AFRAID) \
             + 10 * actor.strength(R.WEAKENED)
         v += 20 * actor.has(R.HIDDEN)
+        if self.gloom and actor.is_character:
+            v -= BLINDNESS[actor.sight][self.gloom]
         v -= rules.to_hit_per_ac * self._armour(actor, target)
         if prof.reach >= R.THROWN:
             v -= target.strength("missile_shield")

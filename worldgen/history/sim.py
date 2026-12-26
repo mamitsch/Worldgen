@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 from ..core import py_rng, wrap_delta
 from ..data import materials as M
 from ..data.cultures import CULTURE_BY_RACE, HEREDITARY
-from ..data.races import RACES, RACE_BY_KEY, RETIRED
+from ..data.races import RACES, RACE_BY_KEY, REALM_FOUNDERS, RETIRED
 from ..language import NATURE, QUALITY, SPHERES
 from ..model import Civilization, HistoricalEvent, Site, World
 from ..stages.biomes import Biome, CATEGORY
@@ -322,6 +322,10 @@ class Simulation:
         rng.shuffle(races)
         if not self.cfg.retired_peoples:
             races = [r for r in races if r.key not in RETIRED]
+        if self.cfg.courts:
+            races = [r for r in races if r.key in REALM_FOUNDERS]
+            while len(races) < self.cfg.n_civilizations:            # large worlds: second realms, those of peoples that spread
+                races += rng.sample([r for r in races[:len(REALM_FOUNDERS)] if r.key != "kobold"], len(REALM_FOUNDERS) - 1)
         plan: dict[int, list] = {}
         for i, race in enumerate(races[:self.cfg.n_civilizations]):
             if race.starfaring and years >= 40:
@@ -528,7 +532,10 @@ class Simulation:
                     civ, "consort", year, max(cul.adult, age - rng.randint(0, 6)), civ.capital)
                 heir.spouse, consort.spouse = consort.id, heir.id
                 for _ in range(rng.randint(0, 3)):
-                    child = self.new_figure(civ, "heir", year, rng.randint(0, age - cul.adult), civ.capital,
+                    years = rng.randint(0, age - cul.adult)
+                    if self.cfg.courts:                     # nor older than the consort can have a child; older worlds stay as told
+                        years = min(years, max(0, year - consort.born - cul.adult))
+                    child = self.new_figure(civ, "heir", year, years, civ.capital,
                                             dynasty_id=civ.dynasty if heir.dynasty_id == civ.dynasty else None,
                                             parents=[heir.id, consort.id])
                     heir.children.append(child.id)

@@ -1313,7 +1313,7 @@ class App:
             dim = dim or (a.id == "enter" and g.entrance_here() is None and g.stone_here() is None)
             dim = dim or (a.id == "level" and not (g.character and g.character.has_choices))
             self.button(b, label, lambda _pos, a=a: self.run_action(a),
-                        hint=g.camp_hint() if a.id == "rest" else a.hotkey.upper(), dim=dim)
+                        hint=g.camp_hint() if a.id == "rest" else g.light_hint if a.id == "light" else a.hotkey.upper(), dim=dim)
         zx = inner.right - zoom_w
         self.button(pygame.Rect(zx, inner.y, zoom_w, bh), "+", lambda _pos: self.change_zoom(1), hint="zoom")
         self.button(pygame.Rect(zx, inner.y + bh + 6, zoom_w, bh), "−", lambda _pos: self.change_zoom(-1), hint="zoom")
@@ -1556,7 +1556,7 @@ class App:
         yr = y + len(rpg.CLASSES) * rh + 8
         for label, words in c.explain():
             self.text(label, (x, yr), "small", C.ACCENT)
-            yr = self.paragraph(words, x + 84, yr, xa - x - 94, "small", C.TEXT) + 2
+            yr = self.paragraph(words, x + 66, yr, xa - x - 76, "small", C.TEXT) + 2
         ok = c.eligible()
         for k, cls in enumerate(rpg.CLASSES):
             row = pygame.Rect(xc, y + k * rh, col_c, rh - 2)

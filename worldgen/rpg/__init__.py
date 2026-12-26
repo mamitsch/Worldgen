@@ -20,7 +20,7 @@ from .cultivation import realm_title
 from .dao import CHANGE_PRICE, ELEMENT_BY_KEY, ELEMENTS, HIGHER_BY_PAIR, HIGHER_DAOS, PATH_BY_KEY, PATHS, Element, HigherDao, Path
 from .items import ITEM_BY_KEY, ITEMS, KINDS, Item, items_of
 from .legends import LEGENDS
-from .lineage import ANCESTRIES, BLOOD_BY_KEY, BLOODLINES, PEOPLE, TECHNIQUE_BY_KEY, TECHNIQUES, blood_attributes, stage_words
+from .lineage import ANCESTRIES, BLINDNESS, BLOOD_BY_KEY, BLOODLINES, PEOPLE, TECHNIQUE_BY_KEY, TECHNIQUES, blood_attributes, stage_words
 from .loot import Loot, hand_out, hand_over, random_item, roll_loot, stack_name, treasure_chest
 from .magic import Event, cast, cast_outside_combat, use_item, use_item_outside_combat
 from .monsters import SAMPLE_MONSTERS, Monster, MonsterTemplate

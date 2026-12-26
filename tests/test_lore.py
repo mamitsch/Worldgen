@@ -6,8 +6,8 @@ from gameui.save import config_of
 from worldgen import WorldConfig, generate_world, rpg
 from worldgen.data.aspects import BY_ASPECT, STEEPED, aspect_of
 from worldgen.data.fauna import BY_KEY as FAUNA_BY_KEY, FAUNA
-from worldgen.data.lore import CREATURES, PEOPLES, about, called, folk
-from worldgen.data.races import RACES, RETIRED
+from worldgen.data.lore import CREATURES, OLDER_FOLK, PEOPLES, about, called, folk
+from worldgen.data.races import RACES, REALM_FOUNDERS, RETIRED
 from worldgen.language import EASTERN, PHONOLOGIES, Language
 from worldgen.model import Creature
 from worldgen.rpg.monsters import MonsterTemplate, varied
@@ -37,7 +37,7 @@ def test_nothing_from_wizardry_is_left_to_read():
 def test_names_read_well_in_a_sentence():
     assert called("orc") == "horned yaoguai" and called("wolf") == "wolf" and called("giant_rat") == "giant rat"
     assert plural("horned yaoguai") == "horned yaoguai" and plural("jiangshi") == "jiangshi" and plural("wolf") == "wolves"
-    assert folk("dane") == "huli" and a(called("orc")) == "a horned yaoguai"
+    assert folk("dane") == "fox yao" and a(called("orc")) == "a horned yaoguai"
     assert about("orc") and not about("wolf")
 
 
@@ -71,6 +71,20 @@ def test_four_peoples_are_gone_from_new_worlds_but_not_from_old_ones():
     assert len(seen) > 8 and not RETIRED & seen
     old = config_of({"config": {"seed": 7}})
     assert old.retired_peoples and not old.eastern and not WorldConfig().retired_peoples
+
+
+def test_realms_are_founded_by_old_peoples_and_courts_of_yao():
+    seen = set()
+    for seed in range(5):
+        w = generate_world(WorldConfig.preset("pocket", seed=seed, n_civilizations=4))
+        seen |= {c.race for c in w.civilizations}
+    assert len(seen) > 6 and seen <= set(REALM_FOUNDERS)
+    w = generate_world(WorldConfig.preset("smaller", seed=2, n_civilizations=14))
+    races = [c.race for c in w.civilizations if c.founded <= 40]
+    assert len(set(races)) < len(races) and len({c.name for c in w.civilizations}) == len(w.civilizations)      # several realms of a people
+    old = config_of({"config": {"seed": 7}})
+    assert not old.courts and WorldConfig().courts
+    assert folk("rawulf") == "wolf yao" and OLDER_FOLK["rawulf"] == "okami"
 
 
 # --------------------------------------------------------------- aspects ----

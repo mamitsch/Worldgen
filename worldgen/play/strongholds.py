@@ -362,7 +362,7 @@ class Strongholds:
         alive = sum(1 for m in party.members if m.alive)
         fight = Encounter(party, spawn_pack(pack, rng, alive, members=len(party.members), aspect_key=(key, "host")),
                           seed=mix(key, h.waves_beaten, self.clock.minutes) & 0x7FFFFFFF,
-                          dark=self.clock.is_dark if dark is None else dark)
+                          dark=self.clock.darkness if dark is None else dark)
         count = sum(len(g) for g in fight.monsters.groups)
         last = h.waves_beaten == self.waves(site) - 1
         self._tell(f"Wave {h.waves_beaten + 1} of {self.waves(site)}: " + (f"{pack.name} leads the last of the host." if last else

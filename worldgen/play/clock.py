@@ -15,7 +15,8 @@ MINUTES_PER_DAY = 24 * MINUTES_PER_HOUR
 DAWN, DAY, DUSK, NIGHT = "dawn", "day", "dusk", "night"
 # phase starts (hour of the day), in order; night wraps around midnight
 PHASES = ((5, DAWN), (7, DAY), (19, DUSK), (21, NIGHT))
-_NIGHT_LIGHT = 0.15
+_NIGHT_LIGHT, _MOONLESS_LIGHT = 0.15, 0.05
+MONTH, MOONLESS = 28, (13, 14, 15)      # nights from one new moon to the next, and those without a moon
 
 
 class GameClock:
@@ -61,8 +62,18 @@ class GameClock:
         return self.light < 0.5
 
     @property
+    def is_moonless(self) -> bool:
+        """A night around the new moon. The night belongs to the day it began on."""
+        return self.is_dark and (self.minutes - MINUTES_PER_DAY // 2) // MINUTES_PER_DAY % MONTH in MOONLESS
+
+    @property
+    def darkness(self) -> int:
+        """0 by daylight, 1 by moonlight, 2 without a moon: what ``rpg.Encounter`` takes as ``dark``."""
+        return self.is_dark + self.is_moonless
+
+    @property
     def light(self) -> float:
-        """Daylight from 0.15 (night) to 1.0 (day), rising through dawn and falling through dusk."""
+        """Daylight from 0.15 (night; 0.05 without a moon) to 1.0 (day), rising through dawn and falling through dusk."""
         t = self.time_of_day
         (dawn, _), (day, _), (dusk, _), (night, _) = PHASES
         if day <= t < dusk:
@@ -71,7 +82,8 @@ class GameClock:
             return round(_NIGHT_LIGHT + (1 - _NIGHT_LIGHT) * (t - dawn) / (day - dawn), 3)
         if dusk <= t < night:
             return round(1.0 - (1 - _NIGHT_LIGHT) * (t - dusk) / (night - dusk), 3)
-        return _NIGHT_LIGHT
+        night_of = (self.minutes - MINUTES_PER_DAY // 2) // MINUTES_PER_DAY
+        return _MOONLESS_LIGHT if night_of % MONTH in MOONLESS else _NIGHT_LIGHT
 
     def label(self) -> str:
         return f"Day {self.day}, {self.hour:02d}:{self.minute:02d}"

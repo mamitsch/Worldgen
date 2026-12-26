@@ -266,3 +266,30 @@ def test_characters_of_old_saves_stay_as_they_were():
 def test_party_specs_name_the_blood():
     party = create_party([("A", "yao:tiger", "fighter"), ("B", "half_yao", "mage")], seed=1)
     assert party.members[0].blood == "tiger" and party.members[1].blood in BLOOD_BY_KEY
+
+
+# --------------------------------------------------------- sight in the dark
+def _night(races, dark, lit=False, kinds=("animal",), seed=1):
+    party = rpg.Party([hero(r) for r in races])
+    party.lit = lit
+    return Encounter(party, [[dummy(kinds=kinds, level=30, ac=0)]], seed=seed, dark=dark)
+
+
+@pytest.mark.parametrize("race,moon,total", [("human", 10, 25), ("elf", 0, 25), ("half_elf", 0, 25), ("dwarf", 0, 0), ("half_dwarf", 0, 0)])
+def test_without_a_light_the_eyes_of_the_people_count(race, moon, total):
+    def hit(dark, **kw):
+        enc = _night([race], dark, **kw)
+        me = enc.members[0]
+        return enc.to_hit_chance(me, enc.monsters.actors[0], me.attack_profiles()[0])
+    day = hit(0)
+    assert 30 < day < 90                                         # away from floor and ceiling
+    assert (day - hit(1), day - hit(2)) == (moon, total)
+    assert hit(2, lit=True) == day == hit(2, kinds=("humanoid",))          # their own torches, or those of the foes
+
+
+def test_a_party_that_sees_in_the_dark_may_surprise_others():
+    share = lambda races, dark, **kw: sum(_night(races, dark, seed=s, **kw).ambushed for s in range(200)) / 200      # noqa: E731
+    assert 0.2 < share(["dwarf", "half_dwarf"], 2, kinds=("monster",)) < 0.4
+    assert 0.07 < share(["dwarf"], 2) < 0.23                     # animals smell them
+    assert share(["dwarf", "human"], 2) == share(["elf"], 2) == share(["dwarf"], 2, lit=True) == share(["dwarf"], 0) == 0
+    assert share(["elf", "dwarf"], 1, kinds=("monster",)) > 0.2

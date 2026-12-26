@@ -23,7 +23,7 @@ E_ = 4                                                    # cell size in region 
 
 def world():
     if "w" not in _cache:
-        _cache["w"] = generate_world(WorldConfig.preset(33, seed=7))
+        _cache["w"] = generate_world(WorldConfig.preset(33, seed=3))
     return _cache["w"]
 
 

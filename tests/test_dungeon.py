@@ -15,7 +15,7 @@ from worldgen.dungeon import (BOSS, HORDE, LOCKED, QUEEN, SECRET, STANDARD, THEM
 from worldgen.play import Frontier, GameClock
 from worldgen.play.gather import nodes
 from worldgen.dungeon.delve import DIRECTIONS
-from worldgen.rpg import Encounter, Flee, Rally, create_party
+from worldgen.rpg import Encounter, Flee, Party, Rally, create_character, create_party
 from worldgen.rpg import rules as R
 from worldgen.rpg.actor import Condition
 
@@ -1067,3 +1067,19 @@ def test_every_theme_has_a_spirit_and_large_worlds_have_trials_nearby(world):
     finally:
         world._trials = known
     assert all_trials(world) is known
+
+
+def test_without_a_light_a_party_sees_only_the_next_step(world):
+    site = dungeon_sites(world)[0]
+    
+    def seen(race, lit):
+        party = Party([create_character("Ling", race, "fighter", seed=1)])
+        party.lit = lit
+        d = Delve(world.dungeon(site.id), party, seed=3)
+        d.enter()
+        return len(d.here.seen), d
+    lit, dim, dwarf = seen("human", True), seen("human", False), seen("dwarf", False)
+    assert dim[0] < lit[0] == dwarf[0]
+    dim[1].party.lit = True
+    dim[1].look()
+    assert len(dim[1].here.seen) == lit[0] and dim[1]._wander_chance > dwarf[1]._wander_chance
