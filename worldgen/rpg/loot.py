@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 
 from ..data.reagents import GRADES, grade_at, of_grade, pick_grade
 from ..data.trophies import carries_purse
+from . import bags
 from .forge import find_gear, find_jewel
 from .items import ITEM_BY_KEY, ITEMS, TROPHY_OF, Item
 
@@ -168,9 +169,12 @@ def treasure_chest(level: int, rng, rich: float = 1.0) -> Loot:
     return Loot(gold, _merge(items))
 
 
-def hand_out(members, it: Item, n: int = 1):
-    """Give found items to the member who can best use and carry them. Returns that member."""
-    def fits(m) -> int:
+def hand_out(members, it: Item, n: int = 1, leave: bool = True) -> list[tuple]:
+    """Give found items to the members who can best use and carry them, as many as fit into their packs.
+
+    Returns (member, count) for everybody who took some. What nobody has room for comes last as (None, count) and
+    waits in ``Character.left`` of the first member until the game lays it on the ground (not with ``leave=False``)."""
+    def wants(m) -> int:
         if it.kind == "ammo":
             w = m.equipment.get("weapon")
             if w is not None and w.ammo == it.ammo:
@@ -179,6 +183,27 @@ def hand_out(members, it: Item, n: int = 1):
         if it.kind == "potion" and it.effect == "mana":
             return 2 if m.spells else 0
         return 1 if m.can_use(it) else 0
-    who = max(members, key=lambda m: (fits(m), -(m.load + it.weight * n) / max(1.0, m.carrying_capacity)))
-    who.give(it, n)
-    return who
+
+    def order(m):
+        s = m.space
+        own_bag = any(sort == bags.sort_of(it) and used < slots for sort, used, slots in s.special)
+        return wants(m), own_bag, -max((m.load + it.weight * n) / max(1.0, m.carrying_capacity), s.used / s.slots)
+
+    out, left = [], n
+    for m in sorted(members, key=order, reverse=True):
+        k = min(left, m.room_for(it))
+        if k > 0:
+            m.give(it, k)
+            out.append((m, k))
+            left -= k
+        if not left:
+            return out
+    if leave:
+        members[0].left[it.key] = members[0].left.get(it.key, 0) + left
+    return out + [(None, left)]
+
+
+def handed_text(it: Item, shares: list[tuple], verb: str = "takes") -> str:
+    """"Skrit takes 3 x Coal. There is no room for 2 x Coal." for what ``hand_out`` returns."""
+    return " ".join(f"{m.name} {verb} {stack_name(it, n)}." if m is not None else f"There is no room for {stack_name(it, n)}."
+                    for m, n in shares)

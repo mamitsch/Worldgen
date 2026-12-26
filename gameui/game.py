@@ -16,7 +16,7 @@ from worldgen.stages.biomes import Biome
 
 from . import combat
 from worldgen import rpg
-from worldgen.play import (Frontier, GameClock, Journey, ServiceBook, ShopError, Strongholds, TravelError, Waystone,
+from worldgen.play import (Frontier, GameClock, Journey, Piles, ServiceBook, ShopError, Strongholds, TravelError, Waystone,
                            Waystones, teachers_of, camp, gather, plan_route, supplies, total_gold)
 from worldgen.quests import CULL, GOODS, HUNT, LETTER, ORE, PLANTS, RESCUE, STRAY, QuestBook
 from worldgen.sim import LifeSim
@@ -92,6 +92,7 @@ class Game:
         self.selected_spell = 0
         self.mode = "local"                               # "local" or "world" map
         self.clock = GameClock()                          # day 1, 08:00; everything that depends on time hangs on it
+        self.piles = Piles(self.clock)                    # what lies on the ground because no pack had room for it
         self.book = ServiceBook(world, self.clock)        # inns and shops of the settlements
         self.town = None                                  # the settlement's services while the town screen is open
         self.town_service = "inn"                         # "inn", "quests", "stone", "temple", "school" or the id of a shop
@@ -171,7 +172,25 @@ class Game:
         """Rebuild what the sheets show from the rules objects. Called after everything that changes them."""
         members = self.creation.members if self.creation is not None else self.rpg.members
         self.active = max(0, min(self.active, len(members) - 1))
+        if self.creation is None:
+            self.piles.collect(self.rpg, self.spot)
         self.party = [view(m, self._forage_items() if i == self.active else None) for i, m in enumerate(members)]
+
+    @property
+    def spot(self) -> tuple:
+        """What counts as one place for things on the ground: a dungeon floor, or a tile of the world."""
+        return (self._delve_site.id, self.delve.depth) if self.delve is not None else ("land", *self.tile_xy)
+
+    def on_ground(self) -> list:
+        """(item, count) of what lies here, the dearest first."""
+        return self.piles.here(self.spot)
+
+    def pick_up(self, key: str | None = None) -> None:
+        """Take what lies here, all of it or one kind, as far as the packs have room."""
+        if self.battle is not None or self.over or self.creation is not None:
+            return
+        self.say(self.piles.take(self.rpg, self.spot, key))
+        self.refresh()
 
     def _forage_items(self) -> list[Item]:
         return [Item(name, "plant", qty=n, weight=0.2, description="Gathered on the way. Nobody knows a use for it yet.")

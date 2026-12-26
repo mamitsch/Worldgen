@@ -70,6 +70,7 @@ MATERIALS: tuple[Reagent, ...] = (
     _R("wood", "Wood", 1, 2, "general", "wood", 0.4),
     _R("fibre", "Plant Fibre", 1, 3, "general", "fibre"),
 )
+FAMILY_OF = {m.key: m.family for m in MATERIALS}
 BY_KEY = {m.key: m for m in MATERIALS}
 
 # mineral in the ground -> what the miner carries off, and how many pieces a good seam has more or less than usual

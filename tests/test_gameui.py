@@ -992,7 +992,7 @@ def test_shop_counts_the_gold_of_the_whole_party(game):
         m.gold = 0
     assert not any(r["affordable"] for r in game.shelf())
     row = game.shelf()[0]
-    game.rpg.members[2].gold = 10_000
+    game.rpg.members[2].gold = 200_000
     assert all(r["affordable"] for r in game.shelf())
     game.trade(row["key"])
     assert game.rpg.members[2].name in game.log[-1] and "chips in" in game.log[-1]

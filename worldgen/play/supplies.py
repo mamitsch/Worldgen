@@ -62,16 +62,16 @@ def eat(party, count: int) -> int:
 
 
 def room(party, it=None) -> int:
-    """Portions that still fit into the packs of the living, up to their full carrying capacity."""
-    weight = (it or catalogue.item(STAPLE)).weight
-    return sum(max(0, int((m.carrying_capacity - m.load) / weight + 1e-9)) for m in _members(party) if m.alive)
+    """Portions that still fit into the packs of the living, by slots and by weight."""
+    it = it or catalogue.item(STAPLE)
+    return sum(m.room_for(it) for m in _members(party) if m.alive)
 
 
 def stow(party, it, count: int) -> int:
     """Spread portions over the packs of the living, each to the one with the lightest burden.
     Returns how many fitted."""
     for done in range(count):
-        free = [m for m in _members(party) if m.alive and m.load + it.weight <= m.carrying_capacity + 1e-9]
+        free = [m for m in _members(party) if m.alive and m.room_for(it) > 0]
         if not free:
             return done
         min(free, key=lambda m: (m.load + it.weight) / max(1.0, m.carrying_capacity)).give(it)

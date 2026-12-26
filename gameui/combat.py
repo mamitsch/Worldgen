@@ -277,7 +277,7 @@ class Battle:
             return []
         lines = [f"{r.xp_each} experience each" + (f", {r.gold} gold" if getattr(r, "gold", 0) else "") + "."]
         for it, n, who in getattr(r, "loot", []):
-            lines.append(f"{who.name}: {it.name}" + (f" x{n}" if n > 1 else ""))
+            lines.append(f"{who.name if who is not None else 'No room for'}: {it.name}" + (f" x{n}" if n > 1 else ""))
         return lines
 
     def opening(self) -> list[str]:

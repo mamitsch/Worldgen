@@ -16,6 +16,7 @@ import math
 from dataclasses import dataclass, field
 
 from ..core import py_rng
+from ..rpg import bags
 from ..rpg import items as catalogue
 from ..rpg.rules import clamp
 from . import supplies
@@ -98,7 +99,7 @@ def _sellable() -> list:
 
 def is_staple(it) -> bool:
     """Staples are always on the shelf and are refilled every day."""
-    return it.kind in ("potion", "ammo") or is_stackable(it) or item_level(it) <= BASICS_LEVEL
+    return it.kind in ("potion", "ammo") or it.kind == "bag" or is_stackable(it) or item_level(it) <= BASICS_LEVEL
 
 
 # --------------------------------------------------------------------- gold
@@ -375,6 +376,9 @@ class Shop:
         spread = it.kind == supplies.KIND and pool              # the whole party carries what it will eat
         if spread and supplies.room(party, it) < pieces:
             raise ShopError(f"The packs are full: no room for {_count_name(it, pieces)}.")
+        if not spread and hasattr(buyer, "room_for") and buyer.room_for(it) < pieces:
+            raise ShopError(f"{buyer.name} already uses {bags.BAGS_WORN} bags. Sell one first." if it.kind == "bag" else
+                            f"{buyer.name} has no room for {_count_name(it, pieces)}.")
         shares = pay(party if pool else [buyer], cost, buyer)
         if spread:
             supplies.stow(party, it, pieces)

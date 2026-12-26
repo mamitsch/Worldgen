@@ -1,12 +1,15 @@
 """Items: ammunition and ranged combat, potions, magic and cursed gear, loot."""
+import json
 import random
 
 import pytest
 
 from worldgen.core import py_rng
+from worldgen.play import GameClock, Piles, Shop, ShopError
 from worldgen.rpg import (ITEM_BY_KEY, ITEMS, KINDS, SAMPLE_MONSTERS, Attack, Cast, Defend, Encounter, Equip,
-                          MonsterTemplate, UseItem, cast_outside_combat, create_character, create_party, items_of,
+                          MonsterTemplate, Party, UseItem, cast_outside_combat, create_character, create_party, hand_out, items_of,
                           random_item, roll_loot, treasure_chest, use_item)
+from worldgen.rpg import bags
 from worldgen.rpg import rules as R
 from worldgen.rpg.items import TROPHY_OF
 from worldgen.rpg.spells import SPELL_BY_KEY
@@ -366,3 +369,116 @@ def test_shops_buy_trophies_and_do_not_put_them_on_the_shelf():
     # the purse of the shop is the limit
     general.gold = general.offer("giant_spider_trophy", miu) + 1
     assert [r.pieces for r in general.sell_trophies(party)] == [1] and miu.count("giant_spider_trophy") == 1
+
+
+# ------------------------------------------------------------ packs and bags
+def _hero():
+    ch = create_character("Brenna", "human", "fighter", seed=3)
+    ch.attributes["str"] = ch.attributes["vit"] = 18
+    return ch
+
+
+def test_a_pack_has_slots_and_small_things_share_them():
+    ch = _hero()
+    before = ch.space.used
+    ch.give("heal_potion", 5)
+    assert ch.space.used == before + 1                      # five potions, one slot
+    ch.give("heal_potion")
+    assert ch.space.used == before + 2
+    ch.give("chain_hauberk")
+    assert ch.space.used == before + 5                      # body armour is bulky
+    ch.equip("chain_hauberk")
+    assert ch.space.used == before + 5                      # the old cuirass has taken its place
+
+
+def test_room_ends_by_slots_or_by_weight():
+    ch = _hero()
+    free = ch.space.free
+    assert ch.room_for("heal_potion") == free * 5
+    ch.give("heal_potion", free * 5 - 2)
+    assert ch.room_for("heal_potion") == 2 and ch.room_for("dagger") == 0
+    weak = _hero()
+    weak.attributes["str"] = weak.attributes["vit"] = 3
+    n = weak.room_for("supplies")
+    weak.give("supplies", n)
+    assert weak.space.free > 0 and weak.load <= weak.carrying_capacity < weak.load + ITEM_BY_KEY["supplies"].weight
+
+
+def test_a_spatial_bag_adds_slots_and_takes_the_weight():
+    ch = _hero()
+    slots, load = ch.space.slots, ch.load
+    ch.give("supplies", 12)
+    heavy = ch.load
+    ch.give("small_spatial_bag")
+    assert ch.space.slots == slots + ITEM_BY_KEY["small_spatial_bag"].slots
+    assert heavy > load + 50 and ch.load <= load + 1.01     # only the bag itself is felt
+
+
+def test_a_special_bag_holds_more_but_only_of_its_sort():
+    plain, ore = ITEM_BY_KEY["small_spatial_bag"], ITEM_BY_KEY["small_ore_bag"]
+    assert ore.value == plain.value and ore.slots > 2 * plain.slots
+    ch = _hero()
+    herbs, ores, swords = (ch.room_for(k) for k in ("healing_herb", "iron_ore", "dagger"))
+    ch.give(ore)
+    assert ch.room_for("iron_ore") > ores and ch.room_for("healing_herb") == herbs and ch.room_for("dagger") == swords
+    used = ch.space.used
+    ch.give("iron_ore", 20)
+    assert ch.space.used == used and ch.space.special == (("ore", 4, ore.slots),)
+    for key, sort in (("wolf_trophy", "part"), ("hide", "part"), ("gemstone", "ore"), ("mana_root", "herb"), ("wood", "")):
+        assert bags.sort_of(ITEM_BY_KEY[key]) == sort
+
+
+def test_nobody_uses_more_than_three_bags():
+    ch = _hero()
+    assert ch.room_for("small_herb_bag") == bags.BAGS_WORN
+    ch.give("small_spatial_bag", 3)
+    assert ch.room_for("vast_spatial_bag") == 0
+    slots = ch.space.slots
+    ch.give("small_spatial_bag")                            # forced on somebody, it is only luggage
+    assert ch.space.slots == slots
+
+
+def test_finds_go_to_who_has_room_and_the_rest_stays_behind():
+    a, b = _hero(), _hero()
+    a.give("dagger", a.space.free)
+    shares = hand_out([a, b], ITEM_BY_KEY["iron_ore"], 3)
+    assert shares == [(b, 3)]
+    b.give("dagger", b.space.free)
+    shares = hand_out([a, b], ITEM_BY_KEY["long_sword"], 2)
+    assert shares == [(None, 2)] and a.left == {"long_sword": 2}
+    b.give("small_ore_bag")
+    assert hand_out([a, b], ITEM_BY_KEY["iron_ore"], 4)[0][0] is b
+
+
+def test_what_lies_on_the_ground_can_be_fetched_for_a_day():
+    clock, party = GameClock(), Party([_hero()])
+    ch, piles = party.members[0], Piles(clock)
+    ch.give("dagger", ch.space.free)
+    hand_out(party.members, ITEM_BY_KEY["long_sword"])
+    piles.collect(party, ("land", 1, 2))
+    assert not ch.left and [(it.key, n) for it, n in piles.here(("land", 1, 2))] == [("long_sword", 1)]
+    assert "full" in piles.take(party, ("land", 1, 2)) and not piles.here(("land", 1, 3))
+    ch.take("dagger", 1)
+    again = Piles(clock)
+    again.load(json.loads(json.dumps(piles.to_dict())))
+    assert "Brenna takes" in again.take(party, ("land", 1, 2)) and not again.here(("land", 1, 2))
+    clock.advance(25 * 60)
+    assert not piles.here(("land", 1, 2))
+
+
+def test_shops_sell_bags_by_the_size_of_the_town_and_refuse_a_full_pack():
+    village, city = (Shop("1:general", "general", "Goods", tier=t) for t in (1, 3))
+    assert {k for k in village.stock if ITEM_BY_KEY[k].kind == "bag"} == {"small_spatial_bag", "small_herb_bag", "small_ore_bag", "small_trophy_bag"}
+    assert "vast_spatial_bag" in city.stock
+    party = Party([_hero()])
+    ch = party.members[0]
+    ch.gold = 1_000_000
+    for _ in range(3):
+        city.buy(party, ch, "small_spatial_bag")
+    with pytest.raises(ShopError, match="3 bags"):
+        city.buy(party, ch, "medium_spatial_bag")
+    ch.give("dagger", ch.space.free)
+    gold = ch.gold
+    with pytest.raises(ShopError, match="no room"):
+        city.buy(party, ch, "heal_potion")
+    assert ch.gold == gold
