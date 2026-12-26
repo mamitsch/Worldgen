@@ -1019,7 +1019,7 @@ ch.space                     # Space(used=9, slots=18, special=(("ore", 4, 15),)
 ch.room_for("iron_ore")      # so viele Stücke passen noch
 ```
 
-- **Fächer:** Ein Pack hat 12. Getragenes braucht keins, wiegt aber. Kleines stapelt sich: 60 Pfeile, 20 Wurfwaffen, 6 Vorräte,
+- **Fächer:** Ein Pack hat 12, in kleinen Gruppen mehr (`bags.pack_slots`): zu fünft 14, zu viert 18, zu dritt und kleiner 24. Getragenes braucht keins, wiegt aber. Kleines stapelt sich: 60 Pfeile, 20 Wurfwaffen, 6 Vorräte,
   5 Tränke, Bomben, Schriftrollen oder Material, 2 Trophäen je Fach. Zweihänder, Schilde und Beinkleider brauchen 2, Rumpfrüstung 3.
 - **Gewicht:** Über die volle Traglast (9 × Stärke + 4,5 × Vitalität) nimmt niemand etwas auf.
 - **Raumtaschen** geben Fächer, und ihr Inhalt wiegt nichts. Jede Figur nutzt bis zu drei. Taschen für Kräuter, Erz und Edelsteine oder
