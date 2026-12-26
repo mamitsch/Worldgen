@@ -332,6 +332,22 @@ def test_quests_that_come_from_no_board(game):
     assert heard == ["taken", "done", "paid", "taken", "failed"] and not game.quests.open
 
 
+def test_one_quest_never_pays_more_than_part_of_a_level(game):
+    home, party = _home(game), game.rpg
+    def way(m):
+        return m.cls.xp_for_level(m.level + 1) - m.cls.xp_for_level(m.level)
+    q = game.quests.give("defend", home, title="Far above them", text="", level=9, xp=500_000)
+    shares = game.quests.shares(q, party)
+    assert all(shares[m.uid] == int(QUEST_RULES.level_share * way(m)) for m in party.members)
+    assert f"{round(sum(shares.values()) / len(shares))} experience each" in game.quests.reward(q, party)
+    before = {m.uid: m.xp for m in party.members}
+    game.quests.finish(q.id, party)
+    assert {m.uid: m.xp - before[m.uid] for m in party.members} == shares
+    for m in party.members:                                  # at the end of the ladder nothing breaks
+        m.level = q.level = m.rules.max_level
+    assert all(x > 0 for x in game.quests.shares(q, party).values())
+
+
 def test_a_save_keeps_boards_and_quests(game, world):
     home = _home(game)
     hunt = _take(game, HUNT)
