@@ -1746,3 +1746,87 @@ def test_ruined_walls_and_houses_do_not_block():
     assert not any(game.walled(st.x, st.y) for st in world.structures(ruin.id) if st.kind == "wall")
     town = _walled_town(world)
     assert not any(game.walled(st.x + 1, st.y + 1) for st in world.structures(town.id) if st.kind == "building" and st.level == 0)
+
+
+# ----------------------------------------------------- smaller faults of the playtest ----
+def test_farms_and_mines_are_reached_beside_their_buildings(game, world):
+    seen = 0
+    for site in world.sites:
+        if site.ruined is not None or site.kind not in ("farm", "mine") or not game.place_in_tile(site.x, site.y) or game.town_here():
+            continue
+        gap = game.buildings_gap()
+        if gap is None:
+            continue
+        assert gap[1] <= 12, site.name
+        seen += 1
+        game.open_town()
+        assert site.name in game.log[-1] and "no settlement" not in game.log[-1]
+        if seen == 6:
+            break
+    assert seen
+
+
+def test_the_forecast_of_nights_fits_the_road(game, world):
+    from worldgen.play.travel import Route
+    party = game.rpg
+    for hours, nights in ((6, 0), (12, 0), (14, 0), (15, 1), (26, 1), (47, 3)):
+        assert Route([(0, 0)], [hours]).nights == nights
+    road = Route([(0, 0)], [10])
+    game.clock.advance_to(17)                            # night falls after four hours
+    assert road.nights == 0 and road.nights_from(game.clock) == 1 and road.supplies(party, game.clock) == 6
+    game.clock.advance_to(23)
+    assert road.nights_from(game.clock) == 1 and "1 night in camp" in road.describe(game.clock)
+
+
+def test_the_sick_are_named_before_a_rest(game):
+    pygame, app = _window(game, "Character")
+    m = game.member
+    m.hp = 3
+    m.add_condition("diseased", 9999)
+    game.grace = 99
+    game.refresh()
+    before = game.minutes
+    _key(pygame, app, pygame.K_r)
+    assert app.dialog is not None and m.name in app.dialog.text and game.minutes == before
+    app.draw()
+    _key(pygame, app, pygame.K_ESCAPE)
+    assert app.dialog is None and game.minutes == before
+    _key(pygame, app, pygame.K_r)
+    _key(pygame, app, pygame.K_RETURN)
+    assert game.minutes > before
+    assert game.battle is not None or any(m.name in line and "cured" in line for line in game.log)
+
+
+def test_an_early_bed_lasts_until_morning_and_healing_works_in_town(game):
+    pygame, app = _window(game, "Spellbook")
+    game.rpg.members[0].gold += 500
+    game.enter(game.town_here(), "inn")
+    game.clock.advance_to(16.5)
+    app.ask_stay("room")
+    assert "00:30" in app.dialog.text
+    app.draw()
+    day = game.clock.day
+    _key(pygame, app, pygame.K_RETURN)
+    assert game.clock.day == day + 1 and 6 <= game.clock.hour <= 8
+    app.ask_stay("stable")                                 # by day there is nothing to ask
+    assert app.dialog is None
+    healer = next(i for i, c in enumerate(game.party) if any(s.key == "heal_wounds" for s in c.spells))
+    game.active = healer
+    game.selected_spell = next(i for i, s in enumerate(game.character.spells) if s.key == "heal_wounds")
+    game.member.sp["divine"][0] = max(game.member.sp["divine"][0], 10)
+    hurt = game.rpg.members[0]
+    hurt.hp = 1
+    game.refresh()
+    _key(pygame, app, pygame.K_c)
+    assert hurt.hp > 1 and game.town is not None
+
+
+def test_words_and_names_of_ores():
+    from worldgen.play import gather
+    from worldgen.words import a, count, plural
+    assert (a("eagle"), a("Orc"), a("wolf")) == ("an eagle", "an Orc", "a wolf")
+    assert [plural(w) for w in ("Vorpal Bunny", "Dwarf", "wolf", "snowman", "lynx")] == \
+        ["Vorpal Bunnies", "Dwarves", "wolves", "snowmen", "lynxes"]
+    assert (count(1, "tile"), count(2, "tile")) == ("1 tile", "2 tiles")
+    assert gather.signs_of("hematite") == "hematite (Iron Ore)" and gather.signs_of("brimstone") == "brimstone"
+    assert "hematite" in gather.minerals_of("iron_ore")

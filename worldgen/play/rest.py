@@ -25,6 +25,7 @@ from typing import Callable
 from ..core import py_rng
 from ..rpg import rules as R
 from ..rpg.rules import REALMS, clamp
+from ..words import count as counted, plural as _plural
 from . import supplies
 from .clock import MINUTES_PER_HOUR, GameClock
 
@@ -32,6 +33,7 @@ from .clock import MINUTES_PER_HOUR, GameClock
 _SLEPT_OFF = (R.ASLEEP, R.AFRAID, R.NAUSEATED, R.IRRITATED, R.BLINDED, R.SILENCED, R.SLOWED, R.WEAKENED,
               R.HASTED, R.BLESSED, R.HIDDEN, R.DEFENDING, R.CHARMED)
 _SPELL_EFFECTS = ("armored", "armormelt", "antimagic", "missile_shield", "berserk")
+_NO_HEALING = (R.POISONED, R.DISEASED)            # wounds do not close while one of these lasts
 _NIGHT_KINDS = ("undead", "demon", "slime")       # these come out after dark
 
 
@@ -99,16 +101,6 @@ class Prowler:
     level: int
 
 
-def _plural(name: str) -> str:
-    if name.endswith("man"):
-        return name[:-3] + "men"
-    if name.endswith(("s", "x", "ch", "sh")):
-        return name + "es" if not name.endswith("s") else name
-    if name.endswith("y") and name[-2:-1] not in "aeiou":
-        return name[:-1] + "ies"
-    return name[:-1] + "ves" if name.endswith("lf") else name + "s"
-
-
 @dataclass
 class Ambush:
     creatures: list                     # placed creatures or ``Prowler``; all have ``species`` and ``level``
@@ -127,6 +119,18 @@ class Ambush:
         parts = [f"{n} {_plural(k.replace('_', ' ')) if n > 1 else k.replace('_', ' ')}"
                  for k, n in self.species.items()]
         return "Ambush! " + ", ".join(parts) + (" fall" if len(self.creatures) > 1 else " falls") + " upon the camp."
+
+
+def ailing(party, cures: tuple = ()) -> list[tuple]:
+    """(member, condition) for everyone whom poison or disease keeps from regaining hit points in their sleep.
+    ``cures``: conditions the house heals before the night, see ``services.Room``."""
+    return [(m, c) for m in _members(party) if m.alive for c in _NO_HEALING if m.has(c) and c not in cures]
+
+
+def ailment_text(ch, condition: str) -> str:
+    """What such a condition means for a night's rest, for the log and for a warning before it."""
+    return f"{ch.name} is poisoned: wounds heal only once the poison is gone." if condition == R.POISONED else \
+        f"{ch.name} is {condition}: no wound heals until that is cured."
 
 
 @dataclass
@@ -289,7 +293,7 @@ class _Sleeper:
         ch.stamina = min(ch.max_stamina, max(ch.stamina, self.st0 + int(self.st_rate * n + 0.999)))
         for realm, rate in self.sp_rate.items():
             ch.sp[realm][0] = max(ch.sp[realm][0], min(self.sp_top[realm], self.sp0[realm] + int(rate * n + 0.999)))
-        if not (ch.has(R.POISONED) or ch.has(R.DISEASED)):
+        if not any(ch.has(c) for c in _NO_HEALING):
             ch.hp = max(ch.hp, min(self.hp_top, self.hp0 + int(self.hp_rate * n + 0.999)))
 
     def gained(self) -> dict:
@@ -357,7 +361,7 @@ def sleep(party, clock: GameClock, hours: int | None = None, *, safe: bool = Fal
     if not supplied:
         left = supplies.portions(party)
         if portions:
-            result.log.append(f"The party uses {portions} portion{'s' if portions != 1 else ''} of supplies, {left or 'none'} left.")
+            result.log.append(f"The party uses {counted(portions, 'portion')} of supplies, {left or 'none'} left.")
         if fed < 0.999:
             result.log.append(("Too few supplies" if fed > 0 else "No supplies") + ": hungry and cold, the party can recover only in part.")
     for n in range(1, planned + 1):
@@ -395,16 +399,17 @@ def sleep(party, clock: GameClock, hours: int | None = None, *, safe: bool = Fal
             if rng.randint(1, 100) > clamp(rules.wake_base + rules.wake_per_speed * spd, 20, 95):
                 if ch.add_condition(R.ASLEEP, rng.randint(1, 3)):
                     result.ambush.asleep.append(ch)
-        result.log.append(f"After {result.hours} hour{'s' if result.hours != 1 else ''} of sleep the watch cries out.")
+        result.log.append(f"After {counted(result.hours, 'hour')} of sleep the watch cries out.")
         result.log.append(result.ambush.text())
         if result.ambush.asleep:
             result.log.append(", ".join(c.name for c in result.ambush.asleep) + " still asleep.")
     else:
         hp = sum(g["hp"] for g in result.restored.values())
         sp = sum(g["spell_points"] for g in result.restored.values())
-        result.log.append(f"The party sleeps for {result.hours} hours and wakes at "
+        result.log.append(f"The party sleeps for {counted(result.hours, 'hour')} and wakes at "
                           f"{clock.hour:02d}:{clock.minute:02d} on day {clock.day} "
                           f"({hp} hit points and {sp} spell points restored).")
+        result.log += [ailment_text(m, c) for m, c in ailing(party) if m.hp < m.max_hp]
     return result
 
 

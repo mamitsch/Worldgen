@@ -26,7 +26,7 @@ from dataclasses import dataclass, field, replace
 from ..core import py_rng
 from ..play.clock import MINUTES_PER_DAY
 from ..play.gather import NODE_DAYS, NODE_KINDS, nodes, work_node
-from ..play.rest import _plural, camp as _camp
+from ..play.rest import camp as _camp
 from ..rpg import rules as R
 from ..rpg.combat import Encounter
 from ..rpg.loot import Loot, hand_out, stack_name, treasure_chest
@@ -36,6 +36,7 @@ from ..rpg.rules import Dice, clamp
 from ..rpg.legends import FINDER_BONUS, FINDER_FLOOR
 from ..rpg.skills import SKILL_BY_KEY
 from ..rpg.spells import spell as get_spell
+from ..words import a, count, plural as _plural
 from .gen import (BOSS, BOSS_EVERY, BOSS_LEVELS_ABOVE, CHEST_TRAPS, DOOR, FLOOR, FLOOR_TRAPS, FOUNTAINS, HORDE, LOCKED, PASSABLE, SECRET, STANDARD,
                   UNIQUE, WALL, Chest, Dungeon, Floor, Pack, Trap)
 from .themes import QUEEN, TITAN, WARLORD
@@ -569,7 +570,7 @@ class Delve:
             scout = self._ablest("notice trap")
             if scout and self._roll(scout, "notice trap", trap.difficulty) >= 0:
                 st.known_traps.add(to)
-                return [Note("trap_found", f"{scout.name} stops the party: a {FLOOR_TRAPS[trap.kind][0]} ahead.",
+                return [Note("trap_found", f"{scout.name} stops the party: {a(FLOOR_TRAPS[trap.kind][0])} ahead.",
                              {"at": to, "trap": trap.kind, "who": scout.name})]
         warning = self._boss_door(to)
         if warning:
@@ -756,7 +757,7 @@ class Delve:
             if self._roll(eyes, "notice trap", f.traps[p].difficulty, SEARCH_BONUS) >= 0:
                 st.known_traps.add(p)
                 st.seen.add(p)
-                notes.append(Note("trap_found", f"{eyes.name} spots a {FLOOR_TRAPS[f.traps[p].kind][0]}.",
+                notes.append(Note("trap_found", f"{eyes.name} spots {a(FLOOR_TRAPS[f.traps[p].kind][0])}.",
                                   {"at": p, "trap": f.traps[p].kind}))
         if self.rng.random() < WANDER_CHANCE * SEARCH_MINUTES / 2:
             return notes + self._wanderers(0.6)
@@ -769,7 +770,7 @@ class Delve:
         if at is not None:
             self.here.spent_traps.add(at)
             self.here.known_traps.add(at)
-        notes = [Note("trap", f"A {name}!", {"trap": kind, "at": at})]
+        notes = [Note("trap", f"{a(name).capitalize()}!", {"trap": kind, "at": at})]
         alive = self.alive
         targets = {"one": [self.rng.choice(alive)] if alive else [], "front": alive[:3], "all": alive,
                    "opener": [opener or (alive[0] if alive else None)], "none": []}[who]
@@ -884,7 +885,7 @@ class Delve:
         else:
             guess = self.rng.choice([None] + [k for k in CHEST_TRAPS if k != armed])
         self.here.inspected[c.id] = guess
-        text = f"{who.name} thinks: " + (f"a {CHEST_TRAPS[guess][0]}." if guess else "no trap.")
+        text = f"{who.name} thinks: " + (f"{a(CHEST_TRAPS[guess][0])}." if guess else "no trap.")
         return [Note("inspected", text + (" The chest is locked." if c.locked and c.id not in self.here.open_locks else ""),
                      {"guess": guess, "who": who.name, "locked": c.locked and c.id not in self.here.open_locks})]
 
@@ -1042,7 +1043,7 @@ class Delve:
         trap = c.trap if c.id not in self.here.safe_chests else None
         self.here.divined.add(c.id)
         self.here.inspected[c.id] = trap
-        return [Note("inspected", f"The spell shows a {CHEST_TRAPS[trap][0]}." if trap else "The spell shows no trap.",
+        return [Note("inspected", f"The spell shows {a(CHEST_TRAPS[trap][0])}." if trap else "The spell shows no trap.",
                      {"guess": trap, "who": who.name, "certain": True,
                       "locked": c.locked and c.id not in self.here.open_locks})]
 
@@ -1056,7 +1057,7 @@ class Delve:
         for p in self._near(lambda p: p in f.traps and p not in st.known_traps and p not in st.spent_traps, 3 + 2 * power):
             st.known_traps.add(p)
             st.seen.add(p)
-            notes.append(Note("trap_found", f"{who.name} senses a {FLOOR_TRAPS[f.traps[p].kind][0]}.",
+            notes.append(Note("trap_found", f"{who.name} senses {a(FLOOR_TRAPS[f.traps[p].kind][0])}.",
                               {"at": p, "trap": f.traps[p].kind}))
         return notes or [Note("nothing", "Nothing is hidden near by.")]
 
@@ -1075,7 +1076,15 @@ class Delve:
         if fo is None:
             return [Note("nothing", "There is no fountain here.")]
         notes = []
-        for m in ([who] if who is not None else self.alive):
+        thirsty = [who] if who is not None else self.alive
+        if fo.id in st.tasted and fo.kind in ("healing", "mana") and st.sips.get(fo.id, 0) < fo.sips:
+            # the water is known: no sip is wasted on those who lack nothing
+            thirsty = [m for m in thirsty if (m.hp < m.max_hp if fo.kind == "healing" else any(now < top for now, top in m.sp.values()))]
+            if not thirsty:
+                name = who.name if who is not None else "nobody"
+                return [Note("nothing", f"This water closes wounds, but {name} {'is not' if who is not None else 'is'} hurt." if fo.kind == "healing" else
+                             f"This water restores spell points, but {name} {'does not need' if who is not None else 'needs'} any.")]
+        for m in thirsty:
             if st.sips.get(fo.id, 0) >= fo.sips:
                 notes.append(Note("dry", "The fountain has run dry."))
                 break
@@ -1083,10 +1092,10 @@ class Delve:
             tier = self.floor.tier
             if fo.kind == "healing":
                 n = m.heal(m.max_hp)
-                text = f"{m.name} drinks and regains {n} hit points."
+                text = f"{m.name} drinks and regains {count(n, 'hit point')}." if n else f"{m.name} drinks. It is good for wounds, but {m.name} has none."
             elif fo.kind == "mana":
                 n = m.restore_spell_points(10 ** 6)
-                text = f"{m.name} drinks and regains {n} spell points."
+                text = f"{m.name} drinks and regains {count(n, 'spell point')}." if n else f"{m.name} drinks. It clears the mind, but {m.name} lacks no spell points."
             elif fo.kind == "vigor":
                 m.restore_stamina(m.max_stamina)
                 for c in (R.WEAKENED, R.SLOWED, R.AFRAID, R.NAUSEATED):

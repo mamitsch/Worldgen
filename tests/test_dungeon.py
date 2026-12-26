@@ -345,8 +345,11 @@ def test_fountains(quiet, kind):
     assert {"healing": m.hp == m.max_hp, "mana": m.sp["divine"][0] == m.sp["divine"][1], "vigor": m.stamina > 5,
             "purity": not m.has("poisoned"), "poison": m.has("poisoned"), "stupor": m.has("asleep")}[kind]
     assert next(f for f in quiet.view()["features"] if f["kind"] == "fountain")["effect"] == kind
-    quiet.drink(m)
-    quiet.drink(m)
+    if kind in ("healing", "mana"):                      # known water is not wasted on somebody who lacks nothing
+        assert quiet.drink(m)[0].kind == "nothing" and quiet.here.sips[0] == 1
+    for _ in range(2):
+        m.hp, m.sp["divine"][0] = 2, 0
+        quiet.drink(m)
     assert quiet.drink(m)[0].kind == "dry" and "drink" not in quiet.actions()
 
 
@@ -993,3 +996,12 @@ def test_packs_fit_the_size_of_the_party():
     pack = make_pack(random.Random(3), 0, 0, STANDARD, 5, "lair")
     heads = [sum(len(g) for g in spawn_pack(pack, random.Random(1), n)) for n in range(1, 7)]
     assert heads == sorted(heads) and heads[0] >= 1
+
+
+def test_the_stair_of_a_ruin_stands_clear_of_its_walls():
+    from worldgen.dungeon.gen import dungeon_sites, entrance_of
+    for seed in (1, 2):
+        world = generate_world(WorldConfig.preset("smaller", seed=seed))
+        for site in dungeon_sites(world):
+            x, y = entrance_of(world, site)
+            assert not [s for s in world.structures(site.id) if s.level == 0 and s.kind in ("building", "wall") and s.covers(x, y)], site.name

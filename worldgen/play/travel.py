@@ -28,8 +28,9 @@ from ..core import py_rng
 from ..model import WATER_LAKE
 from ..rpg.rules import clamp
 from ..stages.biomes import Biome
-from .clock import MINUTES_PER_HOUR, GameClock
-from .rest import REST_RULES, RestRules, _plural, camp, sleep, wandering_pack
+from ..words import count, plural
+from .clock import MINUTES_PER_HOUR, PHASES, GameClock
+from .rest import REST_RULES, RestRules, camp, sleep, wandering_pack
 from .services import settlement_tier
 
 ARRIVED, ENCOUNTER, STOPPED = "arrived", "encounter", "stopped"
@@ -76,17 +77,31 @@ class Route:
     @property
     def nights(self) -> int:
         """Camps to expect when the party sets out in the morning."""
-        rest = self.hours - self.rules.push_on_hours
-        return max(0, math.ceil(rest / self.rules.hours_per_day - 1e-9))
+        return self.nights_from()
 
-    def supplies(self, party) -> int:
+    def nights_from(self, clock: GameClock | None = None) -> int:
+        """Camps to expect when the party sets out now; without a clock, in the morning. Counts as ``Journey`` walks."""
+        r = self.rules
+        left, day = self.hours, float(r.hours_per_day)
+        if clock is not None:                              # the first day ends at nightfall, if that comes sooner
+            day = min(day, 0.0 if clock.is_night else math.ceil(clock.minutes_until(PHASES[-1][0]) / MINUTES_PER_HOUR))
+        n = 0
+        while left - day > r.push_on_hours + 1e-9:
+            left, day, n = left - day, float(r.hours_per_day), n + 1
+        return n
+
+    def supplies(self, party, clock: GameClock | None = None) -> int:
         """Portions of supplies the nights will take, if nothing goes wrong."""
-        return self.nights * sum(1 for m in (party.members if hasattr(party, "members") else party) if m.alive)
+        return self.nights_from(clock) * sum(1 for m in (party.members if hasattr(party, "members") else party) if m.alive)
 
     @property
     def text(self) -> str:
-        n = self.nights
-        return f"{math.ceil(self.hours)} hours on foot" + (f", {n} night{'s' if n > 1 else ''} in camp" if n else "")
+        return self.describe()
+
+    def describe(self, clock: GameClock | None = None) -> str:
+        """The way in words, for a party that sets out now or, without a clock, in the morning."""
+        n = self.nights_from(clock)
+        return f"{count(math.ceil(self.hours), 'hour')} on foot" + (f", {count(n, 'night')} in camp" if n else "")
 
     def to_dict(self) -> dict:
         return {"path": [list(t) for t in self.path], "legs": [round(h, 2) for h in self.legs],
@@ -313,6 +328,6 @@ class Journey:
         names: dict[str, int] = {}
         for c in pack:
             names[c.species.replace("_", " ")] = names.get(c.species.replace("_", " "), 0) + 1
-        who = ", ".join(f"{n} {_plural(k)}" if n > 1 else f"1 {k}" for k, n in names.items())
+        who = ", ".join(f"{n} {plural(k)}" if n > 1 else f"1 {k}" for k, n in names.items())
         log.append(f"On the road the party meets {who}.")
         return Stop(ENCOUNTER, tile, list(pack), False, log)

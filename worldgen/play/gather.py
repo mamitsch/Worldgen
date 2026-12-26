@@ -119,7 +119,7 @@ def mine(party, world, x: int, y: int, mined, clock) -> Take:
         return Take("There is no ore within reach under this ground. Search (F) tells where to dig.")
     seam = next((q for q in here if not too_hard(who, "mining", ITEM_BY_KEY[ORE_OF[q.mineral][0]].level)), None)
     if seam is None:
-        return Take(f"There is {here[0].mineral.replace('_', ' ')} below, but it is beyond the skill of {who.name}.")
+        return Take(f"There is {signs_of(here[0].mineral)} below, but it is beyond the skill of {who.name}.")
     rng = py_rng("mine", world.config.seed, *seam.id, clock.minutes)
     main, *more = ORE_OF[seam.mineral]
     level = ITEM_BY_KEY[main].level
@@ -137,6 +137,17 @@ def mine(party, world, x: int, y: int, mined, clock) -> Take:
 
 
 # ------------------------------------------------------------------- plants
+def minerals_of(key: str) -> tuple[str, ...]:
+    """Names of the minerals that hold an ore, as ``seams`` and Search call them."""
+    return tuple(mineral.replace("_", " ") for mineral, ores in ORE_OF.items() if ores[0] == key)
+
+
+def signs_of(mineral: str) -> str:
+    """"hematite (Iron Ore)": a mineral with the name of what it gives, where the two differ."""
+    name, ore = mineral.replace("_", " "), ITEM_BY_KEY[ORE_OF[mineral][0]].name
+    return name if ore.lower() == name else f"{name} ({ore})"
+
+
 def material_of(species: str) -> str | None:
     """The material a plant gives, None for food and weeds."""
     plant = flora.BY_KEY.get(species)
