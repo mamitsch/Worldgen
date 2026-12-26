@@ -225,6 +225,11 @@ class Strongholds:
         if h.state == WARNED and not h.bound:             # it knew of the host and took the bed anyway
             self._bind(h)
 
+    def change_standing(self, site: int, by: int) -> None:
+        """Something other than a siege has changed what the garrison thinks of the party, see ``guards``."""
+        if site in self.holds:
+            self._change(self.holds[site], by)
+
     def beaten(self, tile: tuple[int, int], kind: str = "land") -> None:
         """The party has won a fight in the land of a stronghold: ``kind`` "land", "dungeon" or "boss"."""
         for s in self.near(tile):

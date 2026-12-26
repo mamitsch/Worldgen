@@ -637,6 +637,35 @@ Eine Festung lebt erst, wenn die Gruppe ihr zum ersten Mal nahe kommt. Ältere S
 Festungen dazu. Gemessen mit Gruppen aus simulierten Laufbahnen, die der Autopilot ohne Flucht und Tränke spielt: Auf der
 Stufe des Landes gewinnen etwa 60 bis 70 % die ganze Verteidigung, vier Stufen darüber etwa 80 bis 100 %.
 
+## Stadtwachen
+
+Folgt ein Rudel der Gruppe in ein Dorf oder eine Stadt, greifen die Wachen es an (`worldgen/play/guards.py`, Zahlen in
+`GuardRules`). Wer folgt, sagt die Lebenssimulation (`LifeSim.followers()`); `Game.call_guards` ruft die Wachen, sobald das
+Rudel in der Stadt oder nahe bei der Gruppe ist. Der Kampf läuft von selbst ab und steht im Logbuch, ohne Erfahrung und Beute.
+
+| Ort | Trupps zu fünft | Stufe |
+| --- | --- | --- |
+| Dorf | 1 | Monsterstufe des Landes + 1 |
+| Kleinstadt, Festung | 2 | + 3 |
+| Stadt | 3 (Hauptstadt 4) | + 5 |
+
+```python
+from worldgen.play import Guards
+guards = Guards(world, clock, keeps)
+clash = guards.meet(site_id, creatures)     # slain, fled, left, hurt, killed, wounded, change, log
+guards.admit(site_id)                       # ShopError, wenn der Ort die Gruppe nicht mehr bedient
+guards.report(site_id)                      # alles für die Anzeige
+```
+
+* **Ablauf**: Ein Trupp kämpft, der nächste löst ihn ab, wenn er geschlagen ist. Die Monster behalten ihre Wunden. Schlägt ein
+  Rudel alle Trupps, bleibt es auf der Fährte der Gruppe.
+* **Ruf** von -100 bis 100: je tote Wache -6, je schwer verwundete (unter einem Drittel der Trefferpunkte) -2, alle Trupps
+  geschlagen -10. Ab -50 bedienen Gasthaus, Läden, Tempel und Lehrer die Gruppe nicht mehr; Questtafel und Wegstein bleiben.
+  Ein bezahlter Auftrag des Orts bringt +10, ein schlechter Ruf bessert sich um 1 am Tag.
+* **Verluste**: Gefallene werden ersetzt, zwei am Tag. Bis dahin sind es weniger.
+* Festungen haben auch Wachen. Ihr Ruf ist der, den `Strongholds` führt. Während einer Belagerung sind sie nicht frei.
+* Höfe, Minen und Ruinen haben keine Wachen.
+
 ## Fauna und Monsterstufe
 
 - **Kreaturen.** Jede Art hat eine Stufe von 1 (Hase, Bubbly Slime) bis 20 (Bronzekoloss), Lebensräume

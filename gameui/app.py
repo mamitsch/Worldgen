@@ -1547,6 +1547,9 @@ class App:
         stone, keep = g.stone_here(), g.keep
         places = ([("keep", "The walls", {"warned": "A host is coming", "siege": "Under attack", "fallen": "Fallen"}.get(
             keep["state"], f"Standing {keep['standing']}: {keep['word']}"))] if keep else []) + [("inn", town.inn.name, "Inn"), ("quests", "Quest board", "Work and rewards")]
+        watch = None if keep else g.guards.report(town.settlement)
+        if watch:
+            places.insert(0, ("guards", "Town guard", f"Reputation {watch['standing']}"))
         if g.callers() or any(q.person for q in g.quests.due(town.settlement, g.rpg)):
             places.append(("people", "People", "Somebody needs help"))
         places += [(sh.id, sh.name, sh.kind_name) for sh in town.shops]
@@ -1567,6 +1570,9 @@ class App:
         x2, w2 = x + side + 16, area.right - 12 - (x + side + 16)
         if keep and (g.town_service == "keep" or keep["refusal"] and g.town_service != "stone"):
             self.draw_keep(keep, pygame.Rect(x2, y, w2, area.bottom - y - 10))
+            return
+        if watch and (g.town_service == "guards" or watch["refusal"] and g.town_service not in ("quests", "people", "stone")):
+            self.draw_guards(watch, pygame.Rect(x2, y, w2, area.bottom - y - 10))
             return
         if g.town_service == "inn":
             self.text(town.inn.name, (x2, y), "bold", ACCENT)
@@ -1729,6 +1735,20 @@ class App:
                        f"{keep['recommended']}. A defence pays {keep['reward']} gold and raises the standing. A broken promise lowers it, and at "
                        f"{g.keeps.rules.closed} the gates stay closed. From {g.keeps.rules.honoured} on the beds are free. "
                        "Every pack beaten nearby delays the next host.", r.x, y, r.w, "small", DIM)
+
+    def draw_guards(self, watch: dict, r: pygame.Rect) -> None:
+        """Who keeps watch over a town, and what it thinks of the party."""
+        rules, red = self.game.guards.rules, (214, 96, 76)
+        self.text("Town guard", (r.x, r.y), "bold", ACCENT, max_width=r.w - 190)
+        self.text(f"Reputation {watch['standing']}, {watch['word']}", (r.right, r.y), "body", red if watch["standing"] < 0 else TEXT, "right")
+        y = self.paragraph(watch["text"], r.x, r.y + 28, r.w, "body", TEXT if watch["guards"] else red) + 6
+        if watch["guards"] < watch["full"]:
+            y = self.paragraph(f"{watch['full'] - watch['guards']} of {watch['full']} have fallen and are still to be replaced.", r.x, y, r.w, "body", red) + 6
+        if watch["refusal"]:
+            y = self.paragraph(watch["refusal"], r.x, y, r.w, "body", red) + 6
+        self.paragraph(f"The guards attack monsters that follow the party into town, one squad of {rules.squad} after the other. Every guard who dies or is "
+                       f"badly wounded lowers the reputation of the party. At {rules.closed} only the quest board and the waystone are left to it. "
+                       "Quests done for the town raise it, and a bad name fades with time.", r.x, y, r.w, "small", DIM)
 
     def draw_stone(self, stone, r: pygame.Rect) -> None:
         """A waystone: save the game, or pick where to go."""
