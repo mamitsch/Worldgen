@@ -422,3 +422,17 @@ def test_arriving_by_road_counts_as_a_visit(world):
     settled = {(s.x, s.y) for s in world.sites if settlement_tier(s)}
     empty = next((x, y) for y in range(world.config.height) for x in range(world.config.width) if (x, y) not in settled)
     assert book.arrive(*empty) is None and book.refuge().id == b.id
+
+
+def test_the_land_left_behind_by_a_waystone_falls_asleep(world):
+    """Else the simulation spans all the land between two stones, and every step takes a tenth of a second."""
+    sim = LifeSim(world)
+    f = Frontier(world, sim)
+    a, b = [s for s in world.sites if s.kind in ("city", "capital", "town")][:2]
+    v = world.config.voxels_per_tile
+    f.start(a.x * v + v // 2, a.y * v + v // 2)
+    old = list(f.awake)
+    f.move(b.x * v + v // 2, b.y * v + v // 2, via="stone")
+    assert f.distance(old[0], f.here) > f.rules.sleep_beyond
+    assert all(f.distance(c, f.here) <= f.rules.sleep_beyond for c in f.awake) and not set(old) & set(f.awake)
+    assert max(sim._size) <= 5 * world.config.embark_size * world.config.chunk_size

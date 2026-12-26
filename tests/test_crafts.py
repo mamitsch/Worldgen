@@ -335,6 +335,21 @@ def test_dungeon_nodes(world):
     assert at in again.nodes
 
 
+def test_gathering_below_with_full_packs_leaves_the_rest_on_the_ground(world):
+    from worldgen.dungeon import Delve, dungeon_sites
+    site = dungeon_sites(world)[0]
+    p = party(12)
+    for m in p.members:
+        m.skills["mining"] = m.skills["herbalism"] = 60
+        m.give("short_sword", 40)
+    d = Delve(world.dungeon(site.id), p, clock=GameClock())
+    d.pos, node = next(iter(d.nodes.items()))
+    d.here.seen.add(d.pos)
+    note, = d.do("harvest")
+    assert note.data["items"] and all(who is None for _, _, who in note.data["items"])
+    assert sum(m.left.get(node.material, 0) for m in p.members) == sum(n for _, n, _ in note.data["items"])
+
+
 # ------------------------------------------------------------------- screen
 def test_crafting_in_the_game(world):
     pygame = pytest.importorskip("pygame")

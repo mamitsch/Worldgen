@@ -877,7 +877,7 @@ Wer nachsetzt, entscheidet das Wesen der Art (`nature_of` in `data/behavior.py`,
 | Jäger (`hunter`) | Wölfe, Hyänen, Gesetzlose, Dämonen, Vampire | folgt immer | bleibt einen Tag auf der Spur, auch durch Stadttore; Lagern ist unmöglich |
 | Revier (`territorial`) | Drachen, Riesen, Trolle, Konstrukte, Elementare, Schleime | folgt, solange es nicht schwer verletzt ist | bis zur Grenze seines Reviers (`roam` + `chase`); im Revier greift es jeden an |
 
-Folgt niemand, gelingt die Flucht zu 90 %, bei Verfolgern zu 50 %, bei Jägern zu 30 %. Tempo, höhere Stufe und Überzahl der
+`R` lässt eine Figur laufen, `Umschalt+R` alle auf einmal. Bosse laufen nie davon, auch nicht aus Furcht. Folgt niemand, gelingt die Flucht zu 90 %, bei Verfolgern zu 50 %, bei Jägern zu 30 %. Tempo, höhere Stufe und Überzahl der
 Verfolger zählen mit; wer weiterkämpft, statt zu laufen, senkt die Chance. Misslingt der Versuch, bekommt der schnellste Verfolger
 sofort einen freien Angriff; danach kann die Gruppe es wieder versuchen, jedes Mal mit 10 % mehr. Die Zahlen stehen in `Rules`
 (`flee_*`, `follow_*`, `territory_fit`, `timid_flight`).

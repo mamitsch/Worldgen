@@ -1385,7 +1385,7 @@ class Game:
             self.say(line)
         self.refresh()
         if night.ambush:
-            self.fight(list(night.ambush.creatures), "Ambush in the night!", surprised=True)
+            self.fight(list(night.ambush.creatures), "Ambush in the night!" if night.hours else "To arms!", surprised=bool(night.hours))
 
     # --------------------------------------------------------------- town ----
     def town_here(self):
@@ -1788,7 +1788,7 @@ class Game:
     def camp_hint(self) -> str:
         """For the camp button: how many nights the supplies last."""
         if self.delve is None and self.followers():
-            return "R · hunted"
+            return "hunted"
         n = math.floor(supplies.nights(self.rpg))
         return f"R · {n}x" if n else "R · short" if supplies.portions(self.rpg) else "R · none"
 

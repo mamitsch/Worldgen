@@ -294,3 +294,17 @@ def test_towns_below_the_ground_have_stairs_from_the_surface():
                         checked += 1
                         assert any(st.role == role for st in stairs), (s.id, role)
     assert checked
+
+
+def test_no_pack_lives_between_the_houses_of_a_town():
+    """Also in towns without a paved yard, where the houses stand among trees."""
+    from worldgen.sim import LifeSim
+    w = generate_world(WorldConfig.preset("smaller", seed=7))
+    v = w.config.voxels_per_tile
+    for name in ("Nupipwuk", "Wakee"):
+        s = next(s for s in w.sites if s.name == name)
+        sim = LifeSim(w)
+        sim.activate((s.x * v + v // 2) // w.config.chunk_size - 6, (s.y * v + v // 2) // w.config.chunk_size - 6, 12, 12)
+        sts = [st for st in w.structures(s.id) if st.kind in ("building", "wall", "gate") and st.level == 0]
+        x0, y0, x1, y1 = min(st.x for st in sts), min(st.y for st in sts), max(st.x + st.w for st in sts), max(st.y + st.h for st in sts)
+        assert sts and not [c for c in sim.creatures(layer=0) if x0 <= c.x < x1 and y0 <= c.y < y1]
