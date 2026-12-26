@@ -1580,3 +1580,11 @@ def test_ruined_walls_and_houses_do_not_block():
     assert not any(game.walled(st.x, st.y) for st in world.structures(ruin.id) if st.kind == "wall")
     town = _walled_town(world)
     assert not any(game.walled(st.x + 1, st.y + 1) for st in world.structures(town.id) if st.kind == "building" and st.level == 0)
+
+
+def test_poison_wears_off_while_the_party_waits(game):
+    m = game.rpg.members[0]
+    m.add_condition("poisoned", 6)
+    for _ in range(4):
+        game.wait()
+    assert not m.has("poisoned") and any("poison has left" in line for line in game.log)

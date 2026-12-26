@@ -292,11 +292,16 @@ class Shop:
         per = ch.attr("per") if ch is not None and hasattr(ch, "attributes") else 10
         return 1.0 - clamp((per - 10) * 0.01, -0.08, 0.08)
 
-    def price(self, it, buyer=None, second_hand: bool = False) -> int:
-        """Gold for one bundle of the item (one piece if it is second hand)."""
+    def price(self, it, buyer=None, second_hand: bool = False, party=None) -> int:
+        """Gold for one bundle of the item (one piece if it is second hand).
+
+        Supplies cost more the higher the level of the ``party`` (without one: of the buyer)."""
         it = catalogue.item(it) if isinstance(it, str) else it
         pieces = 1 if second_hand else bundle_of(it)
-        return max(1, math.ceil(it.value * pieces * MARKUP[self.tier] * self.haggle(buyer)))
+        value = it.value
+        if it.kind == supplies.KIND and (party is not None or buyer is not None):
+            value = supplies.value(party if party is not None else [buyer])
+        return max(1, math.ceil(value * pieces * MARKUP[self.tier] * self.haggle(buyer)))
 
     def offer(self, it, seller=None, pieces: int = 1) -> int:
         """Gold the shop pays for ``pieces`` of an item; 0 if it does not want it.
@@ -326,7 +331,7 @@ class Shop:
                 if n <= 0 or key not in catalogue.ITEM_BY_KEY:
                     continue
                 it = catalogue.item(key)
-                price = self.price(it, buyer, second)
+                price = self.price(it, buyer, second, party)
                 rows.append({
                     "key": key, "name": it.name, "kind": it.kind, "price": price,
                     "pieces": 1 if second else bundle_of(it), "stock": n, "second_hand": second,
@@ -367,7 +372,7 @@ class Shop:
         shelf = self.second_hand if second_hand else self.stock
         if shelf.get(key, 0) < count:
             raise ShopError(f"{self.name} has no{' more' if shelf.get(key, 0) else ''} {it.name}.")
-        cost = self.price(it, buyer, second_hand) * count
+        cost = self.price(it, buyer, second_hand, party) * count
         have = total_gold(party) if pool else buyer.gold
         if cost > have:
             raise ShopError(f"{it.name} costs {cost} gold; {buyer.name if not pool else 'the party'} has {have}.")
