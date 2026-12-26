@@ -1,6 +1,6 @@
 """Player characters: creation, attributes, skills, spells, equipment, levels.
 
-    hero = create_character("Vi", "felpurr", "samurai", sex="female", seed=7)
+    hero = create_character("Vi", "yao:tiger", "samurai", sex="female", seed=7)
     hero.gain_xp(5000)            # levels up, opens skill tiers, learns spells
     hero.sheet()                  # everything as plain data
 """
@@ -12,7 +12,8 @@ from dataclasses import dataclass, field
 
 from ..core import py_rng
 from ..words import a as an
-from . import bags
+from ..data.reagents import GRADES
+from . import bags, lineage
 from . import rules as R
 from .actor import Actor, AttackProfile
 from .branches import BRANCH_BY_KEY, Branch, branches_of
@@ -22,6 +23,7 @@ from .dao import (CHANGE_PRICE, ELEMENT_BY_KEY, ELEMENT_LEVEL, ELEMENTS, PATH_BY
                   merge_mods, roll_roots)
 from .items import ITEM_BY_KEY, SLOTS, STARTING_KIT, STARTING_STACKS, Item, item as get_item
 from .legends import LEGENDS
+from .lineage import ANCESTRAL, BLOOD_BY_KEY, PEOPLE, STAGE_NAMES, STEPS, TECHNIQUE_BY_KEY, TECHNIQUES
 from .races import RaceProfile, profile as race_profile
 from .rules import ATTRIBUTES, DEFAULT_RULES, REALMS, Dice, Rules, clamp, stat_bonus
 from .skills import CRAFT_SKILLS, FAMILIES, PERSONAL_SKILL_LEVEL, SKILL_BY_KEY, SKILLS
@@ -78,9 +80,12 @@ def roll_bonus_points(rng: random.Random) -> int:
     return points
 
 
-def starting_attributes(race: str, sex: str | None = None, rules: Rules = DEFAULT_RULES) -> dict[str, int]:
-    """What a new character of this race and sex starts with, before any bonus point."""
+def starting_attributes(race: str, sex: str | None = None, rules: Rules = DEFAULT_RULES, blood: str | None = None) -> dict[str, int]:
+    """What a new character of this race, blood and sex starts with, before any bonus point."""
+    race, told = lineage.split(race)
     base = dict(race_profile(race).attributes)
+    for a, v in lineage.blood_attributes(race, blood or told).items():
+        base[a] += v
     if sex == "female" and rules.sex_modifiers:
         base["str"] -= 2
         base["per"] += 1
@@ -88,15 +93,15 @@ def starting_attributes(race: str, sex: str | None = None, rules: Rules = DEFAUL
     return base
 
 
-def points_needed(race: str, cls: str, sex: str | None = None, rules: Rules = DEFAULT_RULES) -> int:
+def points_needed(race: str, cls: str, sex: str | None = None, rules: Rules = DEFAULT_RULES, blood: str | None = None) -> int:
     """Bonus points a new character of this race (and sex) must spend to enter the class."""
-    base = starting_attributes(race, sex, rules)
+    base = starting_attributes(race, sex, rules, blood)
     return sum(max(0, need - base[a]) for a, need in character_class(cls).requirements.items())
 
 
-def eligible_classes(race: str, bonus: int, sex: str = "female", rules: Rules = DEFAULT_RULES) -> list[str]:
+def eligible_classes(race: str, bonus: int, sex: str = "female", rules: Rules = DEFAULT_RULES, blood: str | None = None) -> list[str]:
     """The classes a new character of this race can enter with ``bonus`` points to spend."""
-    return [c.key for c in CLASS_BY_KEY.values() if points_needed(race, c.key, sex, rules) <= bonus
+    return [c.key for c in CLASS_BY_KEY.values() if points_needed(race, c.key, sex, rules, blood) <= bonus
             and not (c.sex and rules.valkyrie_female_only and sex != c.sex)]
 
 
@@ -104,20 +109,43 @@ class Character(Actor):
     is_character = True
     party_of = DEFAULT_RULES.party_size         # members of the party, set by ``Party``: decides the slots of a pack
 
-    def __init__(self, name: str, race: str, cls: str, sex: str = "female", rules: Rules = DEFAULT_RULES):
+    def __init__(self, name: str, race: str, cls: str, sex: str = "female", rules: Rules = DEFAULT_RULES,
+                 blood: str | None = None, element: str | None = None, technique: str | None = None):
+        """``blood``: the bloodline of a Yao or half-Yao, also as "yao:fox" in ``race``. ``element``: which of the two
+        elements of an ancestry is the strong root. ``technique``: how a human or a half trains the body at first."""
         self._init_actor()
         self.name = name
-        self.race = race
+        self.race, told = lineage.split(race)
+        race = self.race
+        people = PEOPLE.get(race)
+        self.old_people = people is None        # of a people from before the bloodlines
+        self.blood: str | None = None           # ancestry or bloodline, see ``lineage``
+        self.blood_stage = 0
+        self.techniques: dict[str, int] = {}    # body technique -> depth 1..3
+        self.body_steps = 1                     # steps of ``lineage.STEPS`` taken
+        self.body_hp = 0                        # part of ``max_hp`` that a technique gave
+        self.body_sp: dict[str, int] = {}
         self.cls_key = cls
         self.sex = sex
         self.rules = rules
         self.level = 1
         self.xp = 0
-        self.attributes = dict(race_profile(race).attributes, kar=10)
+        if people is not None and people.blood:
+            self.blood = people.blood if people.blood != "any" else blood or told \
+                or lineage.fitting_blood(character_class(cls), py_rng("blood", name, race, cls, sex))
+            if self.blood not in BLOOD_BY_KEY or people.blood == "any" and not BLOOD_BY_KEY[self.blood].is_bloodline:
+                raise ValueError(f"unknown bloodline {self.blood!r}")
+            self.blood_stage = people.start
+        self.attributes = dict(starting_attributes(race, blood=self.blood), kar=10)
         self.skills: dict[str, int] = {}
         self.tiers: dict[str, int] = {}         # tier opened per skill, see ``tiers``; missing: the first
         self.branches: dict[str, str] = {}      # version chosen per skill, see ``branches``
-        self.roots = roll_roots(py_rng("roots", name, race, cls, sex), race, self.attributes)     # (strong, weak)
+        if people is None:                      # (strong, *weak); the strong one is "" for humans
+            self.roots = roll_roots(py_rng("roots", name, race, cls, sex), race, self.attributes)
+        else:
+            self.roots = self._inborn_roots(element or py_rng("roots", name, race, cls, sex).choice(self.root_choices(self.blood)))
+            if not self.blood or people.half:
+                self.techniques = {technique or lineage.DEFAULT_TECHNIQUE.get(cls, "jade_bones"): 1}
         self.element: str | None = None         # the Dao, see ``dao``
         self.path: str | None = None
         self.insights: set[str] = set()         # trials passed, "legendary:sword"; opens the tiers above Grandmaster
@@ -147,10 +175,154 @@ class Character(Actor):
 
     @property
     def profile(self) -> RaceProfile:
-        return race_profile(self.race)
+        return race_profile(self.race, self.old_people)
+
+    # ------------------------------------------------------- blood and body, see ``lineage``
+    @staticmethod
+    def root_choices(blood: str | None) -> tuple[str, ...]:
+        """The elements one of which is the strong root of this blood."""
+        return BLOOD_BY_KEY[blood].elements if blood else ("",)
+
+    def _inborn_roots(self, element: str) -> tuple[str, ...]:
+        if not self.blood:
+            return ("",)
+        b = BLOOD_BY_KEY[self.blood]
+        if element not in b.elements:
+            raise ValueError(f"{b.name} has no root in {element}")
+        return (element, *b.opposed)
+
+    @property
+    def people(self) -> "lineage.People | None":
+        return None if self.old_people else PEOPLE.get(self.race)
+
+    @property
+    def strong_root(self) -> str:
+        """The element whose bonus is double, "" while the blood sleeps or without one."""
+        return self.roots[0] if self.old_people or self.blood_stage else ""
+
+    @property
+    def closed_elements(self) -> tuple[str, ...]:
+        """Elements a full dwarf, elf or Yao can never follow. The halves only learn slowly there."""
+        p = self.people
+        return self.roots[1:] if p is not None and p.blood and not p.half else ()
+
+    @property
+    def sight(self) -> str:
+        return BLOOD_BY_KEY[self.blood].sight if self.blood and self.race != "human" else lineage.DAY
+
+    def gift(self, key: str) -> int:
+        return self.blood_stage if self.blood and BLOOD_BY_KEY[self.blood].gift == key else 0
+
+    def body_mod(self, key: str) -> int:
+        v = 0
+        if self.blood:
+            b = BLOOD_BY_KEY[self.blood]
+            v = (b.mods[self.blood_stage - 1] if self.blood_stage else b.asleep).get(key, 0)
+        for t, depth in self.techniques.items():
+            v += TECHNIQUE_BY_KEY[t].mods[depth - 1].get(key, 0)
+        return min(v, 100)
+
+    def body_options(self) -> list[dict]:
+        """What the next step of the body can be: the blood, or for humans a technique to deepen or to begin."""
+        if self.old_people or self.body_steps >= len(STEPS):
+            return []
+        if self.blood and self.race != "human":
+            b = BLOOD_BY_KEY[self.blood]
+            return [{"key": "blood", "name": f"{b.name}: {STAGE_NAMES[self.blood_stage + 1]}", "text": lineage.stage_words(b, self.blood_stage + 1)}]
+        return [{"key": t.key, "name": t.name + (f", depth {d + 1}" if (d := self.techniques.get(t.key, 0)) else ", new"),
+                 "text": t.texts[d]} for t in TECHNIQUES if self.techniques.get(t.key, 0) < len(t.mods)]
+
+    @property
+    def body_price(self) -> int:
+        return STEPS[self.body_steps][1] if self.body_options() else 0
+
+    @property
+    def _needs_blood_rites(self) -> bool:
+        p = self.people
+        return p is not None and bool(p.blood) and not p.half
+
+    def body_obstacle(self, party=None, trainer: bool = False) -> str | None:
+        """What keeps the next step of the body shut; None when it can be taken. ``party``: whose packs hold the essence."""
+        if not self.body_options():
+            return "the body is fully trained"
+        level, price = STEPS[self.body_steps]
+        if self.highest_level < level:
+            return f"needs level {level}"
+        if self.skill_points < price:
+            return f"needs {price} points"
+        if self._needs_blood_rites and not trainer:
+            if self.blood_stage + 1 == ANCESTRAL:
+                if lineage.ANCESTOR not in self.insights:
+                    return "needs the trial of the ancestor"
+            elif self._essence(party) is None:
+                return f"needs {lineage.ESSENCE_PIECES} {ITEM_BY_KEY[GRADES[lineage.ESSENCE_GRADE - 1].essence].name} or better"
+        return None
+
+    @property
+    def seeks_ancestor(self) -> bool:
+        """Is the trial of the ancestor what is missing for the last step of the blood?"""
+        return self._needs_blood_rites and self.blood_stage + 1 == ANCESTRAL and self.highest_level >= STEPS[-1][0] \
+            and lineage.ANCESTOR not in self.insights
+
+    def _essence(self, party=None) -> str | None:
+        """The cheapest essence of which the party has enough."""
+        who = list(party) if party is not None else [self]
+        return next((g.essence for g in GRADES[lineage.ESSENCE_GRADE - 1:]
+                     if sum(m.count(g.essence) for m in who) >= lineage.ESSENCE_PIECES), None)
+
+    def train_body(self, key: str = "blood", party=None, trainer: bool = False) -> str:
+        """Take the next step. Returns what it brought."""
+        why = self.body_obstacle(party, trainer)
+        if why:
+            raise ValueError(why)
+        option = next((o for o in self.body_options() if o["key"] == key), None)
+        if option is None:
+            raise ValueError(f"{self.name} cannot train that")
+        if self._needs_blood_rites and not trainer and self.blood_stage + 1 < ANCESTRAL:
+            essence, left = self._essence(party), lineage.ESSENCE_PIECES
+            for m in [self] + [m for m in (party or ()) if m is not self]:
+                left -= m.take(essence, left) if left else 0
+        self.skill_points -= self.body_price
+        self.body_steps += 1
+        if key == "blood":
+            self.blood_stage += 1
+        else:
+            self.techniques[key] = self.techniques.get(key, 0) + 1
+        self._refresh()
+        self._settle_body()
+        return f"{option['name']}: {option['text']}"
+
+    def take_in_blood(self, blood: str) -> str:
+        """The treasure of a human: the blood of a great beast. Every Dao stays open."""
+        b = BLOOD_BY_KEY[blood]
+        if self.old_people or self.race != "human":
+            raise ValueError(f"the blood of {self.name} accepts no other")
+        if self.blood:
+            raise ValueError(f"{self.name} carries the {BLOOD_BY_KEY[self.blood].name} bloodline already")
+        if self.highest_level < lineage.TREASURE_LEVEL:
+            raise ValueError(f"the blood would burn {self.name} before level {lineage.TREASURE_LEVEL}")
+        self.blood, self.blood_stage, self.roots = blood, 1, (b.elements[0],)
+        for a, v in {**{a: 1 for a in b.up}, **{a: -1 for a in b.down}}.items():
+            self.attributes[a] = int(clamp(self.attributes[a] + v, 1, max(self.attributes[a], self.rules.attribute_cap)))
+        self._refresh()
+        return lineage.stage_words(b, 1)
+
+    def _settle_body(self) -> None:
+        """Bring the shares of hit points and mana that a technique adds up to date."""
+        want = (self.max_hp - self.body_hp) * self.body_mod("hp") // 100
+        self.max_hp += want - self.body_hp
+        if self.alive:
+            self.hp = max(1, min(self.max_hp, self.hp + want - self.body_hp))
+        self.body_hp = want
+        for realm, pool in self.sp.items():
+            had = self.body_sp.get(realm, 0)
+            more = (pool[1] - had) * self.body_mod("mana") // 100
+            pool[0] = max(0, min(pool[1] + more - had, pool[0] + more - had))
+            pool[1] += more - had
+            self.body_sp[realm] = more
 
     def _refresh(self):
-        self.abilities = frozenset(self.cls.abilities) | frozenset(self.profile.abilities)
+        self.abilities = frozenset(self.cls.abilities) | frozenset(self.profile.abilities) | ({"flying"} if self.gift("wings") else frozenset())
         self.max_stamina = 2 * self.attr("vit") + self.attr("str") + 3 * self.level
         self.stamina = min(self.stamina, self.max_stamina)
 
@@ -164,7 +336,8 @@ class Character(Actor):
         return self.skills.get(key, 0)
 
     def regen(self) -> int:
-        return super().regen() + self.worn_mod("regen") + self.dao_mod("regen")
+        sap = self.gift("sap")
+        return super().regen() + self.worn_mod("regen") + self.dao_mod("regen") + (1 + self.level // (12, 7, 4)[sap - 1] if sap else 0)
 
     def worn_mod(self, key: str) -> int:
         """Sum of a modifier (``str``, ``resist_fire``, ``regen``, ``ac`` ...) over everything worn."""
@@ -232,11 +405,12 @@ class Character(Actor):
         ac -= self.skill("reflexion") // 20 + 2 * self.legend("reflexion")
         if "ninja_ac" in self.abilities and not heavy:
             ac -= self.level // 3 + self.skill("ninjutsu") // 20
-        return ac + self.encumbrance_ac + self.worn_mod("ac") - self.dao_mod("ac")
+        return ac + self.encumbrance_ac + self.worn_mod("ac") - self.dao_mod("ac") - self.body_mod("ac")
 
     def base_resist(self, realm: str) -> int:
         r = self.profile.resist.get(realm, 0) + 2 * self.level + max(0, self.attr("kar") - 12)
         r += self.worn_mod("resist_" + realm) + self.worn_mod("resist_all") + self.dao_mod("resist_" + realm)
+        r += self.body_mod("resist_" + realm) + self.body_mod("resist_all")
         if realm == "mental":
             r += self.skill("mind_control") // 4 + 25 * (self.legend("mind_control") > 0)
         return r
@@ -244,10 +418,16 @@ class Character(Actor):
     def add_condition(self, cond: str, turns: int, strength: int = 1) -> bool:
         if cond in _OF_THE_MIND and self.legend("mind_control") > 1 or cond in _OF_THE_BODY and self.higher_dao == "mountain":
             return False
+        if cond == R.DISEASED and self.body_mod("health"):
+            return False
+        if cond == R.POISONED and (tough := self.body_mod("poison")):
+            if tough >= 100:
+                return False
+            turns = turns if turns == R.PERMANENT else max(1, round(turns * (100 - tough) / 100))
         return super().add_condition(cond, turns, strength)
 
     def initiative(self, rng, rules: Rules = DEFAULT_RULES) -> int:
-        return super().initiative(rng, rules) - 3 * self.encumbrance
+        return super().initiative(rng, rules) - 3 * self.encumbrance + self.body_mod("initiative")
 
     # ----------------------------------------------------------------- attacks
     def to_hit_base(self, rules: Rules = DEFAULT_RULES) -> float:
@@ -358,6 +538,8 @@ class Character(Actor):
             dice = Dice(1, 3, self.damage_bonus())
         if "natural_weapons" in self.abilities:
             dice = Dice(dice.n, dice.sides, dice.bonus + 2)
+        if self.gift("claws"):
+            dice = Dice(dice.n, dice.sides, dice.bonus + 2 + self.gift("claws") * self.level // 8)
         return AttackProfile("Hands & Feet", dice, "punch", "hands_feet", skill // 3, R.SHORT, attacks, swings)
 
     def attack_profiles(self, rules: Rules | None = None) -> list[AttackProfile]:
@@ -557,7 +739,7 @@ class Character(Actor):
     def dao_mod(self, key: str) -> int:
         if self.element is None:
             return 0
-        v = ELEMENT_BY_KEY[self.element].mods.get(key, 0) * (2 if self.element == self.roots[0] else 1)
+        v = ELEMENT_BY_KEY[self.element].mods.get(key, 0) * (2 if self.element == self.strong_root else 1)
         h = self._higher()
         return v + h.mods[key] if h and key in h.mods and self.higher_dao else v
 
@@ -586,13 +768,13 @@ class Character(Actor):
         return ELEMENT_BY_KEY[self.element].wound if self.element else R.WEAKENED
 
     def element_options(self) -> tuple[Element, ...]:
-        """Elements open to the character: all of them at first, later all but the opposed one."""
+        """Elements open to the character: all that the blood does not close at first, later all but the opposed one."""
         if self.highest_level < ELEMENT_LEVEL:
             return ()
-        if self.element is None:
-            return ELEMENTS
-        now = ELEMENT_BY_KEY[self.element]
-        return tuple(e for e in ELEMENTS if e.key not in (now.key, now.opposed))
+        shut = self.closed_elements
+        if self.element is not None:
+            shut += (self.element, ELEMENT_BY_KEY[self.element].opposed)
+        return tuple(e for e in ELEMENTS if e.key not in shut)
 
     def choose_element(self, key: str) -> Element:
         """The first choice is free, turning to another element costs ``CHANGE_PRICE`` skill points."""
@@ -643,7 +825,12 @@ class Character(Actor):
     def spell_mods(self, spell: Spell) -> dict:
         mods = BRANCH_BY_KEY[self.branches[spell.family]].mods if spell.family in self.branches else {}
         h = self._higher()
-        return merge_mods(mods, h.spell_mods) if h and spell.family in h.families and self.higher_dao else mods
+        mods = merge_mods(mods, h.spell_mods) if h and spell.family in h.families and self.higher_dao else mods
+        grace = self.gift("grace")
+        if grace:
+            mods = merge_mods(mods, {"heal": (1.15, 1.25, 1.4)[grace - 1]})
+        breath = self.gift("breathing")
+        return merge_mods(mods, {"damage": (1.1, 1.2, 1.33)[breath - 1]}) if breath and spell.kind in ("damage", "drain") else mods
 
     def use_skill(self, key: str, rng, rules: Rules | None = None, lessons: int = 1) -> bool:
         """Practice: skills that grow by use may improve by one per lesson. True if one did."""
@@ -652,7 +839,7 @@ class Character(Actor):
         if not s or not s.by_use or not self.cls.may_learn(key):
             return False
         improved = False
-        pace = (PATH_PRACTICE if self.on_path(key) else 1) * (WEAK_ROOT_PRACTICE if self.element == self.roots[1] else 1)
+        pace = (PATH_PRACTICE if self.on_path(key) else 1) * (WEAK_ROOT_PRACTICE if self.element in self.roots[1:] else 1)
         gift = max(self.attributes["int"], self.attributes["pie"]) if key in FAMILIES else self.attributes[s.attribute]
         for _ in range(lessons):
             cur = self.skill(key)
@@ -681,7 +868,7 @@ class Character(Actor):
         mine += [s for s in (("oratory",) if self.cls.spell_start == 1 and self.cls.spellbooks else ())
                  + (("shield",) if self.skill("shield") >= TIERS[0].cap else ()) if s not in mine and self.may_learn(s)]
         if self.element is None and self.element_options():
-            self.choose_element(self.roots[0])
+            self.choose_element(self.roots[0] or roll_roots(rng, "", self.attributes)[0])
         if trainer and self.path is None and self.path_options():      # needs a temple, so not in the middle of a fight
             calling = next(s for s in self.cls.primary if s in SKILL_BY_KEY)
             self.choose_path(max(self.path_options(), key=lambda p: (
@@ -693,6 +880,10 @@ class Character(Actor):
         others = [s.key for s in SKILLS if s.by_study and self.may_learn(s.key) and s.key not in mine
                   and s.key not in CRAFT_SKILLS]             # crafts are for the player to choose
         while True:
+            while self.body_obstacle(trainer=trainer) is None:
+                options = {o["key"]: o for o in self.body_options()}
+                own = [t for t in self.techniques if t in options]
+                self.train_body("blood" if "blood" in options else own[0] if own else rng.choice(sorted(options)), trainer=trainer)
             for s in mine:
                 while self.tier_obstacle(s, trainer) is None:
                     self.open_tier(s, trainer)
@@ -701,6 +892,8 @@ class Character(Actor):
             # keep the price of the gate the character will stand at soon
             soon = [self.tier_price(s) for s in mine if (t := self.next_tier(s)) and (not t.insight or self.on_path(s)) and self.highest_level >= t.level - 1
                     and self.skill(s) >= self.skill_ceiling(s) - 6]
+            if self.body_options() and self.highest_level >= STEPS[self.body_steps][0] - 1 and (trainer or not self._needs_blood_rites or not self.seeks_ancestor):
+                soon.append(self.body_price)
             if self.skill_points <= min(soon, default=0):
                 break
             pools = [[s for s in p if SKILL_BY_KEY[s].by_study and self.skill(s) < self.skill_ceiling(s)] for p in (mine, others)]
@@ -804,7 +997,7 @@ class Character(Actor):
                 break
         for a, v in gains.items():
             self.attributes[a] += v
-        points = 4 + rng.randint(1, 6)
+        points = 4 + rng.randint(1, 6) + (self.people.lesson if self.people else 0)
         self.skill_points += points
         trained = self._auto_train(rng, trainer) if auto_train else {}
         learned = []
@@ -832,6 +1025,7 @@ class Character(Actor):
             learned.append(self.learn_spell(key).key)
         self._grow_spell_points(rng)
         self._refresh()
+        self._settle_body()
         self.stamina = self.max_stamina
         return LevelUp(self.level, hp, gains, points, trained, learned)
 
@@ -868,7 +1062,7 @@ class Character(Actor):
             raise ValueError(f"{self.name} does not meet the requirements of the {new.name}")
         self.past_classes.append((self.cls_key, self.level))
         self.highest_level = max(self.highest_level, self.level)
-        base = self.profile.attributes
+        base = self.profile.attributes if self.old_people else starting_attributes(self.race, blood=self.blood if self.race != "human" else None)
         for a in ATTRIBUTES[:-1]:
             self.attributes[a] = max(base[a], new.requirements.get(a, 0))
         self.cls_key = cls
@@ -876,14 +1070,14 @@ class Character(Actor):
         for family in self.families:
             self.skills.setdefault(family, 1)
         for slot, it in list(self.equipment.items()):
-            if it and not it.usable_by(new, self.profile):
+            if it and not it.usable_by(new, self):
                 self.inventory.append(it)
                 self.equipment[slot] = None
         self._refresh()
 
     # --------------------------------------------------------------- equipment
     def can_use(self, it: Item) -> bool:
-        return it.usable_by(self.cls, self.profile)
+        return it.usable_by(self.cls, self)
 
     def equip(self, it: "Item | str", slot: str | None = None) -> None:
         if isinstance(it, str):
@@ -1022,7 +1216,7 @@ class Character(Actor):
                   R.HASTED, R.BLESSED, R.HIDDEN, R.DEFENDING, R.CHARMED):
             self.conditions.pop(c, None)
         for c in [c for c in self.conditions if c.startswith("ward:") or c in ("armored", "armormelt", "antimagic",
-                                                                                "missile_shield", "berserk")]:
+                                                                                "missile_shield", "berserk", "beast_shape", "reborn", "stone_shape")]:
             del self.conditions[c]
         self.stamina = self.max_stamina
         if not (self.has(R.POISONED) or self.has(R.DISEASED)):
@@ -1083,7 +1277,16 @@ class Character(Actor):
             "past_classes": list(self.past_classes),
             "higher_dao": {"name": h.name, "text": h.text, "open": self.higher_dao is not None}
             if (h := self._higher()) else None,
-            "roots": [ELEMENT_BY_KEY[k].name for k in self.roots],
+            "roots": [ELEMENT_BY_KEY[k].name if k else "" for k in self.roots],
+            "closed": [ELEMENT_BY_KEY[k].name for k in self.closed_elements],
+            "sight": self.sight,
+            "blood": {"key": self.blood, "name": b.name, "line": b.is_bloodline, "stage": STAGE_NAMES[self.blood_stage],
+                      "text": ("" if self.blood_stage else f"wakes at level {STEPS[1][0]}; ") + lineage.stage_words(b, self.blood_stage)}
+            if self.blood and (b := BLOOD_BY_KEY[self.blood]) else None,
+            "techniques": [{"key": k, "name": TECHNIQUE_BY_KEY[k].name, "depth": d, "text": TECHNIQUE_BY_KEY[k].texts[d - 1]}
+                           for k, d in self.techniques.items()],
+            "body_options": self.body_options(), "body_obstacle": self.body_obstacle(), "body_price": self.body_price,
+            "body_level": STEPS[self.body_steps][0] if self.body_options() else 0,
             "element": ELEMENT_BY_KEY[self.element].name if self.element else None,
             "path": PATH_BY_KEY[self.path].name if self.path else None,
             "element_waits": self.element is None and bool(self.element_options()),
@@ -1093,8 +1296,10 @@ class Character(Actor):
 
 def create_character(name: str, race: str, cls: str, sex: str = "female", seed=None, rng=None,
                      bonus: int | None = None, allocate: dict | None = None, spells: list[str] | None = None,
-                     kit: bool = True, rules: Rules = DEFAULT_RULES) -> Character:
-    """Roll a level 1 character.
+                     kit: bool = True, rules: Rules = DEFAULT_RULES, blood: str | None = None, element: str | None = None,
+                     technique: str | None = None) -> Character:
+    """Roll a level 1 character. ``race`` is a people, for Yao and half-Yao with their blood: "yao:fox"; without
+    one a fitting bloodline is drawn. ``element`` and ``technique``: see ``Character``.
 
     ``bonus`` fixes the bonus points; otherwise they are rolled, and rolled again
     until they reach the minimum the class asks of this race (as players do).
@@ -1103,10 +1308,12 @@ def create_character(name: str, race: str, cls: str, sex: str = "female", seed=N
     """
     rng = rng or py_rng("character", name, race, cls, sex, seed if seed is not None else 0)
     c = character_class(cls)
+    race, told = lineage.split(race)
     prof = race_profile(race)
     if c.sex and rules.valkyrie_female_only and sex != c.sex:
         raise ValueError(f"only {c.sex} characters can become {an(c.name)}")
-    need = points_needed(race, cls, sex, rules)
+    ch = Character(name, race, cls, sex, rules, blood or told or None, element, technique)
+    need = points_needed(race, cls, sex, rules, ch.blood)
     if bonus is None:
         bonus = roll_bonus_points(rng)
         tries = 0
@@ -1116,7 +1323,6 @@ def create_character(name: str, race: str, cls: str, sex: str = "female", seed=N
         bonus = max(bonus, need)
     elif bonus < need:
         raise ValueError(f"{an(prof.name)} needs {need} bonus points to become {an(c.name)}, only {bonus} given")
-    ch = Character(name, race, cls, sex, rules)
     ch.bonus_points = bonus
     ch.attributes["kar"] = rng.randint(3, 15)
     if rules.sex_modifiers and sex == "female":
@@ -1143,7 +1349,8 @@ def create_character(name: str, race: str, cls: str, sex: str = "female", seed=N
         if ch.attributes[a] < cap:
             ch.attributes[a] += 1
             left -= 1
-    ch.roots = roll_roots(py_rng("roots", name, race, cls, sex, *ch.attributes.values()), race, ch.attributes)
+    if ch.old_people:
+        ch.roots = roll_roots(py_rng("roots", name, race, cls, sex, *ch.attributes.values()), race, ch.attributes)
     # skills
     for s in c.primary:
         if s in SKILL_BY_KEY:
@@ -1170,6 +1377,7 @@ def create_character(name: str, race: str, cls: str, sex: str = "female", seed=N
         ch.spell_picks = len(picks)
         for k in picks:
             ch.learn_spell(k)
+    ch._settle_body()
     # equipment
     if kit:
         for key in STARTING_KIT[cls]:

@@ -36,7 +36,7 @@ def test_catalogue_is_consistent():
     assert len({i.key for i in ITEMS}) == len(ITEMS)
     for it in ITEMS:
         assert it.kind in KINDS, it.key
-        assert it.value > 0 and 1 <= it.level <= (48 if it.kind in ("material", "potion", "bomb") else 20), it.key
+        assert it.value > 0 and 1 <= it.level <= (48 if it.kind in ("material", "potion", "bomb", "treasure") else 20), it.key
         if it.spell:
             assert it.spell in SPELL_BY_KEY, it.key
         if it.kind == "ammo":

@@ -15,6 +15,9 @@ from .rules import DEFAULT_RULES, Dice, Rules, clamp
 from .spells import RANDOM_MALADIES, Spell
 
 
+REBIRTH = (0, 10, 33, 66)          # percent of the hit points a Phoenix comes back with, by stage
+
+
 @dataclass
 class Event:
     """One thing that happened. ``kind`` is machine-readable, ``text`` is for a log."""
@@ -66,8 +69,21 @@ def kill(target: Actor, caster: Actor, ev: list, why: str, rng, rules: Rules = D
     """Death by magic. A boss or unique monster takes a grievous wound instead."""
     if target.deathless:
         return grievous_wound(target, max(1, round(target.max_hp * rules.wound_share)), caster, ev, rng, rules)
+    if rebirth(target, caster, ev):
+        return
     target.die()
     ev.append(Event("death", caster, target, text=f"{target.name} {why}."))
+
+
+def rebirth(target: Actor, actor: Actor | None, ev: list) -> bool:
+    """The gift of the Phoenix: once a fight what should have killed it leaves it with new strength."""
+    stage = target.gift("rebirth")
+    if not stage or target.has("reborn") or not target.alive:
+        return False
+    target.hp = max(1, target.max_hp * REBIRTH[stage] // 100)
+    target.conditions["reborn"] = Condition(R.PERMANENT)
+    ev.append(Event("cheat_death", actor, target, text=f"{target.name} rises from the flames!"))
+    return True
 
 
 def grievous_wound(target: Actor, amount: int, actor: Actor, ev: list, rng, rules: Rules = DEFAULT_RULES) -> None:
@@ -88,6 +104,8 @@ def apply_damage(target: Actor, amount: int, actor: Actor | None, ev: list, rng,
         target.hp = 1
         target.conditions["cheated_death"] = Condition(R.PERMANENT)
         ev.append(Event("cheat_death", actor, target, text=f"{target.name} cheats death!"))
+        return amount
+    if amount >= target.hp and rebirth(target, actor, ev):
         return amount
     target.take_damage(amount)
     if not target.alive:
@@ -340,6 +358,10 @@ def use_item_outside_combat(user, item, target: Actor | None = None, party=None,
             inv.remove(it)
             return [Event("fizzle", user, None, text=f"{user.name} misreads the {it.name}.", detail=it.key)]
     ev.append(Event("use", user, target, text=f"{user.name} uses {it.name}.", detail=it.key))
+    if it.kind == "treasure":                       # refused by most: then it stays whole
+        ev += item_effect(user, it, [target or user])
+        wear_out(user, it, rng, ev)
+        return ev
     wear_out(user, it, rng, ev)
     if sp is None:
         return ev + item_effect(user, it, [target or user])
@@ -382,6 +404,9 @@ def item_effect(user, it, targets: list[Actor]) -> list[Event]:
             n = t.restore_spell_points(4 * it.power) if t.alive and hasattr(t, "restore_spell_points") else 0
             ev.append(Event("mana", user, t, n, f"{t.name} recovers {n} spell points." if n
                             else f"{it.name} does nothing for {t.name}.", it.key))
+    elif it.effect.startswith("blood:"):
+        for t in targets:
+            ev.append(Event("blood", user, t, text=f"{t.name} takes in the blood: {t.take_in_blood(it.effect[6:])}.", detail=it.key))
     else:
         raise ValueError(f"unknown item effect {it.effect!r}")
     return ev

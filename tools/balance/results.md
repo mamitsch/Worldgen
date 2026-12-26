@@ -158,3 +158,13 @@ A trial counts only for a seeker who is still standing, which was so in 45 % of 
 **Large worlds** (257 x 257 tiles, seeds 1 to 8): 6 to 8 seconds and under 100 MB to make one (seeds 3, 7, 11). Trade between realms went from 0 to 18 routes a
 world to 26 to 157, wars from 0 to 4 to 4 to 11, mixed towns from 0 to 5 to 3 to 42. The nearest trial of a skill is about 40 tiles from a start
 (before: 84 to 99), as on a medium map. Three worlds were played for 40 journeys each, with saves: no fault.
+
+## Peoples, ancestries and bloodlines
+
+`bloods.py`: six members of one blood against foes three levels above them, starting gear, eight levels from 1 to 46, 60 fights each.
+Hit points lost: human 48 %, dwarf 41, elf 49; Yao of the tiger 41, peng 42, qilin 44, phoenix 45, wolf 46, ape 47, dragon 48, fox 49,
+crow 49, serpent 50, tortoise 50, crane 52. The older peoples lost 46 to 54 %. Six of a kind show six times what one member brings.
+(Measured before the last cut to dwarf and peng and before monsters hit harder.)
+
+The new party of companions beat 94 % of the bosses in careers 1 to 4 (before: 84 %), so monsters hit harder: `DMG_PER_LEVEL` 1.7 to 1.9.
+With it 108 of 133 bosses (81 %) fell.

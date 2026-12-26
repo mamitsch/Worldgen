@@ -144,9 +144,13 @@ CREATURES: dict[str, tuple[str, str]] = {
 
 # people -> (name of one member, what they are)
 PEOPLES: dict[str, tuple[str, str]] = {
-    "dwarf": ("dwarf", "Miners and smiths who live under the mountains."),
-    "elf": ("elf", "Long-lived people of the old forests."),
-    "human": ("human", "Everywhere, in everything, and never content."),
+    "dwarf": ("dwarf", "Miners and smiths who live under the mountains, hard as stone and at home in the dark."),
+    "elf": ("elf", "Long-lived people of the old forests, hard to harm by magic, who see by moonlight."),
+    "human": ("human", "No bonus and no weakness. They choose how to train their body, learn more and may follow every Dao."),
+    "yao": ("yao", "Beasts that took human shape. Their bloodline is awake and strong, but closes one Dao to them."),
+    "half_dwarf": ("half-dwarf", "Human and dwarf. They see in the dark, learn like humans and wake the stone in them later."),
+    "half_elf": ("half-elf", "Human and elf. They see by moonlight, learn like humans and wake the forest in them later."),
+    "half_yao": ("half-yao", "Human and Yao. They learn like humans and wake their bloodline later."),
     "goblin": ("goblin", "Raiders of the cold and dry lands."),
     "kobold": ("kobold", "Small thieves from the caves."),
     "gnome": ("dokkaebi", "Goblins born from discarded tools, fond of tricks, wrestling and machines."),

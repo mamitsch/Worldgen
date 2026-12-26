@@ -130,17 +130,24 @@ def item(key: str, kind: str, name: str = "", size: int = 32) -> pygame.Surface:
     return sprite(item_name(key, kind, name), size)
 
 
+# the pixel art has no pictures of its own for the peoples of the bloodlines
+PIXEL_PEOPLE = {"half_dwarf": "dwarf", "half_elf": "elf", "half_yao": "human", "yao": "dracon", "yao:fox": "dane", "yao:wolf": "rawulf",
+                "yao:tiger": "felpurr", "yao:peng": "helazoid", "yao:phoenix": "helazoid", "yao:crow": "helazoid", "yao:crane": "helazoid",
+                "yao:tortoise": "lizardman", "yao:ape": "hobbit"}
+
+
 def figure(look: tuple, size: int = 32, bust: bool = False) -> pygame.Surface | None:
     """A member of the party: (race, sex, profession). Skin, clothes, hair, then hat and hands.
 
     ``bust`` asks for head and shoulders only; the pixel art always shows the whole figure."""
-    race, sex, cls = look
+    who, sex, cls = look
+    race = PIXEL_PEOPLE.get(who) or PIXEL_PEOPLE.get(who.partition(":")[0], who)
     s = "f" if str(sex).startswith("f") else "m"
     if not has(f"skin/{race}_{s}"):
         return None
 
     def make():
-        painted = folk.figure(race, s == "f", cls, size, bust) if INK else None
+        painted = folk.figure(who, s == "f", cls, size, bust) if INK else None
         if painted is not None:
             return painted
         out = pygame.Surface((32, 32), pygame.SRCALPHA)

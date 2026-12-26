@@ -10,21 +10,29 @@ from worldgen import rpg
 from worldgen.names import make_name
 from worldgen.words import a
 
+from .party import ATTRIBUTE_NAMES
+
 PARTY_SIZE = 6
 ALLOCATABLE = tuple(a for a in rpg.ATTRIBUTES if a != "kar")        # karma is rolled, never bought
 CAP = rpg.DEFAULT_RULES.attribute_cap
+
+
+def _words(s: str) -> str:
+    return s[:1].upper() + s[1:] + "."
 
 
 class Creation:
     def __init__(self, seed: int = 0):
         self.rng = random.Random(seed)
         self.members: list[rpg.Character] = []
-        self.message = "Choose a race, roll the bonus points, then a profession."
+        self.message = "Choose a people, roll the bonus points, then a profession."
         self.new_character()
 
     def new_character(self) -> None:
         self.name = make_name(self.rng)
         self.race = rpg.PLAYABLE[0]
+        self.blood = self.element = None                # bloodline of a Yao, strong root of an ancestry
+        self.technique = rpg.TECHNIQUES[0].key          # of humans and halves
         self.sex = "female"
         self.cls = "fighter"
         self.bonus = rpg.roll_bonus_points(self.rng)
@@ -37,10 +45,10 @@ class Creation:
         return len(self.members) >= PARTY_SIZE
 
     def eligible(self) -> list[str]:
-        return rpg.eligible_classes(self.race, self.bonus, self.sex)
+        return rpg.eligible_classes(self.race, self.bonus, self.sex, blood=self.blood)
 
     def needed(self, cls: str) -> int:
-        return rpg.points_needed(self.race, cls, self.sex)
+        return rpg.points_needed(self.race, cls, self.sex, blood=self.blood)
 
     def _fit_class(self) -> None:
         ok = self.eligible()
@@ -50,7 +58,54 @@ class Creation:
 
     def set_race(self, race: str) -> None:
         self.race = race
+        self.blood = (self.blood or rpg.BLOODLINES[0].key) if rpg.PEOPLE[race].blood == "any" else None
+        self.element = self.roots[0] if len(self.roots) > 1 else None
         self._fit_class()
+
+    @property
+    def roots(self) -> tuple[str, ...]:
+        """The elements to choose the strong root from; one or none leave no choice."""
+        people = rpg.PEOPLE[self.race]
+        return rpg.BLOOD_BY_KEY[self.blood or people.blood].elements if people.blood else ()
+
+    @property
+    def trains(self) -> bool:
+        """Does this people choose a body technique?"""
+        people = rpg.PEOPLE[self.race]
+        return people.half or not people.blood
+
+    def explain(self) -> list[tuple[str, str]]:
+        """Words on what is chosen: roots, resistances and the gift, now and later."""
+        people, out = rpg.PEOPLE[self.race], []
+        name = lambda e: rpg.ELEMENT_BY_KEY[e].name                 # noqa: E731
+        if people.blood:
+            b = rpg.BLOOD_BY_KEY[self.blood or people.blood]
+            changes = rpg.blood_attributes(self.race, self.blood) or people.attributes
+            out.append((b.name,
+                        ", ".join(f"{ATTRIBUTE_NAMES[a]} {v:+d}" for a, v in changes.items()) + ". Strong root "
+                        + name(self.element or b.elements[0]) + "; " + " and ".join(name(e) for e in b.opposed)
+                        + (" half as easy to learn." if people.half else " closed.")
+                        + {"day": "", "night": " Sees by moonlight.", "dark": " Sees in total darkness."}[b.sight]))
+            stages = [(20, 1), (40, 2)] if people.half else [(1, 1), (20, 2), (40, 3)]
+            if people.half:
+                out.append(("From birth", _words(rpg.stage_words(b, 0))))
+            for lv, st in stages:                           # the resistances of an element are only named once, they grow evenly
+                said = rpg.stage_words(b, st).split("; ")
+                out.append((f"Level {lv}", _words("; ".join(w for w in said if lv == stages[0][0] or " resistance " not in w))))
+        if self.trains:
+            t = rpg.TECHNIQUE_BY_KEY[self.technique]
+            out.append((t.name, _words(t.texts[0]) + ("" if people.blood else " Deepen it or begin another at levels 20 and 40.")))
+        return out
+
+    def set_blood(self, blood: str) -> None:
+        self.blood = blood
+        self._fit_class()
+
+    def set_element(self, element: str) -> None:
+        self.element = element
+
+    def set_technique(self, technique: str) -> None:
+        self.technique = technique
 
     def set_sex(self, sex: str) -> None:
         self.sex = sex
@@ -76,7 +131,7 @@ class Creation:
 
     # --------------------------------------------------------- attributes ----
     def base(self, attr: str) -> int:
-        return rpg.starting_attributes(self.race, self.sex).get(attr, 0)
+        return rpg.starting_attributes(self.race, self.sex, blood=self.blood).get(attr, 0)
 
     def minimum(self, attr: str) -> int:
         """What race and profession fix: the race's value, raised to the profession's requirement."""
@@ -107,7 +162,8 @@ class Creation:
         allocate = {a: self.value(a) - self.base(a) for a in ALLOCATABLE if self.value(a) > self.base(a)}
         try:
             ch = rpg.create_character(name, self.race, self.cls, sex=self.sex, bonus=self.bonus, allocate=allocate,
-                                      seed=self.rng.randrange(1 << 30))
+                                      seed=self.rng.randrange(1 << 30), blood=self.blood, element=self.element,
+                                      technique=self.technique if self.trains else None)
         except ValueError as err:
             self.message = str(err).capitalize() + "."
             return None

@@ -33,6 +33,7 @@ from ..rpg import rules as R
 from ..rpg.combat import Encounter
 from ..rpg.loot import Loot, hand_out, handed_text, stack_name, treasure_chest
 from ..rpg.monsters import SIZE_MIGHT, SIZES, MonsterTemplate, varied
+from ..rpg.lineage import ANCESTOR, ANCESTOR_TIER
 from ..rpg.magic import cast_outside_combat, use_item_outside_combat
 from ..rpg.rules import Dice, clamp
 from ..rpg.legends import FINDER_BONUS, FINDER_FLOOR
@@ -740,6 +741,8 @@ class Delve:
                 skills = sorted({SKILL_BY_KEY[s].name for held in self.dungeon.trials.values() for s in held}) if last else []
                 if skills:
                     notes.append(Note("trial", f"The hall is full of old mastery. Here legends are made in {', '.join(skills)}."))
+                if last and self.has_ancestor and any(m.seeks_ancestor for m in self.alive):
+                    notes.append(Note("trial", "Something as old as the blood of your party watches in this hall. Meditate, and it will answer."))
             return notes
         if fight.winner == "monsters" or not self.alive:
             self.over = "defeat"
@@ -751,27 +754,36 @@ class Delve:
     def _seekers(self) -> list:
         """(member, tier, skill) of everybody whom this hall can raise above Grandmaster, see ``trials``."""
         f = self.floor
-        if not self.dungeon.trials or self.depth != self.dungeon.depth or f.boss is None \
+        if self.depth != self.dungeon.depth or f.boss is None \
                 or (f.boss not in self.here.cleared and self.beaten < self.depth):
             return []
         room = f.room_at(*self.pos)
         if room is None or room.id != f.boss:
             return []
         return [(m, t, s) for m in self.alive if m.can_act for s in m.skills
-                if (t := m.trial_open(s)) and s in self.dungeon.trials.get(t.key, ())]
+                if (t := m.trial_open(s)) and s in self.dungeon.trials.get(t.key, ())] \
+            + [(m, None, ANCESTOR) for m in self.alive if m.can_act and m.seeks_ancestor and self.has_ancestor]
+
+    @property
+    def has_ancestor(self) -> bool:
+        """Is the hall of the last boss old enough for the trial of the ancestor? Those of the Divine trials always are."""
+        return self.dungeon.floors[-1].tier >= ANCESTOR_TIER or "divine" in self.dungeon.trials
 
     def _insight(self, m, tier, skill: str) -> Note:
+        if tier is None:
+            m.insights.add(ANCESTOR)
+            return Note("insight", f"{m.name} has stood before the ancestor: the blood can become ancestral.", {"who": m.name})
         m.insights.add(f"{tier.key}:{skill}")
         return Note("insight", f"{m.name} sees what lies beyond mastery: {SKILL_BY_KEY[skill].name} can become {tier.name}.",
                     {"who": m.name, "skill": skill, "tier": tier.key})
 
     def meditate(self) -> list[Note]:
-        """Seek insight in the hall of the last boss. Those who are legends already must face its spirit."""
+        """Seek insight in the hall of the last boss. Legends and those who seek their ancestor must face its spirit."""
         found = self._seekers()
         if not found:
             return [Note("nothing", "The hall is silent.")]
         self._tick(60)
-        calm = [x for x in found if x[1].key == "legendary"]
+        calm = [x for x in found if x[1] is not None and x[1].key == "legendary"]
         if calm:
             return [self._insight(*x) for x in calm]
         self.trial = found

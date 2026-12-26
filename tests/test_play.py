@@ -791,7 +791,7 @@ def test_supplies_cost_more_the_higher_the_level_of_the_party(party):
 
 
 def test_poison_wears_off_within_hours_and_then_wounds_close(party):
-    a, b = party.members[0], party.members[3]
+    a, b = party.members[1], party.members[3]                    # the dwarf is half immune
     for m in (a, b):
         m.max_hp = 40
     hurt(party)
@@ -800,7 +800,7 @@ def test_poison_wears_off_within_hours_and_then_wounds_close(party):
     r = sleep(party, clock, 3, safe=True)
     assert a.has(R.POISONED) and a.hp == 1 < b.hp
     r = sleep(party, clock, safe=True)
-    assert not a.has(R.POISONED) and any("poison has left Brenna" in line for line in r.log)
+    assert not a.has(R.POISONED) and any("poison has left Sil" in line for line in r.log)
     seven = 1 + int((40 * .25 + a.attr("vit") / 3) / 8 * 7 + .999)
     assert a.hp == seven                                         # the first hour still belonged to the poison
     b.add_condition(R.POISONED, 2)

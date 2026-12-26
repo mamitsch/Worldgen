@@ -31,7 +31,7 @@ from .items import ITEM_BY_KEY, Item
 from .legends import FULL_FORCE, MERCY_SHARE, STAY_HIDDEN
 from .loot import hand_out, handed_text, roll_loot, stack_name
 from .magic import Event, apply_damage, cast, grievous_wound, inflict, item_effect, item_power, kill, \
-    play_chance, read_chance, wear_out
+    play_chance, read_chance, rebirth, wear_out
 from .monsters import Monster, MonsterTemplate, varied
 from .rally import COMMANDS, Command
 from .rules import DEFAULT_RULES, Dice, Rules, clamp
@@ -141,6 +141,16 @@ class Side:
 # who finds the hidden, and who brings light into the dark
 KEEN_SENSES = frozenset({"animal", "undead", "dragon"})
 LIGHT_BEARERS = frozenset({"humanoid", "outlaw"})
+# gifts of the blood by stage, see ``lineage``
+FANGS = (0, 30, 40, 50)                                 # percent of hits that poison
+FURY = (0, 10, 20, 30)                                  # percent of attacks followed by another
+CLAWS = (0, 1, 2, 3)                                    # percent killing blow, whatever the level of the foe
+MIRAGE = (0, 10, 15, 20)                                # percent of blows that strike an image
+PACK_HIT, PACK_DAMAGE = (0, 5, 8, 12), (0, 10, 25, 40)  # where a companion has struck this round
+STONE_ROUNDS = (0, 2, 3, 4)
+SUNLIGHT = (0, 30, 45, 60)                              # percent a round to blind
+SHAPE_DAMAGE, SHAPE_HIDE = 25, 15                       # percent, of the dragon shape
+BREATH_SLOWS = 35                                       # percent, from the second stage
 BREATHS = {"water": "frost", "earth": "dust and stone", "air": "lightning"}
 # what keeps a creature from acting at all, and what a boss of great ``resolve`` throws off
 SHACKLES = (R.ASLEEP, R.PARALYZED, R.AFRAID, R.CHARMED)
@@ -182,6 +192,9 @@ class Encounter:
         self.members = members
         for m in members:
             m.long_dead = not m.alive           # a lost fight brings back only those who fell in it
+            m.conditions.pop("reborn", None)
+        self._struck: dict[int, set[int]] = {}  # foe -> who has hit it this round
+        self._stoned: set[int] = set()          # who has turned to living stone in this fight
         self.party_level = round(sum(m.level for m in members) / len(members)) if members else 1
         self.round_no = 0
         self.events: list[Event] = []
@@ -274,14 +287,14 @@ class Encounter:
             "spells": [] if actor.has(R.SILENCED) and actor.legend("oratory") < 2 else
                       [{"key": s.key, "name": s.name, "max_power": actor.max_power(s), "target": s.target,
                         "cost": s.cost} for s in actor.castable() if s.combat and actor.max_power(s) > 0],
-            "items": [it.key for it in getattr(actor, "inventory", []) if it.usable],
+            "items": [it.key for it in getattr(actor, "inventory", []) if it.usable_in_battle],
             "use": [{"key": it.key, "name": it.name, "kind": it.kind, "target": it.use_target,
                      "count": actor.count(it.key)}
-                    for it in dict.fromkeys(getattr(actor, "inventory", [])) if it.usable],
+                    for it in dict.fromkeys(getattr(actor, "inventory", [])) if it.usable_in_battle],
             "ammo": actor.ammo_status() if actor.is_character else None,
             "equip": [it.key for it in self._spare_weapons(actor)] if actor.is_character else [],
             "hide": getattr(actor, "stealth", -1) >= (HIDE_AND_STRIKE if actor.has(R.HIDDEN) else IN_COMBAT),
-            "breathe": "breath_acid" in actor.abilities and actor.stamina > 8,
+            "breathe": self._can_breathe(actor),
             "dispel": "dispel" in actor.abilities,
             "berserk": "berserk" in actor.abilities,
             "flee": self.side_of(actor) is self.party,
@@ -311,6 +324,7 @@ class Encounter:
         self._ev = []
         self._riposted.clear()
         self._volleyed.clear()
+        self._struck.clear()
         orders = dict(orders or {})
         plan = []
         for actor in self.party.actors + self.monsters.actors:
@@ -375,7 +389,7 @@ class Encounter:
         for side in (self.party, self.monsters):
             side.clouds.clear()
         for m in self.members:
-            for c in (R.HIDDEN, R.DEFENDING, R.BLINKING, "berserk", "cheated_death", R.CHARMED):
+            for c in (R.HIDDEN, R.DEFENDING, R.BLINKING, "berserk", "cheated_death", "reborn", "beast_shape", "stone_shape", R.CHARMED):
                 m.conditions.pop(c, None)
         xp = each = gold = 0
         shares = {}
@@ -555,6 +569,8 @@ class Encounter:
             v -= target.strength("missile_shield")
         if "flying" in target.kinds or "flying" in target.abilities:
             v -= 0 if prof.reach >= R.THROWN else 5
+        if (pack := actor.gift("pack")) and self._companion_struck(actor, target):
+            v += PACK_HIT[pack]
         return int(clamp(v, rules.to_hit_min, rules.to_hit_max))
 
     @staticmethod
@@ -611,6 +627,9 @@ class Encounter:
             if "lightning" in actor.abilities and not prof.offhand and rng.random() < 0.10 + actor.level * 0.01:
                 attacks += 1
                 self._say("lightning", actor, text=f"{actor.name} strikes like lightning!")
+            if (fury := actor.gift("fury")) and rng.randint(1, 100) <= FURY[fury]:
+                attacks += 1
+                self._say("fury", actor, text=f"{actor.name} strikes again in fury.")
             target = None
             spent = False
             for _ in range(attacks):
@@ -638,6 +657,9 @@ class Encounter:
                                       detail=prof.uses)
                     chance = self.to_hit_chance(actor, target, prof, mode)
                     helpless = target.helpless
+                    if (mirage := target.gift("mirage")) and not helpless and rng.randint(1, 100) <= MIRAGE[mirage]:
+                        self._say("miss", actor, target, text=f"{actor.name} strikes an image of {target.name}.", detail="image")
+                        continue
                     if not helpless and rng.randint(1, 100) > chance:
                         self._say("miss", actor, target, text=f"{actor.name} {_verb(mode)} at {target.name} and misses.", detail=mode)
                         self._parried(target, actor)
@@ -662,18 +684,21 @@ class Encounter:
                         mult *= 2
                     if prof.reach >= R.THROWN and actor.legend("eagle_eye") > 1 and rng.random() < 0.25:
                         mult *= 2
-                    dmg = max(1, self._dao_damage(actor, target, dmg * mult))
+                    dmg = max(1, self._blow(actor, target, dmg * mult))
                     self._say("hit", actor, target, dmg, f"{actor.name} {_verb(mode)} {target.name} for {dmg}.", mode)
                     if prof.skill and self.is_worthy(actor, target) and actor.use_skill(prof.skill, rng, rules):
                         self._say("skill", actor, amount=1, text=f"{actor.name} improves in {prof.skill.replace('_', ' ')}.", detail=prof.skill)
                     crit = prof.crit + actor.killing_blow(helpless, backstab) - target.level // 2
                     if crit > 0 and actor.branch("kirijutsu") == "headsman" and target.hp < target.max_hp // 2:
                         crit += 5
+                    if (claws := actor.gift("claws")) and prof.reach < R.THROWN:
+                        crit = max(0, crit) + CLAWS[claws]
                     sever = actor.legend("kirijutsu")
                     immune = getattr(target, "crit_immune", False) and not sever
                     roll = rng.randint(1, 100) if crit > 0 and not immune else 1000
                     critical = roll <= crit
-                    if critical and (not target.deathless or sever > 1 and target.hp < target.max_hp * MERCY_SHARE):
+                    if critical and (not target.deathless or sever > 1 and target.hp < target.max_hp * MERCY_SHARE) \
+                            and not rebirth(target, actor, self._ev):
                         target.die()
                         self._say("critical", actor, target, text=f"{actor.name} kills {target.name} with a single blow!")
                         self._say("death", actor, target, text=f"{target.name} dies.")
@@ -684,6 +709,8 @@ class Encounter:
                     if target.alive and crit < roll <= crit + 10 and actor.branch("kirijutsu") == "nerve_strike" \
                             and not target.deathless:
                         inflict(target, R.PARALYZED, 1, 1, actor, self._ev)
+                    if (fangs := actor.gift("fangs")) and target.alive and rng.randint(1, 100) <= FANGS[fangs]:
+                        inflict(target, R.POISONED, 4, 1 + actor.level // 3, actor, self._ev)
                     left, chance = actor.dao_strike
                     if left and target.alive and rng.randint(1, 100) <= chance:
                         inflict(target, left, 3, 1 + actor.level // 5, actor, self._ev)
@@ -711,6 +738,31 @@ class Encounter:
     def _dao_damage(actor: Actor, target: Actor, dmg: int) -> int:
         return dmg * (100 + actor.dao_mod("damage")) // 100 - target.dao_mod("guard")
 
+    def _companion_struck(self, actor: Actor, target: Actor) -> bool:
+        return bool(self._struck.get(target.uid, set()) - {actor.uid})
+
+    def _blow(self, actor: Actor, target: Actor, dmg: int) -> int:
+        """Damage of a blow that got through, after the Dao and the blood of both. The target counts as struck from now on."""
+        dmg = self._dao_damage(actor, target, dmg)
+        more = SHAPE_DAMAGE * actor.has("beast_shape")
+        if (pack := actor.gift("pack")) and self._companion_struck(actor, target):
+            more += PACK_DAMAGE[pack]
+        self._struck.setdefault(target.uid, set()).add(actor.uid)
+        less = 100 - target.body_mod("physical")
+        if target.has("beast_shape"):
+            less = less * (100 - SHAPE_HIDE) // 100
+        if (stone := target.gift("stone")) and target.uid not in self._stoned and target.hp - dmg < target.max_hp // 2 and target.alive:
+            self._stoned.add(target.uid)
+            target.add_condition("stone_shape", STONE_ROUNDS[stone])
+            self._say("gift", target, text=f"The skin of {target.name} turns to stone.", detail="stone")
+        if target.has("stone_shape"):
+            less //= 2
+        share = (100 + more) * less
+        if share == 10000:
+            return dmg
+        exact = dmg * share / 10000
+        return int(exact) + (self.rng.random() < exact - int(exact))        # small blows count, too
+
     def _second_shot(self, actor: Actor, target: Actor, prof: AttackProfile) -> None:
         """The Dao of the Storm: once a round another foe is shot at as well."""
         if actor.higher_dao != "storm" or actor.uid in self._volleyed or not actor.can_act:
@@ -726,7 +778,7 @@ class Encounter:
         if self.rng.randint(1, 100) > self.to_hit_chance(actor, target, prof) \
                 or self.rng.randint(1, 100) > self.penetrate_chance(actor, target, prof, prof.mode):
             return self._say("miss", actor, target, text=f"{actor.name} misses {target.name}.", detail=prof.mode)
-        dmg = max(1, self._dao_damage(actor, target, prof.dice.roll(self.rng)))
+        dmg = max(1, self._blow(actor, target, prof.dice.roll(self.rng)))
         self._say("hit", actor, target, dmg, f"{actor.name} {_verb(prof.mode)} {target.name} for {dmg}.", prof.mode)
         apply_damage(target, dmg, actor, self._ev, self.rng)
 
@@ -776,6 +828,9 @@ class Encounter:
                 dmg = (dmg + 1) // 2
             self._say("hit", actor, t, dmg, f"{t.name} takes {dmg}.", "breath")
             apply_damage(t, dmg, actor, self._ev, self.rng)
+            if prof.condition and actor.is_character and t.alive and self.rng.randint(1, 100) <= prof.chance \
+                    and self.rng.randint(1, 100) > clamp(r, 0, 90):
+                inflict(t, prof.condition, 3, 1, actor, self._ev)
 
     # ----------------------------------------------------------------- magic
     def _targets(self, actor: Actor, sp: Spell, power: int, wanted) -> list[Actor]:
@@ -895,7 +950,7 @@ class Encounter:
         it = action.item
         if isinstance(it, str):
             it = next((i for i in inv if i.key == it), None)
-        if it is None or it not in inv or not it.usable:
+        if it is None or it not in inv or not it.usable_in_battle:
             return self._say("lost", actor, text=f"{actor.name} fumbles with the pack.")
         if not it.spell:
             target = action.target if isinstance(action.target, Actor) else actor
@@ -974,11 +1029,23 @@ class Encounter:
                     mate.add_condition(R.HIDDEN, 4)
                     self._say("hide", actor, mate, text=f"{actor.name} draws {mate.name} into the shadows.")
 
+    @staticmethod
+    def _breath_price(actor: Actor) -> int:
+        return 8 + actor.level // 2
+
+    def _can_breathe(self, actor: Actor) -> bool:
+        return ("breath_acid" in actor.abilities or actor.gift("breath") > 0) and actor.stamina > 8
+
     def _breathe(self, actor: Actor, action: Breathe) -> None:
-        if "breath_acid" not in actor.abilities:
+        dragon = actor.gift("breath")
+        if "breath_acid" not in actor.abilities and not dragon:
             return self._say("lost", actor, text=f"{actor.name} has no breath weapon.")
-        prof = AttackProfile("acid breath", Dice(1 + actor.level // 2, 4, 0), "breath", realm="earth", area=True, reach=R.LONG)
-        exhausted = actor.spend_stamina(8 + actor.level // 2)
+        if dragon == 3 and not actor.has("beast_shape"):
+            actor.add_condition("beast_shape", R.PERMANENT)
+            self._say("gift", actor, text=f"{actor.name} takes the shape of a dragon!", detail="dragon")
+        prof = AttackProfile("breath", Dice(1 + actor.level // 2, 4, 0), "breath", realm="air" if dragon else "earth", area=True,
+                             reach=R.LONG, condition=R.SLOWED if dragon > 1 else None, chance=BREATH_SLOWS)
+        exhausted = actor.spend_stamina(self._breath_price(actor))
         self._area_attack(actor, prof, action.target)
         if exhausted:
             self._say("exhausted", actor, text=f"{actor.name} collapses from exhaustion.")
@@ -1094,6 +1161,8 @@ class Encounter:
             elif n < 0:
                 self._say("drain", None, a, -n, f"{a.name} is drained of {-n} by a curse.")
                 apply_damage(a, -n, None, self._ev, rng)
+            if a.is_character and a.can_act:
+                self._gifts(a)
             if a.alive and a.summoned and "illusion" in a.kinds and rng.random() < 0.15:
                 a.fled = True
                 self._say("vanish", a, text=f"{a.name} fades away.")
@@ -1101,6 +1170,33 @@ class Encounter:
                 if cond in R.AILMENTS:
                     self._say("recover", a, text=f"{a.name} is no longer {cond}.", detail=cond)
         self._notice()
+
+    def _gifts(self, a: Actor) -> None:
+        """What the blood of a character does by itself at the end of each round."""
+        rng = self.rng
+        if (grace := a.gift("grace")):
+            hurt = [m for m in self.allies_of(a).standing if m.hp < m.max_hp and not m.summoned]
+            if hurt:
+                worst = min(hurt, key=lambda m: m.hp / m.max_hp)
+                worst.heal(1 + a.level // (24, 16, 10)[grace - 1])
+        if (light := a.gift("sunlight")) and (group := next(iter(self.foes_of(a).live_groups()), None)):
+            foes = [t for t in group if t.in_fight]
+            undead = [t for t in foes if "undead" in t.kinds]
+            if undead:
+                t, dmg = rng.choice(undead), Dice(light, 6, a.level // 2).roll(rng)
+                self._say("spell_damage", a, t, dmg, f"The light of {a.name} burns {t.name} for {dmg}.", "sunlight")
+                apply_damage(t, dmg, a, self._ev, rng)
+            seeing = [t for t in foes if t.alive and not t.has(R.BLINDED)]
+            if seeing and rng.randint(1, 100) <= SUNLIGHT[light]:
+                t = rng.choice(seeing)
+                if rng.randint(1, 100) > clamp(t.resist("divine"), 0, 90):
+                    inflict(t, R.BLINDED, 3, 1, a, self._ev)
+        if (breath := a.gift("breathing")):
+            a.restore_stamina(breath * (1 + a.level // 10))
+            thirsty = [p for p in a.sp.values() if p[0] < p[1]]
+            if thirsty and rng.randint(1, 100) <= (35, 60, 100)[breath - 1]:
+                pool = rng.choice(thirsty)
+                pool[0] = min(pool[1], pool[0] + 1 + a.level // 15)
 
     def _notice(self) -> None:
         """Beasts with a scent, the undead and bosses may find a hidden character."""
@@ -1154,6 +1250,11 @@ class Encounter:
                 s = next((s for s in spells if s.key == name), None)
                 if sick and s:
                     return Cast(s, min(actor.max_power(s), max(1, sick[0].strength(cond))), sick[0])
+        if actor.gift("breath") and groups and actor.stamina > max(actor.max_stamina // 3, self._breath_price(actor)):
+            sizes = [sum(t.in_fight for t in g) for g in groups]
+            shape = actor.gift("breath") == 3 and not actor.has("beast_shape")
+            if shape or max(sizes) >= 3 and rng.random() < 0.7 or not can_hit:
+                return Breathe(sizes.index(max(sizes)))
         # 2. offensive magic: casters prefer it, fighters only when they cannot reach
         caster_type = not actor.is_character or actor.cls.fighting < 0.65
         want_magic = spells and (not can_hit or (rng.random() < (0.75 if actor.is_character else 0.3) and caster_type))

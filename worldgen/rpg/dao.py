@@ -1,7 +1,8 @@
 """The Dao of a character: an element, joined by a path, later extended to a higher Dao.
 
-* Roots are a character's affinity to two elements, rolled at creation. The strong root doubles the
-  bonus of its element, the weak root halves the practice gained while following it.
+* Roots are a character's affinity to elements, given by ancestry or bloodline (see ``lineage``). The strong root doubles the
+  bonus of its element. The weak roots are the opposed elements: closed to dwarves, elves and Yao, while the halves gain half
+  the practice from them. Humans have no roots and may follow everything.
 * The element (level 4) gives a slight lasting bonus and colours the wound a killing blow leaves on a boss.
 * The path (level 8, at a temple) names the skills that come easier and may pass Grandmaster.
 """
@@ -66,7 +67,7 @@ PATHS: tuple[Path, ...] = (
 )
 PATH_BY_KEY = {p.key: p for p in PATHS}
 
-# what a people leans to; everybody else rolls evenly
+# what the older peoples lean to, whose roots are rolled
 _PEOPLES = {
     "dwarf": ("earth", "metal"), "elf": ("wind", "light"), "gnome": ("metal", "lightning"), "hobbit": ("earth", "water"),
     "faerie": ("wind", "light"), "lizardman": ("water", "fire"), "dracon": ("fire", "metal"), "felpurr": ("wind", "shadow"),

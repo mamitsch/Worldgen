@@ -788,10 +788,13 @@ class App:
             self.text(str(v), (r.x + col, ya), "body", C.TEXT, "right")
             ya += 20
         dao = "none yet" if not c.element else c.higher_dao or c.element + (f" and {c.path}" if c.path else "")
-        for label, value in (("Dao", dao), ("Roots", f"{c.roots[0]}, weak in {c.roots[1]}" if c.roots else "")):
+        strong, weak = c.roots[0] if c.roots else "", " and ".join(c.roots[1:])
+        roots = f"{strong or 'even'}" + (f", {'closed' if c.closed else 'weak in'} {weak}" if weak else ", all open" if not strong else "")
+        rows = [("Dao", dao), ("Roots", roots)] + ([("Body", c.body_short)] if c.body_short else [])
+        for label, value in rows:
             self.text(label, (r.x, ya), "body", C.DIM)
             self.text(value, (r.x + col, ya), "body", C.TEXT, "right", max_width=col - 50)
-            ya += 20
+            ya += 19 if c.body_short else 20
         for realm in REALMS:
             cur, top = c.spell_points.get(realm, [0, 0])
             self.text(realm, (x2, yb), "body", C.DIM if top else C.FAINT)
@@ -804,7 +807,7 @@ class App:
             self.text(label, (x2, yb), "body", C.DIM)
             self.text(value, (x2 + col, yb), "body", C.TEXT, "right")
             yb += 20
-        y = max(ya, yb) + 10
+        y = max(ya, yb) + (4 if c.body_short else 10)
         self.text("Equipment", (r.x, y), "bold", C.ACCENT)
         y += 22
         for i, slot in enumerate(EQUIP_SLOTS):
@@ -814,7 +817,6 @@ class App:
             self.text(item or "empty", (x + 84, y), "body", C.TEXT if item else C.FAINT, max_width=col - 84)
             if i % 2:
                 y += 20
-
     def cycle_tab(self) -> None:
         self.tab = (self.tab + 1) % len(TABS)
 
@@ -1069,6 +1071,14 @@ class App:
     def tab_skills(self, r: pygame.Rect) -> None:
         c = self.game.character
         self.text(f"{c.name}'s skills", (r.x, r.y), "title", C.ACCENT)
+        if c.body:                                          # blood and body below the skills, in full
+            lines = [(label, line) for label, words in c.body
+                     for label, line in [(label if not i else "", s) for i, s in enumerate(self.wrap(words[:1].upper() + words[1:] + ".", r.w - 84, "small"))]]
+            y = r.bottom - 16 * len(lines) - 4
+            for k, (label, line) in enumerate(lines):
+                self.text(label, (r.x, y + 16 * k), "small", C.ACCENT)
+                self.text(line, (r.x + 84, y + 16 * k), "small", C.TEXT)
+            r = pygame.Rect(r.x, r.y, r.w, y - r.y - 6)
         gap = 16
         col = (r.w - gap * (len(SKILL_CATEGORIES) - 1)) // len(SKILL_CATEGORIES)
         for k, cat in enumerate(SKILL_CATEGORIES):
@@ -1517,19 +1527,36 @@ class App:
             self.button(pygame.Rect(x + w - 180 + k * 92, y, 88, 26), sex.capitalize(),
                         lambda _pos, sex=sex: c.set_sex(sex), active=c.sex == sex)
         y += 40
-        col_r, col_c = int(w * 0.36), int(w * 0.27)
-        xc, xa = x + col_r + 12, x + col_r + col_c + 24
-        self.text("Race", (x, y), "bold", C.ACCENT)
+        col_r, col_c = int(w * 0.40), int(w * 0.25)
+        xc, xa = x + col_r + 6, x + col_r + col_c + 16
+        self.text("People", (x, y), "bold", C.ACCENT)
         self.text("Profession", (xc, y), "bold", C.ACCENT)
         self.text("Attributes", (xa, y), "bold", C.ACCENT)
         y += 24
-        races = rpg.PLAYABLE
-        half = (len(races) + 1) // 2
-        rh = min(24, (area.bottom - y - 8) // max(half, len(rpg.CLASSES)))
-        for k, race in enumerate(races):
-            row = pygame.Rect(x + (k // half) * (col_r // 2), y + (k % half) * rh, col_r // 2 - 4, rh - 2)
-            self.list_row(row, race == c.race, lambda _pos, race=race: c.set_race(race))
-            self.text(folk(race).title(), (row.x + 6, row.y + 2), "body", C.TEXT, max_width=row.w - 8)
+        rh = min(24, (area.bottom - y - 8) // len(rpg.CLASSES))
+        half = col_r // 2
+
+        def choices(items, x, y, chosen, choose) -> int:
+            for k, (key, name) in enumerate(items):
+                row = pygame.Rect(x, y + k * rh, half - 4, rh - 2)
+                self.list_row(row, key == chosen, lambda _pos, key=key: choose(key))
+                self.text(name, (row.x + 6, row.y + 2), "body", C.TEXT, max_width=row.w - 8)
+            return y + len(items) * rh
+
+        yr = choices([(r, folk(r).title()) for r in rpg.PLAYABLE], x, y, c.race, c.set_race)
+        if c.trains:
+            self.text("Body training", (x, yr + 4), "bold", C.ACCENT, max_width=half - 4)
+            choices([(t.key, t.name) for t in rpg.TECHNIQUES], x, yr + rh, c.technique, c.set_technique)
+        if c.blood:
+            self.text("Bloodline", (x + half, y - 24), "bold", C.ACCENT)
+            choices([(b.key, b.name) for b in rpg.BLOODLINES], x + half, y, c.blood, c.set_blood)
+        elif c.element:
+            self.text("Strong root", (x + half, y - 24), "bold", C.ACCENT)
+            choices([(e, rpg.ELEMENT_BY_KEY[e].name) for e in c.roots], x + half, y, c.element, c.set_element)
+        yr = y + len(rpg.CLASSES) * rh + 8
+        for label, words in c.explain():
+            self.text(label, (x, yr), "small", C.ACCENT)
+            yr = self.paragraph(words, x + 84, yr, xa - x - 94, "small", C.TEXT) + 2
         ok = c.eligible()
         for k, cls in enumerate(rpg.CLASSES):
             row = pygame.Rect(xc, y + k * rh, col_c, rh - 2)
@@ -1541,7 +1568,7 @@ class App:
         self.text(f"left: {c.remaining}", (xa + wa, y), "body", C.ACCENT if c.remaining else C.DIM, "right")
         ya = y + 28
         for attr in ALLOCATABLE:
-            self.text(ATTRIBUTE_NAMES[attr], (xa, ya + 3), "body", C.DIM, max_width=wa - 100)
+            self.text(ATTRIBUTE_NAMES[attr], (xa, ya + 3), "body", C.DIM, max_width=wa - 94)
             self.button(pygame.Rect(xa + wa - 96, ya, 26, 24), "−", lambda _pos, attr=attr: c.add(attr, -1),
                         dim=c.extra.get(attr, 0) <= 0)
             self.text(str(c.value(attr)), (xa + wa - 48, ya + 3), "bold",
@@ -1914,7 +1941,7 @@ class App:
             paths = {p.key: p.name for p in rpg.PATHS}
             for e in m.element_options():
                 pairs = [f"{paths[h.path]}: {h.name}" for h in m.higher_options(e.key)]
-                name = e.name + (" (strong: double)" if e.key == m.roots[0] else " (weak: slow)" if e.key == m.roots[1] else "")
+                name = e.name + (" (strong: double)" if e.key == m.strong_root else " (weak: slow)" if e.key in m.roots[1:] else "")
                 lines = [(line, C.ACCENT) for line in self.wrap(", ".join(pairs), half - 16, "small")] if pairs else []
                 beside = self.fonts["body"].size(name)[0] + self.fonts["small"].size(e.text)[0] + 24 <= half
                 if not beside:
@@ -1929,8 +1956,9 @@ class App:
                 y2 = row.bottom + 2
             self.elements_end = y2
         else:
-            self.text("New spells", (x2, y), "bold", C.ACCENT)
-            self.text(count(c.spell_picks, "pick"), (x2 + half, y), "body", C.ACCENT if c.spell_picks else C.DIM, "right")
+            y_spells = self.draw_body_step(x2, y, half)
+            self.text("New spells", (x2, y_spells), "bold", C.ACCENT)
+            self.text(count(c.spell_picks, "pick"), (x2 + half, y_spells), "body", C.ACCENT if c.spell_picks else C.DIM, "right")
         y += 24
         # skills that grow by use only and were never used have nothing to decide here
         skills = [s for s in c.skills if s.trainable and (s.value or s.by_study)]
@@ -1956,6 +1984,7 @@ class App:
             yy = self.paragraph(f"{s.name}: {hint}.", x + 6, yy, half - 6, "small", C.ACCENT) + 2
         if choice is not None or c.element_waits:
             return
+        y = y_spells + 24
         spells = m.learnable_spells()
         if not spells:
             self.paragraph("Nothing new to learn at this level." if not c.spell_picks else "No spell is within reach yet.",
@@ -1968,6 +1997,27 @@ class App:
             self.text(sp.name, (row.x + 18, row.y + 1), "body", C.TEXT if c.spell_picks else C.DIM, max_width=half - 110)
             self.text(f"level {sp.level}, {sp.cost} pts", (row.right - 6, row.y + 1), "small", C.DIM, "right")
             self.text(sp.describe(), (row.x + 18, row.y + 19), "small", C.DIM, max_width=half - 24)
+
+    def draw_body_step(self, x: int, y: int, width: int) -> int:
+        """The next step of blood or body, once its level is near. Returns where the rest may begin."""
+        c = self.game.character
+        if not c.body_options or c.level < c.body_level - 1:
+            return y
+        ready = c.body_obstacle is None
+        self.text("Blood and body", (x, y), "bold", C.ACCENT)
+        self.text(count(c.body_price, "point") if ready else c.body_obstacle, (x + width, y + (0 if ready else 2)),
+                  "body" if ready else "small", C.ACCENT if ready else C.DIM, "right", max_width=width - 110)
+        y += 24
+        for o in c.body_options:
+            lines = self.wrap(o["text"][:1].upper() + o["text"][1:] + ".", width - 16, "small")
+            row = pygame.Rect(x, y, width, 22 + 15 * len(lines))
+            if ready:
+                self.list_row(row, False, lambda _pos, key=o["key"]: self.game.train_body(key))
+            self.text(o["name"], (row.x + 8, row.y + 1), "body", C.TEXT if ready else C.DIM, max_width=width - 16)
+            for i, line in enumerate(lines):
+                self.text(line, (row.x + 8, row.y + 19 + 15 * i), "small", C.TEXT if ready else C.DIM)
+            y = row.bottom + 2
+        return y + 8
 
     def battle_key(self, event: pygame.event.Event) -> None:
         g, b = self.game, self.game.battle

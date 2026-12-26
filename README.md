@@ -838,7 +838,8 @@ use_item_outside_combat(vi, "heal_potion")           # Trank oder Schriftrolle i
 | Datei | Inhalt |
 | --- | --- |
 | `rpg/rules.py` | Attribute, Reiche, Zustände, Reichweiten, Würfel; `Rules` mit allen Stellschrauben |
-| `rpg/races.py` | Startwerte, Resistenzen und Fähigkeiten der 18 spielbaren Völker |
+| `rpg/races.py` | Startwerte der sieben spielbaren Völker, dazu die älteren für alte Spielstände |
+| `rpg/lineage.py` | Abstammungen, Blutlinien, Körpertechniken und ihre Stufen |
 | `rpg/classes.py` | die 14 Klassen: Mindestwerte, Trefferwürfel, Zauberbücher, Skills, Erfahrungstabelle |
 | `rpg/skills.py` | 34 Skills: Waffen, Körper, Wissen, persönliche Skills |
 | `rpg/tiers.py` | Skill-Stufen: Obergrenze, Preis, Mindeststufe |
@@ -963,8 +964,19 @@ Sword (Duelist, Cleaver), Ninjutsu (Assassin, Ghost), Kirijutsu (Headsman, Nerve
 Lance), Water Magic (Frost, Undertow), Air Magic (Lingering, Caustic), Earth Magic (Shatter, Ramparts), Mental Magic
 (Dominion, Mindblade), Divine Magic (Mercy, Wrath).
 
-**Dao** (`rpg/dao.py`). Jede Figur hat eine starke und eine schwache Wurzel, bei der Erschaffung gewürfelt nach Volk
-und Attributen. Ab Stufe 4 wählt sie eins von acht Elementen mit kleinem Bonus: Die starke Wurzel verdoppelt ihn, unter
+**Völker und Blut** (`rpg/lineage.py`). Neue Figuren gehören zu einem von sieben Völkern (`PEOPLE`), gemessen am Menschen.
+Zwerge (Stein) und Elfen (Wald) haben eine feste *Abstammung*, Yao eine von zwölf *Blutlinien*, die man wählt:
+`create_character("Ling", "yao:fox", "mage")`. Beides gibt eine starke Wurzel, Attribute, Resistenzen, Sicht und eine Gabe und
+sperrt die Gegenelemente. Menschen haben keine Wurzel und dürfen jedem Element folgen; sie und die Halben (Halbzwerg, Halbelf,
+Halb-Yao) wählen eine *Körpertechnik* (`TECHNIQUES`) und bekommen je Stufe einen Skillpunkt mehr. Bei Halben schläft das Blut
+bis Stufe 20, die Gegenelemente üben sie nur halb so schnell. Der Körper wächst bei allen in denselben Schritten (`STEPS`):
+Stufe 20 für 20 Punkte, Stufe 40 für 30. Volles Blut braucht dazu fünf Essenzen ab Bright Dust und bei 40 die Prüfung des
+Ahnen: Meditation in der Halle des letzten Bosses eines Dungeons ab Monsterstufe 35 (`Delve.has_ancestor`). Bosse ab Stufe 40
+hinterlassen selten Herzblut (`heart_blood_*`), das einem Menschen ab Stufe 40 eine Blutlinie gibt. Zahlen liest man mit
+`Character.body_mod(key)`, Gaben mit `Character.gift(key)`. Figuren alter Spielstände behalten Volk, Werte und Wurzeln
+(`Character.old_people`). `python tools/balance/bloods.py` vergleicht alle in Kämpfen.
+
+**Dao** (`rpg/dao.py`). Ab Stufe 4 wählt eine Figur eins von acht Elementen mit kleinem Bonus: Die starke Wurzel verdoppelt ihn, unter
 der schwachen wächst Übung nur halb so schnell. Das Element bestimmt auch, was die schwere Wunde eines Bosses
 hinterlässt. Ab Stufe 8 kommt im Tempel einer von neun Pfaden dazu: Seine Skills öffnen Stufen um ein Fünftel
 billiger und wachsen anderthalbmal so schnell. Wechseln kostet 10 Skillpunkte, geht beim Element nicht zum

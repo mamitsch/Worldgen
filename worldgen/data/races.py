@@ -59,6 +59,11 @@ RACES: list[Race] = [
     _R("serpent_man", "Serpent men", "Dwarf Fortress", ("wetland",), 0.6, 0.2, 0.1, civilized=False, underground=True),
     _R("amphibian_man", "Amphibian men", "Dwarf Fortress", ("wetland",), 0.4, 0.1, 0.1, civilized=False, underground=True),
     _R("gorlak", "Gorlaks", "Dwarf Fortress", ("mountain",), 0.1, 0.1, 0.1, civilized=False, underground=True),
+    # --- peoples of characters that found no realms of their own: Yao live in the courts of their blood, halves with a parent
+    _R("yao", "Yao", "Chinese folklore", ("forest", "mountain", "hills"), 0.4, 0.6, 0.3, civilized=False),
+    _R("half_dwarf", "Half-Dwarves", "original", ("mountain", "hills"), 0.4, 0.4, 0.7, civilized=False),
+    _R("half_elf", "Half-Elves", "original", ("forest", "grassland"), 0.4, 0.6, 0.4, civilized=False),
+    _R("half_yao", "Half-Yao", "Chinese folklore", ("forest", "hills"), 0.4, 0.5, 0.4, civilized=False),
     # --- precursors (original): builders of the puppets, arrays and vaults ---
     _R("ancient", "The Ancients", "original: immortals who ascended and shut the gate of heaven", ("grassland", "mountain", "hills", "forest", "desert", "tundra", "wetland"),
        0.2, 1.0, 1.0, civilized=False, starfaring=True),

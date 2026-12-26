@@ -21,6 +21,7 @@ from ..data.reagents import GRADES, grade_at, of_grade, pick_grade
 from ..data.trophies import carries_purse
 from . import bags
 from .forge import find_gear, find_jewel
+from .lineage import BLOODLINES
 from .items import ITEM_BY_KEY, ITEMS, TROPHY_OF, Item
 
 # how often each kind of item turns up
@@ -33,6 +34,7 @@ TROPHY_CHANCE = 80                                                     # percent
 TOP_LEVEL = 50                                                         # highest level of a find
 MADE_FROM, MADE_SHARE = 21, 0.25                                       # so many finds of this level and more are made pieces: most the party makes itself
 RUNED_SHARE = 0.5                                                      # ... rings and amulets this often carry a rune
+HEART_BLOOD_LEVEL, HEART_BLOOD_CHANCE = 40, 5                          # percent per fallen boss from this level on
 HIDE_CHANCE, ESSENCE_CHANCE = 20, 25                                   # percent per fallen creature that has it
 _ESSENCE_KINDS = frozenset({"undead", "demon", "elemental", "construct", "illusion", "dragon"})
 CURSED_WEIGHT = 0.4                                                    # cursed pieces are rarer than honest ones
@@ -138,6 +140,8 @@ def _materials(fallen, rng) -> list:
         trophy = TROPHY_OF.get(getattr(getattr(m, "template", m), "key", ""))
         great = 3 if getattr(m, "deathless", False) else 1
         dragon = "dragon" in m.kinds
+        if great > 1 and m.level >= HEART_BLOOD_LEVEL and rng.randint(1, 100) <= HEART_BLOOD_CHANCE:
+            out.append((ITEM_BY_KEY[f"heart_blood_{rng.choice(BLOODLINES).key}"], 1))
         if (dragon or trophy is not None and trophy.trade == "armor") and rng.randint(1, 100) <= HIDE_CHANCE * great:
             out.append((ITEM_BY_KEY[of_grade("hide", pick_grade(m.level, rng))], great + 2 * dragon))
         if (great > 1 or _ESSENCE_KINDS & set(m.kinds) or trophy is not None and trophy.trade == "magic") \
@@ -208,6 +212,8 @@ def hand_out(members, it: Item, n: int = 1, leave: bool = True) -> list[tuple]:
             return 1 if any(i.ammo == it.ammo for i in m.inventory if i.kind == "weapon") else 0
         if it.kind == "potion" and it.effect == "mana":
             return 2 if m.spells else 0
+        if it.kind == "treasure":
+            return 1 if m.race == "human" and not m.blood else 0
         return 1 if m.can_use(it) else 0
 
     def order(m):
