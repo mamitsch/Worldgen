@@ -455,6 +455,15 @@ def test_a_fight_ends_and_the_slain_leave_the_map(game):
     assert game.battle is None and not game.busy
 
 
+def test_the_run_button_tells_the_chance_and_who_follows(game):
+    battle = combat.Battle(game.rpg, _foes("wolf", "bubbly_slime"), seed=1)
+    everyone = battle.run_chance()
+    assert "hunted by: wolf" in battle.run_note() and everyone == battle.enc.flee_chance()
+    battle.choose(combat.PARRY)
+    assert battle.run_chance() == max(5, everyone - battle.enc.rules.flee_rearguard)
+    assert "nobody" in combat.Battle(game.rpg, _foes("bubbly_slime"), seed=1).run_note()
+
+
 # --------------------------------------------------------------- window ----
 def test_window_layout_and_drawing(game):
     pygame = pytest.importorskip("pygame")

@@ -7,6 +7,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from worldgen import rpg
+from worldgen.data.behavior import HUNTS
 
 FIGHT, PARRY, SPELL, USE, RUN = "fight", "parry", "spell", "use", "run"
 HIDE, BERSERK, BREATHE, DISPEL, SWITCH = "hide", "berserk", "breathe", "dispel", "switch"
@@ -134,6 +135,21 @@ class Battle:
                 RUN: o["flee"], HIDE: o["hide"], BERSERK: o["berserk"] and bool(o["attack_groups"]),
                 BREATHE: o["breathe"], DISPEL: o["dispel"], SWITCH: bool(o.get("equip"))}
         return [v for v in VERBS if have[v]]
+
+    def run_chance(self) -> int:
+        """Percent chance to get away this round if everyone still to be asked runs too."""
+        fights_on = sum(not isinstance(a, rpg.Flee) for a in self.orders.values())
+        able = sum(m.can_act for m in self.party.members)
+        return self.enc.flee_chance(able - fights_on)
+
+    def run_note(self) -> str:
+        """Who would come after the party if it ran."""
+        chasers = self.enc.pursuers()
+        if not chasers:
+            return "If you run, nobody comes after you."
+        names = sorted({nice(t.template.key) for t in chasers})
+        who = ", ".join(names[:2]) + (" and others" if len(names) > 2 else "")
+        return f"If you run, you will be {'hunted' if chasers[0].template.pursues == HUNTS else 'followed'} by: {who}."
 
     def _reachable(self, o: dict) -> tuple:
         live = self.groups                               # the rules number the living groups, nearest first

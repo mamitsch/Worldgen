@@ -519,6 +519,48 @@ def test_victory_gives_experience_and_gold():
     assert all(isinstance(e.to_dict()["text"], str) for e in res.events)
 
 
+def _chase(*species, level=5, count=2, seed=1):
+    from worldgen.data.fauna import BY_KEY
+    return encounter_from_creatures(party_at(level), [(BY_KEY[s], count) for s in species], seed=seed)
+
+
+def test_some_monsters_chase_and_some_let_go():
+    from worldgen.data.behavior import FOLLOWS, HUNTS, LETS_GO, pursuit_of
+    assert {k: pursuit_of(k) for k in ("deer", "bubbly_slime", "clay_man", "orc", "black_bear", "wolf", "bushwacker", "dragon")} == {
+        "deer": LETS_GO, "bubbly_slime": LETS_GO, "clay_man": LETS_GO, "orc": FOLLOWS, "black_bear": FOLLOWS,
+        "wolf": HUNTS, "bushwacker": HUNTS, "dragon": HUNTS}
+    slime, orc, wolf = (_chase(k).flee_chance() for k in ("bubbly_slime", "orc", "wolf"))
+    assert slime == 90 and slime > orc > wolf
+    both = _chase("bubbly_slime", "wolf")
+    assert both.flee_chance() == wolf and {t.template.key for t in both.pursuers()} == {"wolf"}
+    for t in both.pursuers():
+        t.add_condition("asleep", 3)
+    assert both.flee_chance() == slime and both.pursuers() == []      # the hunters sleep, the slime lets go
+    lair = _chase("wolf")
+    lair.foes_stay = True
+    assert lair.flee_chance() == slime
+    assert _chase("wolf", level=1).flee_chance() < wolf and _chase("wolf", count=9).flee_chance() < wolf
+
+
+def test_the_party_runs_together_and_a_failed_try_costs_a_free_attack():
+    fight = _chase("wolf")
+    assert fight.flee_chance(1) == max(5, fight.flee_chance(6) - 5 * fight.rules.flee_rearguard)
+    failed = escaped = 0
+    for seed in range(60):
+        fight = _chase("wolf", count=1, seed=seed)
+        before = fight.flee_chance()
+        events = fight.round({m: Flee() for m in fight.members})
+        assert sum(e.kind == "flee" or e.detail == "chased" for e in events) == 1         # one try for six runners
+        if fight.winner == "fled":
+            escaped += 1
+            continue
+        failed += 1
+        assert fight.flee_tries == 1 and fight.flee_chance() > before - 1
+        k = next(i for i, e in enumerate(events) if e.detail == "chased")
+        assert events[k + 1].actor is fight.monsters.actors[0]                             # the free attack follows at once
+    assert failed > 10 and escaped > 10
+
+
 def test_flee_and_defeat():
     party = party_at(1)
     slow = [dummy(1, speed=1)]
