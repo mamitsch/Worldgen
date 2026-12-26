@@ -49,6 +49,7 @@ import numpy as np
 
 from .core import py_rng
 from .data import fauna
+from .data.lore import called
 from .data.reagents import BY_KEY as MATERIAL
 from .dungeon.delve import monster_template, pack_scale, party_level
 from .dungeon.gen import BOSS_EVERY, BOSS_READY, dungeon_sites, site_floors, unique_name
@@ -323,7 +324,7 @@ class QuestBook:
             species = rng.choices([s for s, _ in pool], [share * s.level for s, share in pool])[0]
             name, foe = unique_name(rng, species.key).split(",")[0], max(1, round(wild)) + 1
             guards = max(self.rules.guards, round(heads_of(wild) - HEADS[0]))
-            kin = species.key.replace("_", " ")
+            kin = called(species.key)
             text = f"{_a(kin).capitalize()} called {name} has its den in {self._region(tile)}, " \
                    f"{self.way((site.x, site.y), tile)} of here. It does not live alone. " + rng.choice((
                        "Nobody who went there alone has come back.", "It has taken cattle all season, and now it takes people.",
@@ -344,7 +345,7 @@ class QuestBook:
             if not pool:
                 continue
             count = round(rng.randint(*self.rules.cull) * max(1.0, heads_of(wild) / HEADS[0]))
-            common = [s.key.replace("_", " ") for s, _ in sorted(pool, key=lambda p: -p[1])[:2]]
+            common = [called(s.key) for s, _ in sorted(pool, key=lambda p: -p[1])[:2]]
             text = f"Monsters roam {self._region(tile)}, {self.way((site.x, site.y), tile)} of here: " \
                    f"{' and '.join(common)}, and worse. Slay {count} of any kind, there or in the land right around it."
             return self._quest(CULL, site, max(1, round(wild)), party, rng, title=title, text=text,
@@ -408,7 +409,7 @@ class QuestBook:
             species = rng.choices([s for s, _ in pool], [share * s.level for s, share in pool])[0]
             item, count = TROPHY_OF[species.key], rng.randint(*self.rules.fetch)
             text = f"{rng.choice(('A trader', 'The armourer', 'An alchemist', 'A collector'))} needs {count} pieces of {item.name.lower()}. " \
-                   f"Look for the {species.key.replace('_', ' ')} in {self._region(tile)}, {self.way((site.x, site.y), tile)} of here. " \
+                   f"Look for the {called(species.key)} in {self._region(tile)}, {self.way((site.x, site.y), tile)} of here. " \
                    f"Where they come from does not matter."
             return self._quest(FETCH, site, max(1, round(wild)), party, rng, gold=round(self.rules.goods_price * item.value * count),
                                title=f"Bring {count} x {item.name}", text=text, tile=tile, goods=item.key, count=count)

@@ -78,7 +78,7 @@ SHOP_KINDS = {k.key: k for k in (
     ShopKind("armor", "Armourer", "Armoury", ("armor",)),
     ShopKind("alchemist", "Alchemist", "Apothecary", ("alchemist",)),
     ShopKind("fletcher", "Fletcher", "Bowyery", ("fletcher",)),
-    ShopKind("magic", "Arcane Emporium", "Curios", ("magic", "alchemist")),
+    ShopKind("magic", "Talisman Pavilion", "Curios", ("magic", "alchemist")),
 )}
 
 # by settlement tier (1 village, 2 town, 3 city)

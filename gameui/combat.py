@@ -8,6 +8,7 @@ from dataclasses import dataclass
 
 from worldgen import rpg
 from worldgen.data.behavior import STALKER
+from worldgen.data.lore import called
 from worldgen.words import plural
 
 FIGHT, PARRY, SPELL, USE, RUN = "fight", "parry", "spell", "use", "run"
@@ -21,10 +22,6 @@ MAX_GROUPS, MAX_PER_GROUP = 4, 9
 _DRAWN_KINDS = ("dragon", "demon", "undead", "construct", "elemental", "slime", "humanoid", "outlaw", "animal_person",
                 "giant", "animal", "monster")
 _AT_GROUP = ("one", "group", "groupN")
-
-
-def nice(key: str) -> str:
-    return key.replace("_", " ")
 
 
 @dataclass
@@ -42,7 +39,7 @@ class Group:
     def name(self) -> str:
         if self.given:
             return self.given
-        n, label = len(self.members), nice(self.species).title()
+        n, label = len(self.members), called(self.species).title()
         return f"{n} {label if n == 1 else plural(label)}"
 
 
@@ -112,7 +109,7 @@ class Battle:
             if live:
                 t = g[0].template
                 kind = next((k for k in _DRAWN_KINDS if k in t.kinds), "monster")
-                given = t.name if t.name.lower() != nice(t.key).lower() else ""
+                given = t.name if t.name.lower() != called(t.key) else ""
                 out.append(Group(i, t.key, kind, t.level, "flying" in t.kinds, live, given))
         return out
 
@@ -150,7 +147,7 @@ class Battle:
         chasers = self.enc.pursuers()
         if not chasers:
             return "If you run, nobody comes after you."
-        names = sorted({nice(t.template.key) for t in chasers})
+        names = sorted({called(t.template.key) for t in chasers})
         who = ", ".join(names[:2]) + (" and others" if len(names) > 2 else "")
         return f"If you run, you will be {'hunted' if chasers[0].template.nature == STALKER else 'followed'} by: {who}."
 
@@ -193,7 +190,7 @@ class Battle:
         if verb == USE:
             if item not in o["items"]:
                 if len(set(o["items"])) != 1:
-                    return ["Pick a potion, scroll, bomb or wand in the Inventory tab first."]
+                    return ["Pick a pill, talisman, bomb or wand in the Inventory tab first."]
                 item = o["items"][0]                      # only one thing to use: no need to pick it
             it = rpg.ITEM_BY_KEY[item]
             return self._ask(Pending(USE, f"Use {it.name}", "", item=it, groups=everyone, aim=it.use_target or "self"))
@@ -251,7 +248,7 @@ class Battle:
             self.habits[self.current] = (p.verb, p.spell.key if p.spell is not None else "", p.power, aim)
         if isinstance(target, int):
             g = self.group(target)
-            label += f" at {g.given or nice(g.species)}"
+            label += f" at {g.given or called(g.species)}"
             target = g.members[0]                         # an actor names its group even after others have fallen
         elif target is not None:
             label += f" on {target.name}"

@@ -150,10 +150,10 @@ class Waystones:
         if site is not None:
             inn = service_buildings(self.world, site.id).get("inn")
             around = (inn.x + inn.w // 2, inn.y + inn.h // 2) if inn else (tx * v + v // 2, ty * v + v // 2)
-            sid, name, rings = f"s{site.id}", f"Waystone of {site.name}", range(6, 120, 2)
+            sid, name, rings = f"s{site.id}", f"Array Stone of {site.name}", range(6, 120, 2)
         elif deep is not None:                             # in sight of the stairs, but out of reach of them
             around, rings = entrance_of(self.world, deep), range(_CLEAR + 2, 120, 2)
-            sid, name = f"w{tx},{ty}", f"The Waystone at {deep.name}"
+            sid, name = f"w{tx},{ty}", f"The Array Stone at {deep.name}"
         else:
             around = tuple(t * v + v // 2 + rng.randint(-v // 4, v // 4) for t in (tx, ty))
             sid, name, rings = f"w{tx},{ty}", f"The {rng.choice(_HOW)} {rng.choice(_WHAT)}", range(0, v // 4, 6)

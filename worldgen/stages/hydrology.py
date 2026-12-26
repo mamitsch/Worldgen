@@ -129,7 +129,7 @@ def run(world: World) -> None:
     for tiles in comps:
         lid = len(world.lakes)
         level = float(np.median([filled[y, x] for x, y in tiles]))
-        world.lakes.append(Lake(lid, "Lake " + make_name(rng), tiles, round(level, 1)))
+        world.lakes.append(Lake(lid, "Lake " + make_name(rng, eastern=world.config.eastern), tiles, round(level, 1)))
         for x, y in tiles:
             lake_id[y, x] = lid
 
@@ -162,7 +162,7 @@ def run(world: World) -> None:
         j = int(rflat[start])
         mouth = "river" if parent is not None else ("map_edge" if j < 0 else "ocean" if oflat[j] else "lake")
         tiles = [(i % W, i // W) for i in reversed(path)]
-        world.rivers.append(River(rid, "River " + make_name(rng), tiles, round(float(aflat[start]), 1), parent, mouth))
+        world.rivers.append(River(rid, "River " + make_name(rng, eastern=world.config.eastern), tiles, round(float(aflat[start]), 1), parent, mouth))
     level = water_levels(world, filled, recv, lake_id)
     vflat = level.ravel()
     for r in world.rivers:

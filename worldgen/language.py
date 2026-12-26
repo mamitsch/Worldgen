@@ -23,10 +23,11 @@ class Phonology:
     codas: tuple[str, ...]
     coda_chance: float = 0.5
     joiner: str = ""           # written between the roots of a compound
+    open: bool = False         # nothing follows a vowel of two or more letters: "ling" and "lao", never "laong"
 
 
-def _p(onsets: str, vowels: str, codas: str, coda_chance: float = 0.5, joiner: str = "") -> Phonology:
-    return Phonology(tuple(onsets.split()), tuple(vowels.split()), tuple(codas.split()), coda_chance, joiner)
+def _p(onsets: str, vowels: str, codas: str, coda_chance: float = 0.5, joiner: str = "", open: bool = False) -> Phonology:
+    return Phonology(tuple(onsets.split()), tuple(vowels.split()), tuple(codas.split()), coda_chance, joiner, open)
 
 
 # One sound system per people (keys are race keys from data/races.py).
@@ -54,6 +55,28 @@ PHONOLOGIES: dict[str, Phonology] = {
     "trynnie": _p("tr ch p t w n y k pw", "i ee y a u", "p k n t ck", 0.35),
     "rapax": _p("r x g k z v t kr sk d", "a u e o", "x k z g th rr", 0.7),
     "ancient": _p("ph th z x l n s v q", "ae o y a e io u", "th s n x l on", 0.4, "-"),
+}
+# The sounds of the eastern world. Worlds made before it (``WorldConfig.eastern`` False) keep those above, since the
+# names of their places are written down in saved games. Dwarves, elves, goblins and kobolds speak as they always did.
+EASTERN: dict[str, Phonology] = {
+    "human": _p("zh ch sh l w y m h j q x b d t g f s", "a a ai ao e e i i o u u ia ei", "n ng", 0.5, open=True),
+    "gnome": _p("g n d r m b s j ch k t p h", "a eo o u eu i ae", "n m ng k l", 0.4, open=True),
+    "hobbit": _p("p b k t m n s h y", "a i u o", "n", 0.2, open=True),
+    "faerie": _p("l h m y s x r", "a i i u ia ue ei", "n", 0.3, open=True),
+    "lizardman": _p("k g s t m n z", "a i u e o", "n", 0.15, open=True),
+    "dracon": _p("l j zh q r x ch g", "o a a ao i i e u u", "ng n", 0.35, open=True),
+    "felpurr": _p("n m r t k h", "e a i o u", "n", 0.1, open=True),
+    "rawulf": _p("m k h y w r t", "a o i u", "n", 0.15, open=True),
+    "mook": _p("b p m z d t w", "ai e a a o o ei", "n ng", 0.2, open=True),
+    "trang": _p("ts ch g k m s r", "u u i o a a", "n", 0.15, open=True),
+    "umpani": _p("n m d g w h t", "iu o u a a ao", "ng n", 0.45, open=True),
+    "rattkin": _p("n z ch sh j k", "e u i o", "n", 0.1, open=True),
+    "munk": _p("t k s y h r g", "e u u a a o i", "n", 0.3, open=True),
+    "gorn": _p("v r k d y sh m j dh bh", "a aa i u e", "n r sh m", 0.35, open=True),
+    "dane": _p("h l y q x sh s", "u i i ui a a ia", "n", 0.3, open=True),
+    "helazoid": _p("y f h l q w", "u a a i ei ing iao", "n", 0.2, open=True),
+    "trynnie": _p("k d m h n t", "o a e i", "n", 0.1, open=True),
+    "rapax": _p("g d r b z k sh", "o a a u u e i", "n", 0.3, open=True),
 }
 _DEFAULT = _p("b d f g k l m n r s t v", "a e i o u", "n r l s th", 0.4)
 
@@ -109,18 +132,30 @@ def gloss(*concepts: str) -> str:
 
 
 class Language:
-    def __init__(self, seed: int, key: str, name: str | None = None):
+    def __init__(self, seed: int, key: str, name: str | None = None, eastern: bool = True):
         self.seed, self.key = seed, key
-        self.phon = PHONOLOGIES.get(key, _DEFAULT)
+        self.phon = eastern and EASTERN.get(key) or PHONOLOGIES.get(key, _DEFAULT)
         self._roots: dict[str, str] = {}
         self._taken: set[str] = set()
         self.name = name or self.word(py_rng(seed, "lang-name", key)).capitalize()
 
     # ------------------------------------------------------------ sounds ----
     def _syllable(self, rng: random.Random, last: bool) -> str:
-        p = self.phon
+        """One syllable. It takes from ``rng`` what the old sounds of the people would, whichever are spoken: the history of
+        a world draws from the same stream, and so it is the same history under either kind of names."""
+        old = PHONOLOGIES.get(self.key, _DEFAULT)
+        if self.phon is old:
+            return self._sound(old, rng, last)
+        own = random.Random()
+        own.setstate(rng.getstate())
+        self._sound(old, rng, last)
+        return self._sound(self.phon, own, last)
+
+    @staticmethod
+    def _sound(p: Phonology, rng: random.Random, last: bool) -> str:
         coda = rng.choice(p.codas) if rng.random() < (p.coda_chance if last else 0.15) else ""
-        return rng.choice(p.onsets) + rng.choice(p.vowels) + coda
+        onset, vowel = rng.choice(p.onsets), rng.choice(p.vowels)
+        return onset + vowel + ("" if p.open and len(vowel) > 1 else coda)
 
     def word(self, rng: random.Random, syllables: int | None = None) -> str:
         """A pronounceable word without a meaning (proper names of gods, plagues, tongues)."""

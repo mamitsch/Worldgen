@@ -1,4 +1,4 @@
-"""The fourteen professions of Wizardry VI/VII.
+"""The fourteen professions: the rules of Wizardry VI/VII, under names of the eastern world.
 
 Requirements, hit points per level, the dice that lower the miss chance and
 the experience tables follow Stephen S. Lee's Wizardry VI FAQ, which draws on
@@ -107,36 +107,36 @@ _W = _ALL_WEAPONS
 CLASSES: list[CharacterClass] = [
     #   key, name, (str int pie vit dex spd per), hit points (start, per level), miss die,
     #   (experience for level 2, per level from 12), attack rate, fighting
-    _c("fighter", "Fighter", (12, 0, 0, 0, 0, 0, 0), "1d5+5", "1d4+1", (1000, 256000), 4, 1.0,
+    _c("fighter", "Warrior", (12, 0, 0, 0, 0, 0, 0), "1d5+5", "1d4+1", (1000, 256000), 4, 1.0,
        skills=_W, primary=("str", "vit", "sword", "shield"), abilities=("berserk",)),
-    _c("mage", "Mage", (0, 12, 0, 0, 0, 0, 0), "1d3+1", "1d3", (1250, 375000), 10, 0.4, ("thaumaturgy",),
+    _c("mage", "Talisman Master", (0, 12, 0, 0, 0, 0, 0), "1d3+1", "1d3", (1250, 375000), 10, 0.4, ("thaumaturgy",),
        skills=("wand_dagger", "pole_staff", "throwing", "sling", "oratory"),
        primary=("int", "spd", "fire_magic", "oratory")),
-    _c("priest", "Priest", (0, 0, 12, 0, 0, 0, 8), "1d4+3", "1d4", (1250, 375000), 8, 0.6, ("theology",),
+    _c("priest", "Daoist Priest", (0, 0, 12, 0, 0, 0, 8), "1d4+3", "1d4", (1250, 375000), 8, 0.6, ("theology",),
        skills=("mace_flail", "pole_staff", "sling", "shield", "oratory"),
        primary=("pie", "vit", "divine_magic", "oratory"), abilities=("dispel",)),
-    _c("thief", "Thief", (0, 0, 0, 0, 12, 8, 0), "1d4+2", "1d4", (900, 225000), 7, 0.7,
+    _c("thief", "Shadow Hand", (0, 0, 0, 0, 12, 8, 0), "1d4+2", "1d4", (900, 225000), 7, 0.7,
        skills=("wand_dagger", "sword", "throwing", "sling", "bow", "shield", "legerdemain", "skulduggery", "ninjutsu"),
        primary=("dex", "spd", "skulduggery", "wand_dagger"), abilities=("hide",)),
-    _c("ranger", "Ranger", (10, 8, 8, 11, 10, 8, 8), ("2d4+5", "1d5+5"), "1d4+1", (1400, 415000), 5, 0.9,
+    _c("ranger", "Hunter", (10, 8, 8, 11, 10, 8, 8), ("2d4+5", "1d5+5"), "1d4+1", (1400, 415000), 5, 0.9,
        ("alchemy",), 3, skills=_W + ("oratory",), primary=("dex", "str", "bow", "scouting")),
-    _c("alchemist", "Alchemist", (0, 13, 0, 0, 13, 0, 0), ("1d4+2", "1d4+3"), "1d3", (1100, 312000), 10, 0.4,
+    _c("alchemist", "Pill Alchemist", (0, 13, 0, 0, 13, 0, 0), ("1d4+2", "1d4+3"), "1d3", (1100, 312000), 10, 0.4,
        ("alchemy",), skills=("wand_dagger", "pole_staff", "throwing", "sling"),
        primary=("int", "dex", "air_magic", "throwing")),      # alchemy needs no oratory: it cannot be silenced
-    _c("bard", "Bard", (0, 10, 0, 0, 12, 8, 12), ("1d4+1", "1d3+2"), "1d4", (1250, 375000), 7, 0.7,
+    _c("bard", "Qin Player", (0, 10, 0, 0, 12, 8, 12), ("1d4+1", "1d3+2"), "1d4", (1250, 375000), 7, 0.7,
        ("thaumaturgy",), 3,
        skills=("wand_dagger", "sword", "throwing", "sling", "bow", "shield", "music", "oratory", "legerdemain", "skulduggery"),
        primary=("per", "dex", "music", "sword"), abilities=("songs",)),
-    _c("psionic", "Psionic", (10, 14, 0, 14, 0, 0, 10), "1d3+2", "1d3", (1250, 375000), 10, 0.4, ("theosophy",),
+    _c("psionic", "Soul Cultivator", (10, 14, 0, 14, 0, 0, 10), "1d3+2", "1d3", (1250, 375000), 10, 0.4, ("theosophy",),
        skills=("wand_dagger", "pole_staff", "throwing", "sling", "oratory"),
        primary=("int", "vit", "mental_magic", "oratory")),
-    _c("valkyrie", "Valkyrie", (10, 0, 11, 11, 10, 11, 8), "1d5+4", "1d4+1", (1100, 312000), 5, 0.95,
+    _c("valkyrie", "Heavenly Guard", (10, 0, 11, 11, 10, 11, 8), "1d5+4", "1d4+1", (1100, 312000), 5, 0.95,
        ("theology",), 3, skills=_W + ("oratory",), primary=("str", "vit", "pole_staff", "divine_magic"),
        abilities=("cheat_death",), sex="female"),
-    _c("bishop", "Bishop", (0, 15, 15, 0, 0, 0, 8), ("1d4+2", "1d3+2"), "1d3", (1500, 445000), 10, 0.45,
+    _c("bishop", "Celestial Master", (0, 15, 15, 0, 0, 0, 8), ("1d4+2", "1d3+2"), "1d3", (1500, 445000), 10, 0.45,
        ("thaumaturgy", "theology"), skills=("mace_flail", "pole_staff", "sling", "oratory"),
        primary=("int", "pie", "divine_magic", "fire_magic", "oratory"), abilities=("dispel",)),
-    _c("lord", "Lord", (12, 9, 12, 12, 9, 9, 14), ("1d7+7", "1d5+5"), "1d4+1", (1400, 415000), 5, 0.95,
+    _c("lord", "Xia", (12, 9, 12, 12, 9, 9, 14), ("1d7+7", "1d5+5"), "1d4+1", (1400, 415000), 5, 0.95,
        ("theology",), 3, skills=_W + ("oratory",), primary=("str", "pie", "sword", "shield", "divine_magic"),
        abilities=("dispel",)),
     _c("samurai", "Samurai", (12, 11, 0, 9, 12, 14, 8), ("2d4+5", "1d5+4"), "1d4+2", (1400, 415000), 4, 1.0,

@@ -15,6 +15,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from .fauna import FAUNA
+from .lore import called
 
 VALUE_PER_LEVEL = 12
 SIZE_VALUE = {"tiny": 0.5, "small": 0.75, "medium": 1.0, "large": 1.25, "huge": 1.6}
@@ -54,9 +55,15 @@ _FISH, _FUR = ("Fillet", "general"), ("Pelt", "armor")
 # where the words above would mislead, or the name would stutter: species -> (full name, trade)
 _NAMED = {"river_otter": ("River Otter Pelt", "armor"), "elk_bird": ("Elk Bird Feathers", "general"),
           "creeping_eye": ("Creeping Eye Lens", "magic"), "nightwing": ("Nightwing Membrane", "alchemist"),
-          "will_o_wisp": ("Will o' Wisp Dust", "magic"), "chimera": ("Chimera Gall", "alchemist"),
-          "sea_serpent": ("Sea Serpent Scales", "armor"), "rutherer": ("Rutherer Pelt", "armor"),
-          "bronze_colossus": ("Bronze Colossus Heart", "magic"), "creeping_coin": ("Creeping Coin Metal", "magic")}
+          "will_o_wisp": ("Onibi Dust", "magic"), "chimera": ("Nue Gall", "alchemist"),
+          "sea_serpent": ("Sea Jiao Scales", "armor"), "rutherer": ("Rutherer Pelt", "armor"),
+          "bronze_colossus": ("Bronze Colossus Heart", "magic"), "creeping_coin": ("Coin Spirit Metal", "magic"),
+          "gargoyle": ("Chiwen Horn", "alchemist"), "seeker": ("Kamaitachi Sickle", "armor"), "apus": ("Yayu Pelt", "general"),
+          "hogar": ("Boar Yaoguai Tusks", "armor"), "flack": ("Hundun Skin", "magic"), "bleeb": ("Suiko Scales", "general"),
+          "gaze_hound": ("Tiangou Fang", "magic"), "depth_dweller": ("Shrimp Soldier Shell", "general"),
+          "stone_basilisk": ("Bixi Shell", "armor"), "thunder_basilisk": ("Kui Drum Hide", "armor"), "fire_salamander": ("Fire Rat Pelt", "armor"),
+          "sea_monster": ("Umibozu Pearl", "armor"), "lightning_lizard": ("Raiju Pelt", "armor"), "magma_basilisk": ("Suanni Mane", "armor"),
+          "dread_widow": ("Jorogumo Silk", "armor")}
 
 
 @dataclass(frozen=True)
@@ -97,7 +104,7 @@ def build(size_of) -> dict[str, Trophy]:
         if part is None:
             continue
         size = size_of(c.key, (c.kind,), c.level)
-        name, trade = _NAMED.get(c.key, (f"{c.key.replace('_', ' ').title()} {part[0]}", part[1]))
+        name, trade = _NAMED.get(c.key, (f"{called(c.key).title()} {part[0]}", part[1]))
         out[c.key] = Trophy(f"{c.key}_trophy", name, c.key, trade, c.level,
                             max(2, round(VALUE_PER_LEVEL * c.level * SIZE_VALUE[size])), SIZE_WEIGHT[size])
     return out

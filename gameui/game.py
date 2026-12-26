@@ -11,6 +11,7 @@ import numpy as np
 from worldgen import World
 from worldgen.data import fauna as fauna_data
 from worldgen.data import materials as M
+from worldgen.data.lore import about, called
 from worldgen.stages import danger
 from worldgen.stages.biomes import Biome
 from worldgen.words import a, count
@@ -931,7 +932,7 @@ class Game:
         self.sim.follow([c.uid for c in chase])
         if chase:
             hunts = any(c.nature == "hunter" for c in chase)
-            names = ", ".join(sorted({nice(c.species) for c in chase if not hunts or c.nature == "hunter"}))
+            names = ", ".join(sorted({called(c.species) for c in chase if not hunts or c.nature == "hunter"}))
             self.say(f"Hunters are on your trail: {names}. They will find any camp." if hunts else f"Still after you: {names}.")
 
     def _tell_levels(self) -> None:
@@ -964,7 +965,9 @@ class Game:
             return
         if m.can_level_up:
             gained = m.level_up(auto_train=False, auto_spells=False)
-            self.say(f"{m.name} reaches level {gained.level}: {gained.hp:+d} hit points.")
+            realm = rpg.realm_title(gained.level)
+            new = realm.split(",")[0] if realm.split(",")[0] != rpg.realm_title(gained.level - 1).split(",")[0] else ""
+            self.say(f"{m.name} reaches level {gained.level}: {gained.hp:+d} hit points." + (f" A breakthrough to {new}!" if new else ""))
         elif m.skill_points > 0 or m.spell_picks > 0 or self.character.owes_choices:
             gained = None
         elif m.level >= m.rules.max_level:
@@ -1145,7 +1148,7 @@ class Game:
             if self.hostile(blocker):
                 self.start_battle(blocker)
             else:
-                self.say(f"{a(nice(blocker.species)).capitalize()} is in the way.")
+                self.say(f"{a(called(blocker.species)).capitalize()} is in the way.")
             return False
         before = self.tile_xy
         self.x, self.y = self.wrap(nx), ny
@@ -1220,7 +1223,8 @@ class Game:
             text += f" {stone.name} stands here."
         creature = self.creature_at(gx, gy)
         if creature is not None:
-            text += f" {a(nice(creature.species)).capitalize()} is here ({nice(creature.kind)}, level {creature.level})."
+            what = about(creature.species)
+            text += f" {a(called(creature.species)).capitalize()} is here ({nice(creature.kind)}, level {creature.level})" + (f": {what}." if what else ".")
         return text
 
     def look(self, gx: int | None = None, gy: int | None = None) -> None:
@@ -1284,7 +1288,7 @@ class Game:
             seen.setdefault(t[3].species, t)
         for species, (d, dx, dy, c) in list(seen.items())[:4]:
             where = "right here" if d < 1 else f"{count(round(d), 'step')} to the {direction(dx, dy)}"
-            self.say(f"Tracks of {a(nice(species))} (level {c.level}) {where}.")
+            self.say(f"Tracks of {a(called(species))} (level {c.level}) {where}.")
         below = gather.seams(self.world, self.x, self.y, gather.reach(self.rpg), 2, self.mined)
         told: dict = {}
         for q in below:
@@ -1512,7 +1516,7 @@ class Game:
     def payer_name(self, q) -> str:
         where = self.world.sites[q.payer].name
         return f"{q.person.split(',')[0]} in {where}" if q.person else \
-            f"The garrison of {where}" if q.kind == "defend" else f"The quest board of {where}"
+            f"The garrison of {where}" if q.kind == "defend" else f"The mission hall of {where}"
 
     def _look_at_board(self) -> None:
         due = self.quests.due(self.town.settlement, self.rpg)
@@ -1580,7 +1584,7 @@ class Game:
         have = self.quests.carried(q, self.rpg) if q.kind in GOODS else 0
         if q.kind != LETTER and self.quests.ready(q, self.rpg):
             return ("Done. " if q.done else f"The party has all {q.count}. ") + "Collect the reward " + (
-                f"from {q.person.split(',')[0]} in" if q.person else "at the quest board of") + f" {self._whereabouts(payer)}."
+                f"from {q.person.split(',')[0]} in" if q.person else "at the mission hall of") + f" {self._whereabouts(payer)}."
         text = f"{have} of {q.count} {'gathered' if q.kind in (ORE, PLANTS) else 'in the packs'}. " if q.kind in GOODS else "Found. Lead them out. " if q.kind == RESCUE and q.progress \
             else f"{q.progress} of {q.count} {'slain' if q.kind == CULL else 'done'}. " if q.count > 1 and q.kind != RESCUE else ""
         if q.kind in (ORE, PLANTS) and q.tile == self.tile_xy:
@@ -1596,7 +1600,7 @@ class Game:
             text += ("" if q.progress else f"Look on floor {q.depth}.") if self.delve is not None else f"The entrance is {count(max(abs(dx), abs(dy)), 'step')} {direction(dx, dy)}."
         else:
             way = self.quests.way(self.tile_xy, q.tile)
-            text += f"Go {way}." if way else "Hand it in at the quest board." if q.kind == LETTER else "The party is there."
+            text += f"Go {way}." if way else "Hand it in at the mission hall." if q.kind == LETTER else "The party is there."
         return text
 
     def raise_dead(self, index: int) -> None:
@@ -1672,7 +1676,7 @@ class Game:
 
     def _touch(self, stone: Waystone) -> None:
         if self.stones.touch(stone):
-            self.say(f"The party touches {stone.called}. From now on it can come back here from any waystone.")
+            self.say(f"The party touches {stone.called}. From now on it can come back here from any array stone.")
 
     def step_up(self) -> None:
         """The Enter key: to the waystone within reach, or else down into the dungeon."""

@@ -301,7 +301,7 @@ def test_no_pack_lives_between_the_houses_of_a_town():
     from worldgen.sim import LifeSim
     w = generate_world(WorldConfig.preset("smaller", seed=7))
     v = w.config.voxels_per_tile
-    for name in ("Nupipwuk", "Wakee"):
+    for name in ("Kedodo", "Miha"):
         s = next(s for s in w.sites if s.name == name)
         sim = LifeSim(w)
         sim.activate((s.x * v + v // 2) // w.config.chunk_size - 6, (s.y * v + v // 2) // w.config.chunk_size - 6, 12, 12)

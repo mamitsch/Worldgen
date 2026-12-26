@@ -45,20 +45,20 @@ MATERIALS: tuple[Reagent, ...] = (
     # --- hides
     _R("hide", "Hide", 1, 6, "armor", "hide", 0.3),
     _R("thick_hide", "Thick Hide", 16, 50, "armor", "hide", 0.3),
-    _R("drake_hide", "Drake Hide", 24, 110, "armor", "hide", 0.3),
-    _R("wyrm_hide", "Wyrm Hide", 32, 200, "armor", "hide", 0.3),
+    _R("drake_hide", "Jiao Hide", 24, 110, "armor", "hide", 0.3),
+    _R("wyrm_hide", "Dragon Hide", 32, 200, "armor", "hide", 0.3),
     _R("titan_hide", "Titan Hide", 40, 340, "armor", "hide", 0.3),
     _R("abyss_hide", "Abyssal Hide", 48, 560, "armor", "hide", 0.3),
     # --- herbs
     _R("healing_herb", "Healing Herb", 1, 6, "alchemist", "herb"),
-    _R("mana_root", "Mana Root", 5, 18, "alchemist", "herb"),
+    _R("mana_root", "Qi Root", 5, 18, "alchemist", "herb"),
     _R("ghost_orchid", "Ghost Orchid", 16, 45, "alchemist", "herb"),
     _R("ember_moss", "Ember Moss", 24, 90, "alchemist", "herb"),
     _R("sun_moss", "Sun Moss", 32, 160, "alchemist", "herb"),
     _R("blood_thorn", "Blood Thorn", 40, 270, "alchemist", "herb"),
     _R("aether_bloom", "Aether Bloom", 48, 440, "alchemist", "herb"),
     # --- essences
-    _R("arcane_dust", "Arcane Dust", 1, 14, "magic", "essence", 0.05),
+    _R("arcane_dust", "Spirit Dust", 1, 14, "magic", "essence", 0.05),
     _R("bright_dust", "Bright Dust", 16, 60, "magic", "essence", 0.05),
     _R("astral_essence", "Astral Essence", 24, 120, "magic", "essence", 0.05),
     _R("runic_essence", "Runic Essence", 32, 220, "magic", "essence", 0.05),
@@ -114,8 +114,8 @@ class Grade:
 GRADES: tuple[Grade, ...] = (
     Grade(1, "", "", "", "", "iron_ore", "hide", "healing_herb", "arcane_dust"),
     Grade(16, "Silversteel", "Thickhide", "Moonweave", "Moonwood", "silver_ore", "thick_hide", "ghost_orchid", "bright_dust"),
-    Grade(24, "Star Iron", "Drakehide", "Starweave", "Starwood", "star_iron_ore", "drake_hide", "ember_moss", "astral_essence"),
-    Grade(32, "Runesteel", "Wyrmhide", "Runeweave", "Runewood", "sun_or_void", "wyrm_hide", "sun_moss", "runic_essence"),
+    Grade(24, "Star Iron", "Jiaohide", "Starweave", "Starwood", "star_iron_ore", "drake_hide", "ember_moss", "astral_essence"),
+    Grade(32, "Runesteel", "Dragonhide", "Runeweave", "Runewood", "sun_or_void", "wyrm_hide", "sun_moss", "runic_essence"),
     Grade(40, "Adamantine", "Titanhide", "Titanweave", "Titanwood", "adamantine_ore", "titan_hide", "blood_thorn", "eternal_essence"),
     Grade(48, "Aethersteel", "Abysshide", "Aetherweave", "Aetherwood", "aether_crystal", "abyss_hide", "aether_bloom", "primal_essence"),
 )

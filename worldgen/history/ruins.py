@@ -355,7 +355,7 @@ def _damage(plan: SitePlan, site, rng, age: int):
             if r is not den:
                 r.condition = "collapsed"
     elif cause == "cataclysm":
-        plan.features += ["machines dormant", "ley conduits cold"]
+        plan.features += ["machines dormant", "qi conduits cold"]
         for r in rooms:
             r.condition = "sealed"
         rng.choice(rooms[2:]).condition = "breached"
