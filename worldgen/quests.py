@@ -60,7 +60,7 @@ from .play.travel import TravelError, plan_route
 from .play.waystones import _dry
 from .rpg.combat import Encounter
 from .rpg.items import ITEM_BY_KEY, TROPHY_OF
-from .rpg.loot import hand_out, random_item, stack_name
+from .rpg.loot import hand_out, handed_text, random_item, stack_name
 from .rpg.monsters import MonsterTemplate
 from .rpg.rules import xp_share
 from .stages.danger import HEADS, dry_land, heads_of, landmass
@@ -779,7 +779,7 @@ class QuestBook:
             m.gold += q.gold // len(alive) + (i < q.gold % len(alive))
         item = ITEM_BY_KEY.get(q.item[0]) if q.item else None        # None: gone from the catalogue since
         if item is not None:
-            log.append(f"{hand_out(alive, item, q.item[1]).name} takes the {item.name}.")
+            log.append(handed_text(item, hand_out(alive, item, q.item[1])))
         self.open.remove(q)
         self.finished += 1
         self._tell(q, "paid")

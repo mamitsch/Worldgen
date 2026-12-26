@@ -24,11 +24,12 @@ from collections import Counter
 from dataclasses import dataclass, field
 
 from ..core import py_rng
+from ..data.behavior import LETS_GO
 from . import rules as R
 from .actor import Actor, AttackProfile, Condition
 from .items import ITEM_BY_KEY, Item
 from .legends import FULL_FORCE, MERCY_SHARE, STAY_HIDDEN
-from .loot import hand_out, roll_loot, stack_name
+from .loot import hand_out, handed_text, roll_loot, stack_name
 from .magic import Event, apply_damage, cast, grievous_wound, inflict, item_effect, item_power, kill, \
     play_chance, read_chance, wear_out
 from .monsters import Monster, MonsterTemplate
@@ -156,7 +157,7 @@ class Result:
     gold: int = 0                   # coins found on the fallen, already shared out among the living
     events: list = field(default_factory=list)
     level_ups: dict = field(default_factory=dict)
-    loot: list = field(default_factory=list)   # (Item, count, receiver) found on the fallen, already handed out
+    loot: list = field(default_factory=list)   # (Item, count, receiver) found on the fallen, already handed out; receiver None: no room
     shares: dict = field(default_factory=dict)  # member uid -> experience; ``xp_each`` is their mean, see ``rules.xp_share``
 
     @property
@@ -190,7 +191,10 @@ class Encounter:
         self.result: Result | None = None
         self._ev: list[Event] = []
         self._riposted: set[int] = set()    # who has struck back this round
-        self.flee_bonus = 0                             # percent on the party's chance to get away
+        self.foes_stay = False              # they do not leave their place, so nobody follows a party that runs
+        self.flee_tries = 0                 # failed attempts to run away so far
+        self._fled_round = 0
+        self._runners = 0                   # how many run this round
         self._commands_given: Counter = Counter()       # (leader uid, command) -> times
         self._rallied: dict[Actor, set] = {}            # leader -> {(follower, condition)} it gave
         self._volleyed: set[int] = set()    # whose second shot has flown this round
@@ -281,6 +285,8 @@ class Encounter:
             "dispel": "dispel" in actor.abilities,
             "berserk": "berserk" in actor.abilities,
             "flee": self.side_of(actor) is self.party,
+            "flee_chance": self.flee_chance(),
+            "pursuers": sorted({t.template.name for t in self.pursuers()}),
             "enemy_groups": [[{"name": t.name, "hp": t.hp, "hp_max": t.max_hp, "conditions": sorted(t.conditions)}
                               for t in g if t.in_fight] for g in groups],
         }
@@ -323,6 +329,7 @@ class Encounter:
                     more = Attack()                                  # one command a round
                 if not isinstance(more, Defend):
                     plan.append((actor.initiative(self.rng, self.rules), self.rng.random(), actor, more))
+        self._runners = sum(isinstance(p[3], Flee) and p[2] in self.members for p in plan)
         plan.sort(key=lambda t: (-t[0], t[1]))
         for _, _, actor, action in plan:
             if self.winner or self._decided():
@@ -389,9 +396,9 @@ class Encounter:
                     m.gold += gold // len(alive) + (i < gold % len(alive))
                 self._say("loot", text=f"The party finds {gold} gold.", amount=gold)
             for it, n in drop.items if alive else ():
-                who = hand_out(alive, it, n)
-                found.append((it, n, who))
-                self._say("loot", None, who, n, f"{who.name} picks up {stack_name(it, n)}.", it.key)
+                for who, part in hand_out(alive, it, n):
+                    found.append((it, part, who))
+                    self._say("loot", None, who, part, handed_text(it, [(who, part)], "picks up"), it.key)
             if self.award_xp:
                 for m in alive:
                     got = m.gain_xp(shares[m.uid], self.rng)
@@ -565,7 +572,8 @@ class Encounter:
         v = 100 - rules.penetrate_per_ac * self._armour(actor, target) + R.MODE_STEP * step + actor.dao_mod("pierce")
         return int(clamp(v, rules.penetrate_min, 100))
 
-    def _attack(self, actor: Actor, action: Attack, friendly_fire: bool = False) -> None:
+    def _attack(self, actor: Actor, action: Attack, friendly_fire: bool = False, free: bool = False) -> None:
+        """``free``: the blow at a party that failed to run away. It is aimed at one of them, never a breath at all."""
         rng, rules = self.rng, self.rules
         profiles = actor.attack_profiles(rules)
         if not profiles:
@@ -573,6 +581,8 @@ class Encounter:
         if not actor.is_character:
             # a monster uses one of its attack forms per round
             usable = [p for p in profiles if friendly_fire or self.reachable(actor, p.reach)]
+            if free:
+                usable = [p for p in usable if not p.area] or usable
             if not usable:
                 return self._say("wait", actor, text=f"{actor.name} cannot reach anyone.")
             profiles = [rng.choice(usable)]
@@ -987,18 +997,53 @@ class Encounter:
         if self.side_of(actor) is not self.party:
             actor.fled = True
             return self._say("flee", actor, text=f"{actor.name} runs away.")
-        mine = [a.attr("spd") for a in self.party.standing if a.can_act] or [0]
-        theirs = [a.attr("spd") for a in self.monsters.standing if a.can_act] or [0]
-        ghost = any(a.branch("ninjutsu") == "ghost" for a in self.party.standing if a.can_act)
-        chance = clamp(self.rules.flee_base + self.flee_bonus + 20 * ghost + 4 * (sum(mine) / len(mine) - sum(theirs) / len(theirs)), 5, 95)
-        if not any(a.can_act for a in self.monsters.standing):
-            chance = 100
+        if self._fled_round == self.round_no:
+            return                                      # the party runs together: one try a round
+        self._fled_round = self.round_no
+        chance = self.flee_chance(self._runners)
+        chasers = self.pursuers()
         if self.rng.randint(1, 100) <= chance:
             self.winner = "fled"
             self._say("flee", actor, text="The party escapes.")
             self._finish()
         else:
-            self._say("lost", actor, text=f"{actor.name} finds no way out.")
+            self.flee_tries += 1
+            who = max(chasers or self._able_foes(), key=lambda t: t.attr("spd"))
+            self._say("lost", actor, text=f"The party runs, but {who.name} {'keeps up' if chasers else 'bars the way'}.",
+                      detail="chased")
+            if not (self.ambushed and self.round_no == 1):
+                self._attack(who, Attack(), free=True)
+
+    def _able_foes(self) -> list[Actor]:
+        return [t for t in self.monsters.standing if t.can_act]
+
+    def pursuers(self) -> list[Actor]:
+        """The foes who would go after the party if it ran now: the most persistent of those who can act.
+        Empty when all of them let go, or when the party can leave their lair (``foes_stay``)."""
+        able = [t for t in self._able_foes() if isinstance(t, Monster) and not t.summoned]
+        worst = max((t.template.pursues for t in able), default=LETS_GO)
+        return [] if self.foes_stay or worst == LETS_GO else [t for t in able if t.template.pursues == worst]
+
+    def flee_chance(self, runners: int | None = None) -> int:
+        """Percent chance that the party gets away this round if ``runners`` of it run (None: everyone who can).
+        Foes that let go are easily left behind. For the others speed, level and numbers count, and every
+        failed try brings the party closer to safety. It also costs a free attack by the foe that keeps up."""
+        r = self.rules
+        if not self._able_foes():
+            return 100
+        able = [m for m in self.party.standing if m.can_act and not m.summoned]
+        chasers = self.pursuers()
+        chance = r.flee_chance[chasers[0].template.pursues if chasers else LETS_GO] + r.flee_again * self.flee_tries
+        if chasers and able:
+            def mean(actors, value):
+                return sum(map(value, actors)) / len(actors)
+            chance += r.flee_speed * (mean(able, lambda a: a.attr("spd")) - mean(chasers, lambda a: a.attr("spd")))
+            chance += r.flee_level * min(0, self.party_level - mean(chasers, lambda a: a.level))
+            chance -= r.flee_outnumbered * max(0, len(chasers) - len(self.members))
+        chance += 20 * any(a.branch("ninjutsu") == "ghost" for a in able)
+        if runners is not None:
+            chance -= r.flee_rearguard * max(0, len(able) - runners)
+        return round(clamp(chance, 5, 95))
 
     # ----------------------------------------------------------- end of round
     def _end_of_round(self) -> None:

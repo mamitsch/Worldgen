@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 
 from ..core import py_rng
 from ..words import a as an
+from . import bags
 from . import rules as R
 from .actor import Actor, AttackProfile
 from .branches import BRANCH_BY_KEY, Branch, branches_of
@@ -123,6 +124,7 @@ class Character(Actor):
         self.sp: dict[str, list[int]] = {r: [0, 0] for r in REALMS}
         self.equipment: dict[str, Item | None] = {s: None for s in SLOTS}
         self.inventory: list[Item] = []
+        self.left: dict[str, int] = {}          # finds that nobody had room for, until the game puts them on the ground
         self.ammo: dict[str, int] = {}          # stackables by item key: ammunition and thrown weapons
         self.loaded: str | None = None          # key of the ammunition to shoot; None: whatever fits
         self.gold = 0
@@ -175,9 +177,23 @@ class Character(Actor):
     # ------------------------------------------------------------------ armour
     @property
     def load(self) -> float:
-        worn = sum(i.weight for i in self.equipment.values() if i and not i.stackable)
+        """Weight that is felt: what lies in a spatial bag does not count."""
         stacks = sum(ITEM_BY_KEY[k].weight * n for k, n in self.ammo.items())
-        return worn + sum(i.weight for i in self.inventory) + stacks
+        light = bags.space(self).light if any(i.kind == "bag" for i in self.inventory) else 0.0
+        return self.worn_weight + sum(i.weight for i in self.inventory) + stacks - light
+
+    @property
+    def worn_weight(self) -> float:
+        return sum(i.weight for i in self.equipment.values() if i and not i.stackable)
+
+    @property
+    def space(self) -> "bags.Space":
+        """Slots of the pack and its bags, used and in all."""
+        return bags.space(self)
+
+    def room_for(self, it: "Item | str") -> int:
+        """How many more pieces of a thing this character can take, by slots and by weight."""
+        return bags.room_for(self, get_item(it) if isinstance(it, str) else it)
 
     @property
     def carrying_capacity(self) -> float:
@@ -926,7 +942,8 @@ class Character(Actor):
         return [it for it in self.equipment.values() if it is not None and it.cursed]
 
     def give(self, it: "Item | str", count: int = 1) -> Item:
-        """Put ``count`` pieces into the pack. Ammunition and thrown weapons add to their stack."""
+        """Put ``count`` pieces into the pack. Ammunition and thrown weapons add to their stack.
+        Whether they fit is for the caller to ask first (``room_for``)."""
         it = get_item(it) if isinstance(it, str) else it
         if count < 1:
             raise ValueError("count must be at least 1")
@@ -970,6 +987,11 @@ class Character(Actor):
     def stacks(self) -> list[tuple[Item, int]]:
         """Ammunition and thrown weapons carried, with their counts."""
         return [(ITEM_BY_KEY[k], n) for k, n in self.ammo.items() if n > 0]
+
+    def _space_row(self) -> dict:
+        s = self.space
+        return {"used": s.used, "slots": s.slots, "bags": [b.key for b in bags.worn(self)], "bags_most": bags.BAGS_WORN,
+                "special": [{"sort": k, "name": bags.SORTS[k], "used": n, "slots": of} for k, n, of in s.special]}
 
     def _item_row(self, it: Item, slot: str | None, count: int) -> dict:
         return {"key": it.key, "name": it.name, "kind": it.kind, "slot": slot or it.slot, "weight": it.weight,
@@ -1033,7 +1055,7 @@ class Character(Actor):
             "xp": self.xp, "xp_next": self.xp_next,
             "hp": self.hp, "hp_max": self.max_hp, "stamina": self.stamina, "stamina_max": self.max_stamina,
             "armor_class": self.armor_class(), "gold": self.gold, "miss_chance": self.miss_chance,
-            "load": round(self.load, 1), "carrying_capacity": self.carrying_capacity,
+            "load": round(self.load, 1), "carrying_capacity": self.carrying_capacity, "space": self._space_row(),
             "attributes": dict(self.attributes),
             "resist": {r: self.resist(r) for r in REALMS},
             "spell_points": {r: list(v) for r, v in self.sp.items()},

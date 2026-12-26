@@ -29,7 +29,7 @@ from ..play.gather import NODE_DAYS, NODE_KINDS, nodes, work_node
 from ..play.rest import camp as _camp
 from ..rpg import rules as R
 from ..rpg.combat import Encounter
-from ..rpg.loot import Loot, hand_out, stack_name, treasure_chest
+from ..rpg.loot import Loot, hand_out, handed_text, stack_name, treasure_chest
 from ..rpg.monsters import SIZE_MIGHT, SIZES, MonsterTemplate
 from ..rpg.magic import cast_outside_combat, use_item_outside_combat
 from ..rpg.rules import Dice, clamp
@@ -52,7 +52,6 @@ BOSS_HP, TITAN_HP = 1.5, 2.5      # times the hit points of a unique monster
 TITAN_ACTIONS = (0, 8)            # a titan acts twice a round, and a third time from the later level
 TITAN_AIM = 1.5                   # percent per level that its blows hit more often: armour alone does not stop it
 TITAN_RESOLVE, LEADER_RESOLVE = 60, 25      # percent per round to throw off sleep, paralysis and fear
-BOSS_RETREAT = 25                 # percent added to the chance to run: a boss does not leave its hall
 REFILL_HOURS = 1                  # so many hours per danger tier of the land after its monsters were slain a room has new ones
 BOSS_RETURN_DAYS = 7              # a boss is back after this many days per danger tier of its land, for those who have not beaten it
 CONTENTS = 3                      # raise it when a seed fills its floors differently, see ``Delve._restock``
@@ -632,7 +631,7 @@ class Delve:
         groups = spawn_pack(pack, self.rng, len(self.alive), share, len(self.members))
         self.fight = Encounter(self.party, groups, rng=random.Random(self.rng.getrandbits(48)),
                                dark=pack.kind != BOSS)          # a boss's hall is lit
-        self.fight.flee_bonus = BOSS_RETREAT * (pack.kind == BOSS)
+        self.fight.foes_stay = pack.kind == BOSS                # a boss does not leave its hall
         self.fight_pack = pack
         count = sum(len(g) for g in groups)
         if pack.kind == BOSS:
@@ -970,11 +969,11 @@ class Delve:
         alive = self.alive
         for i, m in enumerate(alive):
             m.gold += loot.gold // len(alive) + (i < loot.gold % len(alive))
-        got = [(it, n, hand_out(alive, it, n)) for it, n in loot.items]
+        got = [(it, part, m) for it, n in loot.items for m, part in hand_out(alive, it, n)]
         notes.append(Note("loot", f"In the chest: {loot.describe()}.",
-                          {"gold": loot.gold, "items": [(it.key, n, m.name) for it, n, m in got]}))
+                          {"gold": loot.gold, "items": [(it.key, n, m.name if m is not None else None) for it, n, m in got]}))
         for it, n, m in got:
-            notes.append(Note("item", f"{m.name} takes {stack_name(it, n)}.", {"item": it.key, "count": n, "who": m.name}))
+            notes.append(Note("item", handed_text(it, [(m, n)]), {"item": it.key, "count": n, "who": m.name if m is not None else None}))
         return notes
 
     # ----------------------------------------------------------------- magic

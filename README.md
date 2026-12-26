@@ -437,7 +437,7 @@ book.to_dict(); book.load(data, party)      # Spielstand
   - *Kriegsherr:* zwei Stufen darüber, hinter Wachen und einem oder zwei Unterbossen mit eigenem Namen.
   - *Königin:* zwei Stufen darüber, hinter einem Schwarm niedrigerer Stufe, den sie bis zu dreimal nachruft.
 - **Vor der Halle.** Vor der Halle eines lebenden Bosses hält die Gruppe einmal an und erfährt die empfohlene Stufe (`boss_door`); erst der
-  nächste Schritt weckt ihn. Weglaufen gelingt gegen Bosse leichter als sonst (`BOSS_RETREAT`), denn sie verlassen ihre Halle nicht.
+  nächste Schritt weckt ihn. Einem Boss entkommt man leicht (`Encounter.foes_stay`), denn er verlässt seine Halle nicht.
 - **Alte Spielstände.** Füllt eine neue Version die Ebenen anders, wird `CONTENTS` in `delve.py` erhöht. Ältere Spielstände behalten dann Karte
   und besiegte Bosse, Monster, Truhen, Brunnen und Fallen beginnen neu.
 - **Befehle.** Königinnen und die meisten Kriegsherren stärken ihr Gefolge (`rpg/rally.py`): Raserei, Tempo, Deckung, Heilung, Nachschub.
@@ -838,6 +838,17 @@ kosten die Hälfte, und ein Zauber übt doppelt (`Rules.family_price`, `lessons_
 Familien verteilen. `gain_xp` bringt keine Übung;
 `Character.rise_to(stufe)` macht eine Figur mit der üblichen Übung erfahren.
 
+**Weglaufen.** Die Gruppe läuft gemeinsam: ein Versuch je Runde, nicht einer je Figur (`Encounter.flee_chance`). Ob die Gegner
+nachsetzen, hängt von der Art ab (`pursuit_of` in `data/behavior.py`, abgeleitet aus `chase`): Schleime, Konstrukte, Elementare
+und Pflanzenfresser lassen ziehen (90 %), die meisten Monster, Untote und Raubtiere folgen (50 %), Wölfe, Gesetzlose, Dämonen und
+Drachen jagen (30 %). In gemischten Rudeln zählt der hartnäckigste Gegner, der noch handeln kann; wer die Wölfe einschläfert,
+entkommt dem Schleim leicht. Bei Verfolgern zählen Tempo, höhere Stufe und Überzahl. Wer weiterkämpft, statt zu laufen, senkt die
+Chance. Misslingt der Versuch, bekommt der schnellste Verfolger sofort einen freien Angriff; danach kann die Gruppe es wieder
+versuchen, jedes Mal mit 10 % mehr. Die Zahlen stehen in `Rules` (`flee_*`). Gemessen mit sechs Figuren in Startausrüstung, 120
+Kämpfe je Fall: Wer gegen gleich starke oder drei Stufen stärkere Gegner sofort läuft, entkommt immer. Gegen Jäger sechs
+Stufen über der Gruppe wird sie ausgelöscht, wenn sie erst nach zwei Gefallenen läuft, in 18 bis 47 % der Kämpfe (vorher 1 bis 9 %),
+bei sofortiger Flucht in 3 bis 17 %.
+
 **Verstecken und tödlicher Treffer.** Ninjutsu ist eine Leiter: Basic versteckt sich vor dem Kampf nur im
 Dunkeln (Nacht oder Dungeon, nicht gegen Humanoide und Gesetzlose mit Licht, nicht in Bosshallen), Expert vor jedem
 Kampf, Master im Kampf, Grandmaster schlägt zu und verschwindet in einem Zug. Der Ninja beginnt bei der dritten
@@ -935,6 +946,34 @@ treasure_chest(6, rng); random_item(4, rng, kinds=("potion",))
 - **Rüstung:** Mehr als 50 Punkte (10 minus Rüstungsklasse) zählen nur noch halb (`Rules.armour_full`).
 - Noch offen: Gegenstände sind immer erkannt (kein Identify), Fallen und Schlösser an Truhen fehlen. Preise,
   Werte und Beutechancen sind eigene Zahlen im Stil von Wizardry VII, die Namen Platzhalter wie sonst auch.
+
+## Packs, Platz und Raumtaschen
+
+`worldgen/rpg/bags.py`, `worldgen/play/piles.py`. Jede Figur trägt höchstens so viel, wie Platz **und** Gewicht erlauben.
+
+```python
+ch.space                     # Space(used=9, slots=18, special=(("ore", 4, 15),), ...)
+ch.room_for("iron_ore")      # so viele Stücke passen noch
+```
+
+- **Fächer:** Ein Pack hat 12. Getragenes braucht keins, wiegt aber. Kleines stapelt sich: 60 Pfeile, 20 Wurfwaffen, 6 Vorräte,
+  5 Tränke, Bomben, Schriftrollen oder Material, 2 Trophäen je Fach. Zweihänder, Schilde und Beinkleider brauchen 2, Rumpfrüstung 3.
+- **Gewicht:** Über die volle Traglast (9 × Stärke + 4,5 × Vitalität) nimmt niemand etwas auf.
+- **Raumtaschen** geben Fächer, und ihr Inhalt wiegt nichts. Jede Figur nutzt bis zu drei. Taschen für Kräuter, Erz und Edelsteine oder
+  Monsterteile (auch Häute und Essenzen) kosten dasselbe und fassen das 2,5-Fache, aber nur ihre Sorte. Eingeräumt wird von selbst.
+
+| Größe | Fächer | Spezialtasche | Preis in Gold | zu kaufen ab |
+| --- | ---: | ---: | ---: | --- |
+| klein | 6 | 15 | 1.200 | Dorf |
+| mittel | 10 | 25 | 7.500 | Stadt |
+| groß | 16 | 40 | 32.000 | Großstadt |
+| gewaltig | 24 | 60 | 120.000 | Großstadt |
+
+- **Was nicht passt,** bleibt liegen (`Game.piles`), ebenso Abgelegtes: auf derselben Dungeon-Ebene oder Weltkachel, einen Tag lang.
+  „Pick up“ (`,`) nimmt das Wertvollste zuerst.
+- Funde gehen an die Figur, die sie brauchen kann und Platz hat, Material zuerst in eine passende Spezialtasche.
+- Gemessen (Sechsergruppe, alles aufheben): Ohne Taschen bleiben aus drei Dungeon-Ebenen etwa 40 % des Werts liegen, mit drei kleinen
+  Taschen je Figur nichts. Aus sechs Ebenen bleiben 76 %, mit kleinen 31 %, mit mittleren 1 %.
 
 ## Handwerk: Sammeln, Schmieden, Leder, Alchemie, Verzaubern
 

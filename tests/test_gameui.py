@@ -455,6 +455,15 @@ def test_a_fight_ends_and_the_slain_leave_the_map(game):
     assert game.battle is None and not game.busy
 
 
+def test_the_run_button_tells_the_chance_and_who_follows(game):
+    battle = combat.Battle(game.rpg, _foes("wolf", "bubbly_slime"), seed=1)
+    everyone = battle.run_chance()
+    assert "hunted by: wolf" in battle.run_note() and everyone == battle.enc.flee_chance()
+    battle.choose(combat.PARRY)
+    assert battle.run_chance() == max(5, everyone - battle.enc.rules.flee_rearguard)
+    assert "nobody" in combat.Battle(game.rpg, _foes("bubbly_slime"), seed=1).run_note()
+
+
 # --------------------------------------------------------------- window ----
 def test_window_layout_and_drawing(game):
     pygame = pytest.importorskip("pygame")
@@ -992,7 +1001,7 @@ def test_shop_counts_the_gold_of_the_whole_party(game):
         m.gold = 0
     assert not any(r["affordable"] for r in game.shelf())
     row = game.shelf()[0]
-    game.rpg.members[2].gold = 10_000
+    game.rpg.members[2].gold = 200_000
     assert all(r["affordable"] for r in game.shelf())
     game.trade(row["key"])
     assert game.rpg.members[2].name in game.log[-1] and "chips in" in game.log[-1]
@@ -1541,6 +1550,22 @@ def test_a_stair_leads_into_a_shop_below_the_ground():
     assert game.service_at(stair.x, stair.y + 1)[1] == "inn"
     game.move(1, 0)
     assert game.town is not None and game.town_service == "inn"
+
+
+def test_finds_without_room_lie_there_until_picked_up(game, tmp_path):
+    from gameui import save
+    for m in game.rpg.members:
+        m.give("dagger", m.space.free)
+    rpg.hand_out(game.rpg.members, rpg.ITEM_BY_KEY["long_sword"])
+    game.refresh()
+    assert [(it.key, n) for it, n in game.on_ground()] == [("long_sword", 1)]
+    game.pick_up()
+    assert "full" in game.log[-1] and game.on_ground()
+    again = save.load(save.save(game, tmp_path / "pile.json.gz"), game.world)
+    assert again.on_ground() == game.on_ground()
+    game.rpg.members[0].take("dagger", 1)
+    game.pick_up()
+    assert "Long Sword" in game.log[-1] and not game.on_ground()
 
 
 # ---------------------------------------------------- packs and spellbooks ----

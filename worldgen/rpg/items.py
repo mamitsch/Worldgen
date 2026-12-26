@@ -25,12 +25,13 @@ from dataclasses import dataclass
 
 from ..data.reagents import MATERIALS
 from ..data.trophies import build as build_trophies
+from . import bags
 from . import rules as R
 from .monsters import guess_size
 from .rules import Dice
 
 SLOTS = ("weapon", "offhand", "head", "torso", "legs", "hands", "feet", "cloak", "accessory", "accessory2")
-KINDS = ("weapon", "armor", "shield", "ammo", "accessory", "potion", "bomb", "scroll", "wand", "instrument", "trophy", "material", "supply", "misc")
+KINDS = ("weapon", "armor", "shield", "ammo", "accessory", "potion", "bomb", "scroll", "wand", "instrument", "trophy", "material", "supply", "bag", "misc")
 AMMO_FAMILIES = ("arrow", "bolt", "stone", "shot")
 # item level by price, for items that do not state one
 _LEVEL_BY_VALUE = ((40, 1), (100, 2), (200, 3), (350, 4), (600, 6), (1000, 8), (1800, 10), (3500, 12),
@@ -87,6 +88,9 @@ class Item:
     level: int = 0                  # 1..20, made gear up to 50: how deep into the game it belongs; 0 = from the price
     base: str = ""                  # enchanted and made gear: key of the plain piece it was made from
     rune: tuple = ()                # the part of ``mods`` that a rune gives; runes of a kind do not add up when worn
+    # bags
+    slots: int = 0                  # slots a spatial bag adds to the pack, see ``bags``
+    holds: str = ""                 # ... for this sort of things only (a key of ``bags.SORTS``)
 
     def __post_init__(self):
         if self.level <= 0:
@@ -409,6 +413,8 @@ ITEMS += [Item(m.key, m.name, "material", None, m.weight, m.value, level=m.level
 # --- supplies: one portion is what one sleeper needs for a night outside, see ``play/supplies.py``
 ITEMS.append(Item("supplies", "Supplies", "supply", None, 5, 2, bundle=6, level=1,
                   description="food, firewood and salve for one member of the party and one night outside an inn"))
+# --- spatial bags: more room in the pack, for a lot of gold
+ITEMS += bags.catalogue(Item)
 LISTED = {i.key: i for i in ITEMS}
 assert len(LISTED) == len(ITEMS), "duplicate item key"
 
