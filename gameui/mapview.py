@@ -766,15 +766,25 @@ def draw_figure(screen: pygame.Surface, kind: str, colour, cx: int, base: int, h
         eyes(-h * 0.5, h * 0.72, h * 0.07)
 
 
-def draw_stair(screen: pygame.Surface, box: pygame.Rect, down: bool) -> None:
-    """Steps that get darker on the way down, or lighter on the way up."""
-    screen.fill((150, 146, 138), box)
-    inner = box.inflate(-max(2, box.w // 6), -max(2, box.h // 6))
-    n = 4
+def draw_stair(screen: pygame.Surface, box: pygame.Rect, down: bool, way: tuple[int, int] = (0, 1)) -> None:
+    """Steps seen from above, along the ``way`` one walks onto them: down into a dark hole in the floor, or up,
+    lighter from step to step and with an arrow, since the hole in the ceiling can not be seen from there."""
+    n, w, h = 5, box.w, box.h
+    side = max(1, w // 10)
+    screen.fill((58, 54, 52), box)
+    length = h if way[1] else w
     for k in range(n):
-        shade = 110 - 28 * k if down else 90 + 40 * k
-        y0, y1 = inner.y + inner.h * k // n, inner.y + inner.h * (k + 1) // n
-        screen.fill((shade, shade - 4 if shade > 8 else shade, max(0, shade - 12)), (inner.x, y0, inner.w, y1 - y0))
+        a, b = length * k // n, length * (k + 1) // n
+        tone = (150, 112, 74, 36, 8)[k] if down else (104, 126, 148, 172, 196)[k]
+        for start, stop, shade in ((a, b, tone), (a, a + max(1, length // 24), tone * (5 if down else 3) // 4 if k < n - 1 or not down else tone)):
+            if way in ((0, -1), (-1, 0)):
+                start, stop = length - stop, length - start
+            part = (side, start, w - 2 * side, stop - start) if way[1] else (start, side, stop - start, h - 2 * side)
+            screen.fill((min(255, shade), max(0, min(255, shade - 4)), max(0, min(255, shade - 10))), pygame.Rect(part).move(box.topleft))
+    if not down and w >= 12:                                # an arrow: this way goes up
+        (dx, dy), r, (cx, cy) = way, w * 0.26, box.center
+        pygame.draw.polygon(screen, (54, 40, 30), [(cx + dx * r, cy + dy * r), (cx - dx * r * 0.6 - dy * r, cy - dy * r * 0.6 + dx * r),
+                                                   (cx - dx * r * 0.6 + dy * r, cy - dy * r * 0.6 - dx * r)])
 
 
 class DelveView:
@@ -873,7 +883,7 @@ class DelveView:
         for f in v["features"]:
             name = "item/node_" + f["what"] if f["kind"] == "node" else \
                 "thing/" + f["kind"] + ("_open" if f.get("open") else "_dry" if f.get("dry") else "")
-            image, box = art.sprite(name, t), pygame.Rect(ox + f["x"] * t, oy + f["y"] * t, t, t)
+            image, box = art.sprite(name, t) if "way" not in f else None, pygame.Rect(ox + f["x"] * t, oy + f["y"] * t, t, t)
             if image is not None:
                 screen.blit(image, box)
             else:
@@ -896,7 +906,7 @@ class DelveView:
     def _feature(screen: pygame.Surface, f: dict, box: pygame.Rect) -> None:
         t = box.w
         if f["kind"] in ("stair_up", "stair_down"):
-            draw_stair(screen, box, f["kind"] == "stair_down")
+            draw_stair(screen, box, f["kind"] == "stair_down", tuple(f.get("way", (0, 1))))
         elif f["kind"] == "portal":
             pygame.draw.ellipse(screen, (44, 26, 84), box.inflate(-max(2, t // 5), 0))
             pygame.draw.ellipse(screen, (150, 110, 240), box.inflate(-max(2, t // 5), 0), max(1, t // 8))

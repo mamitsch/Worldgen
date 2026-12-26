@@ -14,6 +14,7 @@ from gameui import save
 from gameui.app import App
 from gameui.crawl import FACES, LOOKS, fabric, look_of
 from gameui.game import Game
+from gameui.mapview import draw_stair
 
 
 @pytest.fixture(scope="module")
@@ -117,16 +118,73 @@ def test_n_hides_the_small_plan_and_the_choice_is_kept(app, world):
     assert np.array_equal(_pixels(app), with_plan)
 
 
-def test_a_stair_up_rises_to_the_ceiling(app):
-    floor = app.game.delve.floor
-    x, y = floor.up
-    i = next(i for i, (dx, dy) in enumerate(FACES) if floor.tile(x - dx, y - dy) == ".")
-    _stand(app, x - FACES[i][0], y - FACES[i][1], i)
-    view, size = app.game.delve.view(), app.map_area().size
-    seen = pygame.surfarray.array3d(app.crawl._paint(size, view, "crypt")).astype(int)
-    bare = pygame.surfarray.array3d(app.crawl._paint(size, {**view, "features": []}, "crypt"))
-    rows = np.flatnonzero(np.abs(seen - bare).sum(2).any(0))
-    assert rows[0] < seen.shape[1] * 0.4 and rows[-1] > seen.shape[1] * 0.6
+def _niche(app, kind):
+    """A room with a stair in a niche of its north wall, all of it known; returns the tile of the stair."""
+    d = app.game.delve
+    f, n = d.floor, d.floor.size
+    rows = [["#"] * n for _ in range(n)]
+    for y in range(6, 13):
+        rows[y][5:14] = "." * 9
+    rows[5][9] = "."
+    f.grid = rows if isinstance(f.grid[0], list) else ["".join(r) for r in rows]
+    f.up, f.down = ((9, 5), (1, 1)) if kind == "stair_up" else ((1, 1), (9, 5))
+    for what in (f.chests, f.fountains, f.traps):
+        what.clear()
+    d.here.seen.update((x, y) for x in range(n) for y in range(n))
+    return 9, 5
+
+
+@pytest.mark.parametrize("kind", ["stair_up", "stair_down"])
+def test_a_stair_leads_through_the_ceiling_or_the_floor(app, kind):
+    x, y = _niche(app, kind)
+    d, size = app.game.delve, app.map_area().size
+    stair = next(f for f in d.view()["features"] if f["kind"] == kind)
+    assert stair["way"] == (0, -1)                         # from the room into the niche
+    for back, facing in ((0, 0), (1, 0), (2, 0), (0, 2), (0, 1)):
+        _stand(app, x, y + back, facing)
+        view = d.view()
+        seen = pygame.surfarray.array3d(app.crawl._paint(size, view, "crypt")).astype(int)
+        bare = pygame.surfarray.array3d(app.crawl._paint(size, {**view, "features": [f for f in view["features"] if f["kind"] != kind]}, "crypt"))
+        rows = np.flatnonzero((np.abs(seen - bare).sum(2) > 24).sum(0) > 20)
+        assert len(rows), (back, facing)
+        if facing:                                         # turned away the party still sees the edge of the opening
+            assert rows[-1] < size[1] * 0.4 if kind == "stair_up" else True
+        elif kind == "stair_up":                           # from the floor to above the edge of the ceiling
+            assert rows[0] < size[1] * 0.32 and rows[-1] > size[1] * 0.65
+        else:                                              # an opening in the floor, and the way on in the wall behind it
+            assert rows[-1] > size[1] * 0.65 and (seen[size[0] // 2, size[1] // 2:].sum(1) < 30).sum() > 60 / (1 + back)
+
+
+def test_a_free_standing_stair_is_solid_from_behind_and_hides_what_is_behind_it(app):
+    _niche(app, "stair_up")
+    d, size = app.game.delve, app.map_area().size
+    d.floor.up = (9, 9)
+    view, chest = d.view(), {"kind": "chest", "x": 9, "y": 10, "open": False}
+    assert next(f for f in view["features"] if f["kind"] == "stair_up")["way"] == (0, -1)
+    _stand(app, 9, 7, 2)                                   # north of it, looking at its back
+    view = d.view()
+    paint = lambda *more: pygame.surfarray.array3d(app.crawl._paint(size, {**view, "features": [*view["features"], *more]}, "crypt"))
+    assert np.array_equal(paint(), paint(chest))
+    _stand(app, 9, 12, 0)                                  # in front of it the chest is in sight
+    view = d.view()
+    assert not np.array_equal(paint(), paint(chest))
+
+
+def test_a_party_that_arrives_looks_into_the_room(app):
+    d = app.game.delve
+    d.pos, d.prev = _niche(app, "stair_up"), None
+    app.crawl._seen_at = (d.dungeon.name, d.depth + 1, (3, 3))
+    app.draw()
+    assert app.crawl.facing == 2                           # south, away from the wall of the niche
+
+
+def test_the_plan_shows_which_stair_goes_down():
+    box = pygame.Rect(0, 0, 40, 40)
+    for way, near, far in (((0, -1), (6, 36), (6, 4)), ((1, 0), (3, 6), (36, 6))):
+        for down in (True, False):
+            surf = pygame.Surface(box.size)
+            draw_stair(surf, box, down, way)
+            assert (sum(surf.get_at(near)[:3]) > sum(surf.get_at(far)[:3])) == down
 
 
 def test_clicks_turn_walk_and_use_the_plan(app):
