@@ -583,6 +583,7 @@ class Game:
         self.sim.set_actors([(self.x, self.y, 0)] if self.journey is None else [])
         able = [m for m in self.rpg.members if m.can_act]
         self.sim.party_speed = sum(m.attr("spd") for m in able) / len(able) if able else 1.0
+        self.sim.party_level = self.party_level()
         before = self.clock.minutes
         self.clock.advance(minutes)
         self._by_cell = None

@@ -420,6 +420,7 @@ def test_camp_with_the_life_simulation(world, party):
 def test_ambush_size_follows_cell_level_and_party(world):
     """Start cell: a new party meets a few weak monsters, never a full war band."""
     from worldgen.data import fauna
+    from worldgen.data.behavior import nature_of
     from worldgen.play.rest import pack_budget, wandering_pack
     assert pack_budget(1, 4) < pack_budget(1, 6) < pack_budget(3, 6)
     tiles = [(s.x, s.y) for s in world.sites][:6]
@@ -429,6 +430,9 @@ def test_ambush_size_follows_cell_level_and_party(world):
             levels = [p.level for p in pack]
             assert not pack or len(pack) == 1 or sum(levels) <= pack_budget(1, sleepers)
             assert all(fauna.BY_KEY[p.species].level <= 2 for p in pack)
+    met = [wandering_pack(world, tiles[i % len(tiles)], 6, True, random.Random(i), party_level=30) for i in range(120)]
+    assert any(met) and [] in met                           # far below the party only hunters still come
+    assert {nature_of(p[0].species) for p in met if p} == {"hunter"}
     big = max(len(wandering_pack(world, tiles[i % len(tiles)], 6, True, random.Random(i))) for i in range(60))
     small = max(len(wandering_pack(world, tiles[i % len(tiles)], 1, True, random.Random(i))) for i in range(60))
     assert small <= 3 and big >= small
