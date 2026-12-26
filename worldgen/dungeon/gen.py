@@ -39,7 +39,7 @@ TITAN_FADES_FROM, TITAN_FADE = 17, 0.008        # its level alone outgrows a par
 LIEUTENANT_LEVELS, GUARD_LEVELS = 2, 1  # levels of the followers against the tier, one less down to EARLY
 BOSS_READY = 2                          # levels above its floor at which a party is ready for a boss
 EARLY = 8                               # up to this tier parties have few answers: bosses are gentler
-BOSS_EDGE = ((9, 1.0), (14, 1.25), (32, 1.25), (47, 1.0))
+BOSS_EDGE = ((9, 1.0), (14, 1.12), (32, 1.12), (47, 1.0))
 # ^ (tier, factor on the strength of a boss): in between, a party with the gear of its level has answers to everything.
 #   Below, some still wear what they started with; the last bosses of the world are hard enough without
 EARLY_MIGHT = 0.8                       # share of a boss's strength at tier 1, rising to all of it
