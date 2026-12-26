@@ -163,7 +163,13 @@ class Rules:
     # conditions
     poison_tick: str = "1d3"
     wake_chance: int = 25
-    flee_base: int = 45
+    # running away: one try per round for the whole party, see ``Encounter.flee_chance``
+    flee_chance: tuple = (90, 50, 30)       # percent against foes that let go, follow, hunt
+    flee_speed: int = 4                     # percent per point of speed between the party and its pursuers
+    flee_level: int = 3                     # percent per level between them
+    flee_outnumbered: int = 2               # percent per pursuer beyond the size of the party
+    flee_again: int = 10                    # percent more for every try that failed: the party gains ground
+    flee_rearguard: int = 8                 # percent less for everyone who fights on instead of running
     skill_gain_divisor: int = 6             # chance to learn from use = (100 - skill) / divisor
     study_per_point: int = 3                # a level-up point spent on study raises a skill this much
     worthy_levels: int = 2                  # practice counts against foes at most this many levels below the party's average

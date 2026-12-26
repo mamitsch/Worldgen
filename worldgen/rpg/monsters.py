@@ -14,6 +14,7 @@ from __future__ import annotations
 import random
 from dataclasses import dataclass, field, replace
 
+from ..data.behavior import pursuit_of
 from . import rules as R
 from .actor import Actor, AttackProfile
 from .rules import DEFAULT_RULES, REALMS, Dice, Rules, clamp
@@ -111,6 +112,11 @@ class MonsterTemplate:
     actions: int = 1                     # turns per round; more than one only for bosses
     resolve: int = 0                     # percent chance per round to throw off what holds it (see SHACKLES)
     rally: tuple[str, ...] = ()          # commands it can give its followers, see ``rally``
+    pursuit: int | None = None           # lets go, follows or hunts a party that runs; None: as its species does
+
+    @property
+    def pursues(self) -> int:
+        return self.pursuit if self.pursuit is not None else pursuit_of(self.key, self.kinds[0] if self.kinds else "monster")
 
     # ------------------------------------------------------------------ derive
     @staticmethod

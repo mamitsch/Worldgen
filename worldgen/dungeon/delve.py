@@ -51,7 +51,6 @@ BOSS_HP, TITAN_HP = 1.5, 2.5      # times the hit points of a unique monster
 TITAN_ACTIONS = (0, 8)            # a titan acts twice a round, and a third time from the later level
 TITAN_AIM = 1.5                   # percent per level that its blows hit more often: armour alone does not stop it
 TITAN_RESOLVE, LEADER_RESOLVE = 60, 25      # percent per round to throw off sleep, paralysis and fear
-BOSS_RETREAT = 25                 # percent added to the chance to run: a boss does not leave its hall
 REFILL_HOURS = 1                  # so many hours per danger tier of the land after its monsters were slain a room has new ones
 BOSS_RETURN_DAYS = 7              # a boss is back after this many days per danger tier of its land, for those who have not beaten it
 CONTENTS = 3                      # raise it when a seed fills its floors differently, see ``Delve._restock``
@@ -631,7 +630,7 @@ class Delve:
         groups = spawn_pack(pack, self.rng, len(self.alive), share, len(self.members))
         self.fight = Encounter(self.party, groups, rng=random.Random(self.rng.getrandbits(48)),
                                dark=pack.kind != BOSS)          # a boss's hall is lit
-        self.fight.flee_bonus = BOSS_RETREAT * (pack.kind == BOSS)
+        self.fight.foes_stay = pack.kind == BOSS                # a boss does not leave its hall
         self.fight_pack = pack
         count = sum(len(g) for g in groups)
         if pack.kind == BOSS:
