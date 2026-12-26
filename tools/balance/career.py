@@ -86,6 +86,7 @@ class Career:
         self.log: dict[int, Counter] = defaultdict(Counter)
         self.snaps: dict[int, bytes] = {}
         self.fights = self.outings = 0
+        self.bosses: Counter = Counter()                    # (ten levels, won) -> fights with a boss at the end of three floors
         self.rested = 0                                     # spell points of the party after a good rest
         self.reached: dict[str, int] = {}                   # size of bag -> level at which everybody has three
         supplies.outfit(self.party)
@@ -134,9 +135,14 @@ class Career:
         level = self.level
         wild = level <= 3 or level <= LAND_UNTIL and self.rng.random() < LAND_SHARE
         for foes, chest in self.land(level) if wild else self.dungeon(level):
+            boss = getattr(foes, "kind", "") == "boss"
+            if boss:                                                    # the game stops the party at the door: it sleeps first
+                self.recover(ready=0.9)
             if not isinstance(foes, list):
                 foes = spawn_pack(foes, self.rng, sum(m.alive for m in self.P), members=len(self.P))
-            if not self.fight(foes, chest):
+            stood = self.fight(foes, chest)
+            self.bosses[(level - 1) // 10, stood] += boss
+            if not stood:
                 return
             if sum(not m.alive for m in self.P) >= 2 or not self.recover() or self.level >= self.top:
                 break
@@ -216,8 +222,8 @@ class Career:
                 L["left"] += x.value * k
             L["left"] += it.value * n
 
-    def recover(self) -> bool:
-        """Heal by spell, then camp. False when the party has to go home."""
+    def recover(self, ready: float = 0.65) -> bool:
+        """Heal by spell, then camp until ``ready`` of the hit points are there. False when the party has to go home."""
         alive = [m for m in self.P if m.alive]
         share = lambda: sum(m.hp for m in alive) / sum(m.max_hp for m in alive)          # noqa: E731
         points = lambda: sum(m.spell_points(r) for m in alive if m.spells for r in rpg.REALMS)        # noqa: E731
@@ -231,9 +237,9 @@ class Career:
                     cast_outside_combat(m, s, 1, target=hurt, party=self.party)
                     if hurt.hp <= was:
                         break
-        tired = self.rested and points() < 0.25 * self.rested
+        tired = self.rested and points() < (0.75 if ready > 0.65 else 0.25) * self.rested
         for _ in range(6):
-            if share() >= 0.65 and not tired:
+            if share() >= ready and not tired:
                 return True
             if supplies.nights(self.party) < 1:
                 return False
@@ -398,10 +404,11 @@ class Career:
                 have += bundle_of(it)
         want = NIGHTS * len(self.P) - supplies.portions(self.party)
         price = self.town.shops["general"].price(supplies.STAPLE, self.P[0], party=self.party)
-        for _ in range(max(0, want)):
-            if supplies.room(self.party) < 1 or not self.pay("supplies", price):
+        bundle = bundle_of(ITEM_BY_KEY[supplies.STAPLE])                 # what the price is for
+        for _ in range(-(-want // bundle) if want > 0 else 0):
+            if supplies.room(self.party) < bundle or not self.pay("supplies", price):
                 break
-            supplies.stow(self.party, ITEM_BY_KEY[supplies.STAPLE], 1)
+            supplies.stow(self.party, ITEM_BY_KEY[supplies.STAPLE], bundle)
 
     def offers(self, tier: int):
         """(member, slot, item) of the best catalogue piece for every slot that would be better than what is worn."""
@@ -531,6 +538,8 @@ class Career:
                       + " ".join(f"{c[k]:8}" for k in INCOME) + " | " + " ".join(f"{c[k]:8}" for k in SPENDING)
                       + f" | {c['gold']:8} {100 * c['left'] / max(1, c['found']):5.0f}  {c['over']:6}")
         print("bags for everybody at level", self.reached)
+        print("bosses beaten: " + ", ".join(f"level {10 * b + 1}-{10 * b + 10} {self.bosses[b, True]} of {self.bosses[b, True] + self.bosses[b, False]}"
+                                            for b in range(5) if self.bosses[b, True] + self.bosses[b, False]))
         for lo in range(1, 50, 10):
             band = sum((c for l, c in self.log.items() if lo <= l < lo + 10), Counter())
             earned = sum(band[k] for k in INCOME) or 1
