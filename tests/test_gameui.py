@@ -1544,6 +1544,7 @@ def test_a_stair_leads_into_a_shop_below_the_ground():
 
 
 def test_finds_without_room_lie_there_until_picked_up(game, tmp_path):
+    from gameui import save
     for m in game.rpg.members:
         m.give("dagger", m.space.free)
     rpg.hand_out(game.rpg.members, rpg.ITEM_BY_KEY["long_sword"])
