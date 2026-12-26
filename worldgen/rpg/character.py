@@ -1206,8 +1206,39 @@ class Party:
     def __init__(self, members: list[Character] | None = None, rules: Rules = DEFAULT_RULES):
         self.rules = rules
         self.members: list[Character] = []
+        self.made: dict[str, list[float]] = {}      # item key -> what each piece the party made itself is worth to a shop
         for m in members or []:
             self.add(m)
+
+    def pieces(self, key: str) -> int:
+        """How many of an item the party has, worn ones included."""
+        return sum(m.ammo.get(key, 0) + sum(i.key == key for i in m.inventory)
+                   + sum(i is not None and i.key == key and not i.stackable for i in m.equipment.values()) for m in self.members)
+
+    def made_worth(self, key: str) -> list[float]:
+        """The worth of every self-made piece of an item the party has at hand, the lowest first."""
+        return sorted(self.made.get(key, ()))[:self.pieces(key)] if key in self.made else []
+
+    def prune_made(self, elsewhere: dict | None = None) -> None:
+        """Forget self-made pieces that are used up. ``elsewhere``: item key -> pieces the party has left lying
+        and may still pick up; those stay self-made."""
+        for key in list(self.made):
+            kept = sorted(self.made[key])[:self.pieces(key) + sum(m.left.get(key, 0) for m in self.members)
+                                            + (elsewhere or {}).get(key, 0)]
+            if kept:
+                self.made[key] = kept
+            else:
+                del self.made[key]
+
+    def note_made(self, key: str, worth: float, n: int = 1) -> None:
+        """``n`` pieces were just made; call it once they are in the packs."""
+        self.made[key] = sorted(self.made.get(key, []) + [worth] * n)
+
+    def forget_made(self, key: str, n: int = 1) -> None:
+        """``n`` pieces leave the party; self-made ones go first."""
+        left = sorted(self.made.pop(key, ()))[n:]
+        if left:
+            self.made[key] = left
 
     def add(self, ch: Character) -> None:
         if len(self.members) >= self.rules.party_size:
