@@ -104,3 +104,22 @@ def behavior_of(species: str) -> Behavior:
     if species in NOCTURNAL:
         b = replace(b, active=NIGHT)
     return b
+
+
+# What a creature does when the party runs from a fight, see ``Encounter.flee_chance`` in ``worldgen/rpg/combat.py``.
+LETS_GO, FOLLOWS, HUNTS = 0, 1, 2
+# they run their prey down together, or are built for the chase, whatever their ``chase`` says
+_COURSERS = frozenset("wolf giant_wolf ice_wolf killer_wolf goblin_wolf_rider werewolf hyena dingo cheetah brass_hound".split())
+assert all(k in A.BY_KEY for k in _COURSERS), [k for k in _COURSERS if k not in A.BY_KEY]
+
+
+def pursuit_of(species: str, kind: str = "monster") -> int:
+    """Whether a creature goes after a party that runs away. It follows from how far it strays after prey (``chase``):
+    slimes, constructs, elementals and grazers let go, most monsters and predators follow, outlaws, demons,
+    dragons and packs of wolves hunt. ``kind`` is for creatures that are not in the fauna."""
+    if species in _COURSERS:
+        return HUNTS
+    b = behavior_of(species) if species in A.BY_KEY else KINDS.get(kind, KINDS["monster"])
+    if b.temper == NEUTRAL and b.diet == HUNTER:
+        return FOLLOWS                                 # a predator does not come for the party, but prey that runs is prey
+    return HUNTS if b.chase >= 16 else FOLLOWS if b.chase >= 8 else LETS_GO
