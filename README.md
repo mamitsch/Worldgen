@@ -177,6 +177,14 @@ dunkeln die Karte ab. `Camp` (Taste `R`) schlägt ein Lager auf (`play.camp`); w
 Kampf. In einer Kachel mit Siedlung öffnet `Town` (Taste `N`) die Stadt statt der Karte: Gasthaus mit
 Zimmern und die Läden mit Kaufen und Verkaufen für die gewählte Figur.
 
+**Rucksack und Zauberbuch.** Beide Listen rollen mit dem Mausrad und mit Umschalt+Pfeiltasten; im Kampf, in der Stadt und
+unterwegs genügen die Pfeile allein. Der Rucksack ist nach Arten gruppiert, die Beschreibung steht fest darunter. Jede Figur
+behält ihre eigene Wahl von Zauber und Gegenstand. `Give to` (Umschalt+G) übergibt etwas an eine andere Figur, `Drop`
+(Umschalt+D) lässt es endgültig zurück; beides fragt nach Menge und Ziel, geht überall außer im Kampf, und Verfluchtes
+bleibt am Körper. Auch die Rucksäcke der Gefallenen lassen sich leeren. Alles läuft über `Game.give_to` und `Game.drop`,
+die Regel ist `rpg.hand_over`. Beim Schmieden und Ledern fragt die Werkbank, für wen das Stück ist (`Game.craft_for`), und
+vor dem Ersetzen einer Rune wird gewarnt.
+
 **Gegenstände, Munition, Beute.** Das Inventar zeigt Stapel mit Stückzahl (Pfeile, Wurfwaffen, Tränke), `E` für
 Getragenes und `L` für die geladene Munition; magische Stücke sind blau, verfluchte rosa. `Use` (Taste `U`)
 legt an oder ab, lädt die gewählte Munition oder benutzt Tränke, Schriftrollen und Stäbe (`rpg.use_item`).
@@ -187,7 +195,9 @@ Befehlen nennt die Munition in der Hand. Nach einem Sieg stehen Erfahrung, Gold 
 **Siedlungen.** Die Karte zeichnet Straßen, Gebäude, Mauern, Felder und Teiche der lebenden Orte
 (`world.structures_in`, nur Ebene 0). Gasthaus (I), Läden (G, W, A, P, F, M) und Tempel (T) tragen
 ein Zeichen auf dem Dach; wer hineinläuft, steht im Gasthaus oder Laden. Die Gruppe beginnt neben dem
-Gasthaus. Auf der Weltkarte richtet sich die Punktgröße nach dem Rang, Höfe und Minen sind kleine Quadrate.
+Gasthaus. Heile Stadt- und Festungsmauern halten auf, hinein geht es durch eines der vier Tore; vor der Mauer
+nennt das Spiel das nächste. Häuser und Ruinen lassen die Gruppe durch. Auch Tiere und Monster gehen nicht über Mauern.
+Auf der Weltkarte richtet sich die Punktgröße nach dem Rang, Höfe und Minen sind kleine Quadrate.
 
 **Neue Zellen.** `play.Frontier` führt Buch über die Zellen: Tritt die Gruppe über den Rand, wird die nächste
 Zelle berechnet und im Protokoll angesagt, mit der Monsterstufe ihres Landes.

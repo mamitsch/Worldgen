@@ -88,8 +88,7 @@ class Game:
         self.forage: dict[str, int] = {}                  # plants gathered, carried by the party as a whole
         self.party: list[Character] = []                  # what the sheets show; rebuilt by refresh()
         self.active = 0                                   # index of the character whose sheet is open
-        self.selected_item = 0
-        self.selected_spell = 0
+        self._picked: dict[tuple, tuple] = {}             # (member, "item" or "spell") -> (what, row): everybody keeps their own choice
         self.mode = "local"                               # "local" or "world" map
         self.clock = GameClock()                          # day 1, 08:00; everything that depends on time hangs on it
         self.piles = Piles(self.clock)                    # what lies on the ground because no pack had room for it
@@ -108,6 +107,7 @@ class Game:
         self.revision = 0                                 # bumped when the ground changes, so views redraw
         self._ground: dict[tuple[int, int], Ground] = {}
         self._structures: dict[tuple[int, int], list] = {}
+        self._rings: dict[int, tuple | None] = {}        # site -> the box of its wall and the gates in it
         self.inside = None                               # the service building the party stands in
         self._new_land()
         self.clock.subscribe(lambda c, m: self.sim.advance(m, night=c.is_night, max_ticks=MAX_SIM_MINUTES))
@@ -206,6 +206,79 @@ class Game:
     def member(self) -> "rpg.Character | None":
         members = self.creation.members if self.creation is not None else self.rpg.members
         return members[self.active] if members else None
+
+    def _choice(self, what: str, rows: list, name) -> int:
+        """Row of the thing the active character has picked: where that thing is now, else the nearest row to where it was."""
+        thing, row = self._picked.get((id(self.member), what), (None, 0))
+        same = next((i for i, r in enumerate(rows) if name(r) == thing), None)
+        if same is None and what == "item" and thing:     # put on or taken off since then
+            same = next((i for i, r in enumerate(rows) if r.key == thing[0]), None)
+        return max(0, min(row, len(rows) - 1)) if same is None else same
+
+    def _choose(self, what: str, rows: list, name, row: int) -> None:
+        if rows:
+            row = max(0, min(row, len(rows) - 1))
+            self._picked[id(self.member), what] = name(rows[row]), row
+
+    @property
+    def selected_item(self) -> int:
+        """Row picked in the pack of the active character."""
+        return self._choice("item", self.character.inventory, lambda it: (it.key, it.equipped, it.name)) if self.party else 0
+
+    @selected_item.setter
+    def selected_item(self, row: int) -> None:
+        self._choose("item", self.character.inventory, lambda it: (it.key, it.equipped, it.name), row)
+
+    @property
+    def selected_spell(self) -> int:
+        """Row picked in the spellbook of the active character."""
+        return self._choice("spell", self.character.spells, lambda s: s.key) if self.party else 0
+
+    @selected_spell.setter
+    def selected_spell(self, row: int) -> None:
+        self._choose("spell", self.character.spells, lambda s: s.key, row)
+
+    @property
+    def can_sort_packs(self) -> bool:
+        """Things can be handed over and left behind, everywhere but in a fight."""
+        return self.battle is None and self.creation is None and self.levelup is None and not self.choosing and not self.over
+
+    def _pieces(self, key: str) -> list[tuple]:
+        """(item, count) of what a row of the active pack stands for; the row of all materials has no ``key``."""
+        if key:
+            worn = [it for it in self.member.equipment.values() if it is not None and it.key == key and not it.stackable]
+            return [(rpg.ITEM_BY_KEY[key], self.member.count(key) + len(worn))]
+        return [(rpg.ITEM_BY_KEY[k], n) for it in self.character.inventory for k, _name, n in it.parts]
+
+    def give_to(self, taker: int, key: str, n: int | None = None) -> bool:
+        """The active character hands ``n`` pieces (None: all) of a thing to another. An empty ``key``: all materials."""
+        return self._part_with(key, n, self.rpg.members[taker])
+
+    def drop(self, key: str, n: int | None = None) -> bool:
+        """The active character puts ``n`` pieces (None: all) of a thing on the ground."""
+        return self._part_with(key, n, None)
+
+    def _part_with(self, key: str, n: int | None, to) -> bool:
+        if not self.can_sort_packs:
+            return False
+        m, went = self.member, []
+        try:
+            for it, have in self._pieces(key):
+                done = rpg.hand_over(m, it, to, have if n is None else min(n, have))
+                went.append(rpg.stack_name(it, done))
+                if to is None:
+                    self.piles.lay(self.spot, it.key, done)
+        except ValueError as err:                         # cursed things stay on
+            self.say(_sentence(err))
+        if went:
+            what = ", ".join(went) if len(went) < 4 else "all crafting materials"
+            self.say(f"{m.name} gives {what} to {to.name}." if to is not None else f"{m.name} leaves {what} on the ground.")
+        self.refresh()
+        return bool(went)
+
+    def craft_for(self, taker: int | None = None, hired: bool = False) -> None:
+        """Make what is picked in the crafting screen. ``taker``: who gets it; None: whoever it suits best."""
+        self.workshop.make(hired, None if taker is None else self.rpg.members[taker])
 
     @property
     def busy(self) -> bool:
@@ -382,7 +455,29 @@ class Game:
 
     def walkable(self, gx: int, gy: int) -> bool:
         col = self.column(gx, gy)
-        return col is not None and not col[0].water[col[1], col[2]]
+        return col is not None and not col[0].water[col[1], col[2]] and not self.walled(gx, gy)
+
+    def walled(self, gx: int, gy: int) -> bool:
+        """An intact wall of a town stands on the column. Houses and the rubble of ruins let the party through."""
+        st = self.building_at(gx, gy)
+        return st is not None and st.kind == "wall" and not st.ruined
+
+    def gate_ahead(self, site_id: int) -> tuple[int, int, int] | None:
+        """(steps, dx, dy) to the nearest gate of a walled place while the party is outside its wall, else None."""
+        if site_id not in self._rings:
+            sts = self.world.structures(site_id)
+            wall = [st for st in sts if st.kind == "wall" and not st.ruined]
+            self._rings[site_id] = (min(st.x for st in wall), min(st.y for st in wall), max(st.x + st.w for st in wall),
+                                    max(st.y + st.h for st in wall), [st for st in sts if st.kind == "gate"]) if wall else None
+        if self._rings[site_id] is None:
+            return None
+        x0, y0, x1, y1, gates = self._rings[site_id]
+        w = self.cfg.world_voxels_x
+        near = lambda x: self.x + (x - self.x + w // 2) % w - w // 2 if self.cfg.wrap_x else x
+        if near(x0) <= self.x < near(x0) + x1 - x0 and y0 <= self.y < y1:
+            return None
+        ways = [(near(st.x + st.w // 2) - self.x, st.y + st.h // 2 - self.y) for st in gates]
+        return min((max(abs(dx), abs(dy)), dx, dy) for dx, dy in ways)
 
     def plant_at(self, gx: int, gy: int):
         col = self.column(gx, gy)
@@ -941,6 +1036,10 @@ class Game:
         if g.water[lx, ly]:
             self.say("Deep water blocks the way.")
             return False
+        if self.walled(nx, ny):
+            gate = self.gate_ahead(self.building_at(nx, ny).site_id)
+            self.say("A wall blocks the way." + (f" The nearest gate is {gate[0]} steps {direction(*gate[1:])}." if gate else ""))
+            return False
         blocker = self.creature_at(nx, ny)
         if blocker is not None:
             if self.hostile(blocker):
@@ -1226,7 +1325,7 @@ class Game:
     @property
     def town_in_reach(self) -> bool:
         gap = self.town_distance()
-        return gap is not None and gap[0] <= TOWN_REACH
+        return gap is not None and gap[0] <= TOWN_REACH and self.gate_ahead(self.town_here().settlement) is None
 
     def shelf(self) -> list[dict]:
         """What the open shop sells. The party pools its gold, so that is what counts as affordable."""
@@ -1243,6 +1342,10 @@ class Game:
         steps, dx, dy = self.town_distance()
         if steps > TOWN_REACH:
             self.say(f"{town.name} is too far away: {steps} steps {direction(dx, dy)}.")
+            return
+        gate = self.gate_ahead(town.settlement)
+        if gate is not None:
+            self.say(f"{town.name} lies behind its wall. The nearest gate is {gate[0]} steps {direction(*gate[1:])}.")
             return
         self.town, self.town_service, self.town_selling = town, "inn" if town.inn else town.shops[0].id, False
         self.book.visit(town)
@@ -1672,7 +1775,6 @@ class Game:
                     self.say(_sentence(err))
                     return
                 self.say(f"{c.name} uses the {item.name}.")
-                self.selected_item = max(0, min(self.selected_item, len(c.inventory) - 2))
                 self.delve_notes(notes)
                 return
             try:
@@ -1685,7 +1787,6 @@ class Game:
                 for e in events:
                     if e.text:
                         self.say(e.text)
-                self.selected_item = max(0, min(self.selected_item, len(c.inventory) - 2))
         self.refresh()
 
     def toggle_map(self) -> None:

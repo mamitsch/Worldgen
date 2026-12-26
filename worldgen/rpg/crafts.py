@@ -239,6 +239,14 @@ def targets(party) -> list[Target]:
     return out
 
 
+def rune_lost(r: Recipe, it: Item) -> str | None:
+    """Name of the rune that an enchantment would wipe off a piece, because it carries only one; None if none is lost."""
+    if not r.change or r.change[0] != "rune":
+        return None
+    old = F.parts(it).rune
+    return F.RUNE_BY_KEY[old].name if old and old != r.change[1] else None
+
+
 def find_target(party, key: str) -> Target | None:
     return next((t for t in targets(party) if t.item.key == key), None)
 
@@ -313,8 +321,10 @@ def outlook(party, crafter, r: Recipe, forge: bool = True) -> dict:
             "difficulty": r.difficulty, "skill": crafter.skill(r.craft)}
 
 
-def craft(party, crafter, r: Recipe, rng, target: Target | None = None, forge: bool = True, skill: int | None = None) -> Work:
-    """Do the work. ValueError when it cannot be started. ``skill``: of a hired hand, who neither fails nor learns."""
+def craft(party, crafter, r: Recipe, rng, target: Target | None = None, forge: bool = True, skill: int | None = None,
+          to=None) -> Work:
+    """Do the work. ValueError when it cannot be started. ``skill``: of a hired hand, who neither fails nor learns.
+    ``to``: the member who gets the new piece; None: whoever can use it and has the most room."""
     hired = skill is not None
     look = outlook(party, crafter, r, forge)
     if look["lacks"] or (look["obstacle"] and not hired):
@@ -339,7 +349,7 @@ def craft(party, crafter, r: Recipe, rng, target: Target | None = None, forge: b
     if r.gear and not hired:
         luck = ability(crafter, r.craft) - r.difficulty + rng.randint(-QUALITY_LUCK, QUALITY_LUCK)
         result = F.remake(result, quality=sum(luck >= q for q in QUALITY_AT))
-    shares = hand_out(_members(party), result, r.count)
+    shares = hand_out(_members(party) if to is None else [to], result, r.count)
     owner = shares[0][0]
     taken = f"{owner.name} takes it." if owner is not None and len(shares) == 1 else handed_text(result, shares)
     return Work(True, f"{who} makes {stack_name(result, r.count)}. {taken}{note}", r.minutes, result, r.count, owner, learned)

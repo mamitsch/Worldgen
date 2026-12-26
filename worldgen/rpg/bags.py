@@ -126,6 +126,21 @@ def space(ch) -> Space:
     return pack(carried(ch).values(), worn(ch))
 
 
+def can_spare(ch, bag) -> bool:
+    """Whether what a character carries still fits, by slots and by weight, once this bag is gone."""
+    if sum(i.kind == "bag" for i in ch.inventory) > BAGS_WORN:
+        return True
+    things, bags = carried(ch), worn(ch)
+    if bag not in bags:
+        return True
+    bags.remove(bag)
+    it, n = things[bag.key]
+    things[bag.key] = it, n - 1
+    s = pack(things.values(), bags)
+    weight = ch.worn_weight + sum(i.weight * k for i, k in things.values()) - s.light
+    return s.used <= s.slots and weight <= ch.carrying_capacity
+
+
 def room_for(ch, it, most: int = 999) -> int:
     """How many more pieces of a thing fit into a pack, by slots and by weight."""
     if it.kind == "bag":                                   # a bag is for use, not for storing

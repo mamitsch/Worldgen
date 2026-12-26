@@ -43,6 +43,18 @@ class Item:
     cursed: bool = False
     magical: bool = False
     value: int = 0                  # gold for one piece
+    parts: tuple = ()               # of the row that stands for all crafting materials: (key, name, count) of each
+
+
+# the groups of the pack, in display order: heading, kinds
+GROUPS = (("Bags", ("bag",)), ("Weapons and ammunition", ("weapon", "ammo")), ("Armour", ("armor", "shield")), ("Jewellery", ("accessory",)),
+          ("Potions, scrolls and tools", ("potion", "bomb", "scroll", "wand", "instrument")), ("Supplies", ("supply", "plant")),
+          ("Trophies and materials", ("trophy", "material")))
+
+
+def group_of(it: "Item") -> int:
+    """Place of a thing's group in ``GROUPS``; what belongs to none comes last."""
+    return next((i for i, (_, kinds) in enumerate(GROUPS) if it.kind in kinds), len(GROUPS))
 
 
 @dataclass
@@ -144,6 +156,7 @@ def view(ch: "rpg.Character", extra: list[Item] | None = None) -> Character:
     if stuff:
         n = sum(i["count"] for i in stuff)
         items.append(Item("Crafting materials", "material", "", n, sum(i["count"] * i["weight"] for i in stuff) / n,
+                          parts=tuple((i["key"], i["name"], i["count"]) for i in sorted(stuff, key=lambda i: -i["count"])),
                           description=", ".join(f"{i['name']} {i['count']}" for i in sorted(stuff, key=lambda i: i["name"])) + "."))
     shot = s.get("ammo")
     stacked: dict = {}
@@ -167,8 +180,8 @@ def view(ch: "rpg.Character", extra: list[Item] | None = None) -> Character:
                k["tier"], k["cap"], k["by_study"], k["next_tier"], k["next_price"], k["obstacle"],
                k["branch"], tuple(k["branch_options"])) for k in s["skills"]],
         [Spell(p["name"], p["realm"].capitalize(), p["level"], p["cost"], p["description"], p["key"], p["max_power"],
-               p["target"]) for p in s["spells"]],
-        items + list(extra or []), worn, [nice(c) for c in s["conditions"]],
+               p["target"]) for p in sorted(s["spells"], key=lambda p: REALMS.index(p["realm"].capitalize()))],
+        sorted(items + list(extra or []), key=lambda it: (group_of(it), not it.equipped)), worn, [nice(c) for c in s["conditions"]],
         [f"{a['name']} {a['damage']}, {a['to_hit']}% to hit" + (f", {a['attacks']} attacks" if a["attacks"] > 1 else "")
          for a in s["attacks"]],
         ammo, s["skill_points"], s["spell_picks"], s["can_level_up"], tuple(s["roots"]), s["element"], s["path"],

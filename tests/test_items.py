@@ -7,7 +7,7 @@ import pytest
 from worldgen.core import py_rng
 from worldgen.play import GameClock, Piles, Shop, ShopError
 from worldgen.rpg import (ITEM_BY_KEY, ITEMS, KINDS, SAMPLE_MONSTERS, Attack, Cast, Defend, Encounter, Equip,
-                          MonsterTemplate, Party, UseItem, cast_outside_combat, create_character, create_party, hand_out, items_of,
+                          MonsterTemplate, Party, UseItem, cast_outside_combat, create_character, create_party, hand_out, hand_over, items_of,
                           random_item, roll_loot, treasure_chest, use_item)
 from worldgen.rpg import bags
 from worldgen.rpg import rules as R
@@ -473,8 +473,10 @@ def test_shops_sell_bags_by_the_size_of_the_town_and_refuse_a_full_pack():
     party = Party([_hero()])
     ch = party.members[0]
     ch.gold = 1_000_000
+    till = city.gold
     for _ in range(3):
         city.buy(party, ch, "small_spatial_bag")
+    assert city.gold == till
     with pytest.raises(ShopError, match="3 bags"):
         city.buy(party, ch, "medium_spatial_bag")
     ch.give("dagger", ch.space.free)
@@ -482,3 +484,24 @@ def test_shops_sell_bags_by_the_size_of_the_town_and_refuse_a_full_pack():
     with pytest.raises(ShopError, match="no room"):
         city.buy(party, ch, "heal_potion")
     assert ch.gold == gold
+
+
+def test_a_full_bag_is_not_given_away():
+    a, b = _hero(), _hero()
+    a.give("small_ore_bag")
+    a.give("iron_ore", 5 * (a.space.free + 3))
+    with pytest.raises(ValueError, match="what is in it"):
+        hand_over(a, ITEM_BY_KEY["small_ore_bag"], b)
+    with pytest.raises(ShopError, match="what is in it"):
+        Shop("1:general", "general", "Goods", tier=3).sell(Party([a]), a, "small_ore_bag")
+    a.take("iron_ore", 40)
+    assert hand_over(a, ITEM_BY_KEY["small_ore_bag"], b) == 1
+
+
+def test_nobody_is_handed_more_than_fits():
+    a, b = _hero(), _hero()
+    a.give("heal_potion", 9)
+    b.give("dagger", b.space.free - 1)
+    assert hand_over(a, ITEM_BY_KEY["heal_potion"], b, 9) == 5 and a.count("heal_potion") == 4
+    with pytest.raises(ValueError, match="no room"):
+        hand_over(a, ITEM_BY_KEY["heal_potion"], b, 1)

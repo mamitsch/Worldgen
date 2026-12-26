@@ -313,7 +313,7 @@ class Shop:
         return int(min(each, PURSE[self.tier]) * pieces)
 
     def listing(self, buyer=None, party=None) -> list[dict]:
-        """The shelf as plain data for a user interface, supplies on top, then cheapest first within each kind.
+        """The shelf as plain data for a user interface, supplies and bags on top, then cheapest first within each kind.
 
         With ``party``, ``affordable`` counts the pooled gold, as ``buy`` does; ``needs_pool`` marks
         what the buyer can only get if the others chip in. Without it only the buyer's gold counts.
@@ -335,7 +335,7 @@ class Shop:
                     "usable": bool(buyer.can_use(it)) if buyer is not None and hasattr(buyer, "can_use") else True,
                     "affordable": gold is None or gold >= price,
                     "needs_pool": own is not None and gold >= price > own})
-        return sorted(rows, key=lambda r: (r["kind"] != supplies.KIND, r["kind"], r["price"], r["name"], r["second_hand"]))
+        return sorted(rows, key=lambda r: (r["kind"] != supplies.KIND, r["kind"] != "bag", r["kind"], r["price"], r["name"], r["second_hand"]))
 
     def buying(self, seller) -> list[dict]:
         """What the shop would pay for each thing the character carries (not what is worn)."""
@@ -387,7 +387,8 @@ class Shop:
         shelf[key] -= count
         if not shelf[key]:
             del shelf[key]
-        self.gold += cost
+        if it.kind != "bag":                 # that gold goes to the maker of the bag, not into the till
+            self.gold += cost
         return Receipt("buy", key, it.name, pieces, cost, buyer.name,
                        f"{buyer.name} buys {_count_name(it, pieces)} for {cost} gold"
                        f"{shares_text(shares, buyer.name)}."
@@ -402,6 +403,8 @@ class Shop:
             raise ShopError(f"{seller.name} does not carry {_count_name(it, count)}.")
         if getattr(it, "cursed", False):
             raise ShopError(f"{self.name} will not touch the cursed {it.name}.")
+        if it.kind == "bag" and not bags.can_spare(seller, it):
+            raise ShopError(f"{seller.name} needs the {it.name} for what is in it.")
         gold = self.offer(it, seller, count)
         if gold <= 0:
             raise ShopError(f"{self.name} does not deal in {it.name}.")
