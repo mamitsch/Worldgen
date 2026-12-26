@@ -8,9 +8,10 @@ os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 pygame = pytest.importorskip("pygame")
 
 from worldgen import WorldConfig, generate_world
+from worldgen.data import fauna
 from worldgen.dungeon import generate_dungeon
 from worldgen.dungeon.delve import Delve
-from gameui import art, ink, save
+from gameui import art, beasts, ink, save
 from gameui.app import App
 from gameui.game import Game
 from gameui.look import C
@@ -149,3 +150,20 @@ def test_the_other_looks_still_draw_every_view(app, look):
         seen.append(_pixels(app))
         assert not _is_paper(seen[-1]) and seen[-1].std() > 5
     assert all(not np.array_equal(a, b) for a, b in zip(seen, seen[1:]))
+
+
+def test_every_animal_has_a_painting_of_its_own(app):
+    kinds = {}
+    for key, creature in fauna.BY_KEY.items():
+        if creature.kind in ("animal", "giant", "animal_person") and key != "cap_hopper":
+            assert beasts.painted(key), key
+    for key in beasts.KINDS:
+        assert key in fauna.BY_KEY
+        image = art.creature(key, 24)
+        cover = pygame.surfarray.array_alpha(image)
+        assert image.get_size() == (24, 24) and 0.06 < (cover > 128).mean() < 0.85, key
+        assert cover[:, 14:].max() > 200, key                       # it stands on the ground
+        kinds[key] = pygame.image.tobytes(image, "RGBA")
+    assert len(set(kinds.values())) == len(kinds)
+    left, right = art.creature("wolf", 32), art.creature("wolf", 32, True)
+    assert pygame.image.tobytes(pygame.transform.flip(left, True, False), "RGBA") == pygame.image.tobytes(right, "RGBA")

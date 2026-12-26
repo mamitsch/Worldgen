@@ -9,8 +9,8 @@ def a(noun: str) -> str:
 
 def plural(name: str) -> str:
     """More than one of a creature or thing: "wolves", "harpies", "snowmen"."""
-    if name.endswith("man"):
-        return name[:-3] + "men"
+    if name.endswith(("man", "Man")):
+        return name[:-2] + "en"
     if name.endswith("s"):
         return name
     if name.endswith(("x", "ch", "sh")):
