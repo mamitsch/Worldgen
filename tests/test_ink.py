@@ -11,7 +11,7 @@ from worldgen import WorldConfig, generate_world
 from worldgen.data import fauna
 from worldgen.dungeon import generate_dungeon
 from worldgen.dungeon.delve import Delve
-from gameui import art, beasts, folk, ink, save
+from gameui import art, beasts, folk, ink, save, yaoguai
 from gameui.app import App
 from gameui.game import Game
 from gameui.look import C
@@ -184,3 +184,12 @@ def test_every_people_has_a_figure_in_every_profession(app):
     whole, bust = art.figure(look, 32), art.figure(look, 32, bust=True)
     assert whole.get_size() == bust.get_size() == (32, 32)
     assert pygame.image.tobytes(whole, "RGBA") != pygame.image.tobytes(bust, "RGBA")
+
+
+def test_the_variants_of_a_monster_look_different(app):
+    for species in ("dragon", "orc", "wolf", "will_o_wisp", "sea_monster"):
+        plain = beasts.beast(species, 48)
+        assert pygame.image.tobytes(yaoguai.variant(species, 48), "RGBA") == pygame.image.tobytes(plain, "RGBA")
+        seen = {pygame.image.tobytes(yaoguai.variant(species, 48, aspect), "RGBA") for aspect in yaoguai.ASPECTS}
+        assert len(seen) == len(yaoguai.ASPECTS) and pygame.image.tobytes(plain, "RGBA") not in seen
+    assert yaoguai.variant("nobody", 48, "flame") is None
