@@ -10,7 +10,7 @@ pygame = pytest.importorskip("pygame")
 from worldgen import WorldConfig, generate_world
 from worldgen.dungeon import THEMES, generate_dungeon
 from worldgen.dungeon.delve import LIGHT, Delve
-from gameui import save
+from gameui import art, save
 from gameui.app import App
 from gameui.crawl import FACES, LOOKS, fabric, look_of
 from gameui.game import Game
@@ -178,13 +178,17 @@ def test_a_party_that_arrives_looks_into_the_room(app):
     assert app.crawl.facing == 2                           # south, away from the wall of the niche
 
 
-def test_the_plan_shows_which_stair_goes_down():
+@pytest.mark.parametrize("painted", (False, True))
+def test_the_plan_shows_which_stair_goes_down(painted, monkeypatch):
+    monkeypatch.setattr(art, "INK", painted)
     box = pygame.Rect(0, 0, 40, 40)
-    for way, near, far in (((0, -1), (6, 36), (6, 4)), ((1, 0), (3, 6), (36, 6))):
+    first, last = pygame.Rect(4, 33, 32, 3), pygame.Rect(4, 4, 32, 3)       # inside the lowest and the highest step, clear of the outline
+    turn = lambda r: pygame.Rect(40 - r.bottom, r.x, r.h, r.w)
+    for way, near, far in (((0, -1), first, last), ((1, 0), turn(first), turn(last))):
         for down in (True, False):
             surf = pygame.Surface(box.size)
             draw_stair(surf, box, down, way)
-            assert (sum(surf.get_at(near)[:3]) > sum(surf.get_at(far)[:3])) == down
+            assert (sum(pygame.transform.average_color(surf, near)[:3]) > sum(pygame.transform.average_color(surf, far)[:3])) == down
 
 
 def test_clicks_turn_walk_and_use_the_plan(app):

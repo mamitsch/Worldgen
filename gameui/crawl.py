@@ -11,8 +11,9 @@ import math
 import numpy as np
 import pygame
 
-from . import art, ink
+from . import art, brush, ink
 from .game import Game
+from .look import C
 from .mapview import DelveView
 
 GRAIN = 3                           # screen pixels per painted pixel, as in the fights
@@ -51,7 +52,9 @@ def look_of(theme: str) -> tuple:
 
 def fabric(colour: tuple, style: str) -> np.ndarray:
     """A wall, floor or ceiling texture, [x, y, rgb]; two tiles wide and high."""
-    key = (colour, style, art.PLAIN)
+    if art.INK:
+        return ink.fabric(colour, style)
+    key = (colour, style)
     if key not in _FABRIC:
         _FABRIC[key] = _weave(colour, style)
     return _FABRIC[key]
@@ -181,25 +184,29 @@ class CrawlView:
         d = self.game.delve
         theme = d.dungeon.theme
         key = (rect.size, self.facing, v["position"], theme, tuple(v["map"]), repr(v["features"]), v["depth"] == 1 and not self.game.clock.is_night,
-               art.PLAIN)
+               art.INK)
         if self._kept is None or self._kept[0] != key:
-            scene = self._paint(rect.size, v, theme)
-            self._kept = key, ink.sheet(scene, "dim") if art.PLAIN else scene
+            self._kept = key, (self._paint_ink if art.INK else self._paint)(rect.size, v, theme)
         screen.blit(self._kept[1], rect)
+        if art.INK:
+            ink.run_out(screen, rect)
         if not self.show_plan:
             self.plan_rect = pygame.Rect(0, 0, 0, 0)
             return
         side = max(121, min(rect.w, rect.h) // 4) // 11 * 11
         self.plan_rect = pygame.Rect(rect.right - side - 10, rect.y + 10, side, side)
         frame = self.plan_rect.inflate(6, 6)
-        pygame.draw.rect(screen, (24, 20, 18), frame)
-        pygame.draw.rect(screen, (150, 124, 70), frame, 2)
+        pygame.draw.rect(screen, C.PANEL if art.INK else (24, 20, 18), frame)
+        if not art.INK:
+            pygame.draw.rect(screen, (150, 124, 70), frame, 2)
         self.plan.draw(screen, self.plan_rect, span=11, facing=FACES[self.facing])
+        if art.INK:
+            ink.frame(screen, frame, C.FRAME, 2.4)
         self._font = self._font or pygame.font.SysFont("dejavusans,arial", 14, bold=True)
-        mark = self._font.render(f"Facing {FACE_NAMES[self.facing]}", True, (236, 214, 160))
+        mark = self._font.render(f"Facing {FACE_NAMES[self.facing]}", True, C.TEXT if art.INK else (236, 214, 160))
         spot = mark.get_rect(topright=(frame.right, frame.bottom + 5))
         shade = pygame.Surface(spot.inflate(12, 4).size, pygame.SRCALPHA)
-        shade.fill((16, 13, 12, 170))
+        shade.fill((255, 255, 255, 200) if art.INK else (16, 13, 12, 170))
         screen.blit(shade, spot.inflate(12, 4))
         screen.blit(mark, spot)
 
@@ -212,6 +219,59 @@ class CrawlView:
         surf = pygame.surfarray.make_surface(out)
         self._things(surf, v, reach["near"], glow)
         return pygame.transform.scale(surf, (w * GRAIN, h * GRAIN))
+
+    def _paint_ink(self, size: tuple[int, int], v: dict, theme: str) -> pygame.Surface:
+        """The same place in ink. The washes are worked out at half size, so that they are soft; the edges of the walls
+        are pulled with the brush over the finished sheet."""
+        w, h = size[0] // 2 + 1, size[1] // 2 + 1
+        wall, floor, ceiling, _glow = look_of(theme)
+        rgb, reach = self._walls(w, h, v, fabric(*wall), fabric(*floor), fabric(*ceiling))
+        z = reach["z"]
+        light = np.clip(1.10 / (1 + 0.055 * z * z), 0, 1) * np.clip((FAR + 1.0 - z) / 3.5, 0, 1)
+        light *= np.clip((reach["dusk"][:, None] - z) / np.minimum(2.0, reach["dusk"][:, None] * 0.6) + 0.12, 0, 1)
+        side = np.where(reach["side"][:, None] & (abs(z - reach["far"][:, None]) < 0.02), 0.88, 1.0)
+        over_head = np.where((np.arange(h) < h / 2)[None, :] & (z < reach["near"] - 0.02), 0.84, 1.0)
+        light = np.clip(light * side * over_head * (0.93 + 0.14 * brush.over(1, w, h)), 0, 1)[..., None]
+        rgb = rgb * light + np.array((46, 48, 64), np.float32) * (1 - light)
+        small = pygame.surfarray.make_surface(np.clip(rgb, 0, 255).astype(np.uint8))
+        surf = pygame.transform.smoothscale(small, (w * 2, h * 2))
+        self._edges(surf, reach, 2)
+        self._things(surf, v, np.repeat(np.repeat(reach["near"], 2, 0), 2, 1), np.ones(3))
+        return surf
+
+    @staticmethod
+    def _edges(surf: pygame.Surface, reach: dict, k: int) -> None:
+        """Pull the brush along the foot, the top and the corners of each wall; ``k`` pixels stand for one ray."""
+        H = surf.get_height()
+        far, near, faces = reach["far"], reach["near"], reach["faces"]
+        rng = np.random.default_rng(int(far.sum() * 10) % 9999)
+        half = LENS * H / 2 / np.maximum(far, 0.05)
+        start = 0
+        limit = len(far)
+        for i in range(1, limit + 1):
+            if i < limit and faces[i] == faces[start]:
+                continue
+            a, b, face = start, i - 1, faces[start]
+            start = i
+            if face is None:
+                continue
+            mid = float(far[(a + b) // 2])
+            wide = min(6.0, max(1.6, 6.5 / (0.5 + mid)))
+            alpha = int(max(90, 240 - 26 * mid))
+
+            def behind(x, y, z=mid):
+                p, q = min(limit - 1, max(0, int(x / k))), min(near.shape[1] - 1, max(0, int(y / k)))
+                return near[p, q] < far[p] - 0.05
+            xa, xb = a * k, (b + 1) * k
+            for sign in (-1, 1):
+                p, q = (xa, H / 2 + sign * half[a]), (xb, H / 2 + sign * half[b])
+                if (0 <= p[1] <= H) or (0 <= q[1] <= H):
+                    brush.stroke(surf, [p, q], wide, wide * 0.7, rng, 0.05, brush.SUMI, alpha, behind)
+            for x, j in ((xa, a), (xb, b)):
+                other = j - 1 if j == a else j + 1
+                if 0 <= other < limit and (faces[other] is None or far[other] >= far[j] - 0.02):      # the nearer wall owns the corner
+                    top = max(0, H / 2 - half[j])
+                    brush.stroke(surf, [(x, top), (x + rng.uniform(-1, 1), H / 2), (x, min(H, H / 2 + half[j]))], wide, wide * 0.75, rng, 0.05, brush.SUMI, alpha, behind)
 
     @staticmethod
     def _light(z: np.ndarray, w: int, h: int, dusk: np.ndarray | None = None) -> np.ndarray:
@@ -234,7 +294,7 @@ class CrawlView:
         dx, dy = fx + rx * slope, fy + ry * slope
         rgb = np.zeros((w, h, 3), np.float32)
         far = np.full(w, float(FAR))
-        spot, side, kind = np.zeros(w), np.zeros(w, bool), [" "] * w
+        spot, side, kind, faces = np.zeros(w), np.zeros(w, bool), [" "] * w, [None] * w
         for i in range(w):                                  # walk along the ray from tile to tile
             x, y = math.floor(ex), math.floor(ey)
             ax, ay = abs(1 / dx[i]) if dx[i] else 1e9, abs(1 / dy[i]) if dy[i] else 1e9
@@ -254,15 +314,23 @@ class CrawlView:
                     along = (ex + dx[i] * t) if across else (ey + dy[i] * t)
                     spot[i] = along % 1.0 + (int(along) % 2)
                     side[i] = across != (fy != 0)           # a wall to the left or right rather than ahead
+                    if tile != " ":                       # the plane it lies in; a door is a face of its own
+                        faces[i] = (across, y if across else x, (x, y) if tile != "#" else None)
                     break
         rows = np.arange(h) + 0.5 - h / 2
         # floor and ceiling: each row lies at one distance
         z = lens / 2 / np.maximum(abs(rows), 0.5)
         wx, wy = ex + dx[:, None] * z[None, :], ey + dy[:, None] * z[None, :]
-        u, t = (wx * CELL).astype(int) % len(floor), (wy * CELL).astype(int) % len(floor)
+        cell = len(floor) // 2                              # texture pixels per tile
+        u, t = (wx * cell).astype(int) % len(floor), (wy * cell).astype(int) % len(floor)
         below = rows > 0
-        rgb[:, below] = floor[u[:, below], t[:, below]]
-        rgb[:, ~below] = ceiling[u[:, ~below], t[:, ~below]]
+        if art.INK:                                        # softer the farther away
+            soft = np.where(z < 1.3, 0, np.where(z < 2.6, 1, 2))[None, :]
+            rgb[:, below] = ink.layers(floor)[soft[:, below], u[:, below], t[:, below]]
+            rgb[:, ~below] = ink.layers(ceiling)[soft[:, ~below], u[:, ~below], t[:, ~below]]
+        else:
+            rgb[:, below] = floor[u[:, below], t[:, below]]
+            rgb[:, ~below] = ceiling[u[:, ~below], t[:, ~below]]
         depth = np.repeat(np.minimum(z, 99)[None, :], w, 0)
         high = lens / np.maximum(far, 0.05)
         up = (rows[None, :] / high[:, None]) + 0.5            # 0 at the top of the wall, 1 at its foot
@@ -272,9 +340,11 @@ class CrawlView:
             tex[k] = self._panel(k, wall)
         for i in np.flatnonzero(inside.any(1)):
             t = tex[kind[i]]
+            if art.INK and kind[i] == "#":
+                t = ink.layers(t)[0 if far[i] < 2.4 else 1]
             row = inside[i]
-            strip = t[int(spot[i] * CELL) % len(t), (up[i, row] * CELL).astype(int) % len(t[0])]
-            rgb[i, row] = strip * (0.78 if side[i] else 1.0)
+            strip = t[int(spot[i] * cell) % len(t), (up[i, row] * cell).astype(int) % len(t[0])]
+            rgb[i, row] = strip * (0.78 if side[i] and not art.INK else 1.0)
             depth[i, row] = far[i]
         near = np.repeat(far[:, None], h, 1)
         for f in v["features"]:
@@ -282,7 +352,7 @@ class CrawlView:
                 self._stair(rgb, depth, near, f, (ex, ey, dx[:, None], dy[:, None], -rows[None, :] / lens), v)
         dark = np.where(np.array(kind) == " ", far, 99.0)
         away = abs(np.arange(w)[:, None] - np.arange(w)[None, :]) * 0.045
-        return rgb, {"z": depth, "near": near, "dusk": (dark[None, :] + away).min(1)}
+        return rgb, {"z": depth, "near": near, "far": far, "faces": faces, "side": side, "dusk": (dark[None, :] + away).min(1)}
 
     def _stair(self, rgb: np.ndarray, depth: np.ndarray, near: np.ndarray, f: dict, rays: tuple, v: dict) -> None:
         """A stair fills its tile and is built of blocks, so that it is right from every side. One that leads up rises
@@ -301,6 +371,7 @@ class CrawlView:
         speed, depth, near, rgb = [q[cols] for q in speed], depth[cols], near[cols], rgb[cols]
         colour = tuple(int(0.4 * a + 0.6 * b) for a, b in zip(look_of(self.game.delve.dungeon.theme)[0][0], (170, 166, 160)))
         stone = fabric(colour, "masonry").astype(np.float32)
+        cell, line = len(stone) // 2, art.INK
         day = v["depth"] == 1 and not self.game.clock.is_night
         drop, top = 0.25, 2.4                               # how deep the steps go down (steeper ones would hide from the eye), and the upper end of the shaft
 
@@ -312,7 +383,7 @@ class CrawlView:
             b = np.where(axis == 2, at[0], at[2])
             if base is not None:                            # a step is one row of stones, whatever its height
                 a, b = np.where(axis == 1, a, a + base[2]), np.where(axis == 1, b, 0.06 + b - np.where(axis == 2, base[0], base[1]))
-            tone = stone[(a * CELL).astype(int) % len(stone), (b * CELL).astype(int) % len(stone)]
+            tone = stone[(a * cell).astype(int) % len(stone), (b * cell).astype(int) % len(stone)]
             rgb[where] = tone * shade(at, axis)[:, None]
             depth[where] = t[where]
 
@@ -332,7 +403,7 @@ class CrawlView:
             else:
                 paint(out, side, hole, lambda at, axis: np.where((axis == 0) & (at[2] < (1 if goes_on else -0.03)), 0.02, np.where(axis == 1, 0.55, 0.8)) * np.clip(1 + at[2] * 1.4, 0.05, 1))
             rim = hole & (((abs(s - 0.5) > 0.47) & ~(goes_on & (s > 0.5) & (abs(c - 0.5) < 0.40))) | (abs(c - 0.5) > 0.47))
-            rgb[rim] = np.array(colour) * (0.55 if up else 1.15)
+            rgb[rim] = brush.SUMI if line else np.array(colour) * (0.55 if up else 1.15)
             depth[rim] = t[rim]
         if goes_on:                                         # a low arch in the wall behind, where the stair goes on
             t = (1 - start[0]) / speed[0]
@@ -340,7 +411,7 @@ class CrawlView:
             low = 0.56 - 0.9 * np.maximum(0, abs(c - 0.5) - 0.24) ** 1.6 * 4
             arch = (t > 0) & (abs(t - depth) < 0.02) & (height > 0) & (abs(c - 0.5) < 0.47)
             ring, gap = arch & (height < low + 0.07), arch & (height < low) & (abs(c - 0.5) < 0.40)
-            rgb[ring] = np.array(colour) * np.where((c + 0.02 + height * 0.02)[ring] * 8 % 1 < 0.1, 0.6, 1.0)[:, None]
+            rgb[ring] = np.array(brush.pale(colour) if line else colour) * np.where((c + 0.02 + height * 0.02)[ring] * 8 % 1 < 0.1, 0.6, 1.0)[:, None]
             rgb[gap] = np.array(colour) * 0.02
         steps = 7 if up else 5
         if up and here and self._eye(v) == EYE:
@@ -355,6 +426,12 @@ class CrawlView:
             def shade(at, axis, k=k):
                 tone = np.where(axis == 2, 1.22, np.where(axis == 0, 0.86, 0.6))
                 edge = np.where(axis == 2, (at[0] - k / steps) * steps, np.where(axis == 0, block[2][1] - at[2], 1.0) * steps)
+                if line:                                    # in ink each step ends in a dark line
+                    tone = np.where(axis == 2, 1.05, np.where(axis == 0, 0.82, 0.64))
+                    tone = np.where(edge < (0.10 if up else 0.0), 0.22, tone)
+                    if not up:
+                        tone = np.where((axis == 2) & (edge > 0.86), 0.2, np.where((axis == 2) & (edge < 0.3), 0.72, tone))
+                    return tone * (1.0 if up else 1 - 0.68 * k / steps)
                 tone = np.where(edge < 0.14, tone * np.where(axis == 2, 1.22, 1.3), tone)      # the worn edge catches the light
                 if not up:                                  # from above only the treads show: a bright edge, then the shadow of the step before
                     tone = np.where(axis == 2, np.where(edge > 0.82, 1.45, np.where(edge < 0.2, 0.5, 1.0)), tone)
@@ -377,6 +454,8 @@ class CrawlView:
         """The wall, or a door set into it."""
         if tile == "#":
             return wall
+        if art.INK:
+            return ink.door(wall, tile)
         out = wall[:CELL, :CELL].copy()
         name = {"L": "thing/door_locked"}.get(tile, "thing/door")
         door = art.sprite(name, 32, (170, 150, 214) if tile == "S" else None)
@@ -417,6 +496,8 @@ class CrawlView:
             image = self._fine(name, n)
             left = int(w / 2 + right * lens / z - n / 2)
             light = float(self._light(np.full((4, 4), z), 4, 4).mean())
+            if art.INK:
+                light = max(0.62, min(1.0, light + 0.15))
             image = image.copy()
             image.fill(tuple(int(min(255, 255 * light * g)) for g in glow), special_flags=pygame.BLEND_RGB_MULT)
             if f["kind"] not in ("portal", "trap"):
@@ -427,6 +508,8 @@ class CrawlView:
     @staticmethod
     def _fine(name: str, n: int) -> pygame.Surface:
         """A picture whose pixels are as fine as those of the walls, also close by."""
+        if art.INK:
+            return art.sprite(name, n)
         def make():
             image = art.sprite(name)
             while image.get_width() < n:

@@ -6,11 +6,9 @@ import pygame
 from worldgen import rpg
 
 from . import art
+from .look import C
 from .party import describe_item
 from .workshop import GRADES, SALVAGE, TABS
-
-TEXT, DIM, ACCENT, BAD, GOOD = (222, 212, 192), (150, 140, 122), (224, 178, 92), (196, 92, 76), (136, 190, 112)
-
 
 def _hours(minutes: int) -> str:
     h, m = divmod(minutes, 60)
@@ -19,8 +17,8 @@ def _hours(minutes: int) -> str:
 
 def draw(app, rect: pygame.Rect, area: pygame.Rect) -> None:
     g, shop = app.game, app.game.workshop
-    clock_w = app.text(g.clock_label(), (rect.right - 10, rect.y + 6), "body", DIM, "right")
-    app.text("Crafting" + (f" in {g.town_here().name}" if shop.tier else " in the open"), (rect.x + 10, rect.y + 5), "bold", ACCENT,
+    clock_w = app.text(g.clock_label(), (rect.right - 10, rect.y + 6), "body", C.DIM, "right")
+    app.text("Crafting" + (f" in {g.town_here().name}" if shop.tier else " in the open"), (rect.x + 10, rect.y + 5), "bold", C.ACCENT,
              max_width=rect.w - clock_w - 40)
     x, y, w = area.x + 10, area.y + 8, area.w - 20
     bw = (w - 4 * (len(TABS) - 1)) // len(TABS)
@@ -49,7 +47,7 @@ def _list(app, shop, r: pygame.Rect) -> None:
     if not rows:
         app.paragraph("Nothing in the packs can be taken apart. Worn things have to be taken off first." if shop.craft == SALVAGE else
                       "The party has nothing that takes an enchantment." if pieces else
-                      "Nothing of this can be made now. Click above to see everything and what it takes.", r.x, y + 4, r.w, "body", DIM)
+                      "Nothing of this can be made now. Click above to see everything and what it takes.", r.x, y + 4, r.w, "body", C.DIM)
         return
     fit = max(1, (r.bottom - y) // 24)
     shop.scroll = max(0, min(shop.scroll, len(rows) - fit))
@@ -60,12 +58,12 @@ def _list(app, shop, r: pygame.Rect) -> None:
         if item is not None and app.retro:
             app.icon(art.item(item.key, item.kind, item.name, 22), line.x + 2, y)
         if pieces:
-            note, colour, ok = row.owner.name + (", worn" if row.slot else ""), DIM, True
+            note, colour, ok = row.owner.name + (", worn" if row.slot else ""), C.DIM, True
         else:
             look = shop.look(row)
             ok = look["obstacle"] is None
-            note, colour = (f"{look['chance']} %", GOOD) if ok else (f"level {row.level}", DIM)
-        app.text(row.item.name if pieces else rpg.ITEM_BY_KEY[item.base].name if row.gear and item.base else row.name, (line.x + 28, y + 2), "body", TEXT if ok else DIM, max_width=r.w - 28 - (112 if pieces else 62))
+            note, colour = (f"{look['chance']} %", C.GOOD) if ok else (f"level {row.level}", C.DIM)
+        app.text(row.item.name if pieces else rpg.ITEM_BY_KEY[item.base].name if row.gear and item.base else row.name, (line.x + 28, y + 2), "body", C.TEXT if ok else C.DIM, max_width=r.w - 28 - (112 if pieces else 62))
         app.text(note, (line.right - 5, y + 3), "small", colour, "right", max_width=108)
         y += 24
 
@@ -76,17 +74,17 @@ def _detail(app, shop, r: pygame.Rect) -> None:
     y = r.y
     if recipe is None and target is None:
         app.paragraph("Ore comes from digging (B) and from veins in dungeons, herbs from gathering (G), hides from beasts, essences from "
-                      "creatures of magic and from magic things taken apart.", r.x, y, r.w, "small", DIM)
+                      "creatures of magic and from magic things taken apart.", r.x, y, r.w, "small", C.DIM)
         return
     if recipe is None:
         skill, key, n = rpg.salvage_of(target.item)
-        app.text(target.item.name, (r.x, y), "bold", ACCENT, max_width=r.w)
-        y = app.paragraph(describe_item(target.item), r.x, y + 22, r.w, "small", DIM) + 8
-        y = app.paragraph(f"{who.name} gets about {n} {rpg.ITEM_BY_KEY[key].name} out of it. The piece is destroyed.", r.x, y, r.w, "body", TEXT)
-        app.paragraph(f"{rpg.SKILL_BY_KEY[skill].name} {who.skill(skill)} helps to save more.", r.x, y + 4, r.w, "small", DIM)
+        app.text(target.item.name, (r.x, y), "bold", C.ACCENT, max_width=r.w)
+        y = app.paragraph(describe_item(target.item), r.x, y + 22, r.w, "small", C.DIM) + 8
+        y = app.paragraph(f"{who.name} gets about {n} {rpg.ITEM_BY_KEY[key].name} out of it. The piece is destroyed.", r.x, y, r.w, "body", C.TEXT)
+        app.paragraph(f"{rpg.SKILL_BY_KEY[skill].name} {who.skill(skill)} helps to save more.", r.x, y + 4, r.w, "small", C.DIM)
         return
     if target is not None:                                  # the enchantments this piece takes
-        app.text(f"{target.item.name}, {target.owner.name}", (r.x, y), "bold", ACCENT, max_width=r.w)
+        app.text(f"{target.item.name}, {target.owner.name}", (r.x, y), "bold", C.ACCENT, max_width=r.w)
         y += 22
         changes = shop.changes(target)
         step = pygame.Rect(r.x, y, r.w, 19)
@@ -94,36 +92,36 @@ def _detail(app, shop, r: pygame.Rect) -> None:
             row = pygame.Rect(r.x + (i % 2) * (r.w // 2), y + (i // 2) * 21, r.w // 2 - 4, step.h + 1)
             app.list_row(row, i == shop.change, lambda _pos, i=i: setattr(shop, "change", i))
             app.text(c.name.replace("Enchant to ", "Enchant "), (row.x + 4, row.y + 2), "small",
-                     TEXT if shop.look(c)["obstacle"] is None else DIM, max_width=row.w - 6)
+                     C.TEXT if shop.look(c)["obstacle"] is None else C.DIM, max_width=row.w - 6)
         y += (len(changes) + 1) // 2 * 21 + 8
         result = rpg.changed(recipe, target.item)
     else:
         result = recipe.item
-    app.text(result.name + (f" x{recipe.count}" if recipe.count > 1 else ""), (r.x, y), "bold", ACCENT, max_width=r.w)
-    y = app.paragraph(describe_item(result), r.x, y + 21, r.w, "small", DIM) + 6
+    app.text(result.name + (f" x{recipe.count}" if recipe.count > 1 else ""), (r.x, y), "bold", C.ACCENT, max_width=r.w)
+    y = app.paragraph(describe_item(result), r.x, y + 21, r.w, "small", C.DIM) + 6
     look = shop.look(recipe)
     for n in look["needs"]:
-        app.text(n["name"], (r.x, y), "body", TEXT, max_width=r.w - 100)
-        app.text(f"{n['need']}, have {n['have']}", (r.right, y), "body", GOOD if n["have"] >= n["need"] else BAD, "right")
+        app.text(n["name"], (r.x, y), "body", C.TEXT, max_width=r.w - 100)
+        app.text(f"{n['need']}, have {n['have']}", (r.right, y), "body", C.GOOD if n["have"] >= n["need"] else C.GRIM, "right")
         y += 20
     y += 6
-    app.text(f"{who.name}: {rpg.SKILL_BY_KEY[recipe.craft].name} {look['skill']}, needs about {look['difficulty']}", (r.x, y), "small", DIM, max_width=r.w)
+    app.text(f"{who.name}: {rpg.SKILL_BY_KEY[recipe.craft].name} {look['skill']}, needs about {look['difficulty']}", (r.x, y), "small", C.DIM, max_width=r.w)
     y += 18
     if look["obstacle"] is None:
-        app.text(f"{look['chance']} % to succeed, {_hours(recipe.minutes)}", (r.x, y), "body", GOOD, max_width=r.w)
+        app.text(f"{look['chance']} % to succeed, {_hours(recipe.minutes)}", (r.x, y), "body", C.GOOD, max_width=r.w)
         y += 20
         y = app.paragraph("Failure costs half the materials" + (", never the piece. Of the same rune only the strongest piece worn counts." if target else ". Great skill makes better pieces." if recipe.gear else "."),
-                          r.x, y, r.w, "small", DIM)
+                          r.x, y, r.w, "small", C.DIM)
     else:
         text = look["obstacle"]
-        y = app.paragraph(text[:1].upper() + text[1:] + ".", r.x, y, r.w, "body", BAD)
+        y = app.paragraph(text[:1].upper() + text[1:] + ".", r.x, y, r.w, "body", C.GRIM)
     if target is None and result.kind != "material":
-        y = app.paragraph("A shop pays for self-made goods only what the materials are worth.", r.x, y + 6, r.w, "small", DIM)
+        y = app.paragraph("A shop pays for self-made goods only what the materials are worth.", r.x, y + 6, r.w, "small", C.DIM)
     hire = shop.hire(recipe)
     if shop.tier:
         text = hire["obstacle"]
         app.paragraph(f"A craftsman here does it for {hire['price']} gold, with your materials." if text is None else
-                      f"Craftsman for hire: {text}.", r.x, y + 6, r.w, "small", DIM)
+                      f"Craftsman for hire: {text}.", r.x, y + 6, r.w, "small", C.DIM)
 
 
 def draw_actions(app, rect: pygame.Rect) -> None:
@@ -131,7 +129,7 @@ def draw_actions(app, rect: pygame.Rect) -> None:
     app.panel(rect)
     inner = rect.inflate(-20, -20)
     recipe, target = shop.current()
-    app.text(f"{g.character.name} at work", (inner.x, inner.y), "title", ACCENT, max_width=inner.w)
+    app.text(f"{g.character.name} at work", (inner.x, inner.y), "title", C.ACCENT, max_width=inner.w)
     ready = (recipe is None and target is not None) or (recipe is not None and shop.look(recipe)["obstacle"] is None)
     label = "Take apart" if shop.craft == SALVAGE else "Enchant" if shop.craft == "enchanting" else "Make it"
     app.button(pygame.Rect(inner.x, inner.y + 36, 150, 48), label, lambda _pos: app.ask_make(), hint="ENTER", dim=not ready)
@@ -140,7 +138,7 @@ def draw_actions(app, rect: pygame.Rect) -> None:
                hint=f"P, {hire['price']} gold" if hire["price"] else "P, in town", dim=hire["obstacle"] is not None)
     app.button(pygame.Rect(inner.x + 316, inner.y + 36, 150, 48), "Close", lambda _pos: g.close_workshop(), hint="ESC")
     app.text("1 to 6 picks who works. The whole party's materials are used.",
-             (inner.x, inner.y + 96), "small", DIM, max_width=inner.w)
+             (inner.x, inner.y + 96), "small", C.DIM, max_width=inner.w)
 
 
 def key(app, event) -> None:

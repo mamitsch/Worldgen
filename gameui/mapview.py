@@ -9,8 +9,9 @@ import pygame
 from worldgen.data import materials as M
 from worldgen.stages.biomes import Biome
 
-from . import art, ink, scenery
+from . import art, brush, ink, scenery
 from .game import Game
+from .look import C
 
 ZOOMS = (4, 6, 8, 12, 16, 24, 32)       # pixels per voxel column
 RETRO_ZOOMS = (4, 8, 16, 32)            # the same with pictures: whole steps keep the pixels sharp
@@ -39,9 +40,6 @@ _BIOME_COLOUR = {
 _SITE_COLOUR = {"capital": (250, 214, 90), "town": (240, 240, 240), "fortress": (240, 240, 240),
                 "ruin": (150, 60, 50), "precursor_vault": (190, 120, 240), "farm": (214, 196, 120), "mine": (176, 170, 178),
                 "lair": (40, 26, 36), "stronghold": (222, 232, 244)}
-# danger tiers 1 to 9: from meadow green over amber and red to near black
-TIER_COLOUR = ((104, 158, 92), (166, 184, 88), (222, 204, 92), (234, 164, 62), (226, 112, 46), (200, 54, 44), (152, 30, 62),
-               (104, 28, 104), (44, 14, 58))
 _RANK_DOT = {"city": 1.0, "town": 0.8, "village": 0.6, "hamlet": 0.4}      # share of the usual dot
 _FIELD_COLOUR = {"grain": (206, 184, 96), "pasture": (134, 170, 92), "orchard": (96, 146, 70), "vegetables": (120, 156, 76),
                  "fruit": (96, 146, 70), "honey": (188, 176, 110), "livestock": (150, 164, 104), "fallow": (150, 132, 98)}
@@ -103,6 +101,8 @@ class LocalMap:
         key = (cx, cy, z)
         if key in self._scaled:
             return self._scaled[key]
+        if art.INK:
+            return self._inked_chunk(g, cx, cy)
         full = self._base.get((cx, cy))
         if full is None:
             north, west = game.ground(cx, cy - 1), game.ground(cx - 1, cy)
@@ -121,6 +121,52 @@ class LocalMap:
             self._scaled.pop(next(iter(self._scaled)))
         self._scaled[key] = surf
         return surf
+
+    def _inked_chunk(self, g, cx: int, cy: int) -> pygame.Surface:
+        """The same in ink. It is painted anew for each zoom, so that a line is always a line."""
+        game, z, s = self.game, self.zoom, self.game.cfg.chunk_size
+        t = max(8, z)
+        full = self._base.get((cx, cy, t))
+        if full is None:
+            north, west = game.ground(cx, cy - 1), game.ground(cx - 1, cy)
+            full = ink.ground(g, game.cfg.z_sea, t, cx, cy, None if north is None else north.surface[:, -1], None if west is None else west.surface[-1],
+                              laid_on(game, cx, cy))
+            self._ink_structures(full, game.structures(cx, cy), cx * s, cy * s, t)
+            if len(self._base) > 16:
+                self._base.pop(next(iter(self._base)))
+            self._base[cx, cy, t] = full
+        if z == t:
+            return full
+        surf = pygame.transform.smoothscale(full, (s * z, s * z))      # too small for plants: a dot for each tree
+        for (lx, ly), p in g.plants.items():
+            if p.kind in ("tree", "fungus_tree") and (cx * s + lx, cy * s + ly) not in game.gathered and not g.water[lx, ly]:
+                brush.dab(surf, lx * z + z / 2, ly * z + z / 2, z * 0.7, brush.PINE, 235)
+                brush.dab(surf, lx * z + z / 2 + 1, ly * z + z / 2 + 1, z * 0.28, brush.SUMI, 200)
+        if len(self._scaled) > 20:
+            self._scaled.pop(next(iter(self._scaled)))
+        self._scaled[cx, cy, z] = surf
+        return surf
+
+    def _ink_structures(self, surf: pygame.Surface, structures: list, ox: int, oy: int, t: int) -> None:
+        cfg = self.game.cfg
+        layer = {"yard": 0, "field": 1, "pond": 1, "gate": 1, "wall": 2, "entrance": 3, "building": 3}
+        for st in sorted(structures, key=lambda q: (layer.get(q.kind, 1), q.y)):
+            x = (st.x - ox) % cfg.world_voxels_x if cfg.wrap_x else st.x - ox
+            if x > surf.get_width() // t:
+                x -= cfg.world_voxels_x
+            box = pygame.Rect(x * t, (st.y - oy) * t, st.w * t, st.h * t)
+            if st.kind == "building":
+                ink.house(surf, box, roof_of(self.game, st), st.ruined, st.x + st.y, t)
+            elif st.kind == "field":
+                ink.field(surf, box, t, _FIELD_COLOUR.get(st.label, (150, 160, 80)), st.label not in ("pasture", "livestock", "fallow", "honey"))
+            elif st.kind == "entrance":
+                draw_stair(surf, box.inflate(-t // 2, -t // 2), True, (0, -1), True)
+            elif st.kind == "pond":
+                ink.pond(surf, box, t)
+            elif st.kind in ("yard", "gate"):
+                ink.paved(surf, box, t, st.x, st.y)
+            else:
+                ink.wall(surf, box, t, st.ruined, st.label == "gate tower")
 
     def _paint_structures(self, surf: pygame.Surface, structures: list, ox: int, oy: int) -> None:
         t, cfg = art.TILE, self.game.cfg
@@ -241,7 +287,7 @@ class LocalMap:
             oy + gy * z + z // 2 - size // 2, size, size)
         for gx, gy in game.entrances_in(tiles):
             box = spot(gx, gy)
-            gate = art.sprite("thing/stair_down", box.w) if self.retro else None
+            gate = art.sprite("thing/stair_down", box.w) if self.retro and not art.INK else None
             if gate is not None:
                 screen.blit(gate, box)
             else:
@@ -305,7 +351,7 @@ class LocalMap:
         self._origin = (ox, oy)
         clip = screen.get_clip()
         screen.set_clip(rect)
-        screen.fill((10, 10, 14), rect)
+        screen.fill(C.VOID, rect)
         size = s * z
         for cy in range((rect.top - oy) // size, (rect.bottom - 1 - oy) // size + 1):
             for cx in range((rect.left - ox) // size, (rect.right - 1 - ox) // size + 1):
@@ -323,7 +369,7 @@ class LocalMap:
             w = game.cfg.world_voxels_x
             if game.cfg.wrap_x:
                 cx_ = game.x + (cx_ - game.x + w // 2) % w - w // 2
-            pygame.draw.rect(screen, (250, 240, 200), (ox + cx_ * z, oy + cy_ * z, z, z), max(1, z // 8))
+            pygame.draw.rect(screen, C.EDGE if art.INK else (250, 240, 200), (ox + cx_ * z, oy + cy_ * z, z, z), max(1, z // 8))
         side = game.cfg.embark_size * s
         x_lo, x_hi = (rect.left - ox) // z, (rect.right - 1 - ox) // z
         y_lo, y_hi = (rect.top - oy) // z, (rect.bottom - 1 - oy) // z
@@ -416,6 +462,9 @@ class LocalMap:
 
     def _ring(self, screen: pygame.Surface, colour: tuple, px: int, foot: int) -> None:
         n = self.sprite_size
+        if art.INK:
+            ink.ring(screen, colour, pygame.Rect(px - n * 0.42, foot - n * 0.22, n * 0.84, n * 0.30), max(1, n // 24))
+            return
         pygame.draw.ellipse(screen, colour, (px - n * 0.42, foot - n * 0.26, n * 0.84, n * 0.3), max(1, n // 20))
 
     def _in_the_way(self, tree) -> bool:
@@ -440,8 +489,11 @@ class LocalMap:
             return False
         foot = centre[1] + self.zoom // 2
         ring = pygame.Rect(centre[0] - n * 0.42, foot - n * 0.2, n * 0.84, n * 0.32)
-        pygame.draw.ellipse(screen, (24, 16, 8), ring.inflate(2, 2), max(3, n // 12 + 2))
-        pygame.draw.ellipse(screen, (250, 206, 84), ring, max(2, n // 16))
+        if art.INK:
+            ink.ring(screen, C.PARTY, ring, max(2, n // 16))
+        else:
+            pygame.draw.ellipse(screen, (24, 16, 8), ring.inflate(2, 2), max(3, n // 12 + 2))
+            pygame.draw.ellipse(screen, C.PARTY, ring, max(2, n // 16))
         at = (centre[0] - n // 2, foot - n + n // 16)
         rim = art.outline(image)
         for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
@@ -466,8 +518,8 @@ class LocalMap:
 
 def draw_pointer(screen: pygame.Surface, x: int, y: int) -> None:
     """A golden arrow over the head of the party's leader, as large at every zoom."""
-    pygame.draw.polygon(screen, (24, 16, 8), [(x - 9, y - 12), (x + 9, y - 12), (x, y + 2)])
-    pygame.draw.polygon(screen, (255, 214, 90), [(x - 6, y - 10), (x + 6, y - 10), (x, y - 1)])
+    pygame.draw.polygon(screen, C.EDGE, [(x - 9, y - 12), (x + 9, y - 12), (x, y + 2)])
+    pygame.draw.polygon(screen, C.REWARD, [(x - 6, y - 10), (x + 6, y - 10), (x, y - 1)])
 
 
 def built_on(game: Game, cx: int, cy: int) -> np.ndarray:
@@ -524,14 +576,17 @@ def laid_on(game: Game, cx: int, cy: int) -> tuple:
 
 def creature_colour(c) -> tuple[int, int, int]:
     if c.level <= 2:
-        return (214, 200, 168) if c.kind == "animal" else (232, 214, 96)
+        return (214, 200, 168) if c.kind == "animal" else C.KEEN[0]
     if c.level <= 4:
-        return (232, 214, 96)
-    return (236, 142, 54) if c.level <= 8 else (222, 58, 48)
+        return C.KEEN[0]
+    return C.KEEN[1] if c.level <= 8 else C.KEEN[2]
 
 
 def draw_waystone(screen: pygame.Surface, box: pygame.Rect, awake: bool) -> None:
     """A standing stone with a rune, which glows once the party has touched it."""
+    if art.INK:
+        ink.stone(screen, box, awake)
+        return
     w, h = max(6, int(box.w * 0.55)), int(box.h * 1.25)
     x, y = box.centerx - w // 2, box.bottom - h
     shape = [(x, box.bottom), (x + w // 6, y + h // 5), (x + w // 2, y), (x + w - w // 6, y + h // 5), (x + w, box.bottom)]
@@ -551,11 +606,11 @@ def draw_star(screen: pygame.Surface, c: tuple[int, int], r: int, colour) -> Non
 
 def draw_quest(screen: pygame.Surface, c: tuple[int, int], r: int, done: bool = False) -> None:
     """An exclamation mark where a quest leads; golden where a reward waits."""
-    colour = (255, 214, 92) if done else (240, 84, 60)
-    for grow, ink in ((2, (20, 14, 12)), (0, colour)):
+    colour = C.REWARD if done else C.QUEST
+    for grow, tone in ((2, C.EDGE), (0, colour)):
         w = max(2, r // 3) + grow
-        pygame.draw.rect(screen, ink, (c[0] - w, c[1] - r - grow, 2 * w, int(r * 1.25) + 2 * grow), border_radius=w)
-        pygame.draw.circle(screen, ink, (c[0], c[1] + int(r * 0.8)), w)
+        pygame.draw.rect(screen, tone, (c[0] - w, c[1] - r - grow, 2 * w, int(r * 1.25) + 2 * grow), border_radius=w)
+        pygame.draw.circle(screen, tone, (c[0], c[1] + int(r * 0.8)), w)
 
 
 def _draw_tower(screen: pygame.Surface, c: tuple[int, int], r: int, colour) -> None:
@@ -582,16 +637,18 @@ class WorldMap:
         f = game.world.fields
         rgb = np.zeros(f["biome"].shape + (3,), np.uint8)
         for b, colour in _BIOME_COLOUR.items():
-            rgb[f["biome"] == int(b)] = colour
-        rgb[(f["water"] == 3) & ~f["ocean"]] = (70, 130, 200)
+            rgb[f["biome"] == int(b)] = brush.pale(colour, 0.6, 0.62) if art.INK else colour
+        rgb[(f["water"] == 3) & ~f["ocean"]] = (150, 180, 212) if art.INK else (70, 130, 200)
+        if art.INK:                                       # the sea stays paper
+            rgb[f["ocean"]] = (232, 240, 247)
         land = np.where(f["ocean"], 0.0, f["elevation"] / 250.0)
         rgb = _shade(rgb, land, 0.06)
         surface = lambda a: pygame.surfarray.make_surface(np.ascontiguousarray(a.transpose(1, 0, 2)))
         self._land = surface(rgb)
         grey = rgb.astype(np.float32).mean(axis=2, keepdims=True)          # the relief stays visible under the zones
-        tint = np.array(TIER_COLOUR, np.float32)[f["danger"].astype(int) - 1] * (0.72 + 0.28 * grey / max(1.0, grey.max()))
+        tint = np.array(C.TIERS, np.float32)[f["danger"].astype(int) - 1] * (0.72 + 0.28 * grey / max(1.0, grey.max()))
         wet = f["ocean"] | (f["water"] == 2)
-        self._zones = surface(np.where(wet[:, :, None], (rgb * 0.55).astype(np.uint8), tint.astype(np.uint8)))
+        self._zones = surface(np.where(wet[:, :, None], (rgb * (1 if art.INK else 0.55)).astype(np.uint8), tint.astype(np.uint8)))
         self.danger = True                                # show the danger zones instead of the biomes
         self._scaled: pygame.Surface | None = None
         self._shown = None
@@ -685,15 +742,15 @@ class WorldMap:
 
     def _painted(self) -> pygame.Surface:
         if not self._tiles:
-            self._tiles[False] = ink.world_scroll(self.game.world) if art.PLAIN else scenery.world_tiles(self.game.world, _BIOME_COLOUR)
-        if self.danger and True not in self._tiles and art.PLAIN:
-            self._tiles[True] = ink.zones(self._tiles[False], self.game.world.fields["danger"])
+            self._tiles[False] = ink.world_scroll(self.game.world) if art.INK else scenery.world_tiles(self.game.world, _BIOME_COLOUR)
+        if self.danger and True not in self._tiles and art.INK:
+            self._tiles[True] = ink.zones(self._tiles[False], self.game.world.fields["danger"], self.game.world.fields["ocean"] | (self.game.world.fields["water"] == 2))
         if self.danger and True not in self._tiles:
             f, n = self.game.world.fields, scenery.WORLD_TILE
             rgb = pygame.surfarray.array3d(self._tiles[False]).astype(np.float32)
             grey = np.repeat(rgb.mean(axis=2, keepdims=True), 3, 2) / 128
             up = lambda a: np.repeat(np.repeat(a.transpose(1, 0, 2) if a.ndim == 3 else a.T, n, 0), n, 1)
-            tint = up(np.array(TIER_COLOUR, np.float32)[f["danger"].astype(int) - 1]) * (0.5 + 0.5 * np.minimum(grey, 1.15))
+            tint = up(np.array(C.TIERS, np.float32)[f["danger"].astype(int) - 1]) * (0.5 + 0.5 * np.minimum(grey, 1.15))
             wet = up(f["ocean"] | (f["water"] == 2))
             self._tiles[True] = pygame.surfarray.make_surface(np.clip(np.where(wet[..., None], rgb * 0.55, tint), 0, 255).astype(np.uint8))
         return self._tiles[self.danger]
@@ -723,7 +780,7 @@ class WorldMap:
             self._scaled = self._part(source) if not whole else \
                 (pygame.transform.smoothscale if painted else pygame.transform.scale)(source, r.size)
             self._shown = shown
-        screen.fill((10, 10, 14), rect)
+        screen.fill(C.VOID, rect)
         before = screen.get_clip()
         screen.set_clip(r.clip(before) if whole else r)
         off = (0, 0) if whole else (round((self._west + 1e-6) % 1 * tw), round((self._north + 1e-6) % 1 * tw))
@@ -747,7 +804,7 @@ class WorldMap:
                 continue                                  # the hearts are drawn below, the farms would only hide the zones
             c = centre(s.x, s.y)
             if painted and (tw >= 12 or s.kind not in ("farm", "mine")):
-                icon = (ink.site_mark if art.PLAIN else scenery.site_icon)(
+                icon = (ink.site_mark if art.INK else scenery.site_icon)(
                     s.kind, getattr(s, "rank", ""), s.ruined is not None and s.kind != "precursor_vault",
                                          max(10, int(tw * (0.95 if s.kind not in ("farm", "mine", "lair") else 0.75))))
                 screen.blit(icon, icon.get_rect(center=c))
@@ -768,12 +825,12 @@ class WorldMap:
             self._draw_hearts(screen, centre, tw)
         if game.choosing:
             for tx, ty in self._apart(game.world.starts, 11) if crowded else game.world.starts:
-                draw_star(screen, centre(tx, ty), max(6, int(tw * 0.62)), (255, 222, 96))
+                draw_star(screen, centre(tx, ty), max(6, int(tw * 0.62)), C.REWARD)
         for stone in game.stones.known if not game.choosing else ():
             c, s = centre(*stone.tile), max(3, int(tw * 0.3))         # up in the corner, so the settlement shows
             c = (c[0] + int(tw * 0.3), c[1] - int(th * 0.3))
             pygame.draw.polygon(screen, (16, 24, 34), [(c[0], c[1] - s - 2), (c[0] + s + 2, c[1]), (c[0], c[1] + s + 2), (c[0] - s - 2, c[1])])
-            pygame.draw.polygon(screen, (110, 224, 255), [(c[0], c[1] - s), (c[0] + s, c[1]), (c[0], c[1] + s), (c[0] - s, c[1])])
+            pygame.draw.polygon(screen, (104, 160, 208) if art.INK else (110, 224, 255), [(c[0], c[1] - s), (c[0] + s, c[1]), (c[0], c[1] + s), (c[0] - s, c[1])])
         for q in game.quests.open:
             ready = game.quests.ready(q, game.rpg)
             tile = (game.world.sites[q.payer].x, game.world.sites[q.payer].y) if ready else q.tile
@@ -781,12 +838,15 @@ class WorldMap:
         if game.world_cursor is not None:
             tx, ty = game.world_cursor
             c, w, h = centre(tx, ty), max(int(tw), 6), max(int(th), 6)
-            pygame.draw.rect(screen, (250, 240, 200), (c[0] - w // 2 - 1, c[1] - h // 2 - 1, w + 3, h + 3), 2)
+            pygame.draw.rect(screen, C.EDGE if art.INK else (250, 240, 200), (c[0] - w // 2 - 1, c[1] - h // 2 - 1, w + 3, h + 3), 2)
         if game.choosing:                                 # nobody is anywhere yet
             return
         c = centre(*game.tile_xy)
         pygame.draw.circle(screen, (20, 16, 12), c, dot + 4, 2)
-        pygame.draw.circle(screen, (244, 200, 72), c, dot + 3, 2)
+        pygame.draw.circle(screen, C.PARTY, c, dot + 3, 2)
+        if art.INK:                                       # a ring alone would drown among the seals
+            pygame.draw.circle(screen, C.EDGE, c, dot + 6, 2)
+            draw_pointer(screen, c[0], c[1] - dot - 7)
 
     def _apart(self, tiles, gap: int) -> list:
         """Of the tiles, the first ones first, those whose marks keep so many pixels from each other."""
@@ -907,6 +967,9 @@ def draw_figure(screen: pygame.Surface, kind: str, colour, cx: int, base: int, h
 def draw_stair(screen: pygame.Surface, box: pygame.Rect, down: bool, way: tuple[int, int] = (0, 1), lit: bool = False) -> None:
     """Steps seen from above, along the ``way`` one walks onto them: down into a dark hole in the floor, or up,
     lighter from step to step and with an arrow, since the hole in the ceiling can not be seen from there. Where people live below, it is ``lit``."""
+    if art.INK:
+        ink.stair(screen, box, down, way, lit)
+        return
     n, w, h = 5, box.w, box.h
     side = max(1, w // 10)
     screen.fill((58, 54, 52), box)
@@ -952,13 +1015,17 @@ class DelveView:
             ox, oy = self._origin = tuple(c - at * t - t // 2 for c, at in zip(rect.center, v["position"]))
         clip = screen.get_clip()
         screen.set_clip(rect)
-        screen.fill((8, 7, 8), rect)
+        screen.fill(C.VOID if art.INK else (8, 7, 8), rect)
         px, py = v["position"]
         if self.retro and not span:
             self._painted(screen, rect, v, t, ox, oy)
             screen.set_clip(clip)
             return
-        for y, line in enumerate(v["map"]):
+        if art.INK:
+            from .crawl import look_of
+            wall, floor, _ceiling, _glow = look_of(self.game.delve.dungeon.theme)
+            screen.blit(ink.plan(v, t, wall[0], floor[0]), (ox, oy))
+        for y, line in enumerate(() if art.INK else v["map"]):
             for x, tile in enumerate(line):
                 if tile == " ":
                     continue
@@ -984,7 +1051,7 @@ class DelveView:
         r = max(3, int(t * 0.36))
         if facing is not None:
             fx, fy = facing
-            for k, colour in ((r + 4, (20, 16, 12)), (r + 1, (255, 214, 90))):
+            for k, colour in ((r + 4, C.EDGE), (r + 1, C.REWARD)):
                 pygame.draw.polygon(screen, colour, [(centre[0] + fx * k, centre[1] + fy * k), (centre[0] - fx * k - fy * k, centre[1] - fy * k + fx * k),
                                                      (centre[0] - fx * k // 2, centre[1] - fy * k // 2), (centre[0] - fx * k + fy * k, centre[1] - fy * k - fx * k)])
             screen.set_clip(clip)
@@ -999,10 +1066,12 @@ class DelveView:
         from .crawl import fabric, look_of
         wall, floor, _ceiling, _glow = look_of(self.game.delve.dungeon.theme)
         px, py = v["position"]
-        wall, floor = (art._keep(("plan", *what, t), lambda what=what: pygame.transform.smoothscale(
+        if art.INK:
+            screen.blit(ink.plan(v, t, wall[0], floor[0]), (ox, oy))
+        wall, floor = (None, None) if art.INK else (art._keep(("plan", *what, t), lambda what=what: pygame.transform.smoothscale(
             pygame.surfarray.make_surface(fabric(*what)), (4 * t, 4 * t))) for what in (wall, floor))
         at = lambda x, y: v["map"][y][x] if 0 <= y < v["size"] and 0 <= x < v["size"] else " "
-        for y, line in enumerate(v["map"]):
+        for y, line in enumerate(() if art.INK else v["map"]):
             for x, tile in enumerate(line):
                 if tile == " ":
                     continue
@@ -1050,6 +1119,11 @@ class DelveView:
         t = box.w
         if f["kind"] in ("stair_up", "stair_down"):
             draw_stair(screen, box, f["kind"] == "stair_down", tuple(f.get("way", (0, 1))))
+        elif art.INK:
+            name = "item/node_" + f["what"] if f["kind"] == "node" else "thing/" + f["kind"] + ("_open" if f.get("open") else "_dry" if f.get("dry") else "")
+            image = art.sprite(name, max(10, t))
+            if image is not None:
+                screen.blit(image, image.get_rect(center=box.center))
         elif f["kind"] == "portal":
             pygame.draw.ellipse(screen, (44, 26, 84), box.inflate(-max(2, t // 5), 0))
             pygame.draw.ellipse(screen, (150, 110, 240), box.inflate(-max(2, t // 5), 0), max(1, t // 8))
@@ -1150,6 +1224,11 @@ class BattleView:
 
     def _backdrop(self, rect: pygame.Rect, horizon: int, night: bool) -> pygame.Surface:
         game = self.game
+        if art.INK:
+            if game.battle.indoors:
+                return ink.hall(rect.size, horizon, game.delve.dungeon.theme if game.delve is not None else "crypt")
+            biome = Biome(int(game.world.fields["biome"][game.tile_xy[1], game.tile_xy[0]]))
+            return ink.battle_ground(rect.size, horizon, _BIOME_COLOUR[biome], biome, night, game.x * 31 + game.y)
         if game.battle.indoors:
             return scenery.hall(rect.size, horizon, game.delve.dungeon.theme if game.delve is not None else "crypt")
         tx, ty = game.tile_xy
@@ -1167,16 +1246,27 @@ class BattleView:
         wide = n + step * (count - 1)
         x0 = max(rect.x + 8, min(rect.right - 8 - wide, rect.centerx + shift - wide // 2)) + n // 2
         box = pygame.Rect(x0 - n // 2, base - n, wide, n + 16)
-        if mouse and box.collidepoint(mouse):
+        if mouse and box.collidepoint(mouse) and not art.INK:
             pygame.draw.rect(screen, (250, 240, 200), box.inflate(8, 8), 2, border_radius=6)
+        if art.INK:
+            for k in range(sum(m.hp <= 0 for m in self.game.battle.enc.monsters.groups[g.index])):      # those who have fallen
+                ink.fallen(screen, x0 + (k * 0.8 - 0.4) * n * (-1) ** k * 0.7, base + n * 0.05 + k % 3 * 5, n, g.index * 17 + k)
+            if mouse and box.collidepoint(mouse):
+                ink.slash(screen, box)
         image = art.creature(g.species, n)
         hovers = g.flying and (g.kind not in ("animal", "giant") or "bat" in g.species)        # birds sit on the ground
         for k, m in enumerate(g.members):
             cx = x0 + k * step
             if hovers:
-                pygame.draw.ellipse(screen, (16, 14, 14), (cx - n * 0.3, base - n * 0.05, n * 0.6, n * 0.1))
+                if art.INK:
+                    screen.blit(art.shadow(int(n * 0.7)), (cx - n * 0.35, base - n * 0.08))
+                else:
+                    pygame.draw.ellipse(screen, (16, 14, 14), (cx - n * 0.3, base - n * 0.05, n * 0.6, n * 0.1))
             screen.blit(image, (cx - n // 2, base - n + (-n // 14 if hovers else n // 8)))
             bar = pygame.Rect(cx - n // 4, base + 8, n // 2, 5)
-            pygame.draw.rect(screen, _INK, bar.inflate(2, 2))
-            pygame.draw.rect(screen, (200, 60, 50), (bar.x, bar.y, max(1, bar.w * m.hp // max(1, m.max_hp)), bar.h))
+            if art.INK:
+                ink.blood(screen, cx, base, n, 1 - m.hp / max(1, m.max_hp), m.uid * 31 + k)
+                pygame.draw.rect(screen, C.WELL, bar)
+            pygame.draw.rect(screen, _INK, bar.inflate(2, 2), 1 if art.INK else 0)
+            pygame.draw.rect(screen, C.HP if art.INK else (200, 60, 50), (bar.x, bar.y, max(1, bar.w * m.hp // max(1, m.max_hp)), bar.h))
         return box
