@@ -16,6 +16,7 @@ from worldgen.stages.danger import LEVELS
 from .creation import ALLOCATABLE, PARTY_SIZE
 from .party import ATTRIBUTE_NAMES, ATTRIBUTES, EQUIP_SLOTS, GROUPS, REALMS, SKILL_CATEGORIES, group_of
 
+SORT_NAMES = {"herb": "Herbs", "ore": "Ore", "part": "Monster parts"}       # what the special bags hold
 TABS = ("Character", "Inventory", "Spellbook", "Skills", "Journal", "Quests")
 ROW_H = 23                                       # of the lists in the sheet
 DETAIL = 3                                       # lines kept free below them for the words on the picked row, so that the list never jumps
@@ -806,7 +807,12 @@ class App:
         g, c = self.game, self.game.character
         self.text(f"{c.name}'s pack", (r.x, r.y), "title", ACCENT)
         self.text(f"{c.load:.0f} of {c.capacity:.0f} lb    {c.gold} gold", (r.right, r.y + 3), "body", TEXT, "right")
-        y = r.y + 30
+        s = c.space
+        full = s["used"] >= s["slots"]
+        self.text(f"{s['used']} of {s['slots']} slots" + "".join(f"    {SORT_NAMES[k['sort']]} {k['used']} of {k['slots']}" for k in s["special"]),
+                  (r.x, r.y + 26), "small", C_HP if full else TEXT, max_width=r.w - 120)
+        self.text(f"{len(s['bags'])} of {s['bags_most']} bags", (r.right, r.y + 26), "small", DIM, "right")
+        y = r.y + 48
         if not c.inventory:
             self.text("The pack is empty.", (r.x, y + 4), "body", DIM)
             return
@@ -838,6 +844,10 @@ class App:
                 last = group_of(item)
                 rows.append((heading(GROUPS[last][0] if last < len(GROUPS) else "Other things"), None))
             rows.append((thing(i, item), i))
+        lying = g.on_ground()
+        if lying:
+            rows.append((heading("On the ground (click to pick up)"), None))
+            rows += [(self.ground_row(it, n, edge), None) for it, n in lying]
         item = c.inventory[g.selected_item]
         words = self.wrap(item.description or "Nothing special.", r.w - (76 if self.retro else 0))
         line = self.fonts["body"].get_linesize()
@@ -868,6 +878,18 @@ class App:
             for k, (label, key, run) in enumerate((("Give to", "Shift+G", self.ask_give), ("Drop", "Shift+D", self.ask_leave))):
                 self.button(pygame.Rect(below.x + k * 158, y, 150, 28), f"{label} ({key})", lambda _pos, run=run: run())
             self.text("Shift+arrows or wheel", (below.right, y + 7), "small", DIM, "right", max_width=below.w - 320)
+
+    def ground_row(self, it, n: int, edge: int):
+        """A row for something that lies here; a click picks it up."""
+        def paint(row: pygame.Rect) -> None:
+            self.list_row(row, False, lambda _pos: self.game.pick_up(it.key))
+            if self.retro:
+                self.icon(art.item(it.key, it.kind, it.name, 22), row.x + 26, row.y)
+            self.text(it.name, (row.x + (54 if self.retro else 30), row.y + 2), "body", DIM, max_width=edge - row.x - 252)
+            self.text(it.kind, (edge - 190, row.y + 2), "body", DIM)
+            self.text(str(n), (edge - 80, row.y + 2), "body", DIM, "right")
+            self.text(f"{it.weight * n:.1f}", (edge - 6, row.y + 2), "body", DIM, "right")
+        return paint
 
     def _to_part_with(self, title: str, then) -> None:
         """Which thing, and how many of it: ask what is still open, then go on with ``then(key, n, words)``."""
@@ -915,15 +937,17 @@ class App:
         def sure(key: str, n: int | None, words: str) -> None:
             g = self.game
             asked = " A quest asks for it." if key in g.quests.wanted() else ""
-            self.ask("Leave it behind?", f"{g.character.name} drops: {words}. It is gone for good.{asked}",
+            self.ask("Leave it behind?", f"{g.character.name} drops: {words}. It lies here for a day.{asked}",
                      [("Drop it", pygame.K_RETURN, lambda: g.drop(key, n)), ("Keep it", pygame.K_ESCAPE, None)])
         self._to_part_with("Drop", sure)
 
     def bearer(self, i: int, key: str) -> str:
         """One line on a member who might take a thing: the burden, and what the thing would be to them."""
         m = self.game.rpg.members[i]
-        words = f"{m.name}, carries {m.load:.0f} of {m.carrying_capacity:.0f} lb"
+        words = f"{m.name}, {m.space.used} of {m.space.slots} slots, {m.load:.0f} of {m.carrying_capacity:.0f} lb"
         it = rpg.ITEM_BY_KEY.get(key)
+        if it is not None and not m.room_for(it):
+            return words + ", no room"
         if it is None or not (it.slot or it.usable):
             return words
         if not m.can_use(it):
@@ -1201,7 +1225,7 @@ class App:
             for i, a in enumerate(road_actions()):
                 b = pygame.Rect(x0 + (i % 3) * 126, inner.y + (i // 3) * 62, 120, 56)
                 self.button(b, a.label, lambda _pos, a=a: self.run_action(a), hint=a.hotkey.upper(),
-                            dim=a.id == "level" and not (g.character and g.character.has_choices))
+                            dim=a.id == "level" and not (g.character and g.character.has_choices) or a.id == "take" and not g.on_ground())
             self.text(f"The party rests by the road. Heal up, then go on. Supplies: {g.supplies_text()}.", (x0, inner.y + 126), "small", DIM,
                       max_width=inner.right - x0)
             return
@@ -1209,7 +1233,7 @@ class App:
         grid_w = inner.right - x0 - zoom_w - 8
         cols = 7
         hidden = "enter" if g.mode == "world" else "travel"          # these two share a place: one is for each map
-        shown = [a for a in self.actions if a.id != hidden]
+        shown = [a for a in self.actions if a.id != hidden and (a.id != "take" or g.on_ground())]
         rows = (len(shown) + cols - 1) // cols
         bw, bh = (grid_w - 6 * (cols - 1)) // cols, min(56, (inner.h - 6 * (rows - 1)) // rows)
         for i, a in enumerate(shown):

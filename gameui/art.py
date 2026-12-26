@@ -15,6 +15,7 @@ import numpy as np
 import pygame
 
 from worldgen.data import materials as M
+from worldgen.rpg.items import ITEM_BY_KEY
 
 FOLDER = Path(__file__).parent / "art"
 TILE = 16                           # pixels per voxel column in the textures
@@ -80,6 +81,8 @@ def item_name(key: str, kind: str, name: str = "") -> str:
     base = key.split("~")[0].split("_plus")[0]
     if has(f"item/{base}"):
         return f"item/{base}"
+    if kind == "bag" and has(f"item/bag_{ITEM_BY_KEY[key].holds}"):
+        return f"item/bag_{ITEM_BY_KEY[key].holds}"
     if kind == "trophy":
         words = name.lower().split()
         for part in ("_".join(words[-2:]), words[-1] if words else ""):

@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 
 from ..data.reagents import GRADES, grade_at, of_grade, pick_grade
 from ..data.trophies import carries_purse
+from . import bags
 from .forge import find_gear, find_jewel
 from .items import ITEM_BY_KEY, ITEMS, TROPHY_OF, Item
 
@@ -169,12 +170,19 @@ def treasure_chest(level: int, rng, rich: float = 1.0) -> Loot:
 
 
 def hand_over(giver, it: Item, to=None, n: int = 1) -> int:
-    """One member hands ``n`` pieces to another, or with ``to=None`` leaves them behind for good. What is worn
-    comes off first when the pack does not hold enough. Returns how many went. ValueError when it cannot be done."""
+    """One member hands ``n`` pieces to another, or with ``to=None`` puts them down. What is worn
+    comes off first when the pack does not hold enough. Returns how many went, which is no more than the taker has
+    room for. ValueError when it cannot be done."""
     if to is giver:
         raise ValueError(f"{giver.name} has it already")
     if to is not None and not to.alive:
         raise ValueError(f"{to.name} cannot take anything")
+    if it.kind == "bag" and not bags.can_spare(giver, it):
+        raise ValueError(f"{giver.name} needs the {it.name} for what is in it")
+    if to is not None:
+        n = min(n, to.room_for(it))
+        if n < 1:
+            raise ValueError(f"{to.name} {'already uses ' + str(bags.BAGS_WORN) + ' bags' if it.kind == 'bag' else 'has no room for ' + it.name}")
     if giver.count(it) < n and not it.stackable:
         slot = next((s for s, worn in giver.equipment.items() if worn is not None and worn.key == it.key), None)
         if slot is not None:
@@ -187,9 +195,12 @@ def hand_over(giver, it: Item, to=None, n: int = 1) -> int:
     return went
 
 
-def hand_out(members, it: Item, n: int = 1):
-    """Give found items to the member who can best use and carry them. Returns that member."""
-    def fits(m) -> int:
+def hand_out(members, it: Item, n: int = 1, leave: bool = True) -> list[tuple]:
+    """Give found items to the members who can best use and carry them, as many as fit into their packs.
+
+    Returns (member, count) for everybody who took some. What nobody has room for comes last as (None, count) and
+    waits in ``Character.left`` of the first member until the game lays it on the ground (not with ``leave=False``)."""
+    def wants(m) -> int:
         if it.kind == "ammo":
             w = m.equipment.get("weapon")
             if w is not None and w.ammo == it.ammo:
@@ -198,6 +209,27 @@ def hand_out(members, it: Item, n: int = 1):
         if it.kind == "potion" and it.effect == "mana":
             return 2 if m.spells else 0
         return 1 if m.can_use(it) else 0
-    who = max(members, key=lambda m: (fits(m), -(m.load + it.weight * n) / max(1.0, m.carrying_capacity)))
-    who.give(it, n)
-    return who
+
+    def order(m):
+        s = m.space
+        own_bag = any(sort == bags.sort_of(it) and used < slots for sort, used, slots in s.special)
+        return wants(m), own_bag, -max((m.load + it.weight * n) / max(1.0, m.carrying_capacity), s.used / s.slots)
+
+    out, left = [], n
+    for m in sorted(members, key=order, reverse=True):
+        k = min(left, m.room_for(it))
+        if k > 0:
+            m.give(it, k)
+            out.append((m, k))
+            left -= k
+        if not left:
+            return out
+    if leave:
+        members[0].left[it.key] = members[0].left.get(it.key, 0) + left
+    return out + [(None, left)]
+
+
+def handed_text(it: Item, shares: list[tuple], verb: str = "takes") -> str:
+    """"Skrit takes 3 x Coal. There is no room for 2 x Coal." for what ``hand_out`` returns."""
+    return " ".join(f"{m.name} {verb} {stack_name(it, n)}." if m is not None else f"There is no room for {stack_name(it, n)}."
+                    for m, n in shares)

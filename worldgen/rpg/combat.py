@@ -29,7 +29,7 @@ from . import rules as R
 from .actor import Actor, AttackProfile, Condition
 from .items import ITEM_BY_KEY, Item
 from .legends import FULL_FORCE, MERCY_SHARE, STAY_HIDDEN
-from .loot import hand_out, roll_loot, stack_name
+from .loot import hand_out, handed_text, roll_loot, stack_name
 from .magic import Event, apply_damage, cast, grievous_wound, inflict, item_effect, item_power, kill, \
     play_chance, read_chance, wear_out
 from .monsters import Monster, MonsterTemplate
@@ -157,7 +157,7 @@ class Result:
     gold: int = 0                   # coins found on the fallen, already shared out among the living
     events: list = field(default_factory=list)
     level_ups: dict = field(default_factory=dict)
-    loot: list = field(default_factory=list)   # (Item, count, receiver) found on the fallen, already handed out
+    loot: list = field(default_factory=list)   # (Item, count, receiver) found on the fallen, already handed out; receiver None: no room
     shares: dict = field(default_factory=dict)  # member uid -> experience; ``xp_each`` is their mean, see ``rules.xp_share``
 
     @property
@@ -396,9 +396,9 @@ class Encounter:
                     m.gold += gold // len(alive) + (i < gold % len(alive))
                 self._say("loot", text=f"The party finds {gold} gold.", amount=gold)
             for it, n in drop.items if alive else ():
-                who = hand_out(alive, it, n)
-                found.append((it, n, who))
-                self._say("loot", None, who, n, f"{who.name} picks up {stack_name(it, n)}.", it.key)
+                for who, part in hand_out(alive, it, n):
+                    found.append((it, part, who))
+                    self._say("loot", None, who, part, handed_text(it, [(who, part)], "picks up"), it.key)
             if self.award_xp:
                 for m in alive:
                     got = m.gain_xp(shares[m.uid], self.rng)

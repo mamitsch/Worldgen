@@ -970,6 +970,34 @@ treasure_chest(6, rng); random_item(4, rng, kinds=("potion",))
 - Noch offen: Gegenstände sind immer erkannt (kein Identify), Fallen und Schlösser an Truhen fehlen. Preise,
   Werte und Beutechancen sind eigene Zahlen im Stil von Wizardry VII, die Namen Platzhalter wie sonst auch.
 
+## Packs, Platz und Raumtaschen
+
+`worldgen/rpg/bags.py`, `worldgen/play/piles.py`. Jede Figur trägt höchstens so viel, wie Platz **und** Gewicht erlauben.
+
+```python
+ch.space                     # Space(used=9, slots=18, special=(("ore", 4, 15),), ...)
+ch.room_for("iron_ore")      # so viele Stücke passen noch
+```
+
+- **Fächer:** Ein Pack hat 12. Getragenes braucht keins, wiegt aber. Kleines stapelt sich: 60 Pfeile, 20 Wurfwaffen, 6 Vorräte,
+  5 Tränke, Bomben, Schriftrollen oder Material, 2 Trophäen je Fach. Zweihänder, Schilde und Beinkleider brauchen 2, Rumpfrüstung 3.
+- **Gewicht:** Über die volle Traglast (9 × Stärke + 4,5 × Vitalität) nimmt niemand etwas auf.
+- **Raumtaschen** geben Fächer, und ihr Inhalt wiegt nichts. Jede Figur nutzt bis zu drei. Taschen für Kräuter, Erz und Edelsteine oder
+  Monsterteile (auch Häute und Essenzen) kosten dasselbe und fassen das 2,5-Fache, aber nur ihre Sorte. Eingeräumt wird von selbst.
+
+| Größe | Fächer | Spezialtasche | Preis in Gold | zu kaufen ab |
+| --- | ---: | ---: | ---: | --- |
+| klein | 6 | 15 | 1.200 | Dorf |
+| mittel | 10 | 25 | 7.500 | Stadt |
+| groß | 16 | 40 | 32.000 | Großstadt |
+| gewaltig | 24 | 60 | 120.000 | Großstadt |
+
+- **Was nicht passt,** bleibt liegen (`Game.piles`), ebenso Abgelegtes: auf derselben Dungeon-Ebene oder Weltkachel, einen Tag lang.
+  „Pick up“ (`,`) nimmt das Wertvollste zuerst.
+- Funde gehen an die Figur, die sie brauchen kann und Platz hat, Material zuerst in eine passende Spezialtasche.
+- Gemessen (Sechsergruppe, alles aufheben): Ohne Taschen bleiben aus drei Dungeon-Ebenen etwa 40 % des Werts liegen, mit drei kleinen
+  Taschen je Figur nichts. Aus sechs Ebenen bleiben 76 %, mit kleinen 31 %, mit mittleren 1 %.
+
 ## Handwerk: Sammeln, Schmieden, Leder, Alchemie, Verzaubern
 
 ```python
