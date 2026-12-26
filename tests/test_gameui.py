@@ -461,8 +461,39 @@ def test_the_run_button_tells_the_chance_and_who_follows(game):
     assert "hunted by: wolf" in battle.run_note() and everyone == battle.enc.flee_chance()
     battle.choose(combat.PARRY)
     assert battle.run_chance() == max(5, everyone - battle.enc.rules.flee_rearguard)
-    assert "nobody" in combat.Battle(game.rpg, _foes("bubbly_slime"), seed=1).run_note()
+    assert "nobody" in combat.Battle(game.rpg, _foes("deer"), seed=1).run_note()
 
+
+
+def test_hunters_stay_on_the_trail_after_an_escape_and_find_the_camp(game):
+    from worldgen.data.behavior import nature_of
+    prey = next(c for c in game.sim.creatures(layer=0) if c.species in fauna_land() and abs(c.x - game.x) + abs(c.y - game.y) > 6)
+    a = game.sim._a
+    i = int(np.nonzero(a["uid"] == prey.uid)[0][0])
+    a["sp"][i], a["lv"][i], a["pack"][i] = game.sim._sp_ix["wolf"], 0, game.sim._pack("test:wolf")
+    wolf = next(c for c in game.sim.creatures() if c.uid == prey.uid)
+    assert wolf.species == "wolf" and nature_of("wolf") == "hunter" and not game.followers()
+    game.fight([wolf])
+    foe = game.battle.enc.monsters.actors[0]
+    foe.hp = max(1, foe.max_hp // 2)
+    game.battle.enc.winner = "fled"
+    game.battle_events([])
+    game.end_battle()
+    a["gx"][i], a["gy"][i] = game.x + 5, game.y
+    pack, = game.followers()
+    assert pack.uids == [wolf.uid] and 0.4 < pack.creatures[0].hurt < 0.7 and "on your trail" in " ".join(game.log)
+    assert game.camp_hint() == "R · hunted"
+    before = game.minutes
+    game.rest()
+    assert game.battle is not None and game.minutes == before and game.battle.enc.monsters.actors[0].hp < foe.max_hp
+    game.battle.enc.winner = "fled"
+    game.battle_events([])
+    game.end_battle()
+
+
+def fauna_land():
+    from worldgen.data import fauna
+    return {c.key for c in fauna.FAUNA if c.medium == fauna.LAND}
 
 # --------------------------------------------------------------- window ----
 def test_window_layout_and_drawing(game):

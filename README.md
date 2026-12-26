@@ -699,7 +699,7 @@ Ansehen im Terminal: `python -m worldgen.sim --seed 7 --ticks 400 --every 100 --
 - **Wie weit sie streifen** steht je Art in `data/behavior.py` (`roam`, in Voxeln um den erzeugten
   Standort): Konstrukte bewachen ihren Platz (3), Rehe ziehen durch ihren Wald (20), ein Drache
   patrouilliert ein Tal (48). Dazu `pace` (wie oft sie sich bewegen), Nahrung und das Verhalten gegenüber
-  der Gruppe: scheue fliehen, feindliche kommen bis `chase` Voxel über ihren Streifradius hinaus nach,
+  der Gruppe: scheue fliehen, feindliche kommen bis `chase` Voxel über ihren Streifradius hinaus nach, siehe auch „Weglaufen und Verfolgen“,
   niemand tritt auf das Feld der Gruppe. Zur Laufzeit stellen `SimConfig.roam_scale`,
   `monster_roam_scale`, `pace_scale` und `overrides` (Art oder Kreaturentyp) das um.
 - **Rückkehr.** Drei Spieltage nach dem letzten Verlust (`respawn_days`, 0 = nie), in der Startzelle schon
@@ -838,16 +838,31 @@ kosten die Hälfte, und ein Zauber übt doppelt (`Rules.family_price`, `lessons_
 Familien verteilen. `gain_xp` bringt keine Übung;
 `Character.rise_to(stufe)` macht eine Figur mit der üblichen Übung erfahren.
 
-**Weglaufen.** Die Gruppe läuft gemeinsam: ein Versuch je Runde, nicht einer je Figur (`Encounter.flee_chance`). Ob die Gegner
-nachsetzen, hängt von der Art ab (`pursuit_of` in `data/behavior.py`, abgeleitet aus `chase`): Schleime, Konstrukte, Elementare
-und Pflanzenfresser lassen ziehen (90 %), die meisten Monster, Untote und Raubtiere folgen (50 %), Wölfe, Gesetzlose, Dämonen und
-Drachen jagen (30 %). In gemischten Rudeln zählt der hartnäckigste Gegner, der noch handeln kann; wer die Wölfe einschläfert,
-entkommt dem Schleim leicht. Bei Verfolgern zählen Tempo, höhere Stufe und Überzahl. Wer weiterkämpft, statt zu laufen, senkt die
-Chance. Misslingt der Versuch, bekommt der schnellste Verfolger sofort einen freien Angriff; danach kann die Gruppe es wieder
-versuchen, jedes Mal mit 10 % mehr. Die Zahlen stehen in `Rules` (`flee_*`). Gemessen mit sechs Figuren in Startausrüstung, 120
-Kämpfe je Fall: Wer gegen gleich starke oder drei Stufen stärkere Gegner sofort läuft, entkommt immer. Gegen Jäger sechs
-Stufen über der Gruppe wird sie ausgelöscht, wenn sie erst nach zwei Gefallenen läuft, in 18 bis 47 % der Kämpfe (vorher 1 bis 9 %),
-bei sofortiger Flucht in 3 bis 17 %.
+**Weglaufen und Verfolgen.** Die Gruppe läuft gemeinsam: ein Versuch je Runde, nicht einer je Figur (`Encounter.flee_chance`).
+Wer nachsetzt, entscheidet das Wesen der Art (`nature_of` in `data/behavior.py`, `Encounter.would_follow`):
+
+| Wesen | Wer | Im Kampf | Danach |
+| --- | --- | --- | --- |
+| scheu (`timid`) | Rehe, Vögel, andere Pflanzenfresser | folgt nie, läuft selbst davon | |
+| normal | Orks, Untote, Insekten, Bären, die meisten Monster | folgt, wenn das Rudel noch die Hälfte seiner Trefferpunkte hat und die Gruppe höchstens 60 % | bleibt bis zu einer Stunde in der Nähe seines Reviers dran |
+| Jäger (`hunter`) | Wölfe, Hyänen, Gesetzlose, Dämonen, Vampire | folgt immer | bleibt einen Tag auf der Spur, auch durch Stadttore; Lagern ist unmöglich |
+| Revier (`territorial`) | Drachen, Riesen, Trolle, Konstrukte, Elementare, Schleime | folgt, solange es nicht schwer verletzt ist | bis zur Grenze seines Reviers (`roam` + `chase`); im Revier greift es jeden an |
+
+Folgt niemand, gelingt die Flucht zu 90 %, bei Verfolgern zu 50 %, bei Jägern zu 30 %. Tempo, höhere Stufe und Überzahl der
+Verfolger zählen mit; wer weiterkämpft, statt zu laufen, senkt die Chance. Misslingt der Versuch, bekommt der schnellste Verfolger
+sofort einen freien Angriff; danach kann die Gruppe es wieder versuchen, jedes Mal mit 10 % mehr. Die Zahlen stehen in `Rules`
+(`flee_*`, `follow_*`, `territory_fit`, `timid_flight`).
+
+Auf der Karte führt `LifeSim` die Verfolger (`followers`, `follow`, `forget`): Die Gruppe hat sechs Minuten Vorsprung, dann laufen
+Jäger den kürzesten Weg zu ihr. Sind sie schneller, holen sie sie ein; sind sie langsamer, verlieren sie nach 60 Voxeln die Spur.
+Verletzte Monster behalten ihre Wunden (`hurt`, heilen in zwölf Stunden) und meiden die Gruppe, Jäger ausgenommen. In Dungeons
+verlassen nur Jäger ihren Raum (`Delve.hunt`): Wer steht, sucht oder lagert, den holen sie ein.
+
+Gemessen mit sechs Figuren in Startausrüstung, 120 Kämpfe je Fall: Gegen Gegner drei Stufen über der Gruppe endet höchstens jede
+zwanzigste späte Flucht tödlich. Gegen Gegner sechs Stufen darüber wird die Gruppe, wenn sie erst nach zwei Gefallenen läuft, von
+Jägern in 6 bis 40 % der Kämpfe ausgelöscht, von Revierwächtern in 6 bis 21 %, von normalen Monstern in 2 bis 10 % (am häufigsten
+auf Stufe 1), bei sofortiger Flucht in 0 bis 18 %. Auf der Karte: 2 von 24 Gruppen der Stufe 1 starben, während sie einen Tag durch
+ihr Startland liefen, vorher keine; auf Stufe 2 keine.
 
 **Verstecken und tödlicher Treffer.** Ninjutsu ist eine Leiter: Basic versteckt sich vor dem Kampf nur im
 Dunkeln (Nacht oder Dungeon, nicht gegen Humanoide und Gesetzlose mit Licht, nicht in Bosshallen), Expert vor jedem

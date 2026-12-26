@@ -164,7 +164,13 @@ class Rules:
     poison_tick: str = "1d3"
     wake_chance: int = 25
     # running away: one try per round for the whole party, see ``Encounter.flee_chance``
-    flee_chance: tuple = (90, 50, 30)       # percent against foes that let go, follow, hunt
+    flee_let_go: int = 90                   # percent when nobody follows
+    flee_followed: int = 50                 # percent against normal and territorial foes that follow
+    flee_hunted: int = 30                   # percent against hunters
+    follow_fit: float = 0.5                 # a normal foe follows with at least this share of its pack's hit points ...
+    follow_low: float = 0.6                 # ... if the party is down to this share of its own, the fallen counted as 0
+    territory_fit: float = 0.4              # a territorial foe follows with at least this share
+    timid_flight: tuple = (20, 60)          # percent per turn that a timid creature runs: unhurt, hurt
     flee_speed: int = 4                     # percent per point of speed between the party and its pursuers
     flee_level: int = 3                     # percent per level between them
     flee_outnumbered: int = 2               # percent per pursuer beyond the size of the party

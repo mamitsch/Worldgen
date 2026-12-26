@@ -382,3 +382,97 @@ def test_town_walls_stop_creatures_and_the_way_home_leads_through_a_gate():
     for _ in range(200):
         sim.step()
     assert not any(st.covers(int(sim._a["gx"][0]), int(sim._a["gy"][0])) for st in walls)
+
+
+# ------------------------------------------------------- the party and its followers
+def place(sim, species, gap, party):
+    """Turn some creature of the land into one of ``species``, ``gap`` steps east of the party. Returns its uid."""
+    a = sim._a
+    i = int(np.nonzero(a["dom"] == LAND)[0][0])
+    x, y = party[0] + gap, party[1]
+    a["sp"][i], a["lv"][i] = sim._sp_ix[species], 0
+    a["gx"][i] = a["hx"][i] = x
+    a["gy"][i] = a["hy"][i] = y
+    a["pack"][i] = sim._pack("test:" + species)
+    return int(a["uid"][i])
+
+
+def field_sim():
+    """A sim with nothing in it but one creature, on flat ground without walls, and the party in the middle."""
+    sim, _ = new_sim(predation=False, breeding=False, respawn_days=0, respawn_days_start=0)
+    sim._stand[LAND] = 100
+    sim._wall[:] = False
+    W, H = sim._size
+    party = int(sim._global_x(W // 3)), H // 2 + sim._oy
+    keep = np.nonzero(sim._a["dom"] == LAND)[0][:1]
+    sim._a = {k: v[keep] for k, v in sim._a.items()}
+    sim.set_actors([(*party, 0)])
+    return sim, party
+
+
+def the_one(sim):
+    return sim.creatures()[0]
+
+
+def test_a_hunter_stays_on_the_trail_and_only_speed_shakes_it_off():
+    ends = {}
+    for speed in (4, 30):
+        sim, (x, y) = field_sim()
+        uid = place(sim, "wolf", 3, (x, y))
+        assert not the_one(sim).attacks and not sim.followers()         # a wolf does not come for the party by itself
+        sim.follow([uid])
+        assert [f.nature for f in sim.followers()] == [B.STALKER] and not the_one(sim).attacks      # the head start
+        sim.party_speed = speed
+        for _ in range(80):                                             # the party walks away
+            x += 1
+            sim.set_actors([(x, y, 0)])
+            sim.step()
+        ends[speed] = sim.followers()
+    slow_party, fast_party = ends[4], ends[30]
+    assert slow_party and slow_party[0].distance <= 3 and slow_party[0].creatures[0].attacks
+    assert not fast_party or fast_party[0].distance > slow_party[0].distance + 5
+
+
+def test_a_hunter_finds_the_gate_in_a_wall():
+    sim, (x, y) = field_sim()
+    uid = place(sim, "wolf", 12, (x, y))
+    lx, ly = (int(v) for v in sim._local(x + 5, y))
+    sim._wall[lx, :] = True
+    sim._wall[lx, ly + 15] = False                                      # the gate
+    sim.follow([uid])
+    sim.step(70)
+    assert sim.followers()[0].distance <= 2
+
+
+def test_a_territorial_creature_attacks_in_its_territory_and_stops_at_the_edge():
+    sim, (x, y) = field_sim()
+    place(sim, "troll", 30, (x, y))                                     # far beyond its senses, but 24 + 16 are its own
+    assert B.behavior_of("troll").senses < 30 and not sim.night
+    sim.set_night(True)
+    sim.step(60)
+    assert the_one(sim).mood == "chase" and abs(the_one(sim).x - x) <= 2
+    home = the_one(sim).home[0]
+    for k in range(60):
+        sim.set_actors([(x - k, y, 0)])
+        sim.step()
+    assert abs(the_one(sim).x - home) <= 41
+    sim.set_actors([(x, y, 0)])
+    sim.wound(the_one(sim).uid, 0.9)                                    # badly hurt it keeps away
+    assert not the_one(sim).attacks
+    sim.advance(60 * 13, max_ticks=1)
+    assert the_one(sim).hurt == 0 and the_one(sim).attacks
+
+
+def test_followers_and_wounds_are_saved():
+    sim, (x, y) = field_sim()
+    uid = place(sim, "wolf", 5, (x, y))
+    sim.follow([uid])
+    sim.wound(uid, 0.5)
+    data = json.loads(json.dumps(sim.state()))
+    again = LifeSim.restore(world(), data)
+    assert [f.uids for f in again.followers()] == [[uid]] and again.creatures()[0].hurt == 0.5
+    sim.forget([uid])
+    assert not sim.followers() and not the_one(sim).attacks
+    for k in ("hurt", "calm", "trail"):                                 # a save from before followers
+        del data["agents"][k]
+    assert not LifeSim.restore(world(), data).followers()
