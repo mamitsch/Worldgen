@@ -1541,3 +1541,169 @@ def test_a_stair_leads_into_a_shop_below_the_ground():
     assert game.service_at(stair.x, stair.y + 1)[1] == "inn"
     game.move(1, 0)
     assert game.town is not None and game.town_service == "inn"
+
+
+# ---------------------------------------------------- packs and spellbooks ----
+def _window(game, tab, size=(1280, 800)):
+    os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
+    pygame = pytest.importorskip("pygame")
+    from gameui.app import TABS, App
+    app = App(game, size)
+    app.tab = TABS.index(tab)
+    app.draw()
+    return pygame, app
+
+
+def _shown(app, pick) -> set:
+    """Rows of the list in the sheet that a click can reach right now."""
+    out = set()
+    for rect, run in app.hits:
+        if app.rects["sheet"].contains(rect) and rect.h == 22:
+            run(rect.center)
+            out.add(pick())
+    return out
+
+
+@pytest.mark.parametrize("size", [(1280, 800), (960, 600)])
+def test_every_row_of_a_full_pack_and_spellbook_can_be_reached(game, size):
+    game.active = 4
+    m = game.member
+    for key in list(rpg.ITEM_BY_KEY)[:60]:
+        m.give(key)
+    m.spells = list(rpg.SPELL_BY_KEY)[:50] if isinstance(m.spells, list) else type(m.spells)(list(rpg.SPELL_BY_KEY)[:50])
+    game.refresh()
+    for tab, what, rows in (("Inventory", "selected_item", len(game.character.inventory)), ("Spellbook", "selected_spell", len(game.character.spells))):
+        pygame, app = _window(game, tab, size)
+        assert rows > 40
+        seen = set()
+        for _ in range(rows + 10):                      # by wheel, without touching the choice
+            app.draw()
+            seen |= _shown(app, lambda: getattr(game, what))
+            app.sheet_scroll += 1
+            app._sheet_seen = (app.tab, id(game.member), getattr(game, what), app._sheet_seen[3], app._sheet_seen[4])
+        assert seen == set(range(rows))
+        walked, shift = set(), pygame.KMOD_SHIFT
+        place = (game.x, game.y)
+        for key in [pygame.K_UP] * (rows + 1) + [pygame.K_DOWN] * (rows + 1):
+            app.handle(pygame.event.Event(pygame.KEYDOWN, key=key, mod=shift, unicode=""))
+            app.draw()
+            now = getattr(game, what)
+            walked.add(now)
+        assert walked == set(range(rows)) and (game.x, game.y) == place
+        now = getattr(game, what)
+        assert now in _shown(app, lambda: getattr(game, what))    # the choice stays in sight
+
+
+def test_wheel_scrolls_the_pack_and_arrows_pick_in_battle(game, monkeypatch):
+    game.fight(_foes("wolf"))
+    game.member.give("heal_potion", 1)
+    for key in list(rpg.ITEM_BY_KEY)[:40]:
+        game.member.give(key)
+    game.refresh()
+    pygame, app = _window(game, "Inventory")
+    row = game.selected_item
+    _key(pygame, app, pygame.K_DOWN)
+    assert game.selected_item == row + 1
+    app.draw()
+    monkeypatch.setattr(pygame.mouse, "get_pos", lambda: app.rects["sheet"].center)
+    app.handle(pygame.event.Event(pygame.MOUSEWHEEL, y=-2, x=0))
+    app.draw()
+    assert app.sheet_scroll == 6 and game.selected_item == row + 1
+
+
+def test_everybody_keeps_their_own_spell(game):
+    casters = [i for i, c in enumerate(game.party) if len(c.spells) > 1][:2]
+    picked = {}
+    for i in casters:
+        game.active = i
+        game.selected_spell = len(game.character.spells) - 1
+        picked[i] = game.character.spells[-1].key
+    for i in casters:
+        game.active = i
+        assert game.character.spells[game.selected_spell].key == picked[i]
+
+
+def test_things_are_handed_over_and_dropped(game):
+    pygame, app = _window(game, "Inventory")
+    a, b = game.rpg.members[:2]
+    for m in (a, b):
+        m.ammo.pop("arrow", None)
+    a.give("arrow", 20)
+    game.refresh()
+    game.selected_item = next(i for i, it in enumerate(game.character.inventory) if it.key == "arrow")
+    shift = lambda key: app.handle(pygame.event.Event(pygame.KEYDOWN, key=key, mod=pygame.KMOD_SHIFT, unicode=""))
+    shift(pygame.K_g)
+    app.draw()
+    _key(pygame, app, pygame.K_2)                        # half of them
+    app.draw()
+    _key(pygame, app, pygame.K_1)                        # to the second in line: the giver is not listed
+    assert (a.count("arrow"), b.count("arrow")) == (10, 10)
+    game.selected_item = next(i for i, it in enumerate(game.character.inventory) if it.key == "arrow")
+    shift(pygame.K_d)
+    _key(pygame, app, pygame.K_RETURN)
+    _key(pygame, app, pygame.K_ESCAPE)
+    assert a.count("arrow") == 10                        # kept after all
+    shift(pygame.K_d)
+    _key(pygame, app, pygame.K_RETURN)
+    _key(pygame, app, pygame.K_RETURN)
+    assert a.count("arrow") == 0 and "leaves" in game.log[-1]
+
+
+def test_worn_cursed_and_mixed_things_change_hands_by_the_rules(game):
+    a, b = game.rpg.members[:2]
+    worn = a.equipment["weapon"]
+    before = b.count(worn)
+    game.refresh()
+    assert game.give_to(1, worn.key, 1) and a.equipment["weapon"] is None and b.count(worn) == before + 1
+    cursed = next(it for it in rpg.ITEMS if it.cursed and it.slot and a.can_use(it))
+    a.give(cursed)
+    a.equip(cursed)
+    game.refresh()
+    assert not game.give_to(1, cursed.key, 1) and not game.drop(cursed.key, 1) and cursed in a.cursed_items
+    a.give("iron_ore", 7)
+    a.give("healing_herb", 3)
+    game.refresh()
+    assert game.give_to(1, "") and (a.count("iron_ore"), b.count("iron_ore"), b.count("healing_herb")) == (0, 7, 3)
+    b.hp = 0
+    b.add_condition("dead", 9999)
+    a.give("heal_potion")
+    game.refresh()
+    held = a.count("heal_potion")
+    assert not game.give_to(1, "heal_potion", 1) and a.count("heal_potion") == held
+    game.active = 1                                      # the packs of the fallen can be emptied
+    game.refresh()
+    assert game.give_to(0, "iron_ore") and a.count("iron_ore") == 7
+    game.fight(_foes("wolf"))
+    assert not game.drop("iron_ore")
+
+
+def test_crafting_asks_for_whom_and_before_a_rune_is_lost(game):
+    from worldgen.rpg import crafts
+    game.open_workshop()
+    shop = game.workshop
+    pygame, app = _window(game, "Inventory")
+    r = next(r for r in crafts.recipes("leatherworking", 1) if r.gear)
+    shop.open("leatherworking")
+    smith = game.member
+    smith.skills["leatherworking"] = 100
+    for key, n in r.needs:
+        smith.give(key, n)
+    shop.show(1)
+    shop.pick(shop.rows().index(r))
+    game.refresh()
+    before = [m.count(r.item) for m in game.rpg.members]
+    for tries in range(8):
+        for key, n in r.needs:
+            smith.give(key, n)
+        _key(pygame, app, pygame.K_RETURN)
+        assert app.dialog is not None and app.dialog.title == "Who is it for?"
+        app.draw()
+        _key(pygame, app, pygame.K_6)
+        if "takes it" in game.log[-1]:
+            break
+    assert game.rpg.members[5].name + " takes it" in game.log[-1]
+    from worldgen.rpg import forge
+    piece = forge.remake(rpg.ITEM_BY_KEY["long_sword"], rune="might", rank=1)
+    grace = next(q for q in crafts.recipes("enchanting") if q.change[:2] == ("rune", "grace"))
+    higher = next(q for q in crafts.recipes("enchanting") if q.change == ("rune", "might", 2))
+    assert crafts.rune_lost(grace, piece) == "of Might" and crafts.rune_lost(higher, piece) is None
