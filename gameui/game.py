@@ -1633,7 +1633,7 @@ class Game:
     def trial_hint(self, skill: str) -> str:
         """Where the next tier above Grandmaster is earned, and how."""
         t = self.member.next_tier(skill)
-        site = trial_site(self.world, skill, t.key)
+        site = trial_site(self.world, skill, t.key, self.tile_xy)
         if site is None:
             return "this world holds no trial for it"
         deed = "slay the last boss and meditate in its hall" if t.key == "legendary" \

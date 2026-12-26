@@ -569,7 +569,11 @@ def _draw_tower(screen: pygame.Surface, c: tuple[int, int], r: int, colour) -> N
 
 
 class WorldMap:
-    """The whole planet, one square per world tile."""
+    """The planet, one square per world tile: all of it, or a part that ``change_zoom`` enlarges and ``pan`` moves."""
+
+    ZOOMS = (8, 14, 22, 36)               # pixels per tile when enlarged; the first view shows the whole planet
+    LEGIBLE = 7                         # pixels per tile below which a part is shown at first, and marks make room for each other
+    PAINT_UP_TO = 140                   # tiles per side of the largest planet that is painted; beyond that it takes too much memory
 
     def __init__(self, game: Game, retro: bool = False):
         self.game = game
@@ -593,6 +597,85 @@ class WorldMap:
         self._shown = None
         self._font, self._font_size = None, 0
         self._rect = pygame.Rect(0, 0, 1, 1)
+        self.zoom: int | None = None                      # 0 = the whole planet, None = nobody has chosen yet
+        self._view: tuple[float, float] | None = None     # tile in the middle of an enlarged map
+        self._followed = None                             # the picked tile when the map last moved to it
+        self._size = pygame.Rect(0, 0, 1, 1)              # room the map was last drawn in
+        self._west, self._north, self._tile = 0.0, 0.0, 1.0     # tile coordinates of the upper left corner, pixels per tile
+
+    # ------------------------------------------------------------- view ----
+    def _steps(self, rect: pygame.Rect) -> list[float]:
+        """Pixels per tile at every zoom."""
+        H, W = self.game.world.shape
+        fit = min(rect.w / W, rect.h / H)
+        return [fit] + [z for z in self.ZOOMS if z >= 1.3 * fit]
+
+    def _level(self, rect: pygame.Rect) -> int:
+        steps = self._steps(rect)
+        if self.zoom is None:
+            return 1 if steps[0] < self.LEGIBLE and not self.game.choosing and len(steps) > 1 else 0
+        return max(0, min(self.zoom, len(steps) - 1))
+
+    def change_zoom(self, step: int) -> None:
+        self.zoom = max(0, min(self._level(self._size) + step, len(self._steps(self._size)) - 1))
+        self._view = None                                 # around the picked tile, or the party
+
+    def pan(self, right: int, down: int) -> None:
+        """Move an enlarged map by a quarter of the window."""
+        if self._level(self._size) and self._view is not None:
+            self._view = (self._view[0] + right * self._size.w / self._tile / 4, self._view[1] + down * self._size.h / self._tile / 4)
+
+    def _aim(self, rect: pygame.Rect) -> None:
+        """Work out which part of the planet ``rect`` shows."""
+        game = self.game
+        H, W = game.world.shape
+        level = self._level(rect)
+        self._size = pygame.Rect(rect)
+        if level == 0:
+            self._rect = self._fit(rect)
+            self._west, self._north, self._tile = 0.0, 0.0, self._rect.w / W
+            return
+        self._tile = t = float(self._steps(rect)[level])
+        w, h = min(rect.w, int(W * t)), min(rect.h, int(H * t))
+        self._rect = r = pygame.Rect(rect.x + (rect.w - w) // 2, rect.y + (rect.h - h) // 2, w, h)
+        cols, rows = r.w / t, r.h / t
+        target = game.world_cursor or game.tile_xy
+        if self._view is None or target != self._followed:
+            seen = False
+            if self._view is not None:                    # a tile in sight can be picked without the map jumping
+                dx = (target[0] - self._west) % W if game.cfg.wrap_x else target[0] - self._west
+                seen = 0 <= dx <= cols - 1 and 0 <= target[1] - self._north <= rows - 1
+            if not seen:
+                self._view = target[0] + 0.5, target[1] + 0.5
+            self._followed = target
+        x, y = self._view
+        y = max(rows / 2, min(H - rows / 2, y))
+        x = x % W if game.cfg.wrap_x and cols < W else max(cols / 2, min(W - cols / 2, x))
+        self._view = x, y
+        self._west, self._north = round((x - cols / 2) * t) / t, round((y - rows / 2) * t) / t      # whole pixels
+        if game.cfg.wrap_x and cols < W:
+            self._west %= W
+
+    def centre(self, tx: float, ty: float) -> tuple[int, int]:
+        """Middle of a tile on the screen; it can lie outside the window."""
+        W, t = self.game.world.shape[1], self._tile
+        dx = tx - self._west
+        if self.game.cfg.wrap_x and self._rect.w < int(W * t):
+            dx %= W
+            if dx > W - 1:                                # its right part peeps in at the left edge
+                dx -= W
+        return int(self._rect.x + (dx + 0.5) * t), int(self._rect.y + (ty - self._north + 0.5) * t)
+
+    def _part(self, source: pygame.Surface) -> pygame.Surface:
+        """The visible part of a picture of the planet, enlarged, cut to whole tiles at its upper left."""
+        H, W = self.game.world.shape
+        n, t, r = source.get_width() // W, int(self._tile), self._rect
+        x0, y0 = int(self._west + 1e-6), int(self._north + 1e-6)
+        cols, rows = r.w // t + 2, min(H - y0, r.h // t + 2)
+        cut = pygame.Surface((cols * n, rows * n))
+        for shift in (0, W):                              # the planet goes on at its other edge
+            cut.blit(source, ((shift - x0) * n, -y0 * n))
+        return (pygame.transform.smoothscale if n > t else pygame.transform.scale)(cut, (cols * t, rows * t))
 
     def _fit(self, rect: pygame.Rect) -> pygame.Rect:
         H, W = self.game.world.shape
@@ -618,23 +701,46 @@ class WorldMap:
         if not r.collidepoint(pos):
             return None
         H, W = self.game.world.shape
-        return min(W - 1, (pos[0] - r.x) * W // r.w), min(H - 1, (pos[1] - r.y) * H // r.h)
+        if self._level(self._size) == 0:
+            return min(W - 1, (pos[0] - r.x) * W // r.w), min(H - 1, (pos[1] - r.y) * H // r.h)
+        tx, ty = int(self._west + (pos[0] - r.x) / self._tile), int(self._north + (pos[1] - r.y) / self._tile)
+        return tx % W if self.game.cfg.wrap_x else min(W - 1, tx), min(H - 1, ty)
 
     def draw(self, screen: pygame.Surface, rect: pygame.Rect) -> None:
         game = self.game
         H, W = game.world.shape
-        r = self._rect = self._fit(rect)
-        painted = self.retro and r.w / W >= 7             # on a huge world the pictures would be too small
-        if self._scaled is None or self._shown != (r.size, self.danger, painted):
-            self._scaled = pygame.transform.smoothscale(self._painted(), r.size) if painted else \
-                pygame.transform.scale(self._zones if self.danger else self._land, r.size)
-            self._shown = (r.size, self.danger, painted)
+        self._aim(rect)
+        r, tw = self._rect, self._tile
+        th = tw if self._level(rect) else r.h / H
+        icons = self.retro and tw >= self.LEGIBLE         # on a huge world the pictures would be too small
+        painted = icons and max(W, H) <= self.PAINT_UP_TO
+        shown = (r.size, self.danger, painted, self._west, self._north, tw)
+        whole = self._level(rect) == 0
+        if self._scaled is None or self._shown != shown:
+            source = self._painted() if painted else self._zones if self.danger else self._land
+            self._scaled = self._part(source) if not whole else \
+                (pygame.transform.smoothscale if painted else pygame.transform.scale)(source, r.size)
+            self._shown = shown
         screen.fill((10, 10, 14), rect)
-        screen.blit(self._scaled, r)
-        tw, th = r.w / W, r.h / H
-        centre = lambda tx, ty: (int(r.x + (tx + 0.5) * tw), int(r.y + (ty + 0.5) * th))
+        before = screen.get_clip()
+        screen.set_clip(r.clip(before) if whole else r)
+        off = (0, 0) if whole else (round((self._west + 1e-6) % 1 * tw), round((self._north + 1e-6) % 1 * tw))
+        screen.blit(self._scaled, (r.x - off[0], r.y - off[1]))
+        if whole:                                         # marks at the edge may stick out
+            screen.set_clip(before)
+        self._marks(screen, r, tw, th, icons)
+        screen.set_clip(before)
+
+    def _marks(self, screen: pygame.Surface, r: pygame.Rect, tw: float, th: float, painted: bool) -> None:
+        """Everything that is drawn on the land."""
+        game, centre, crowded = self.game, self.centre, tw < self.LEGIBLE / 2
+        near = r.inflate(4 * int(tw + 8), 4 * int(tw + 8))
         dot = max(2, int(tw * 0.45))
         for s in sorted(game.world.sites, key=lambda s: _RANK_DOT.get(getattr(s, "rank", ""), 0.7)):
+            if crowded and (s.ruined is not None or getattr(s, "rank", "") != "city" or game.choosing):
+                continue                                  # a planet of a few hundred pixels: the cities are enough
+            if not near.collidepoint(centre(s.x, s.y)):
+                continue
             if self.danger and s.ruined is None and s.kind in ("farm", "mine", "lair"):
                 continue                                  # the hearts are drawn below, the farms would only hide the zones
             c = centre(s.x, s.y)
@@ -658,7 +764,7 @@ class WorldMap:
         if self.danger:
             self._draw_hearts(screen, centre, tw)
         if game.choosing:
-            for tx, ty in game.world.starts:
+            for tx, ty in self._apart(game.world.starts, 11) if crowded else game.world.starts:
                 draw_star(screen, centre(tx, ty), max(6, int(tw * 0.62)), (255, 222, 96))
         for stone in game.stones.known if not game.choosing else ():
             c, s = centre(*stone.tile), max(3, int(tw * 0.3))         # up in the corner, so the settlement shows
@@ -671,21 +777,34 @@ class WorldMap:
             draw_quest(screen, centre(*tile), max(6, int(tw * 0.5)), ready)
         if game.world_cursor is not None:
             tx, ty = game.world_cursor
-            pygame.draw.rect(screen, (250, 240, 200), (int(r.x + tx * tw) - 1, int(r.y + ty * th) - 1, int(tw) + 3, int(th) + 3), 2)
+            c, w, h = centre(tx, ty), max(int(tw), 6), max(int(th), 6)
+            pygame.draw.rect(screen, (250, 240, 200), (c[0] - w // 2 - 1, c[1] - h // 2 - 1, w + 3, h + 3), 2)
         if game.choosing:                                 # nobody is anywhere yet
             return
         c = centre(*game.tile_xy)
         pygame.draw.circle(screen, (20, 16, 12), c, dot + 4, 2)
         pygame.draw.circle(screen, (244, 200, 72), c, dot + 3, 2)
 
+    def _apart(self, tiles, gap: int) -> list:
+        """Of the tiles, the first ones first, those whose marks keep so many pixels from each other."""
+        kept, spots = [], []
+        for t in tiles:
+            x, y = self.centre(t[0], t[1])
+            if all(abs(x - a) >= gap or abs(y - b) >= gap for a, b in spots):
+                kept.append(t)
+                spots.append((x, y))
+        return kept
+
     def _draw_hearts(self, screen: pygame.Surface, centre, tw: float) -> None:
         """The peaks of danger with their tier; each has a dungeon of full depth."""
         size = int(max(10, min(20, tw * 0.85)))
         if self._font is None or self._font_size != size:
             self._font, self._font_size = pygame.font.SysFont("dejavusans,arial", size, bold=True), size
-        for x, y, tier in self.game.world.hearts:
-            if tw < 9 and tier < 7:
-                continue                                  # a large world: only the great ones fit
+        hearts = self.game.world.hearts
+        if tw < 9:                                        # a large world: only the great ones fit, and of those the greatest
+            hearts = [h for h in hearts if h[2] >= 7 and self._rect.collidepoint(centre(h[0], h[1]))]
+            hearts = self._apart(sorted(hearts, key=lambda h: (-h[2], h[0], h[1])), 3 * size) if tw < self.LEGIBLE else hearts
+        for x, y, tier in hearts:
             c, r = centre(x, y), max(6, int(size * 0.72))
             pygame.draw.polygon(screen, (250, 240, 214), [(c[0], c[1] - r - 2), (c[0] + r + 2, c[1]), (c[0], c[1] + r + 2), (c[0] - r - 2, c[1])])
             pygame.draw.polygon(screen, (24, 14, 20), [(c[0], c[1] - r), (c[0] + r, c[1]), (c[0], c[1] + r), (c[0] - r, c[1])])

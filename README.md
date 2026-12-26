@@ -3,6 +3,7 @@
 Erzeugt aus einem Seed eine Fantasy-Welt als reine Objektstruktur: Platten, Höhen, Klima, Flüsse,
 Biome, Vegetation, Gesteinsschichten, Grundwasserleiter, Erze, Höhlen mit eigener Flora, Ley-Linien,
 Völker und Ruinen. Voxel werden pro Chunk auf Abruf berechnet. Keine Grafik, nur Daten. Benötigt Python 3.11+ und numpy.
+Ein Befehl holt alles, auch für das Spiel: `pip install -r requirements.txt`.
 
 ## Benutzen
 
@@ -87,7 +88,8 @@ from worldgen.data.relations import compatibility      # 0..1, ab 0.55 teilen zw
 - **Gemischte Städte:** Städte, die mit einem verträglichen Volk handeln, an es grenzen oder ihm abgenommen wurden,
   beherbergen einen Teil davon (`mixing`). Verträglichkeit steht in `data/relations.py`: Feindschaften und
   Freundschaften aus den Spielen, sonst aus dem Temperament; lange gute Beziehungen in der Geschichte der Welt
-  heben sie an, Krieg und schlechtes Ansehen schließen das Zusammenleben aus.
+  heben sie an, Krieg und schlechtes Ansehen schließen das Zusammenleben aus. Auf Karten über 129 Kacheln Breite handeln
+  und kämpfen die Völker entsprechend weiter (`Simulation.reach`), sonst träfen sie sich dort nie.
 - **Im Startgebiet:** Die Räume des Grundrisses (`world.site_plan`) liegen als `Structure` an festen Weltkoordinaten,
   Höfe haben Felder, Weiden oder Teiche auf den acht Regionskacheln um das Gehöft. Zwei Nachbargebiete nennen
   dieselbe `Structure`, wenn sie über die Grenze reicht, deshalb schließen Siedlungen so nahtlos an wie der Boden.
@@ -97,7 +99,7 @@ from worldgen.data.relations import compatibility      # 0..1, ab 0.55 teilen zw
 
 ## Spiel-UI (Prototyp)
 
-`gameui/` ist eine einfache Oberfläche mit pygame-ce (`pip install pygame-ce`). Sie liest nur aus dem
+`gameui/` ist eine einfache Oberfläche mit pygame-ce (`pip install -r requirements.txt`). Sie liest nur aus dem
 Generator, der selbst ohne Grafik bleibt.
 
 ```bash
@@ -205,6 +207,8 @@ ein Zeichen auf dem Dach; wer hineinläuft, steht im Gasthaus oder Laden. Die Gr
 Gasthaus. Heile Stadt- und Festungsmauern halten auf, hinein geht es durch eines der vier Tore; vor der Mauer
 nennt das Spiel das nächste. Häuser und Ruinen lassen die Gruppe durch. Auch Tiere und Monster gehen nicht über Mauern.
 Auf der Weltkarte richtet sich die Punktgröße nach dem Rang, Höfe und Minen sind kleine Quadrate.
+`+`, `-` und das Mausrad vergrößern sie, die Pfeiltasten verschieben den Ausschnitt, auch über den Kartenrand im Osten und Westen.
+Große Welten öffnen gleich vergrößert; auf dem ganzen Planeten stehen dort nur Großstädte und die gefährlichsten Herde.
 
 **Neue Zellen.** `play.Frontier` führt Buch über die Zellen: Tritt die Gruppe über den Rand, wird die nächste
 Zelle berechnet und im Protokoll angesagt, mit der Monsterstufe ihres Landes.
@@ -933,9 +937,10 @@ Gegenpol und beim Pfad nur zu einem verwandten; Shadow (Ninjutsu) und Severing E
 
 **Legendär und Göttlich** (`rpg/legends.py`, `dungeon/trials.py`). Über Grandmaster hinaus kommen nur Skills des eigenen
 Pfads, ab Stufe 20 (30 Punkte) und 30 (40 Punkte), und jede der beiden Stufen gibt eine neue Wirkung. Davor steht eine
-Prüfung: Zu jedem Skill gehört je Stufe ein Dungeon der Welt, der Aufstiegsbildschirm nennt ihn. Für Legendär
+Prüfung: Zu jedem Skill gehört je Stufe ein Dungeon der Welt (auf den größten Karten vier), der Aufstiegsbildschirm nennt den nächsten. Für Legendär
 meditiert man in der Halle des letzten Bosses, sobald er tot ist. Für Göttlich ruft man dort seinen Geist, drei Stufen
-über der Figur und mit drei Schatten an der Seite, und muss ihn besiegen. Legerdemain, Swimming, Climbing, Mythology,
+über der Figur und mit einem bis drei Schatten an der Seite, und muss ihn besiegen. Zahl der Schatten und Stärke hängen vom Thema
+des Dungeons ab (`SPIRITS`), sodass überall etwa die Hälfte der Gruppen siegt. Legerdemain, Swimming, Climbing, Mythology,
 Mapping und Diplomacy enden bei Grandmaster, bis es Regeln für sie gibt.
 Passen Element und Pfad zusammen, werden sie mit dem ersten legendären Skill des Pfads zu einem **höheren Dao**, etwa
 Metall und Blade zu Sharpness. Jeder Pfad hat drei davon, 27 insgesamt (`HIGHER_DAOS` in `rpg/dao.py`); schon bei der
@@ -1028,8 +1033,8 @@ ch.room_for("iron_ore")      # so viele Stücke passen noch
 | Größe | Fächer | Spezialtasche | Preis in Gold | zu kaufen ab |
 | --- | ---: | ---: | ---: | --- |
 | klein | 6 | 15 | 1.200 | Dorf |
-| mittel | 10 | 25 | 7.500 | Stadt |
-| groß | 16 | 40 | 32.000 | Großstadt |
+| mittel | 10 | 25 | 10.000 | Stadt |
+| groß | 16 | 40 | 42.000 | Großstadt |
 | gewaltig | 24 | 60 | 120.000 | Großstadt |
 
 - **Was nicht passt,** bleibt liegen (`Game.piles`), ebenso Abgelegtes: auf derselben Dungeon-Ebene oder Weltkachel, einen Tag lang.

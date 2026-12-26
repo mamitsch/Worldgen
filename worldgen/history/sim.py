@@ -33,6 +33,7 @@ from .records import Artifact, Book, Deity, Dynasty, Figure, Religion, TradeRout
 _UNINHABITABLE = {"ocean", "lake", "glacier"}
 _WATERS = {"ocean", "lake"}
 _SUDDEN = {"razed", "arcane_surge", "eruption", "earthquake"}
+REACH_FROM = 129                    # width of a map from which on ``Simulation.reach`` grows with it
 _TRAITS = ("brave", "cruel", "pious", "greedy", "wise", "reckless", "just", "cunning", "melancholic",
            "generous", "proud", "patient", "zealous", "curious")
 _SITE_CAP = {"capital": 6000, "town": 2500, "fortress": 1200, "temple": 400}
@@ -117,6 +118,8 @@ class Simulation:
         self.stress = f["stress"].tolist()
         flat = sorted(v for row in self.stress for v in row)
         self.stress_high = flat[int(len(flat) * 0.85)]
+        # how far peoples trade and fight: on the largest maps they live farther apart, and would never meet otherwise
+        self.reach = max(1.0, self.W / REACH_FROM)
         self.occupied: dict[tuple[int, int], int] = {}
         self.living: dict[int, list[int]] = {}          # civ id -> living notable figures
         self.routes_of: dict[int, list[int]] = {}       # site id -> open routes
@@ -243,6 +246,7 @@ class Simulation:
 
     def path(self, a: Site, b: Site, sea: bool, budget: float = 38.0):
         """Cheapest way between two sites over land (and water for seafarers)."""
+        budget *= self.reach
         start, goal = (a.x, a.y), (b.x, b.y)
         best, prev, heap = {start: 0.0}, {}, [(0.0, start)]
         while heap:
@@ -653,13 +657,13 @@ class Simulation:
         a = self.w.sites[rng.choice(civ.sites)]
         best = None
         for b in self.w.sites:
-            if (b.ruined is not None or b.civ_id is None or b.id == a.id or self.sdist2(a, b) > 256
+            if (b.ruined is not None or b.civ_id is None or b.id == a.id or self.sdist2(a, b) > 256 * self.reach ** 2
                     or frozenset((a.id, b.id)) in self.linked or self.at_war(civ.id, b.civ_id)):
                 continue
             ab = [g for g in a.resources if g not in b.resources]
             ba = [g for g in b.resources if g not in a.resources]
             if ab and ba:
-                score = len(ab) + len(ba) - self.sdist2(a, b) ** 0.5 / 4 + rng.random()
+                score = len(ab) + len(ba) - self.sdist2(a, b) ** 0.5 / (4 * self.reach) + rng.random()
                 if best is None or score > best[0]:
                     best = (score, b, ab, ba)
         if best is None:
@@ -899,7 +903,7 @@ class Simulation:
                     or self.truce.get(frozenset((civ.id, other.id)), 0) > year or self.at_war(civ.id, other.id)):
                 continue
             near = self.nearest_pair(civ, other)
-            if not near or near[0] > 196:
+            if not near or near[0] > 196 * self.reach ** 2:
                 continue
             standing = civ.relations.get(other.id, 0)
             if standing > 20 and race.aggression < 0.8:
@@ -962,7 +966,7 @@ class Simulation:
         if rng.random() < 0.35:
             A, D = D, A
         near = self.nearest_pair(A, D) if rng.random() >= 0.25 else None
-        if near and near[0] <= 324:
+        if near and near[0] <= 324 * self.reach ** 2:
             base, target = w.sites[near[1]], w.sites[near[2]]
             for t in self.civ_sites(D):                 # sometimes another settlement in reach is the prize
                 if t.id != target.id and self.sdist2(base, t) <= near[0] * 2.5 and rng.random() < 0.3:
