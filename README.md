@@ -195,7 +195,9 @@ Befehlen nennt die Munition in der Hand. Nach einem Sieg stehen Erfahrung, Gold 
 **Siedlungen.** Die Karte zeichnet Straßen, Gebäude, Mauern, Felder und Teiche der lebenden Orte
 (`world.structures_in`, nur Ebene 0). Gasthaus (I), Läden (G, W, A, P, F, M) und Tempel (T) tragen
 ein Zeichen auf dem Dach; wer hineinläuft, steht im Gasthaus oder Laden. Die Gruppe beginnt neben dem
-Gasthaus. Auf der Weltkarte richtet sich die Punktgröße nach dem Rang, Höfe und Minen sind kleine Quadrate.
+Gasthaus. Heile Stadt- und Festungsmauern halten auf, hinein geht es durch eines der vier Tore; vor der Mauer
+nennt das Spiel das nächste. Häuser und Ruinen lassen die Gruppe durch. Auch Tiere und Monster gehen nicht über Mauern.
+Auf der Weltkarte richtet sich die Punktgröße nach dem Rang, Höfe und Minen sind kleine Quadrate.
 
 **Neue Zellen.** `play.Frontier` führt Buch über die Zellen: Tritt die Gruppe über den Rand, wird die nächste
 Zelle berechnet und im Protokoll angesagt, mit der Monsterstufe ihres Landes.
