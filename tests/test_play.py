@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from worldgen import WorldConfig, generate_world
-from worldgen.play import (CITY_ROOMS, GameClock, ServiceBook, Shop, ShopError, ambush_chance, camp, pay, pool_gold,
+from worldgen.play import (CITY_ROOMS, GameClock, ServiceBook, Shop, ShopError, ambush_chance, camp, fade_poison, pay, pool_gold,
                            services_for, settlement_tier, share_gold, shop_kind_of, sleep, supplies, total_gold)
 from worldgen.play.shops import MAX_ITEM_LEVEL, bundle_of, held, item_level
 from worldgen.rpg import ITEMS, create_party
@@ -760,3 +760,40 @@ def test_food_from_the_land_costs_only_time(party):
     supplies.stow(party, item("supplies"), 999)
     before = clock.minutes
     assert "full" in supplies.forage(party, clock) and clock.minutes == before
+
+
+def test_supplies_cost_more_the_higher_the_level_of_the_party(party):
+    shop = Shop("t:general", "general", "Store", tier=3, seed=3)
+    brenna = party.members[0]
+    first, sold = shop.price("supplies", brenna, party=party), shop.offer("supplies", brenna, 6)
+    assert supplies.value(party) == 2 and first <= 13
+    seen = [supplies.value(party)]
+    for level in (5, 10, 20, 30, 50):
+        for m in party.members:
+            m.level = level
+        seen.append(supplies.value(party))
+    assert seen == [2, 11, 30, 120, 330, 1350]
+    for m in party.members:
+        m.level, m.gold = 10, 1000
+    row = next(r for r in shop.listing(brenna, party) if r["key"] == "supplies")
+    before = total_gold(party)
+    assert shop.buy(party, brenna, "supplies").gold == row["price"] == before - total_gold(party) > 10 * first
+    assert shop.offer("supplies", brenna, 6) == sold             # what the land gives for free is no gold mine
+    assert shop.price("heal_potion", brenna, party=party) == shop.price("heal_potion", brenna)
+
+
+def test_poison_wears_off_within_hours_and_then_wounds_close(party):
+    a, b = party.members[0], party.members[3]
+    for m in (a, b):
+        m.max_hp = 40
+    hurt(party)
+    a.add_condition(R.POISONED, 40)                              # a trap: four hours
+    clock = GameClock()
+    r = sleep(party, clock, 3, safe=True)
+    assert a.has(R.POISONED) and a.hp == 1 < b.hp
+    r = sleep(party, clock, safe=True)
+    assert not a.has(R.POISONED) and any("poison has left Brenna" in line for line in r.log)
+    seven = 1 + int((40 * .25 + a.attr("vit") / 3) / 8 * 7 + .999)
+    assert a.hp == seven                                         # the first hour still belonged to the poison
+    b.add_condition(R.POISONED, 2)
+    assert fade_poison(party, 0, 5) == [] and fade_poison(party, 5, 13) == [b.name]     # minute by minute on foot, too

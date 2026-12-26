@@ -29,7 +29,7 @@ from ..model import WATER_LAKE
 from ..rpg.rules import clamp
 from ..stages.biomes import Biome
 from .clock import MINUTES_PER_HOUR, GameClock
-from .rest import REST_RULES, RestRules, _plural, camp, sleep, wandering_pack
+from .rest import REST_RULES, RestRules, _plural, camp, fade_poison, sleep, wandering_pack
 from .services import settlement_tier
 
 ARRIVED, ENCOUNTER, STOPPED = "arrived", "encounter", "stopped"
@@ -295,7 +295,11 @@ class Journey:
             step = min(step, self.rules.hours_per_day - self.since_camp)
         tile = self.tile
         met = self.quiet <= 0 and not self.clock.is_quiet and self.rng.random() * 100 < self.chance(tile) * step
+        before = self.clock.minutes
         self.clock.advance(max(1, round(step * MINUTES_PER_HOUR)))
+        cured = fade_poison(self.party, before, self.clock.minutes, self.rest_rules)
+        if cured:
+            log.append(f"The poison has left {', '.join(cured)}.")
         self.walked += step
         self.since_camp += step
         self.quiet = max(0.0, self.quiet - step)
