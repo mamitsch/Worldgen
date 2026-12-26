@@ -14,9 +14,11 @@ from worldgen import generate_world, rpg
 from worldgen.stages.danger import LEVELS
 
 from .creation import ALLOCATABLE, PARTY_SIZE
-from .party import ATTRIBUTE_NAMES, ATTRIBUTES, EQUIP_SLOTS, REALMS, SKILL_CATEGORIES
+from .party import ATTRIBUTE_NAMES, ATTRIBUTES, EQUIP_SLOTS, GROUPS, REALMS, SKILL_CATEGORIES, group_of
 
 TABS = ("Character", "Inventory", "Spellbook", "Skills", "Journal", "Quests")
+ROW_H = 23                                       # of the lists in the sheet
+DETAIL = 3                                       # lines kept free below them for the words on the picked row, so that the list never jumps
 MIN_SIZE = (960, 600)
 
 BG, PANEL, PANEL_HI = (22, 20, 18), (36, 32, 28), (58, 50, 40)
@@ -89,6 +91,8 @@ class App:
         self.first_person = save.settings().get("first_person", True)      # a dungeon through the party's eyes or its plan
         self.delveview, self.crawl = DelveView(game, self.retro), CrawlView(game, save.settings().get("small_plan", True))
         self.log_scroll = 0
+        self.sheet_scroll = 0                             # rows scrolled past in the pack or the spellbook
+        self._sheet_seen: tuple = ()                      # the choice that list was last drawn for
         self.quest_scroll = 0                             # quests scrolled past in the quest log
         self.dialog: Dialog | None = None                 # a question that has to be answered first
         self.running = True
@@ -697,7 +701,6 @@ class App:
             return                                   # the sheet follows the character whose turn it is
         if 0 <= i < len(self.game.party):
             self.game.active = i
-            self.game.selected_item = self.game.selected_spell = 0
 
     def stat_bar(self, label: str, value: int, maximum: int, x: int, y: int, width: int, colour) -> None:
         self.text(label, (x, y), "body", DIM)
@@ -765,79 +768,222 @@ class App:
             pygame.draw.rect(self.screen, (46, 41, 35), row, border_radius=3)
         self.hits.append((row, on_click))
 
+    def sheet_list(self, r: pygame.Rect, rows: list, picked: int, foot: int) -> pygame.Rect:
+        """A list in the sheet that scrolls, above ``foot`` pixels for the words on the picked row. ``rows``: (draw, row number
+        or None for a heading). The wheel moves it freely; when the choice changes, the picked row comes into view."""
+        fit = max(3, (r.h - foot) // ROW_H)
+        now = (self.tab, id(self.game.member), picked, fit, len(rows))
+        at = next((k for k, (_, i) in enumerate(rows) if i == picked), 0)
+        if now != self._sheet_seen:
+            self._sheet_seen = now
+            if at < self.sheet_scroll or self.sheet_scroll + fit <= at:
+                self.sheet_scroll = at - fit + 1 if at >= self.sheet_scroll + fit else at
+            if at and rows[at - 1][1] is None and self.sheet_scroll == at:
+                self.sheet_scroll = at - 1                # with its heading
+        self.sheet_scroll = max(0, min(self.sheet_scroll, len(rows) - fit))
+        wide = pygame.Rect(r.x, r.y, r.w - (12 if len(rows) > fit else 0), ROW_H - 1)
+        for k, (paint, _) in enumerate(rows[self.sheet_scroll:self.sheet_scroll + fit]):
+            paint(wide.move(0, k * ROW_H))
+        if len(rows) > fit:                               # where in the list this is
+            h = fit * ROW_H
+            pygame.draw.rect(self.screen, (16, 14, 12), (r.right - 6, r.y, 6, h), border_radius=3)
+            pygame.draw.rect(self.screen, DIM, (r.right - 6, r.y + h * self.sheet_scroll // len(rows), 6, max(12, h * fit // len(rows))), border_radius=3)
+        y = r.y + min(fit, len(rows)) * ROW_H + 6
+        pygame.draw.line(self.screen, BORDER, (r.x, y), (r.right, y))
+        return pygame.Rect(r.x, y + 8, r.w, r.bottom - y - 8)
+
+    def sheet_step(self, step: int) -> None:
+        """Pick the row above or below in the pack or the spellbook."""
+        g = self.game
+        if g.character is None:
+            return
+        if TABS[self.tab] == "Inventory":
+            g.selected_item += step
+        else:
+            g.selected_spell += step
+
     def tab_inventory(self, r: pygame.Rect) -> None:
         g, c = self.game, self.game.character
         self.text(f"{c.name}'s pack", (r.x, r.y), "title", ACCENT)
         self.text(f"{c.load:.0f} of {c.capacity:.0f} lb    {c.gold} gold", (r.right, r.y + 3), "body", TEXT, "right")
-        y = r.y + 32
-        for label, x, align in (("Item", r.x + 30, "left"), ("Kind", r.right - 190, "left"), ("Qty", r.right - 80, "right"),
-                                ("Weight", r.right - 6, "right")):
-            self.text(label, (x, y), "small", DIM, align)
-        y += 18
+        y = r.y + 30
         if not c.inventory:
             self.text("The pack is empty.", (r.x, y + 4), "body", DIM)
             return
-        g.selected_item = min(g.selected_item, len(c.inventory) - 1)
+        edge = r.right - 12
+        for label, x, align in (("Item", r.x + 30, "left"), ("Kind", edge - 190, "left"), ("Qty", edge - 80, "right"),
+                                ("Weight", edge - 6, "right")):
+            self.text(label, (x, y), "small", DIM, align)
+
+        def heading(label: str):
+            return lambda row: self.text(label, (row.x, row.y + 3), "bold", ACCENT)
+
+        def thing(i: int, item):
+            def paint(row: pygame.Rect) -> None:
+                self.list_row(row, i == g.selected_item, lambda _pos: setattr(g, "selected_item", i))
+                if item.equipped or item.loaded:
+                    self.text("E" if item.equipped else "L", (row.x + 8, row.y + 2), "bold", ACCENT)
+                colour = C_CURSED if item.cursed else C_MAGIC if item.magical else TEXT if item.can_use else DIM
+                if self.retro:
+                    self.icon(art.item(item.key, item.kind, item.name, 22), row.x + 26, row.y)
+                self.text(item.name, (row.x + (54 if self.retro else 30), row.y + 2), "body", colour, max_width=edge - row.x - 252)
+                self.text(item.kind, (edge - 190, row.y + 2), "body", DIM)
+                self.text(str(item.qty), (edge - 80, row.y + 2), "body", TEXT, "right")
+                self.text(f"{item.weight * item.qty:.1f}", (edge - 6, row.y + 2), "body", TEXT, "right")
+            return paint
+
+        rows, last = [], None
         for i, item in enumerate(c.inventory):
-            row = pygame.Rect(r.x, y, r.w, 22)
-            self.list_row(row, i == g.selected_item, lambda _pos, i=i: setattr(g, "selected_item", i))
-            if item.equipped or item.loaded:
-                self.text("E" if item.equipped else "L", (r.x + 8, y + 2), "bold", ACCENT)
-            colour = C_CURSED if item.cursed else C_MAGIC if item.magical else TEXT if item.can_use else DIM
-            if self.retro:
-                self.icon(art.item(item.key, item.kind, item.name, 22), r.x + 26, y)
-            self.text(item.name, (r.x + (54 if self.retro else 30), y + 2), "body", colour, max_width=r.w - 264)
-            self.text(item.kind, (r.right - 190, y + 2), "body", DIM)
-            self.text(str(item.qty), (r.right - 80, y + 2), "body", TEXT, "right")
-            self.text(f"{item.weight * item.qty:.1f}", (r.right - 6, y + 2), "body", TEXT, "right")
-            y += 23
+            if group_of(item) != last:
+                last = group_of(item)
+                rows.append((heading(GROUPS[last][0] if last < len(GROUPS) else "Other things"), None))
+            rows.append((thing(i, item), i))
         item = c.inventory[g.selected_item]
-        y += 10
-        pygame.draw.line(self.screen, BORDER, (r.x, y), (r.right, y))
+        words = self.wrap(item.description or "Nothing special.", r.w - (76 if self.retro else 0))
+        line = self.fonts["body"].get_linesize()
+        if len(words) > DETAIL:                           # a sack full of materials
+            words = words[:DETAIL - 1] + [words[DETAIL - 1] + " ..."]
+        sort = g.can_sort_packs
+        foot = 14 + max(64 if self.retro else 0, DETAIL * line + 20) + (18 if c.ammo else 0) + (32 if sort else 0)
+        below = self.sheet_list(pygame.Rect(r.x, y + 18, r.w, r.bottom - y - 18), rows, g.selected_item, foot)
+        x, y = below.x, below.y
         if self.retro:                                    # the chosen piece at double size, the words beside it
-            self.icon(art.item(item.key, item.kind, item.name, 64), r.x, y + 6)
-            r = pygame.Rect(r.x + 76, r.y, r.w - 76, r.h)
-        y = self.paragraph(item.description or "Nothing special.", r.x, y + 8, r.w)
+            self.icon(art.item(item.key, item.kind, item.name, 64), x, y - 2)
+            x += 76
+        for w in words:
+            self.text(w, (x, y), "body", TEXT)
+            y += line
         hint = "Use (U) loads it." if item.kind == "ammo" else \
             ("Use (U) puts it away." if item.equipped else "Use (U) equips it.") if item.slot else \
             "Use (U) uses it." if item.usable else ""
         if not item.can_use:
             hint = f"{c.name} cannot use this."
-        self.text(f"{hint} E marks worn items, L the loaded ammunition.".strip(), (r.x, y + 4), "small", DIM)
+        self.text(f"{hint} E marks worn items, L the loaded ammunition.".strip(), (x, y + 2), "small", DIM, max_width=below.right - x)
+        y = max(y + 20, below.y + (64 if self.retro else 0))
         if c.ammo:
-            self.text(f"In hand: {c.ammo}", (r.x, y + 22), "small", DIM)
+            self.text(f"In hand: {c.ammo}", (below.x, y), "small", DIM)
+            y += 18
+        if sort:
+            y = r.bottom - 28
+            for k, (label, key, run) in enumerate((("Give to", "Shift+G", self.ask_give), ("Drop", "Shift+D", self.ask_leave))):
+                self.button(pygame.Rect(below.x + k * 158, y, 150, 28), f"{label} ({key})", lambda _pos, run=run: run())
+            self.text("Shift+arrows or wheel", (below.right, y + 7), "small", DIM, "right", max_width=below.w - 320)
+
+    def _to_part_with(self, title: str, then) -> None:
+        """Which thing, and how many of it: ask what is still open, then go on with ``then(key, n, words)``."""
+        g = self.game
+        c = g.character
+        if c is None or not c.inventory or not g.can_sort_packs:
+            return
+        item, back = c.inventory[g.selected_item], ("Cancel", pygame.K_ESCAPE, None)
+
+        def how_many(key: str, name: str, have: int) -> None:
+            if have < 2:
+                then(key, 1, name)
+                return
+            half = have // 2
+            some = [(f"One {name}", lambda: then(key, 1, name))]
+            if half > 1:
+                some.append((f"Half: {half}", lambda: then(key, half, f"{name} x{half}")))
+            self.ask(title, f"{c.name} has {have} of {name}. How many?", [("All of them", pygame.K_RETURN, lambda: then(key, have, f"{name} x{have}")), back], some)
+
+        if item.parts:                                    # the row stands for many things
+            rows = [(f"{name} x{n}", lambda k=k, name=name, n=n: how_many(k, name, n)) for k, name, n in item.parts[:9]]
+            self.ask(title, "Which of the crafting materials?" + (" The nine largest heaps are listed." if len(item.parts) > 9 else ""),
+                     [("All of them", pygame.K_RETURN, lambda: then("", None, "all crafting materials")), back], rows)
+        elif not item.key:
+            g.say(f"The {item.name} belongs to the party as a whole.")
+        elif item.equipped:
+            then(item.key, None if item.kind == "weapon" and item.qty > 1 else 1, item.name)
+        else:
+            how_many(item.key, item.name, item.qty)
+
+    def ask_give(self) -> None:
+        """Who gets the picked thing?"""
+        def whom(key: str, n: int | None, words: str) -> None:
+            g = self.game
+            others = [(i, m) for i, m in enumerate(g.rpg.members) if i != g.active and m.alive]
+            if not others:
+                g.say("Nobody else can take it.")
+                return
+            self.ask("Give to whom?", f"{g.character.name} hands over: {words}.", [("Cancel", pygame.K_ESCAPE, None)],
+                     [(self.bearer(i, key), lambda i=i: g.give_to(i, key, n)) for i, _ in others])
+        self._to_part_with("Give away", whom)
+
+    def ask_leave(self) -> None:
+        """Leave the picked thing behind?"""
+        def sure(key: str, n: int | None, words: str) -> None:
+            g = self.game
+            asked = " A quest asks for it." if key in g.quests.wanted() else ""
+            self.ask("Leave it behind?", f"{g.character.name} drops: {words}. It is gone for good.{asked}",
+                     [("Drop it", pygame.K_RETURN, lambda: g.drop(key, n)), ("Keep it", pygame.K_ESCAPE, None)])
+        self._to_part_with("Drop", sure)
+
+    def bearer(self, i: int, key: str) -> str:
+        """One line on a member who might take a thing: the burden, and what the thing would be to them."""
+        m = self.game.rpg.members[i]
+        words = f"{m.name}, carries {m.load:.0f} of {m.carrying_capacity:.0f} lb"
+        it = rpg.ITEM_BY_KEY.get(key)
+        if it is None or not (it.slot or it.usable):
+            return words
+        if not m.can_use(it):
+            return words + ", cannot use it"
+        now = m.equipment.get(it.slot) if it.slot else None
+        return words + (f", has {now.name}" if now is not None else ", has nothing there" if it.slot else "")
+
+    def ask_make(self, hired: bool = False) -> None:
+        """Work at the bench. A new rune wipes off the old one, and a new piece needs an owner: ask before."""
+        g, shop = self.game, self.game.workshop
+        lost = shop.lost_rune() if shop.ready(hired) else None
+        if lost:
+            _, target = shop.current()
+            self.ask("Replace the rune?", f"{target.item.name} carries the rune {lost}. A piece holds only one: the old rune is lost.",
+                     [("Replace it", pygame.K_RETURN, lambda: g.craft_for(None, hired)), ("Leave it", pygame.K_ESCAPE, None)])
+        elif shop.ready(hired) and shop.asks_owner:
+            recipe, _ = shop.current()
+            self.ask("Who is it for?", f"{recipe.name}: who gets it when the work is done?",
+                     [("Whoever it suits best", pygame.K_RETURN, lambda: g.craft_for(None, hired)), ("Cancel", pygame.K_ESCAPE, None)],
+                     [(self.bearer(i, recipe.item.key), lambda i=i: g.craft_for(i, hired)) for i, m in enumerate(g.rpg.members) if m.alive])
+        else:
+            g.craft_for(None, hired)
 
     def tab_spellbook(self, r: pygame.Rect) -> None:
         g, c = self.game, self.game.character
         self.text(f"{c.name}'s spellbook", (r.x, r.y), "title", ACCENT)
         y = r.y + 32
         if not c.spells:
-            self.text(f"A {c.profession.lower()} knows no spells.", (r.x, y), "body", DIM)
+            self.text(f"{c.name} knows no spells.", (r.x, y), "body", DIM)
             return
-        g.selected_spell = min(g.selected_spell, len(c.spells) - 1)
-        for realm in REALMS:
-            spells = [(i, s) for i, s in enumerate(c.spells) if s.realm == realm]
-            if not spells:
-                continue
-            cur, top = c.spell_points.get(realm, [0, 0])
-            pygame.draw.rect(self.screen, C_REALM[realm], (r.x, y + 3, 10, 12))
-            self.text(realm, (r.x + 18, y), "bold", TEXT)
-            self.bar(pygame.Rect(r.right - 200, y + 4, 120, 10), cur, top, C_REALM[realm])
-            self.text(f"{cur} / {top}", (r.right - 6, y), "body", TEXT, "right")
-            y += 22
-            for i, s in spells:
-                row = pygame.Rect(r.x, y, r.w, 22)
-                self.list_row(row, i == g.selected_spell, lambda _pos, i=i: setattr(g, "selected_spell", i))
-                self.text(s.name, (r.x + 30, y + 2), "body", TEXT if cur >= s.cost else DIM, max_width=r.w - 290)
-                self.text(f"level {s.level}", (r.right - 250, y + 2), "body", DIM)
-                self.text(f"{s.cost} pts" + (f", power to {s.max_power}" if s.max_power > 1 else ""), (r.right - 6, y + 2),
+
+        def heading(realm: str):
+            def paint(row: pygame.Rect) -> None:
+                cur, top = c.spell_points.get(realm, [0, 0])
+                pygame.draw.rect(self.screen, C_REALM[realm], (row.x, row.y + 5, 10, 12))
+                self.text(realm, (row.x + 18, row.y + 2), "bold", TEXT)
+                self.bar(pygame.Rect(row.right - 200, row.y + 6, 120, 10), cur, top, C_REALM[realm])
+                self.text(f"{cur} / {top}", (row.right - 6, row.y + 2), "body", TEXT, "right")
+            return paint
+
+        def spell(i: int, s):
+            def paint(row: pygame.Rect) -> None:
+                self.list_row(row, i == g.selected_spell, lambda _pos: setattr(g, "selected_spell", i))
+                enough = c.spell_points.get(s.realm, [0, 0])[0] >= s.cost
+                self.text(s.name, (row.x + 30, row.y + 2), "body", TEXT if enough else DIM, max_width=row.w - 290)
+                self.text(f"level {s.level}", (row.right - 250, row.y + 2), "body", DIM)
+                self.text(f"{s.cost} pts" + (f", power to {s.max_power}" if s.max_power > 1 else ""), (row.right - 6, row.y + 2),
                           "body", TEXT, "right")
-                y += 23
-            y += 6
-        spell = c.spells[g.selected_spell]
-        pygame.draw.line(self.screen, BORDER, (r.x, y + 2), (r.right, y + 2))
-        y = self.paragraph(spell.description or "No description.", r.x, y + 10, r.w)
-        self.text("Cast (C) casts it in camp, Spell (S) in battle.", (r.x, y + 4), "small", DIM)
+            return paint
+
+        rows = []
+        for realm in REALMS:
+            known = [(i, s) for i, s in enumerate(c.spells) if s.realm == realm]
+            rows += [(heading(realm), None)] * bool(known) + [(spell(i, s), i) for i, s in known]
+        words = c.spells[g.selected_spell].description or "No description."
+        foot = 14 + (DETAIL - 1) * self.fonts["body"].get_linesize() + 18
+        below = self.sheet_list(pygame.Rect(r.x, y, r.w, r.bottom - y), rows, g.selected_spell, foot)
+        y = self.paragraph(words, below.x, below.y, below.w)
+        self.text("Cast (C) casts it in camp, Spell (S) in battle. Shift+arrows or the wheel move through the list.", (below.x, y + 4),
+                  "small", DIM, max_width=below.w)
 
     def tab_skills(self, r: pygame.Rect) -> None:
         c = self.game.character
@@ -1115,6 +1261,21 @@ class App:
                 on_click(pos)
                 return
 
+    def sheet_key(self, event: pygame.event.Event) -> bool:
+        """Keys of the pack and the spellbook. The arrows alone walk on the map, so there they need Shift; in a fight, in
+        town and on the road they are free. True when the key was one of them."""
+        g, shift = self.game, bool(event.mod & pygame.KMOD_SHIFT)
+        if TABS[self.tab] not in ("Inventory", "Spellbook") or g.creation is not None or g.choosing or g.character is None:
+            return False
+        free = shift or g.battle is not None or g.town is not None or g.stone is not None or g.journey is not None
+        if event.key in (pygame.K_UP, pygame.K_DOWN) and free:
+            self.sheet_step(1 if event.key == pygame.K_DOWN else -1)
+        elif shift and event.key in (pygame.K_g, pygame.K_d) and TABS[self.tab] == "Inventory" and g.can_sort_packs:
+            (self.ask_give if event.key == pygame.K_g else self.ask_leave)()
+        else:
+            return False
+        return True
+
     def handle(self, event: pygame.event.Event) -> None:
         g = self.game
         if event.type == pygame.QUIT:
@@ -1136,6 +1297,8 @@ class App:
                 self.log_scroll += event.y * 2
             elif self.rects["sheet"].collidepoint(pos) and TABS[self.tab] == "Quests":
                 self.quest_scroll = max(0, self.quest_scroll - event.y)
+            elif self.rects["sheet"].collidepoint(pos) and TABS[self.tab] in ("Inventory", "Spellbook"):
+                self.sheet_scroll = max(0, self.sheet_scroll - event.y * 3)
             elif g.workshop is not None:
                 g.workshop.scroll -= event.y * 3
             elif g.town is not None or g.stone is not None:
@@ -1144,6 +1307,8 @@ class App:
                 self.local.change_zoom(1 if event.y > 0 else -1)
         elif event.type == pygame.KEYDOWN and self.dialog is not None:
             self.dialog_key(event)
+        elif event.type == pygame.KEYDOWN and self.sheet_key(event):
+            pass
         elif event.type == pygame.KEYDOWN and event.key == pygame.K_F5 and g.creation is None:
             self.save_here()
         elif event.type == pygame.KEYDOWN and event.key == pygame.K_F9:

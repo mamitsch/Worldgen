@@ -24,7 +24,7 @@
 from . import gather, supplies
 from .clock import DAWN, DAY, DUSK, NIGHT, PHASES, GameClock
 from .explore import EXPLORE_RULES, CellRecord, Crossing, ExploreRules, Frontier
-from .rest import MANA_REGEN, REST_RULES, Ambush, RestResult, RestRules, ambush_chance, camp, mana_regen, sleep
+from .rest import MANA_REGEN, REST_RULES, Ambush, RestResult, RestRules, ambush_chance, camp, fade_poison, mana_regen, sleep
 from .services import CITY_ROOMS, ROOMS, Inn, Room, ServiceBook, Services, services_for, settlement_tier
 from .strongholds import STRONGHOLD_RULES, StrongholdRules, Strongholds
 from .shops import (SHOP_KINDS, Receipt, Shop, ShopError, ShopKind, pay, pool_gold, share_gold, shop_kind_of,

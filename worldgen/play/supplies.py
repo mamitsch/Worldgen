@@ -17,6 +17,7 @@ KIND = "supply"
 STAPLE = "supplies"                 # key of the ordinary portion
 FORAGE_MINUTES = 30                 # to gather and prepare one portion from edible plants
 FOOD = ("food", "berries", "fruit", "nuts", "grain")       # plant products that make a portion
+PRICE_CURVE = 200                   # the price rises with the level, and faster once level squared nears this, see ``value``
 START_NIGHTS = 2                    # what a new party sets out with
 
 
@@ -38,6 +39,15 @@ def portions(party) -> int:
 def nights(party, count: int | None = None) -> float:
     """Full rests that ``count`` portions (default: all in the packs) last for the living."""
     return (portions(party) if count is None else count) / max(1, sum(1 for m in _members(party) if m.alive))
+
+
+def value(party) -> int:
+    """Gold a portion is worth to this party before markup: 2 at level 1, 11 at 5, 30 at 10, 120 at 20, 330 at 30.
+
+    It follows what a fight brings in: seasoned parties eat better and need more salve and lamp oil."""
+    members = _members(party)
+    level = max(1, round(sum(m.level for m in members) / max(1, len(members))))
+    return round(catalogue.item(STAPLE).value * level * (1 + level * level / PRICE_CURVE))
 
 
 def text(party) -> str:

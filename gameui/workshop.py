@@ -106,8 +106,26 @@ class Workshop:
         return h
 
     # ----------------------------------------------------------------- work
-    def make(self, hired: bool = False) -> None:
-        """Do what is picked, by the active member or by the craftsman of the place."""
+    @property
+    def asks_owner(self) -> bool:
+        """Whether what is picked makes something to wear or wield, so that the player says for whom."""
+        r, _ = self.current()
+        return r is not None and r.item is not None and r.item.slot is not None and not r.item.stackable and len(self.party.alive) > 1
+
+    def lost_rune(self) -> str | None:
+        """Name of the rune that the picked enchantment would replace."""
+        r, target = self.current()
+        return crafts.rune_lost(r, target.item) if r is not None and target is not None else None
+
+    def ready(self, hired: bool = False) -> bool:
+        """Whether the picked work can be done at all."""
+        r, target = self.current()
+        if r is None:
+            return target is not None
+        return (self.hire(r) if hired else self.look(r))["obstacle"] is None
+
+    def make(self, hired: bool = False, to=None) -> None:
+        """Do what is picked, by the active member or by the craftsman of the place. ``to``: who gets a new piece."""
         g = self.game
         r, target = self.current()
         if r is None and target is None:
@@ -121,11 +139,11 @@ class Workshop:
                 deal = self.hire(r)
                 if deal["obstacle"]:
                     raise ValueError(f"{deal['obstacle']}")
-                work = crafts.craft(self.party, self.crafter, r, rng, target, forge=True, skill=deal["skill"])
+                work = crafts.craft(self.party, self.crafter, r, rng, target, forge=True, skill=deal["skill"], to=to)
                 pay(self.party, deal["price"], self.crafter)
                 work.text += f" It costs {deal['price']} gold."
             else:
-                work = crafts.craft(self.party, self.crafter, r, rng, target, forge=self.tier > 0)
+                work = crafts.craft(self.party, self.crafter, r, rng, target, forge=self.tier > 0, to=to)
         except (ValueError, ShopError) as err:
             text = str(err)
             g.say(text[:1].upper() + text[1:] + ".")
