@@ -264,7 +264,7 @@ class Delve:
         if done:
             self.here.worked[node.id] = int(self.clock.minutes) if self.clock is not None else 0
             self._tick(take.minutes)
-        return [Note("gather", take.text, {"items": [(it.key, n, m.name) for it, n, m in take.items]})]
+        return [Note("gather", take.text, {"items": [(it.key, n, m.name if m is not None else None) for it, n, m in take.items]})]
 
     # ------------------------------------------------------------------ read
     @property

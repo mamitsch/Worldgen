@@ -1,6 +1,7 @@
 """The window: map on the left half, party sheets in tabs on the right, log and action panel below."""
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 
 import pygame
@@ -453,7 +454,8 @@ class App:
             biome = g.biome_name(tile)
         clock_w = self.text(g.clock_label(), (rect.right - 10, rect.y + 6), "body", DIM, "right")
         used = self.text(where, (rect.x + 10, rect.y + 5), "bold", ACCENT, max_width=rect.w - clock_w - 40)
-        self.text(biome, (rect.x + 22 + used, rect.y + 6), "body", DIM, max_width=max(0, rect.w - clock_w - used - 50))
+        if self.fonts["body"].size(biome)[0] <= rect.w - clock_w - used - 40:
+            self.text(biome, (rect.x + 22 + used, rect.y + 6), "body", DIM)
         self.hits.append((area, self.click_map))
         if g.mode == "world":
             self.button(pygame.Rect(area.x + 8, area.y + 8, 112, 26), "Land (O)" if self.worldmap.danger else "Danger (O)",
@@ -634,10 +636,11 @@ class App:
         if c.ammo:
             notes.append(f"Shooting: {c.ammo}")
         if notes:
-            self.text("   ".join(notes) + ". Pick another in the tabs above.", (inner.x, y), "small", DIM, max_width=inner.w)
+            self.text("   ".join(notes), (inner.x, y), "small", DIM, max_width=inner.w)
         if c.attacks:
             self.text("Attack: " + "; ".join(c.attacks), (inner.x, y + 18), "small", DIM, max_width=inner.w)
-        self.text(b.run_note(), (inner.x, y + 36), "small", DIM, max_width=inner.w)
+        self.text(b.run_note() + (" Shift+R: all run." if combat.RUN in verbs else ""), (inner.x, y + 36), "small", DIM, max_width=inner.w)
+        self.text("Pick the spell and the thing to use in the tabs above.", (inner.x, y + 54), "small", DIM, max_width=inner.w)
 
     def click_map(self, pos) -> None:
         if self.game.mode == "local":
@@ -663,9 +666,11 @@ class App:
             self.text(f"{i + 1} {c.name}", (cell.x + 6, cell.y + 4), "bold", TEXT if c.alive else DIM, max_width=cell.w - 10)
             side = 34 if self.retro and self.portrait(c, cell.x + 2, cell.y + 22, 32) else 0
             order = g.battle.orders.get(i) if g.battle is not None else None
-            note = order[0] if order else "Level up!" if c.owes_choices and g.creation is None else f"{c.race} {c.profession}"
+            note = order[0] if order else "Level!" if c.owes_choices and g.creation is None else f"{c.race} {c.profession}"
             if side and note.startswith(c.race):
                 note = c.profession                       # the race can be seen
+            if side and order:
+                note = re.split(" at | on ", note)[0]     # what fits beside the picture; the target shows in the log
             self.text(note, (cell.x + 6 + side, cell.y + 22), "small", DIM if note in (c.profession, f"{c.race} {c.profession}") else ACCENT,
                       max_width=cell.w - 10 - side)
             self.bar(pygame.Rect(cell.x + 6 + side, cell.y + 40, cell.w - 12 - side, 6), c.hp, c.hp_max, C_HP)
@@ -706,8 +711,8 @@ class App:
 
     def stat_bar(self, label: str, value: int, maximum: int, x: int, y: int, width: int, colour) -> None:
         self.text(label, (x, y), "body", DIM)
-        self.bar(pygame.Rect(x + 96, y + 3, width - 96 - 100, 12), value, maximum, colour)
-        self.text(f"{value} / {maximum}", (x + width, y), "body", TEXT, "right")
+        used = self.text(f"{value} / {maximum}", (x + width, y), "body", TEXT, "right")
+        self.bar(pygame.Rect(x + 96, y + 3, width - 96 - max(100, used + 10), 12), value, maximum, colour)
 
     def tab_character(self, r: pygame.Rect) -> None:
         c = self.game.character
@@ -985,7 +990,7 @@ class App:
                 cur, top = c.spell_points.get(realm, [0, 0])
                 pygame.draw.rect(self.screen, C_REALM[realm], (row.x, row.y + 5, 10, 12))
                 self.text(realm, (row.x + 18, row.y + 2), "bold", TEXT)
-                self.bar(pygame.Rect(row.right - 200, row.y + 6, 120, 10), cur, top, C_REALM[realm])
+                self.bar(pygame.Rect(row.right - 216, row.y + 6, 120, 10), cur, top, C_REALM[realm])
                 self.text(f"{cur} / {top}", (row.right - 6, row.y + 2), "body", TEXT, "right")
             return paint
 
@@ -1022,12 +1027,14 @@ class App:
             skills = sorted((s for s in c.skills if s.category == cat and (s.value or s.trainable)), key=lambda s: -s.value)
             if not skills:
                 self.text("none", (x, y), "body", DIM)
+            step = min(44, (r.bottom - y) // max(1, len(skills)))       # a long column moves closer together
+            tight = max(0, 42 - step)
             for s in skills:
                 self.text(s.name, (x, y), "body", TEXT, max_width=col)
-                used = self.text(f"{s.value}/{s.cap}", (x + col, y + 26), "small", ACCENT if s.value >= s.cap else TEXT, "right")
-                self.bar(pygame.Rect(x, y + 20, col, 5), s.value, s.cap, C_XP)
-                self.text(f"{s.tier}, {s.branch}" if s.branch else s.tier, (x, y + 26), "small", DIM, max_width=col - used - 6)
-                y += 44 if len(skills) <= 9 else 42
+                used = self.text(f"{s.value}/{s.cap}", (x + col, y + 26 - tight), "small", ACCENT if s.value >= s.cap else TEXT, "right")
+                self.bar(pygame.Rect(x, y + 20 - tight // 2, col, 5 - tight // 3), s.value, s.cap, C_XP)
+                self.text(f"{s.tier}, {s.branch}" if s.branch else s.tier, (x, y + 26 - tight), "small", DIM, max_width=col - used - 6)
+                y += step
 
     def tab_journal(self, r: pygame.Rect) -> None:
         g = self.game
@@ -1092,10 +1099,10 @@ class App:
             return (dx * dx + (s.y - ty) ** 2) ** 0.5
 
         for s in sorted(g.world.sites, key=dist)[:4]:
-            state = f"ruined in {s.ruined}" if s.ruined is not None else f"founded {s.founded}"
-            self.text(s.name, (r.x, y), "body", TEXT, max_width=r.w - 260)
-            self.text(f"{nice(s.kind)}, {state}", (r.right - 250, y), "body", DIM, max_width=170)
-            self.text(count(round(dist(s)), "tile"), (r.right, y), "body", TEXT, "right")
+            state = f"ruined in {s.ruined}" if s.ruined is not None else f"founded {s.founded}" if s.kind != "lair" else ""
+            self.text(s.name, (r.x, y), "body", TEXT, max_width=r.w - 280)
+            self.text(f"{nice(s.kind)}, {state}" if state else nice(s.kind), (r.right - 270, y), "body", DIM, max_width=200)
+            self.text(count(round(dist(s)), "tile") if dist(s) else "here", (r.right, y), "body", TEXT, "right")
             y += 20
 
     def tab_quests(self, r: pygame.Rect) -> None:
@@ -1169,7 +1176,7 @@ class App:
             self.panel(rect)
             inner = rect.inflate(-20, -20)
             c = g.character
-            self.text(f"{c.name}: {c.skill_points} skill points and {c.spell_picks} spell picks left.",
+            self.text(f"{c.name}: {count(c.skill_points, 'skill point')} and {count(c.spell_picks, 'spell pick')} left.",
                       (inner.x, inner.y), "title", ACCENT, max_width=inner.w)
             self.button(pygame.Rect(inner.x, inner.y + 36, 180, 48), "Done", lambda _pos: g.close_levelup(), hint="ENTER")
             self.text("Unspent points stay with the character; Level up opens this again.", (inner.x, inner.y + 96),
@@ -1191,9 +1198,9 @@ class App:
             if g.town_shop() is not None and g.has_trophies:
                 self.button(pygame.Rect(inner.x + 188, inner.y + 36, 180, 48), "Sell all trophies", lambda _pos: g.sell_trophies(),
                             hint="whole party")
-            self.text("Click a row to choose it. 1 to 6 picks who buys; the others chip in if needed. C casts, U uses what is picked on the right.", (inner.x, inner.y + 96),
-                      "small", DIM, max_width=inner.w)
-            self.text(f"Supplies for camping: {g.supplies_text()}.", (inner.x, inner.y + 116), "body", TEXT, max_width=inner.w)
+            y = self.paragraph("Click a row to choose it. 1 to 6 picks who buys; the others chip in if needed. C casts, U uses what is picked "
+                               "on the right.", inner.x, inner.y + 96, inner.w, "small", DIM)
+            self.text(f"Supplies for camping: {g.supplies_text()}.", (inner.x, y + 4), "body", TEXT, max_width=inner.w)
             return
         if g.stone is not None:
             self.panel(rect)
@@ -1271,9 +1278,11 @@ class App:
             floating = g.delve.view()["floating"]
             self.text("Who should try? The best comes first, Enter picks them." if g.delve_ask is not None else
                       f"The party floats for {floating} more steps." if floating else
-                      f"Up walks, left and right turn · N small plan · F8 plan · Supplies: {g.supplies_text()}." if self.crawling else
-                      f"Click a known tile to walk there. {'F8 first person · ' if self.retro else ''}Supplies: {g.supplies_text()}.",
+                      "Up walks, left and right turn · N small plan · F8 plan" if self.crawling else
+                      f"Click a known tile to walk there.{' F8 first person.' if self.retro else ''}",
                       (x0, y), "small", DIM, max_width=inner.right - x0)
+        if y + 34 <= inner.bottom:
+            self.text(f"Supplies for camping: {g.supplies_text()}", (x0, y + 18), "small", TEXT, max_width=inner.right - x0)
 
     def run_action(self, action: Action) -> None:
         self.log_scroll = 0
@@ -1564,6 +1573,7 @@ class App:
         for key, name, what in places:
             row = pygame.Rect(x, yy, side, step - 2)
             self.list_row(row, key == g.town_service, lambda _pos, key=key: self.open_service(key))
+            name = name.removeprefix("The ") if key in ("temple", "school") else name       # the name of the town has to fit in
             self.text(name, (row.x + 6, row.y + step // 20), "body", ACCENT if key in due else TEXT, max_width=side - 10)
             self.text("A reward is waiting" if key in due else what, (row.x + 6, row.y + step // 2), "small", DIM)
             yy += step
@@ -1827,7 +1837,7 @@ class App:
             y = self.paragraph("This level: " + ", ".join(parts) + ".", x, y, w) + 6
         half = (w - 20) // 2
         self.text("Skills", (x, y), "bold", ACCENT)
-        self.text(f"{c.skill_points} points", (x + half, y), "body", ACCENT if c.skill_points else DIM, "right")
+        self.text(count(c.skill_points, "point"), (x + half, y), "body", ACCENT if c.skill_points else DIM, "right")
         x2 = x + half + 20
         choice = next((s for s in c.skills if s.branch_options), None)
         if choice is not None:                          # comes first, the new spells wait below
@@ -1864,7 +1874,7 @@ class App:
             self.elements_end = y2
         else:
             self.text("New spells", (x2, y), "bold", ACCENT)
-            self.text(f"{c.spell_picks} picks", (x2 + half, y), "body", ACCENT if c.spell_picks else DIM, "right")
+            self.text(count(c.spell_picks, "pick"), (x2 + half, y), "body", ACCENT if c.spell_picks else DIM, "right")
         y += 24
         # skills that grow by use only and were never used have nothing to decide here
         skills = [s for s in c.skills if s.trainable and (s.value or s.by_study)]
@@ -1924,6 +1934,8 @@ class App:
                     self.battle_do(b.ally(n))
                 elif n < len(b.groups):
                     self.battle_do(b.target(b.groups[n].index))
+        elif event.key == pygame.K_r and event.mod & pygame.KMOD_SHIFT and combat.RUN in b.verbs():
+            self.battle_do(b.run_all())
         elif event.key in keys:
             self.battle_order(keys[event.key])
 

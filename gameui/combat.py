@@ -269,6 +269,15 @@ class Battle:
         elif self.orders:
             self.orders.pop(max(self.orders))
 
+    def run_all(self) -> list[str]:
+        """Everyone who has no order yet runs. Those who cannot run parry."""
+        texts, self.pending = [], None
+        for _ in range(len(self.party.members) - len(self.orders)):
+            texts = self.choose(RUN if RUN in self.verbs() else PARRY)
+            if not self.orders:                           # the round has been played
+                break
+        return texts
+
     def _accept(self, label: str, order) -> list[str]:
         self.orders[self.current] = (label, order)
         if self.current is not None:

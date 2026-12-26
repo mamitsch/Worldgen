@@ -36,6 +36,7 @@ class ExploreRules:
     level_step: float = 1.5        # only in worlds without danger zones: monster level a cell gains per cell of distance from home ...
     #                                ... until that reaches the wild level of the land; from there on cells are wild
     active_cells: int = 9          # cells the simulation keeps awake around the party
+    sleep_beyond: int = 4          # cells from the party at which a cell falls asleep in any case
     haven_radius: float = 48.0     # voxels around the inn of the start town that have the start level at least ...
     haven_margin: float = 12.0     # ... and this far beyond its farthest shop
     haven_fade: float = 64.0       # voxels over which the level then climbs to that of the land
@@ -322,6 +323,8 @@ class Frontier:
             raise ValueError("the world ends here")
         origin = self.here
         self.here = cell
+        for far in [c for c in self._awake if self.distance(c, cell) > self.rules.sleep_beyond]:      # left behind by a waystone:
+            self.sleep(far)                                # the simulation would have to span all the land in between
         calculated = self.wake(cell, via)
         if self.rules.wake_neighbours:
             for n in self.neighbours(cell):

@@ -1328,3 +1328,27 @@ def test_a_pair_rises_faster_than_six():
                 total += 1
         return total / 8
     assert fights([PARTY[0], PARTY[4]]) < 0.6 * fights(PARTY)
+
+
+def test_a_frightened_boss_stays_and_is_not_taken_for_dead():
+    """A boss that ran away counted as slain, without experience or hoard."""
+    for deathless in (True, False):
+        ran = 0
+        for seed in range(12):
+            foe = dummy(5, 1000, deathless=deathless)
+            foe.add_condition(R.AFRAID, 30)
+            enc = Encounter(party_at(5, specs=PARTY[:1]), [foe], seed=seed)
+            for _ in range(12):
+                if enc.winner is None:
+                    enc.round({enc.members[0]: Defend()})
+            ran += foe.fled
+        assert (ran == 0) if deathless else ran > 0
+
+
+def test_monsters_turned_to_stone_count_as_beaten_and_bosses_do_not_turn():
+    from worldgen.rpg.magic import inflict
+    boss, foe, ev = dummy(5, 1000, deathless=True), dummy(5, 1000), []
+    assert not inflict(boss, R.STONED, 1, 9, None, ev) and inflict(foe, R.STONED, 1, 9, None, ev)
+    enc = Encounter(party_at(5, specs=PARTY[:1]), [foe], seed=1)
+    enc.round({enc.members[0]: Defend()})
+    assert enc.winner == "party" and enc.result.xp_each > 0 and not foe.alive

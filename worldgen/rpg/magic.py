@@ -98,7 +98,7 @@ def apply_damage(target: Actor, amount: int, actor: Actor | None, ev: list, rng,
 def inflict(target: Actor, cond: str, turns: int, strength: int, actor, ev: list) -> bool:
     if cond == R.STONED:
         turns = R.PERMANENT
-    if not target.add_condition(cond, turns, strength):
+    if cond == R.STONED and target.deathless or not target.add_condition(cond, turns, strength):       # no boss ends as a statue
         ev.append(Event("immune", actor, target, detail=cond, text=f"{target.name} is immune."))
         return False
     ev.append(Event("condition", actor, target, amount=turns, detail=cond, text=f"{target.name} is {_COND_TEXT.get(cond, cond)}."))

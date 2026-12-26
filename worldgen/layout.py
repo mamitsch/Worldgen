@@ -208,6 +208,22 @@ def structures_in(world, gx0: int, gy0: int, gx1: int, gy1: int, level: int | No
     return out
 
 
+def add_grounds(world, mask: np.ndarray, site_ids, ox: int, oy: int) -> None:
+    """Mark all the ground between the outermost houses and walls of the living places in a settled mask. A town whose
+    houses stand among trees has no paved yard, but no pack lives between them either."""
+    size_x, size_y = mask.shape
+    for sid in site_ids:
+        if world.sites[sid].ruined is not None:
+            continue
+        sts = [st for st in world.structures(sid) if st.level == 0 and st.kind in ("building", "wall", "gate") and not st.ruined]
+        if not sts:
+            continue
+        x0, y0 = min(st.x for st in sts), min(st.y for st in sts)
+        near = _near(world.config, sts[0], ox, ox + size_x) - sts[0].x
+        x1, y1 = max(st.x + st.w for st in sts), max(st.y + st.h for st in sts)
+        mask[max(0, x0 + near - ox):max(0, x1 + near - ox), max(0, y0 - oy):max(0, y1 - oy)] = True
+
+
 def settled_mask(world, ox: int, oy: int, size_x: int, size_y: int, plants: bool = False) -> np.ndarray | None:
     """Columns [x, y] of a voxel block that lie in the streets, a building, a field or a pond of a living place.
 

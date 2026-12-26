@@ -118,7 +118,8 @@ _NATURE_OF_KIND = {"animal": NORMAL, "giant": TERRITORIAL, "outlaw": STALKER, "d
 _NATURE = {k: STALKER for k in """wolf giant_wolf ice_wolf killer_wolf goblin_wolf_rider werewolf hyena dingo cheetah
     brass_hound vampire vampire_lord nightstalker forgotten_beast""".split()}
 _NATURE.update({k: TERRITORIAL for k in """troll ogre minotaur cyclops ettin giant hydra griffon wyvern roc yeti sasquatch
-    giant_cave_spider sea_serpent sea_monster""".split()})
+    giant_cave_spider sea_serpent sea_monster fire_giant frost_giant earth_giant poison_giant storm_giant blind_cave_ogre
+    ogre_lord cave_troll war_troll stone_troll troll_berserker troll_king""".split()})
 assert all(k in A.BY_KEY for k in _NATURE), [k for k in _NATURE if k not in A.BY_KEY]
 
 

@@ -376,6 +376,15 @@ def sleep(party, clock: GameClock, hours: int | None = None, *, safe: bool = Fal
     members = _members(party)
     rng = rng or py_rng("rest", clock.minutes, len(members), sum(m.hp for m in members))
     living = [m for m in members if m.alive]
+
+    def on_the_trail() -> list:
+        return [] if safe or not hasattr(sim, "followers") else [f for f in sim.followers() if f.distance <= rules.near_radius]
+    hunters = on_the_trail()
+    if hunters:                             # they are there before anybody has eaten or lies down
+        result = RestResult(place, safe, 0, planned, {})
+        result.ambush = Ambush(hunters[0].creatures[: rules.max_pack], 0, source="followers")
+        result.log += ["Nobody gets to sleep: the pack on the trail of the party finds the camp.", result.ambush.text()]
+        return result
     portions, fed = (0, 1.0) if supplied or not living else _supper(party, clock, planned, len(living), rules)
     sleepers = [_Sleeper(m, quality, rules, fed) for m in living]
     result = RestResult(place, safe, 0, planned, {}, portions=portions, fed=round(fed, 3))
@@ -386,7 +395,7 @@ def sleep(party, clock: GameClock, hours: int | None = None, *, safe: bool = Fal
         if fed < 0.999:
             result.log.append(("Too few supplies" if fed > 0 else "No supplies") + ": hungry and cold, the party can recover only in part.")
     for n in range(1, planned + 1):
-        hunters = [] if safe or not hasattr(sim, "followers") else [f for f in sim.followers() if f.distance <= rules.near_radius]
+        hunters = on_the_trail()
         if hunters:                         # whoever is on the trail finds the camp, all of the pack
             result.ambush = Ambush(hunters[0].creatures[: rules.max_pack], n - 1, source="followers")
             break

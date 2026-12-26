@@ -464,6 +464,13 @@ def test_the_run_button_tells_the_chance_and_who_follows(game):
     assert "nobody" in combat.Battle(game.rpg, _foes("deer"), seed=1).run_note()
 
 
+def test_one_key_lets_everybody_run(game):
+    battle = combat.Battle(game.rpg, _foes("wolf"), seed=1)
+    battle.choose(combat.PARRY)
+    before = battle.round
+    assert battle.run_all() and not battle.orders and (battle.state != combat.ONGOING or battle.round > before)
+
+
 
 def test_hunters_stay_on_the_trail_after_an_escape_and_find_the_camp(game):
     from worldgen.data.behavior import nature_of
@@ -482,7 +489,7 @@ def test_hunters_stay_on_the_trail_after_an_escape_and_find_the_camp(game):
     a["gx"][i], a["gy"][i] = game.x + 5, game.y
     pack, = game.followers()
     assert pack.uids == [wolf.uid] and 0.4 < pack.creatures[0].hurt < 0.7 and "on your trail" in " ".join(game.log)
-    assert game.camp_hint() == "R · hunted"
+    assert game.camp_hint() == "hunted"
     before = game.minutes
     game.rest()
     assert game.battle is not None and game.minutes == before and game.battle.enc.monsters.actors[0].hp < foe.max_hp

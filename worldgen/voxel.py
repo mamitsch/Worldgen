@@ -692,6 +692,10 @@ def generate_area(world: World, rx: int, ry: int, width: int | None = None, heig
     area.structures = layout.structures_in(world, x0, y0, x1, y1)
     area.sites = layout.sites_on(world, rx, ry, rx + width, ry + height)
     settled = layout.settled_mask(world, x0, y0, x1 - x0, y1 - y0) if area.structures else None
+    if settled is None and area.sites:
+        settled = np.zeros((x1 - x0, y1 - y0), dtype=bool)
+    if settled is not None:
+        layout.add_grounds(world, settled, area.sites, x0, y0)
     if settled is not None:             # no wild beasts between the houses and on the fields of a living place
         wv = cfg.world_voxels_x
         area.creatures = [c for c in area.creatures

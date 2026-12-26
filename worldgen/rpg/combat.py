@@ -382,6 +382,9 @@ class Encounter:
         ups = {}
         found = []
         if self.winner == "party":
+            for m in self.monsters.actors:
+                if isinstance(m, Monster) and m.alive and m.has(R.STONED):
+                    m.die()                               # what has turned to stone is beaten like the others
             fallen = [m for m in self.monsters.actors if isinstance(m, Monster) and not m.alive and not m.summoned]
             xp = sum(m.xp for m in fallen)
             alive = [m for m in self.members if m.alive]
@@ -425,7 +428,7 @@ class Encounter:
         if actor.has(R.NAUSEATED) and rng.random() < 0.4:
             return self._say("lost", actor, text=f"{actor.name} retches.", detail=R.NAUSEATED)
         if actor.has(R.AFRAID) and rng.random() < 0.5:
-            if not actor.is_character and rng.random() < 0.4:
+            if not actor.is_character and not actor.deathless and rng.random() < 0.4:      # a boss never leaves its hall
                 actor.fled = True
                 return self._say("flee", actor, text=f"{actor.name} runs away.")
             return self._say("lost", actor, text=f"{actor.name} cowers in fear.", detail=R.AFRAID)
