@@ -168,6 +168,25 @@ def treasure_chest(level: int, rng, rich: float = 1.0) -> Loot:
     return Loot(gold, _merge(items))
 
 
+def hand_over(giver, it: Item, to=None, n: int = 1) -> int:
+    """One member hands ``n`` pieces to another, or with ``to=None`` leaves them behind for good. What is worn
+    comes off first when the pack does not hold enough. Returns how many went. ValueError when it cannot be done."""
+    if to is giver:
+        raise ValueError(f"{giver.name} has it already")
+    if to is not None and not to.alive:
+        raise ValueError(f"{to.name} cannot take anything")
+    if giver.count(it) < n and not it.stackable:
+        slot = next((s for s, worn in giver.equipment.items() if worn is not None and worn.key == it.key), None)
+        if slot is not None:
+            giver.unequip(slot)                            # a cursed piece stays on: ValueError
+    went = giver.take(it, n)
+    if not went:
+        raise ValueError(f"{giver.name} has no {it.name}")
+    if to is not None:
+        to.give(it, went)
+    return went
+
+
 def hand_out(members, it: Item, n: int = 1):
     """Give found items to the member who can best use and carry them. Returns that member."""
     def fits(m) -> int:

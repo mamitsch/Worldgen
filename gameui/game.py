@@ -88,8 +88,7 @@ class Game:
         self.forage: dict[str, int] = {}                  # plants gathered, carried by the party as a whole
         self.party: list[Character] = []                  # what the sheets show; rebuilt by refresh()
         self.active = 0                                   # index of the character whose sheet is open
-        self.selected_item = 0
-        self.selected_spell = 0
+        self._picked: dict[tuple, tuple] = {}             # (member, "item" or "spell") -> (what, row): everybody keeps their own choice
         self.mode = "local"                               # "local" or "world" map
         self.clock = GameClock()                          # day 1, 08:00; everything that depends on time hangs on it
         self.book = ServiceBook(world, self.clock)        # inns and shops of the settlements
@@ -186,6 +185,77 @@ class Game:
     def member(self) -> "rpg.Character | None":
         members = self.creation.members if self.creation is not None else self.rpg.members
         return members[self.active] if members else None
+
+    def _choice(self, what: str, rows: list, name) -> int:
+        """Row of the thing the active character has picked: where that thing is now, else the nearest row to where it was."""
+        thing, row = self._picked.get((id(self.member), what), (None, 0))
+        same = next((i for i, r in enumerate(rows) if name(r) == thing), None)
+        if same is None and what == "item" and thing:     # put on or taken off since then
+            same = next((i for i, r in enumerate(rows) if r.key == thing[0]), None)
+        return max(0, min(row, len(rows) - 1)) if same is None else same
+
+    def _choose(self, what: str, rows: list, name, row: int) -> None:
+        if rows:
+            row = max(0, min(row, len(rows) - 1))
+            self._picked[id(self.member), what] = name(rows[row]), row
+
+    @property
+    def selected_item(self) -> int:
+        """Row picked in the pack of the active character."""
+        return self._choice("item", self.character.inventory, lambda it: (it.key, it.equipped, it.name)) if self.party else 0
+
+    @selected_item.setter
+    def selected_item(self, row: int) -> None:
+        self._choose("item", self.character.inventory, lambda it: (it.key, it.equipped, it.name), row)
+
+    @property
+    def selected_spell(self) -> int:
+        """Row picked in the spellbook of the active character."""
+        return self._choice("spell", self.character.spells, lambda s: s.key) if self.party else 0
+
+    @selected_spell.setter
+    def selected_spell(self, row: int) -> None:
+        self._choose("spell", self.character.spells, lambda s: s.key, row)
+
+    @property
+    def can_sort_packs(self) -> bool:
+        """Things can be handed over and left behind, everywhere but in a fight."""
+        return self.battle is None and self.creation is None and self.levelup is None and not self.choosing and not self.over
+
+    def _pieces(self, key: str) -> list[tuple]:
+        """(item, count) of what a row of the active pack stands for; the row of all materials has no ``key``."""
+        if key:
+            worn = [it for it in self.member.equipment.values() if it is not None and it.key == key and not it.stackable]
+            return [(rpg.ITEM_BY_KEY[key], self.member.count(key) + len(worn))]
+        return [(rpg.ITEM_BY_KEY[k], n) for it in self.character.inventory for k, _name, n in it.parts]
+
+    def give_to(self, taker: int, key: str, n: int | None = None) -> bool:
+        """The active character hands ``n`` pieces (None: all) of a thing to another. An empty ``key``: all materials."""
+        return self._part_with(key, n, self.rpg.members[taker])
+
+    def drop(self, key: str, n: int | None = None) -> bool:
+        """The active character leaves ``n`` pieces (None: all) of a thing behind, for good."""
+        return self._part_with(key, n, None)
+
+    def _part_with(self, key: str, n: int | None, to) -> bool:
+        if not self.can_sort_packs:
+            return False
+        m, went = self.member, []
+        try:
+            for it, have in self._pieces(key):
+                done = rpg.hand_over(m, it, to, have if n is None else min(n, have))
+                went.append(rpg.stack_name(it, done))
+        except ValueError as err:                         # cursed things stay on
+            self.say(_sentence(err))
+        if went:
+            what = ", ".join(went) if len(went) < 4 else "all crafting materials"
+            self.say(f"{m.name} gives {what} to {to.name}." if to is not None else f"{m.name} leaves {what} behind.")
+        self.refresh()
+        return bool(went)
+
+    def craft_for(self, taker: int | None = None, hired: bool = False) -> None:
+        """Make what is picked in the crafting screen. ``taker``: who gets it; None: whoever it suits best."""
+        self.workshop.make(hired, None if taker is None else self.rpg.members[taker])
 
     @property
     def busy(self) -> bool:
@@ -1682,7 +1752,6 @@ class Game:
                     self.say(_sentence(err))
                     return
                 self.say(f"{c.name} uses the {item.name}.")
-                self.selected_item = max(0, min(self.selected_item, len(c.inventory) - 2))
                 self.delve_notes(notes)
                 return
             try:
@@ -1695,7 +1764,6 @@ class Game:
                 for e in events:
                     if e.text:
                         self.say(e.text)
-                self.selected_item = max(0, min(self.selected_item, len(c.inventory) - 2))
         self.refresh()
 
     def toggle_map(self) -> None:
