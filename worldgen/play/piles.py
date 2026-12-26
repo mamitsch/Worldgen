@@ -33,6 +33,15 @@ class Piles:
         self._lying = {place: rows for place, all_ in self._lying.items()
                        if (rows := {k: r for k, r in all_.items() if r[0] > 0 and r[1] > old})}
 
+    def counts(self) -> dict[str, int]:
+        """Pieces of every item that lie anywhere: the party may still pick them up."""
+        self._clear()
+        out: dict[str, int] = {}
+        for rows in self._lying.values():
+            for key, row in rows.items():
+                out[key] = out.get(key, 0) + row[0]
+        return out
+
     def here(self, place: tuple) -> list[tuple]:
         """(item, count) of what lies in a place, the dearest first."""
         self._clear()

@@ -1608,7 +1608,7 @@ class App:
             self.button(pygame.Rect(x2 + w2 - 164 + k * 84, y - 4, 80, 26), label,
                         lambda _pos, k=k: setattr(g, "town_selling", bool(k)), active=g.town_selling == bool(k))
         yy = y + 30
-        rows = shop.buying(g.member) if g.town_selling else g.shelf()
+        rows = shop.buying(g.member, g.rpg) if g.town_selling else g.shelf()
         if not rows:
             self.text(f"{g.character.name} carries nothing this shop wants." if g.town_selling else "The shelves are empty.",
                       (x2, yy), "body", DIM)
@@ -1623,7 +1623,7 @@ class App:
                 self.icon(art.item(r["key"], r["kind"], r["name"], 20), row.x + 4, row.y)
                 row = pygame.Rect(row.x + 24, row.y, row.w - 24, row.h)
             if g.town_selling:
-                self.text(r["name"], (row.x + 6, row.y + 2), "body", TEXT, max_width=w2 - 150)
+                self.text(r["name"] + (" (self-made)" if r["made"] else ""), (row.x + 6, row.y + 2), "body", TEXT, max_width=w2 - 150)
                 self.text(f"x{r['held']}", (row.right - 90, row.y + 2), "body", DIM, "right")
                 self.text(f"{r['offer']} g", (row.right - 6, row.y + 2), "body", ACCENT, "right")
             else:

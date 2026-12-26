@@ -117,6 +117,8 @@ def _detail(app, shop, r: pygame.Rect) -> None:
     else:
         text = look["obstacle"]
         y = app.paragraph(text[:1].upper() + text[1:] + ".", r.x, y, r.w, "body", BAD)
+    if target is None and result.kind != "material":
+        y = app.paragraph("A shop pays for self-made goods only what the materials are worth.", r.x, y + 6, r.w, "small", DIM)
     hire = shop.hire(recipe)
     if shop.tier:
         text = hire["obstacle"]
