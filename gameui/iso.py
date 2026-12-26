@@ -9,8 +9,9 @@ from __future__ import annotations
 import numpy as np
 import pygame
 
-from . import art, mapview
+from . import art, brush, ink, mapview
 from .game import Game
+from .look import C
 
 WIDTHS = (16, 32, 64)               # width of a block on the screen; its top is half as high
 LEVEL = 1 / 2                       # height of one z level, in block widths
@@ -100,6 +101,10 @@ class IsoMap:
             return self._texture(colour, "grass")
         out = self._texture((124, 92, 62), "earth").copy()
         x, y = np.indices(out.shape[:2])
+        if art.INK:
+            out[(y % 8 > 2) & (x % 5 < 2)] = brush.pale(colour, 0.6, 0.56)
+            out[(y % 8 == 0) & (brush.over(9, *out.shape[:2]) > 0.4)] = (120, 116, 118)
+            return out
         out[(y % 8 > 3) & (x % 5 < 3)] = np.array(colour) * 0.9
         out[(y % 8 > 3) & (y % 8 < 6) & (x % 5 == 1)] = np.minimum(255, np.array(colour) * 1.15)
         out[y % 8 == 0] = (86, 62, 44)
@@ -118,6 +123,9 @@ class IsoMap:
             rgb = t[u % len(t), v % len(t)].astype(np.float32)
             if w < 32:                                      # fewer pixels than the texture has: take the mean of neighbours
                 rgb = (rgb + t[(u + 1) % len(t), v % len(t)] + t[u % len(t), (v + 1) % len(t)] + t[(u + 1) % len(t), (v + 1) % len(t)]) / 4
+            if art.INK:
+                self._pieces[key] = self._cut(self._inked_top(rgb, a, b, spot, rims), inside)
+                return self._pieces[key]
             line = 2.2 / w if w > 16 else 1.6 / w
             light = np.ones(a.shape, np.float32)
             for bit, rim in ((1, b > 1 - line), (2, a > 1 - line)):
@@ -131,6 +139,20 @@ class IsoMap:
                     light = np.where(d < 0.14, light * 0.55, np.where(d < 0.34, light * 0.78, light))
             self._pieces[key] = self._cut(np.clip(rgb * light[..., None], 0, 255), inside)
         return self._pieces[key]
+
+    def _inked_top(self, rgb: np.ndarray, a: np.ndarray, b: np.ndarray, spot: int, rims: int) -> np.ndarray:
+        """The top in ink: a line of the brush where the ground drops, a wash where it rises behind."""
+        w = self.width
+        thick, line, shade = max(1.0, w / 20), np.zeros(a.shape, np.float32), np.ones(a.shape, np.float32)
+        lifted = lambda along, k: np.clip(brush.noise(9)[(along * 24 + spot * 24 + k * 90).astype(int) % 512, k * 50 + spot // 8 * 31] * 2.6 - 0.5, 0.12, 1)
+        for bit, d, along, k in ((1, 1 - b, a, 0), (2, 1 - a, b, 1), (16, b, a, 2), (32, a, b, 3)):
+            if rims & bit:
+                line = np.maximum(line, brush.step(thick - d * w * 0.45, -0.6, 0.8) * lifted(along, k) * (0.9 if bit < 16 else 0.6))
+        for bit, d in ((4, b), (8, a)):
+            if rims & bit:
+                shade = shade * (1 - 0.20 * np.clip(1 - d / 0.45, 0, 1))
+        line = line[..., None]
+        return rgb * shade[..., None] * (1 - line) + np.array(brush.SUMI) * line
 
     @staticmethod
     def _cut(rgb: np.ndarray, inside: np.ndarray) -> pygame.Surface:
@@ -158,6 +180,9 @@ class IsoMap:
                 rgb = np.where((v < 3 + (along * 7 % 5 > 2) * 2)[..., None], grass, rgb)
             if wall:
                 rgb = self._front(rgb, along % n, v, height * 32 // w, wall)
+            if art.INK:
+                self._pieces[key] = self._cut(self._inked_side(rgb, down, height, right, spot, wall, what), inside)
+                return self._pieces[key]
             rgb *= _SIDE_LIGHT[right] * (1.18 if wall else 1.0) if wall or what // 1000 * 1000 != _ROOF else (0.93, 0.76)[right]
             if wall % 10 == 4:
                 for row in self._storeys(height * 32 // w):
@@ -167,12 +192,30 @@ class IsoMap:
             self._pieces[key] = self._cut(np.clip(rgb, 0, 255), inside)
         return self._pieces[key]
 
+    def _inked_side(self, rgb: np.ndarray, down: np.ndarray, height: int, right: int, spot: int, wall: int, what: int) -> np.ndarray:
+        """A side in ink: a pale wash, darker to the right, and on bare ground strokes that fall like the rock does."""
+        w, half = self.width, self.width // 2
+        thick = max(1.0, w / 24)
+        i = np.arange(half)[:, None]
+        rgb = rgb * ((0.99, 0.88) if wall else (0.95, 0.83))[right]
+        line = np.zeros(down.shape, np.float32)
+        if not wall:
+            hair = brush.noise(30)[(i * 64 // w + spot * 37 + right * 130) % 512, (down // 9 + spot * 5) % 512]
+            line = np.clip((hair - 0.60) * 4, 0, 0.55) * np.clip(1.1 - down / max(6, height), 0.2, 1)
+            line = np.maximum(line, brush.step(thick - (height - 1 - down), -0.6, 0.8) * 0.55)
+        else:                                               # the shadow of the eaves
+            rgb = rgb * (1 - 0.16 * np.clip(1 - down / (w * 0.16), 0, 1))[..., None]
+            line = brush.step(thick * 1.2 - (height - 1 - down), -0.6, 0.8) * 0.9
+        line = np.broadcast_to(line, down.shape)[..., None]
+        return rgb * (1 - line) + np.array(brush.SUMI) * line
+
     def _panes(self, wall: int, right: int, spot: int, height: int) -> pygame.Surface:
         """Only the lit windows of a wall, to lay over the darkness."""
         key = ("panes", self.width, wall, right, spot, height)
         if key not in self._pieces:
             rgb = pygame.surfarray.array3d(self._side(0, right, spot, height, wall))
-            self._pieces[key] = self._cut(rgb, (rgb == (255, 214, 120)).all(2))
+            lit = (abs(rgb.astype(int) - (255, 214, 120)).sum(2) < 90) if art.INK else (rgb == (255, 214, 120)).all(2)
+            self._pieces[key] = self._cut(rgb, lit)
         return self._pieces[key]
 
     @staticmethod
@@ -182,8 +225,23 @@ class IsoMap:
 
     @staticmethod
     def _front(rgb: np.ndarray, x: np.ndarray, y: np.ndarray, high: int, wall: int) -> np.ndarray:
-        beam = np.array((92, 62, 40), np.float32)
         x, y = np.broadcast_arrays(x, y)
+        if art.INK:                                         # white plaster between dark posts, a lattice before paper windows
+            dark, paper = np.array(brush.SUMI, np.float32) + 18, np.array((252, 242, 212) if wall % 10 != 4 else (255, 214, 120), np.float32)
+            rgb = np.array((254, 253, 251) if wall < 10 else (238, 238, 244), np.float32) * np.where((y % 8 == 7) & (wall > 10), 0.8, 1.0)[..., None] + 0 * rgb
+            rgb = np.where((x < (1 if wall % 10 != 3 else 2))[..., None], dark, rgb)
+            if wall % 10 in (2, 4) and high > 18:
+                for row in IsoMap._storeys(high):
+                    here = (x >= 4) & (x < 13) & (y >= row) & (y < row + 9)
+                    bars = here & ((x == 4) | (x == 12) | (x == 8) | (y == row) | (y == row + 8))
+                    rgb = np.where(here[..., None], paper, rgb)
+                    rgb = np.where(bars[..., None], dark, rgb)
+            elif wall % 10 == 3:
+                here = (x >= 3) & (x < 14) & (y >= high - 19)
+                rgb = np.where(here[..., None], np.array((214, 192, 168), np.float32), rgb)
+                rgb = np.where((here & ((x == 3) | (x == 13) | (x == 8) | (y < high - 17)))[..., None], dark, rgb)
+            return rgb
+        beam = np.array((92, 62, 40), np.float32)
         if wall < 10:
             floor = (y >= high - 26) & (y < high - 24) if high >= 40 else y < 2
             rgb = np.where(((x < 2) | (y < 2) | floor)[..., None], beam, rgb)
@@ -339,13 +397,26 @@ class IsoMap:
             # rows of shingles run along the slope
             tone = t[u % len(t), v % len(t)] if (abs(gb) >= abs(ga)).mean() > 0.5 else t[v % len(t), u % len(t)]
             light = np.clip(1.0 + (0.62 * ga + 0.22 * gb) / w, 0.68, 1.18)
+            tone = tone * light[..., None]
+            if art.INK:
+                tone = self._inked_roof(t, u, v, abs(gb) >= abs(ga), a, b, corners, (ga * 0.40 + gb * 0.14) / w)
             rgb, inside = np.zeros((w, w // 2 + top + 1, 3), np.float32), np.zeros((w, w // 2 + top + 1), bool)
             order = np.argsort((a + b).ravel(), kind="stable")      # what is in front covers what is behind
             x, y = np.clip(x.ravel()[order], 0, w - 1), np.clip(y.ravel()[order], 0, w // 2 + top)
-            rgb[x, y] = (tone * light[..., None]).reshape(-1, 3)[order]
+            rgb[x, y] = tone.reshape(-1, 3)[order]
             inside[x, y] = True
             self._pieces[key] = self._cut(np.clip(rgb, 0, 255), inside)
         return self._pieces[key]
+
+    def _inked_roof(self, t: np.ndarray, u: np.ndarray, v: np.ndarray, down_b: np.ndarray, a: np.ndarray, b: np.ndarray, corners: tuple, lean: np.ndarray) -> np.ndarray:
+        """Rows of tiles down each slope, and a full brush along the eaves."""
+        h00, h10, h01, h11 = corners
+        tone = np.where(down_b[..., None], t[u % len(t), v % len(t)], t[v % len(t), u % len(t)]) * np.clip(0.97 + lean, 0.80, 1.04)[..., None]
+        line, thick = np.zeros(a.shape, np.float32), max(1.4, self.width / 14)
+        for low, d in ((h01 == h11 == 0, 1 - b), (h10 == h11 == 0, 1 - a), (h00 == h01 == 0, a), (h00 == h10 == 0, b)):
+            if low:
+                line = np.maximum(line, brush.step(thick - d * self.width * 0.45, -0.6, 0.8) * 0.92)
+        return tone * (1 - line[..., None]) + np.array(brush.SUMI) * line[..., None]
 
     def _gable(self, right: int, back: int, front: int, wall: int) -> pygame.Surface:
         """The part of a wall above the eaves, up to a roof which is ``back`` pixels high at one end and ``front`` at the other."""
@@ -360,8 +431,10 @@ class IsoMap:
             inside = (y < low[:, None]) & (y >= low[:, None] - np.round(rise)[:, None] - 1)
             t = self._texture((206, 200, 186), "masonry") if wall > 10 else self._texture((196, 178, 146), "earth")
             rgb = t[(np.arange(half) * art.TILE // half)[:, None], (y + 64) % len(t)] * _SIDE_LIGHT[right] * 1.18
+            if art.INK:
+                rgb = np.full(rgb.shape, 253.0 if wall < 10 else 240.0) * (0.99, 0.88)[right]
             edge = y < low[:, None] - np.round(rise)[:, None] + max(1, w // 16)
-            rgb[np.broadcast_to(edge, inside.shape)] = (74, 50, 34)
+            rgb[np.broadcast_to(edge, inside.shape)] = brush.SUMI if art.INK else (74, 50, 34)
             self._pieces[key] = self._cut(np.clip(rgb, 0, 255), inside)
         return self._pieces[key]
 
@@ -425,6 +498,14 @@ class IsoMap:
                 row.append((self._slope(k, spot, corners), (x, y - max(corners))))
             else:
                 row.append((self._top(k, spot, int(rims[a, b])), (x, y)))
+                if art.INK and w > 16:
+                    at = self._to_map(a - r, b - r)
+                    size = w if k // 1000 * 1000 == _COBBLE else w * 3 // 4
+                    look = ink.paving_at if k // 1000 * 1000 == _COBBLE else None if k >= _ROOF else ink.mark_at
+                    m = None if look is None else look(at[0] + self.game.x, at[1] + self.game.y, size) if k >= _ROOF else look(k, at[0] + self.game.x, at[1] + self.game.y, size)
+                    if m is not None:
+                        m = ink.flat_mark(m)
+                        row.append((m, (x + (w - size) // 2, y + quarter - m.get_height() // 2)))
         return rows
 
     def _spots(self, n: int) -> np.ndarray:
@@ -457,7 +538,7 @@ class IsoMap:
         scene = self._survey(rect)
         self._rect = rect
         canvas = screen.subsurface(rect)
-        canvas.fill((10, 10, 14))
+        canvas.fill(C.VOID)
         high, sx, sy, n = scene["high"], scene["sx"], scene["sy"], len(scene["high"])
         stand: dict[int, list] = {}
         glow = []
@@ -508,7 +589,7 @@ class IsoMap:
         if hero is None:
             hero = pygame.Surface((size, size), pygame.SRCALPHA)
             pygame.draw.circle(hero, (244, 200, 72), (size // 2, size * 3 // 5), size // 4)
-        put((r, r), hero, 0, 0, (250, 206, 84), 2)
+        put((r, r), hero, 0, 0, C.PARTY, 2)
 
         if game.cursor is not None:
             cell = self._cell(scene, *game.cursor)
@@ -518,7 +599,7 @@ class IsoMap:
                 canvas.fblits(rows[k])
             if game.cursor is not None and cell is not None and k == sum(cell):
                 x, y = int(sx[cell]), int(sy[cell])
-                pygame.draw.polygon(canvas, (255, 246, 200), [(x + w // 2, y), (x + w - 1, y + w // 4), (x + w // 2, y + w // 2 - 1), (x, y + w // 4)],
+                pygame.draw.polygon(canvas, C.EDGE if art.INK else (255, 246, 200), [(x + w // 2, y), (x + w - 1, y + w // 4), (x + w // 2, y + w // 2 - 1), (x, y + w // 4)],
                                     2 if w > 16 else 1)
             for _depth, _order, image, foot, lift, shade, ring in sorted(stand.get(k, ()), key=lambda q: (q[0], q[1])):
                 if shade:
@@ -555,6 +636,9 @@ class IsoMap:
     def _ring(canvas: pygame.Surface, colour: tuple, foot: tuple[int, int], size: int) -> None:
         box = pygame.Rect(0, 0, size * 0.84, size * 0.42)
         box.center = foot
+        if art.INK:
+            ink.ring(canvas, colour, box, max(1, size // 20))
+            return
         pygame.draw.ellipse(canvas, (20, 14, 10), box.inflate(2, 2), max(2, size // 14 + 1))
         pygame.draw.ellipse(canvas, colour, box, max(1, size // 18))
 
@@ -576,7 +660,7 @@ class IsoMap:
             outline.blit(art.outline(hero, (1, 1, 1)), (1, 1), special_flags=pygame.BLEND_RGBA_SUB)
             canvas.blit(outline, (at[0] - 1, at[1] - 1))
         else:
-            self._ring(canvas, (250, 206, 84), foot, size)
+            self._ring(canvas, C.PARTY, foot, size)
             for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
                 canvas.blit(rim, (at[0] + dx, at[1] + dy))
             canvas.blit(hero, at)
@@ -619,11 +703,14 @@ class IsoMap:
         w = self.width * (13 if lit else 10) // 8
         def ring(k, sink=0):
             return [(foot[0] + dx * k, foot[1] + dy * k / 2 + sink) for dx, dy in ((0, -1), (1, 0), (0, 1), (-1, 0))]
-        for k, colour in ((w * 0.78, (30, 26, 28)), (w * 0.75, (188, 168, 132) if lit else (156, 150, 148)), (w * 0.60, (92, 88, 90)),
+        if art.INK:
+            w = self.width * 5 // 4                         # no larger, or the blocks in front would cover its near corner
+            ink.gate(canvas, foot, w, lit)
+        for k, colour in () if art.INK else ((w * 0.78, (30, 26, 28)), (w * 0.75, (188, 168, 132) if lit else (156, 150, 148)), (w * 0.60, (92, 88, 90)),
                           (w * 0.56, (232, 160, 76) if lit else (10, 8, 12))):
             pygame.draw.polygon(canvas, colour, ring(k))
         k = w * 0.56
-        for step in range(4):                               # steps leading down from the lower left
+        for step in range(0 if art.INK else 4):             # steps leading down from the lower left
             t, tone = step / 4.5, 150 - 32 * step
             a, b = (foot[0] - k + k * t, foot[1] - k / 2 * t), (foot[0] + k * t, foot[1] + k / 2 - k / 2 * t)
             c = k / 4.5
@@ -632,7 +719,7 @@ class IsoMap:
 
         if board is not None:                               # on a post at the far corner
             top = foot[0], int(foot[1] - w * 0.5)
-            pygame.draw.rect(canvas, (70, 48, 32), (top[0] - max(1, w // 24), top[1] - w // 2, max(2, w // 12), w // 2 + w // 8))
+            pygame.draw.rect(canvas, brush.SUMI if art.INK else (70, 48, 32), (top[0] - max(1, w // 24), top[1] - w // 2, max(2, w // 12), w // 2 + w // 8))
             canvas.blit(board, board.get_rect(midbottom=(top[0], top[1] - w // 5)))
 
     def _signs(self, canvas: pygame.Surface, scene: dict) -> None:
@@ -653,6 +740,11 @@ class IsoMap:
     def _rose(self, canvas: pygame.Surface) -> None:
         """Where north is."""
         c = canvas.get_width() - 34, 34
+        if art.INK:
+            self._font = self._font or pygame.font.SysFont("dejavusans,arial", 12, bold=True)
+            points = [(name, *self._to_view(*way)) for name, way in zip("NESW", _COMPASS)]
+            ink.rose(canvas, c, self._font, [(name, (a - b) * 15, (a + b) * 9) for name, a, b in points])
+            return
         pygame.draw.circle(canvas, (24, 20, 18), c, 25)
         pygame.draw.circle(canvas, (150, 124, 70), c, 25, 2)
         self._font = self._font or pygame.font.SysFont("dejavusans,arial", 12, bold=True)

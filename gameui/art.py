@@ -17,6 +17,8 @@ import pygame
 from worldgen.data import materials as M
 from worldgen.rpg.items import ITEM_BY_KEY
 
+from . import brush
+
 FOLDER = Path(__file__).parent / "art"
 TILE = 16                           # pixels per voxel column in the textures
 _FIELD = 128                        # a texture repeats after this many pixels
@@ -64,11 +66,28 @@ def sprite(name: str, size: int = 32, tint: tuple | None = None, flip: bool = Fa
 
     def make():
         image = _sheet.subsurface(_place[name])
+        if INK:
+            if name in _GROWS:
+                return pygame.transform.flip(plant_picture(name[6:], size, 0, tint), flip, False)
+            if name[:6] == "thing/" and name[6:] in brush.THINGS:
+                return brush.thing(name[6:], size)
+            return brush.brushed(pygame.transform.flip(image, flip, False), size, tint)
         if tint is not None:
             image = image.copy()
             image.fill(tint, special_flags=pygame.BLEND_RGB_MULT)
         return fit(pygame.transform.flip(image, True, False) if flip else image, size)
     return _keep((name, size, tint, flip), make)
+
+
+def _raw(name: str) -> pygame.Surface | None:
+    """A picture as it is on the sheet, in any look."""
+    return _sheet.subsurface(_place[name]) if has(name) else None
+
+
+def plant_picture(shape: str, size: int, seed: int = 0, tint: tuple | None = None) -> pygame.Surface:
+    """A plant in the ink look; ``seed`` picks one of a few ways it can grow."""
+    colour = brush.pale(tint, 0.5, 0.62) if tint is not None else None
+    return _keep(("plant", shape, size, seed % 4, colour), lambda: brush.plant(shape, size, colour, seed % 4))
 
 
 def creature(species: str, size: int = 32, flip: bool = False) -> pygame.Surface | None:
@@ -106,15 +125,17 @@ def figure(look: tuple, size: int = 32) -> pygame.Surface | None:
         out = pygame.Surface((32, 32), pygame.SRCALPHA)
         folk = has(f"hair/{race}") and race != "mook" or race in ("trang", "rapax")       # no hat fits over those ears
         for name in (f"skin/{race}_{s}", f"clothes/{cls}", f"hair/{race}_{s}", f"hair/{race}", "" if folk else f"hat/{cls}", f"hands/{cls}"):
-            layer = sprite(name)
+            layer = _raw(name)
             if layer is not None:
                 out.blit(layer, (0, 0))
-        return fit(out, size)
+        return brush.brushed(out, size) if INK else fit(out, size)
     return _keep(("figure", look, size), make)
 
 
 def outline(image: pygame.Surface, colour: tuple = (255, 224, 120)) -> pygame.Surface:
     """The shape of a picture in one colour, to lay a rim around it."""
+    if INK and colour == (255, 224, 120):
+        colour = (255, 255, 255)                            # bare paper around a figure sets it off
     return _keep(("outline", id(image), colour),
                  lambda: pygame.mask.from_surface(image).to_surface(setcolor=(*colour, 255), unsetcolor=(0, 0, 0, 0)))
 
@@ -139,6 +160,8 @@ def _hash(word: str) -> int:
 def plant(p, size: int = 32) -> pygame.Surface | None:
     flip = bool((p.x * 7 + p.y * 13) & 4)
     h = _hash(p.species)
+    if INK:
+        return _ink_plant(p, size, h)
     if p.kind == "tree":
         return sprite("thing/" + _TREE_OF.get(p.species, "tree_broad"), size, None, flip)
     if p.kind == "fungus_tree":
@@ -150,6 +173,24 @@ def plant(p, size: int = 32) -> pygame.Surface | None:
     if p.kind == "shrub":
         return sprite("thing/shrub" if h % 2 else "thing/shrub2", size, (255, 255 - h % 60, 255 - h % 100), flip)
     return sprite({"moss": "thing/moss", "fungus": "thing/fungus"}.get(p.kind, "thing/herb"), size, None, flip)
+
+
+_PINES, _BLOSSOMS = frozenset(("pine", "cedar")), frozenset(("apple", "cherry", "almond", "peach"))
+
+
+def _ink_plant(p, size: int, h: int) -> pygame.Surface:
+    seed, tint = (p.x * 7 + p.y * 13) % 4, None
+    if p.kind == "tree":
+        shape = "pine" if p.species in _PINES else "tree_blossom" if p.species in _BLOSSOMS else _TREE_OF.get(p.species, "tree_broad")
+    elif p.kind == "fungus_tree":
+        shape, tint = "tree_fungus", _FUNGUS_COLOUR.get(p.species, (220, 200, 230))
+    elif p.species in _REEDS:
+        shape = "reed"
+    elif p.species in _BLOOMS:
+        shape, tint = "flower", ((206, 132, 150), (150, 140, 206), (220, 180, 90), (140, 176, 206))[h % 4]
+    else:
+        shape = ("shrub" if h % 2 else "shrub2") if p.kind == "shrub" else p.kind if p.kind in ("moss", "fungus") else "herb"
+    return plant_picture(shape, size, seed, tint)
 
 
 # -------------------------------------------------------------- textures ----
@@ -188,54 +229,24 @@ def _blades(rng, field: np.ndarray, count: int, light: float, dark: float) -> No
         field[(x + 1) % n, (y + 1) % n] *= dark
 
 
-PLAIN = False                       # the ink look: flat tones with a few brush marks, see ``ink.py``
+INK = False                         # paint everything with the brush instead, see ``brush.py`` and ``ink.py``
 
 
-def set_plain(on: bool) -> None:
-    """Switch all textures between the pixel art and the flat tones the ink look washes over."""
-    global PLAIN, _block
-    if on != PLAIN:
-        PLAIN, _block = on, None
+def set_ink(on: bool) -> None:
+    """Switch all pictures between the pixel art and the ink look."""
+    global INK, _block
+    if on != INK:
+        INK, _block = on, None
         _made.clear()
         _kept.clear()
 
 
-def _plain(colour: tuple, style: str, rng) -> np.ndarray:
-    """One tone and a few marks: tufts on grass, a broken wave on water, a crack here and there in stone."""
-    n = _FIELD
-    tone = 0.97 + 0.06 * _noise(rng, 2)
-    y = np.arange(n)[None, :]
-    if style == "grass":
-        for px, py in rng.integers(0, n, (7, 2)):
-            for k in range(5):
-                tone[(px + k // 2) % n, (py - k) % n] *= 0.55
-    elif style == "water":
-        wave = np.sin((y + 30 * _noise(rng, 3)) * 2 * np.pi / 22)
-        tone = np.where((wave > 0.93) & (_noise(rng, 5) > 0.5), tone * 0.6, tone * 1.1)
-    elif style == "sand":
-        tone = np.where(rng.random((n, n)) > 0.992, tone * 0.6, tone)
-    elif style == "plank":
-        tone = np.where(y % 16 == 15, tone * 0.55, tone)
-    elif style not in ("earth", "snow"):
-        _which, seam = _cells(rng, 4 if style == "cobble" else 2)
-        tone = np.where((seam < 0.8) & (_noise(rng, 4) > 0.66), tone * 0.55, tone)
-    return np.clip(np.array(colour, np.float32) * np.asarray(tone, np.float32)[..., None], 0, 255).astype(np.uint8)
-
-
-def _courses(colour: tuple, bw: int, bh: int, seed: int) -> np.ndarray:
-    """Masonry or shingles for the ink look: only some of the joints, as a brush would hint at them."""
-    rng = np.random.default_rng(seed)
-    x, y = np.indices((_FIELD, _FIELD))
-    u = (x + (y // bh % 2) * bw // 2) % _FIELD
-    joint = ((y % bh == bh - 1) | ((u % bw == bw - 1) if bw else False)) & (_noise(rng, 5) > 0.5)
-    return np.clip(np.array(colour) * np.where(joint, 0.5, 0.97 + 0.06 * _noise(rng, 2))[..., None], 0, 255).astype(np.uint8)
-
-
 def texture(colour: tuple, style: str, seed: int = 0) -> np.ndarray:
     """A square of ``_FIELD`` pixels ([x, y, rgb]) that repeats without a seam."""
+    if INK:
+        from . import ink
+        return ink.texture(colour, style)
     rng = np.random.default_rng(seed * 7919 + _hash(style))
-    if PLAIN:
-        return _plain(colour, style, rng)
     n = _FIELD
     base = np.array(colour, np.float32)
     tone = 0.90 + 0.20 * _steps(0.65 * _noise(rng, 8) + 0.35 * rng.random((n, n), np.float32), 4)
@@ -306,22 +317,38 @@ _made: set[int] = set()
 def textures(wanted) -> np.ndarray:
     """[material id or WATER, DEEP, ICE and so on][x, y][rgb]; only the ``wanted`` ones are sure to be there."""
     global _block
-    from .mapview import _DEEP_COLOUR, _ICE_COLOUR, _KEY_COLOUR, _PALETTE, _WATER_COLOUR
     if _block is None:
         _block = np.zeros((M.MAX_ID + 9, _FIELD, _FIELD, 3), np.uint8)
     for k in {int(v) for v in wanted} - _made:
+        _block[k] = texture(*_look_of(k), k)
+        _made.add(k)
+    return _block
+
+
+def _look_of(k: int) -> tuple[tuple, str]:
+    """Colour and style of a material or of WATER, SNOW and so on."""
+    from .mapview import _DEEP_COLOUR, _ICE_COLOUR, _PALETTE, _WATER_COLOUR
+    if k not in _looks:
         if k > M.MAX_ID:
-            colour, style = {WATER: (_WATER_COLOUR, "water"), DEEP: (_DEEP_COLOUR, "water"), ICE: (_ICE_COLOUR, "ice"),
+            _looks[k] = {WATER: (_WATER_COLOUR, "water"), DEEP: (_DEEP_COLOUR, "water"), ICE: (_ICE_COLOUR, "ice"),
                              SNOW: ((232, 240, 248), "snow"), STONES: ((176, 150, 118), "pebble"),
                              MID: (tuple((a + b) // 2 for a, b in zip(_WATER_COLOUR, _DEEP_COLOUR)), "water"),
                              POOL: ((58, 88, 84), "water"), MIRE: ((92, 92, 54), "grass")}[k]
         else:
             m = M.BY_ID[k]
-            colour, style = tuple(int(v) for v in _PALETTE[k]), _STYLE.get(m.key, _CLASS_STYLE.get(m.cls, "rock"))
-            colour = _STONE.get(m.key, colour)
-        _block[k] = texture(colour, style, k)
-        _made.add(k)
-    return _block
+            _looks[k] = _STONE.get(m.key, tuple(int(v) for v in _PALETTE[k])), _STYLE.get(m.key, _CLASS_STYLE.get(m.cls, "rock"))
+    return _looks[k]
+
+
+_looks: dict[int, tuple] = {}
+
+
+def colour_of(k: int) -> tuple:
+    return _look_of(k)[0]
+
+
+def style_of(k: int) -> str:
+    return _look_of(k)[1]
 
 
 _ragged: tuple | None = None
@@ -412,6 +439,10 @@ def shadow(size: int) -> pygame.Surface:
         x, y = np.indices((w, h))
         d = ((x + 0.5) / w * 2 - 1) ** 2 + ((y + 0.5) / h * 2 - 1) ** 2
         out = pygame.Surface((w, h), pygame.SRCALPHA)
+        if INK:                                             # a thin wash
+            out.fill((70, 74, 96))
+            pygame.surfarray.pixels_alpha(out)[:] = (brush.step(1 - d, 0, 0.8) * 58).astype(np.uint8)
+            return out
         pygame.surfarray.pixels_alpha(out)[:] = (_steps(np.clip(1.15 - d, 0, 1), 4) * 105).astype(np.uint8)
         return out
     return _keep(("shadow", size), make)
@@ -424,6 +455,11 @@ def night(size: tuple[int, int], dark: int, reach: int) -> pygame.Surface:
         x, y = np.indices((w, h))
         d = np.sqrt((x - w / 2) ** 2 + ((y - h / 2) * 1.35) ** 2) * 4 / reach
         out = pygame.Surface((w, h), pygame.SRCALPHA)
+        if INK:                                             # night is a dark wash over the sheet, left thin around the lantern
+            out.fill((62, 68, 100))
+            veil = dark * 0.98 * (0.10 + 0.90 * brush.step(d, 0.15, 1.15)) * (0.88 + 0.24 * brush.over(4, w, h))
+            pygame.surfarray.pixels_alpha(out)[:] = np.clip(veil, 0, 235).astype(np.uint8)
+            return pygame.transform.smoothscale(out, (w * 4, h * 4))
         out.fill((8, 10, 30))
         pygame.surfarray.pixels_alpha(out)[:] = (dark * (0.38 + 0.62 * _steps(np.clip(d, 0, 1) ** 1.5, 7))).astype(np.uint8)
         return pygame.transform.scale(out, (w * 4, h * 4))
@@ -445,7 +481,7 @@ _ROOFS: dict[tuple, np.ndarray] = {}
 
 def surface_of(colour: tuple, style: str, w: int, h: int) -> pygame.Surface:
     """A rectangle covered with a texture."""
-    key = (colour, style, PLAIN)
+    key = (colour, style, INK)
     if key not in _ROOFS:
         _ROOFS[key] = _shingles(colour) if style == "shingles" else _masonry(colour) if style == "masonry" else texture(colour, style)
     t = _ROOFS[key]
@@ -453,8 +489,8 @@ def surface_of(colour: tuple, style: str, w: int, h: int) -> pygame.Surface:
 
 
 def _shingles(colour) -> np.ndarray:
-    if PLAIN:
-        return _courses(colour, 0, 8, 3)
+    if INK:
+        return texture(colour, "shingles")
     rng = np.random.default_rng(3)
     x, y = np.indices((_FIELD, _FIELD))
     row = y // 4
@@ -464,8 +500,8 @@ def _shingles(colour) -> np.ndarray:
 
 
 def _masonry(colour, bw: int = 16, bh: int = 8) -> np.ndarray:
-    if PLAIN:
-        return _courses(colour, bw * 2, bh * 2, 4)
+    if INK:
+        return texture(colour, "masonry")
     rng = np.random.default_rng(4)
     x, y = np.indices((_FIELD, _FIELD))
     row = y // bh
@@ -513,6 +549,8 @@ def house(surf: pygame.Surface, box: pygame.Rect, roof: tuple, ruined: bool = Fa
     surf.fill((232, 200, 100), (door.right - 3, door.centery, 2, 2))
 
 
+_GROWS = frozenset("thing/" + name for name in ("fungus", "moss", "herb", "reed", "flower", "shrub", "shrub2", "tree_broad", "tree_broad2", "tree_cactus",
+                                                "tree_conifer", "tree_dead", "tree_fungus", "tree_gold", "tree_pale", "tree_palm", "tree_wet"))
 SIGNS = {"inn": "item/stamina_potion", "shop_general": "item/gold", "shop_weapons": "item/long_sword", "shop_armor": "item/plate_mail",
          "shop_alchemist": "item/heal_potion", "shop_fletcher": "item/long_bow", "shop_magic": "item/staff_of_healing",
          "temple": "item/holy_talisman"}
@@ -524,6 +562,9 @@ def sign(role: str, size: int) -> pygame.Surface | None:
         return None
 
     def make():
+        if INK:
+            from . import ink
+            return ink.sign(sprite(SIGNS[role]), size)
         out = pygame.Surface((36, 36), pygame.SRCALPHA)
         pygame.draw.rect(out, (28, 18, 12), out.get_rect(), border_radius=5)
         pygame.draw.rect(out, (224, 206, 164), out.get_rect().inflate(-4, -4), border_radius=4)
