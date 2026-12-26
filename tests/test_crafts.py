@@ -367,6 +367,9 @@ def test_crafting_in_the_game(world):
         shop.pick(next(i for i, r in enumerate(shop.rows()) if r.key == "smithing:short_sword:1"))
         before, lines = game.minutes, len(game.log)
         key(pygame.K_RETURN)
+        if game.town_in_reach:                                                   # it can be done, so the bench asks for whom
+            assert app.dialog.title == "Who is it for?" and game.minutes == before
+            key(pygame.K_RETURN)
         assert len(game.log) > lines and (game.minutes > before) == game.town_in_reach
         key(pygame.K_ESCAPE)
         assert game.workshop is None
