@@ -323,3 +323,25 @@ def test_starter_packs_only_in_tame_cells_and_switchable():
     finally:
         w.config = cfg
     assert [c.__dict__ for c in none.creatures] == [c.__dict__ for c in before]      # they come on top, nothing moves
+
+
+def test_high_land_is_varied_and_not_crowded(monkeypatch):
+    pool = [("frost_giant", 8.0), ("frost_wyrm", 1.0), ("troll_berserker", 1.0)]
+    assert fauna._varied(pool, 17) == [("frost_giant", 2.0), ("frost_wyrm", 1.0), ("troll_berserker", 1.0)]
+    assert fauna._varied(pool[:2], 17) == pool[:2] and fauna._varied(pool, 5) == pool      # too few kinds; low land
+    w = world()
+    f = w.fields
+    cold = np.argwhere(np.isin(f["biome"], [int(b) for b in (Biome.GLACIER, Biome.TUNDRA)]))
+    for y, x in cold[:: max(1, len(cold) // 20)]:                        # not frost giants alone
+        for level in (17, 20, 23):
+            monsters = [(k, s) for k, s in fauna.tile_fauna(w, int(x), int(y), level) if not A.BY_KEY[k].benign]
+            assert sum(A.BY_KEY[k].level >= level - fauna.VARIED_REACH for k, _ in monsters) >= 3
+            assert max(s for _, s in monsters) <= 0.51 * sum(s for _, s in monsters)
+    tile = tile_of(w, [Biome.FOREST_BROADLEAF, Biome.FOREST_CONIFER, Biome.GRASSLAND])
+
+    def packs(level):
+        a = w.area_of_tile(*tile, 4, level=level)
+        return {c.group for c in a.creatures if c.layer == 0 and not A.BY_KEY[c.species].benign}
+    thin = packs(20)
+    monkeypatch.setattr(fauna, "CROWD", ((1, 1.0), (40, 1.0)))
+    assert 0 < len(thin) < 0.5 * len(packs(20)) and thin <= packs(20)

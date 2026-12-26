@@ -687,6 +687,10 @@ guards.report(site_id)                      # alles für die Anzeige
 - **Älteste.** In Land ab Stufe 5 stehen auch schwächere Arten auf mindestens 90 % der Stufe des Orts
   (`individual_level`), bis Stufe 40. So hat gefährliches Land genug Arten, obwohl die stärkste Stufe 20 hat.
   Einzelgänger tun sich dort zusammen, in den höchsten Zonen sind alle Rudel größer (höchstens neun Köpfe).
+- **Weniger, aber bunter.** Je höher das Land, desto weniger Monsterrudel stehen darin (`CROWD` in `stages/fauna.py`: ab
+  Gefahr 4 noch 60 %, auf Gefahr 9 noch 15 %). So bleibt es überall bei zwei bis vier Kämpfen je 100 Schritte. Ab
+  Ortsstufe 10 stellt keine Art mehr als die Hälfte der Monster, wo wenigstens drei passende leben (`VARIED_FROM`).
+  Fünf Arten der Dungeons (Trollberserker, Sturmriese, Frostwyrm, Gletscherkoloss, Frostelementar) leben deshalb auch im Freien.
 - **Platzierung.** Wie die Pflanzen ohne Zufallsfolge: Die Welt ist in Felder von 16 Voxeln geteilt, ein
   Hash entscheidet je Feld über Rudel, Art und Standorte. Rudel an einer Grenze sind von beiden Seiten
   dasselbe Rudel. `fauna_density`, `start_level`, `level_edge_band`, `wild_level_min` und
@@ -870,6 +874,10 @@ Oratory wachsen nur durch Gebrauch, Wissens- und persönliche Skills, Ninjutsu u
 kosten die Hälfte, und ein Zauber übt doppelt (`Rules.family_price`, `lessons_spell`), weil Zauberer sich auf mehrere
 Familien verteilen. `gain_xp` bringt keine Übung;
 `Character.rise_to(stufe)` macht eine Figur mit der üblichen Übung erfahren.
+
+**Wer mitkämpft.** Im Freien kommen höchstens zwei Rudel und zwölf Gegner in einen Kampf: das angegriffene und das nächste
+feindliche in drei Schritten Umkreis (`join_packs`, `join_foes` in `SimConfig`). Wer sonst dort steht, hält sich heraus und lässt die
+Gruppe zwei Stunden in Ruhe.
 
 **Weglaufen und Verfolgen.** Die Gruppe läuft gemeinsam: ein Versuch je Runde, nicht einer je Figur (`Encounter.flee_chance`).
 Wer nachsetzt, entscheidet das Wesen der Art (`nature_of` in `data/behavior.py`, `Encounter.would_follow`):

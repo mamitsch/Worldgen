@@ -83,9 +83,10 @@ def _folk(id, key, level, habitats, group=(2, 5), temp=(-60, 60), medium=LAND) -
     return _c(id, key, "animal_person", DF, level, habitats, medium, group, 0.8, temp, sav=66)
 
 
-def _deep(id, key, kind, level, group=(1, 1), medium=LAND, element=None, size=None) -> Creature:
-    """A creature that only lives in dungeons, see ``dungeon/themes.py``."""
-    return Creature(id, key, kind, OWN, level, (), medium, group, element=element, size=size)
+def _deep(id, key, kind, level, group=(1, 1), medium=LAND, element=None, size=None, habitats=()) -> Creature:
+    """A creature of the dungeons, see ``dungeon/themes.py``. ``habitats``: where a few of them also live above ground,
+    because hardly anything else of their level does."""
+    return Creature(id, key, kind, OWN, level, habitats, medium, group, element=element, size=size)
 
 
 # creatures of the old games that are made of an element
@@ -389,7 +390,7 @@ FAUNA: list[Creature] = [
     _deep(430, "cave_troll", "monster", 7, (1, 3)),
     _deep(431, "war_troll", "monster", 12, (1, 3)),
     _deep(432, "stone_troll", "monster", 15, (1, 2), element="stone"),
-    _deep(433, "troll_berserker", "monster", 17, (1, 3)),
+    _deep(433, "troll_berserker", "monster", 17, (1, 3), habitats=_FOREST + _OPEN + ("tundra", "glacier")),
     _deep(434, "goblin_warlord", "humanoid", 18, (1, 2)),
     _deep(435, "troll_king", "monster", 20),
     # kobolds and dragons
@@ -414,11 +415,11 @@ FAUNA: list[Creature] = [
     _deep(461, "ice_lizard", "monster", 2, (2, 5), element="frost"),
     _deep(462, "frost_sprite", "elemental", 3, (2, 5), AIR, element="frost"),
     _deep(463, "ice_basilisk", "monster", 8, (1, 3), element="frost"),
-    _deep(464, "frost_elemental", "elemental", 10, (1, 3), element="frost"),
+    _deep(464, "frost_elemental", "elemental", 10, (1, 3), element="frost", habitats=("glacier", "tundra")),
     _deep(465, "ice_golem", "construct", 12, (1, 2), element="frost"),
     _deep(466, "frost_wraith", "undead", 15, (1, 3), AIR, element="frost"),
-    _deep(467, "frost_wyrm", "dragon", 17, element="frost"),
-    _deep(468, "glacier_colossus", "elemental", 20, element="frost"),
+    _deep(467, "frost_wyrm", "dragon", 17, element="frost", habitats=("glacier", "tundra", "mountain", _TAIGA)),
+    _deep(468, "glacier_colossus", "elemental", 20, element="frost", habitats=("glacier", "tundra")),
     # stone
     _deep(470, "pebble_crawler", "insect", 1, (3, 6), element="stone", size="small"),
     _deep(471, "stone_lizard", "monster", 2, (2, 5), element="stone"),
@@ -436,7 +437,7 @@ FAUNA: list[Creature] = [
     _deep(485, "wind_elemental", "elemental", 10, (1, 3), AIR, element="storm"),
     _deep(486, "thunder_basilisk", "monster", 12, (1, 2), element="storm"),
     _deep(487, "storm_elemental", "elemental", 14, (1, 3), AIR, element="storm"),
-    _deep(488, "storm_giant", "monster", 15, (1, 2), element="storm"),
+    _deep(488, "storm_giant", "monster", 15, (1, 2), element="storm", habitats=_HIGH + _OPEN + ("tundra",)),
     _deep(489, "storm_dragon", "dragon", 18, (1, 1), AIR, element="storm"),
     _deep(490, "tempest_lord", "elemental", 20, (1, 1), AIR, element="storm"),
     # machines of the precursors
