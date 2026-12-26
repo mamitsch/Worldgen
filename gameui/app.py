@@ -741,8 +741,8 @@ class App:
         self.screen.set_clip(clip)
 
     def portrait(self, c, x: int, y: int, size: int) -> bool:
-        """The figure of a character, grey when dead."""
-        image = art.figure(c.look, size) if c.look else None
+        """The figure of a character, or only head and shoulders where it is small; grey when dead."""
+        image = art.figure(c.look, size, bust=size < 40) if c.look else None
         if image is None:
             return False
         self.screen.blit(image if c.alive else pygame.transform.grayscale(image), (x, y))

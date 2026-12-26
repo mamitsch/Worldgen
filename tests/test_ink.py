@@ -11,7 +11,7 @@ from worldgen import WorldConfig, generate_world
 from worldgen.data import fauna
 from worldgen.dungeon import generate_dungeon
 from worldgen.dungeon.delve import Delve
-from gameui import art, beasts, ink, save
+from gameui import art, beasts, folk, ink, save
 from gameui.app import App
 from gameui.game import Game
 from gameui.look import C
@@ -152,11 +152,10 @@ def test_the_other_looks_still_draw_every_view(app, look):
     assert all(not np.array_equal(a, b) for a, b in zip(seen, seen[1:]))
 
 
-def test_every_animal_has_a_painting_of_its_own(app):
+def test_every_creature_has_a_painting_of_its_own(app):
     kinds = {}
-    for key, creature in fauna.BY_KEY.items():
-        if creature.kind in ("animal", "giant", "animal_person") and key != "cap_hopper":
-            assert beasts.painted(key), key
+    for key in fauna.BY_KEY:
+        assert beasts.painted(key), key
     for key in beasts.KINDS:
         assert key in fauna.BY_KEY
         image = art.creature(key, 24)
@@ -167,3 +166,21 @@ def test_every_animal_has_a_painting_of_its_own(app):
     assert len(set(kinds.values())) == len(kinds)
     left, right = art.creature("wolf", 32), art.creature("wolf", 32, True)
     assert pygame.image.tobytes(pygame.transform.flip(left, True, False), "RGBA") == pygame.image.tobytes(right, "RGBA")
+
+
+def test_every_people_has_a_figure_in_every_profession(app):
+    from worldgen.rpg.classes import CLASS_BY_KEY
+    from worldgen.rpg.races import PLAYABLE
+    seen = {}
+    for race in PLAYABLE:
+        for k, trade in enumerate(CLASS_BY_KEY):
+            image = folk.figure(race, k % 2 == 0, trade, 24)
+            assert image is not None, (race, trade)
+            cover = pygame.surfarray.array_alpha(image) > 128
+            assert 0.06 < cover.mean() < 0.85 and cover[:, 14:].any(), (race, trade)
+            seen[race, trade] = pygame.image.tobytes(image, "RGBA")
+    assert len(set(seen.values())) == len(seen)
+    look = ("dwarf", "male", "fighter")
+    whole, bust = art.figure(look, 32), art.figure(look, 32, bust=True)
+    assert whole.get_size() == bust.get_size() == (32, 32)
+    assert pygame.image.tobytes(whole, "RGBA") != pygame.image.tobytes(bust, "RGBA")
