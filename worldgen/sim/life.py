@@ -30,6 +30,7 @@ creature, tick), so the same calls give the same world on any machine.
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
+from heapq import heappop, heappush
 
 import numpy as np
 
@@ -79,6 +80,16 @@ class SimConfig:
     respawn_days_start: float = 1.0     # the same in a start cell, where a new party lives on the weak packs
     respawn_distance: float = 30.0      # voxels from every actor a pack must be to come back: out of sight
     birth_rate: float = 0.006           # chance per tick for a well-fed grazer in a pack below full size
+    # --- on the trail of the party ---
+    hunt_minutes: float = 1440.0        # game time a hunter stays on the trail
+    follow_minutes: float = 60.0        # the same for normal and territorial creatures, which also keep to their range
+    head_start: float = 6.0             # minutes the party has before followers set out
+    lost_at: float = 60.0               # voxels between them at which a hunter has lost the trail
+    pace_per_speed: float = 0.06        # steps per minute a hunter is faster for every point of speed above the party's
+    calm_minutes: float = 120.0         # how long a creature that let the party go leaves it alone
+    heal_hours: float = 12.0            # hours in which the worst wound closes
+    unfit: dict = field(default_factory=lambda: {B.NORMAL: 0.5, B.TERRITORIAL: 0.6, B.TIMID: 0.0, B.STALKER: 2.0})
+    # ^ how badly hurt a creature may be and still go for the party, by nature
 
 
 @dataclass
@@ -92,6 +103,24 @@ class LiveCreature(Creature):
     temper: str = B.NEUTRAL             # shy | neutral | hostile
     active: str = B.ANY                 # day | night | any
     awake: bool = True                  # False outside its hours
+    nature: str = B.NORMAL              # timid | normal | hunter | territorial
+    hurt: float = 0.0                   # 0 = healthy, 1 = almost dead
+    follows: bool = False               # it is on the trail of the party
+    attacks: bool = False               # it goes for the party where it meets it
+
+
+@dataclass
+class Followers:
+    """A pack on the trail of the party, see ``LifeSim.followers``."""
+    group: str
+    nature: str
+    distance: float                     # voxels from the party to the nearest of them
+    pace: float                         # steps per minute: 1 is as fast as the party
+    creatures: list
+
+    @property
+    def uids(self) -> list[int]:
+        return [c.uid for c in self.creatures]
 
 
 @dataclass
@@ -122,7 +151,10 @@ class _Asleep:
 _AGENT_FIELDS = (("uid", np.int64), ("sp", np.int32), ("gx", np.int64), ("gy", np.int64), ("uz", np.float64),
                  ("dom", np.int8), ("lift", np.int8), ("hx", np.int64), ("hy", np.int64), ("hunger", np.float64),
                  ("heading", np.int8), ("pack", np.int32), ("mood", np.int8), ("slot", np.int64),
-                 ("lv", np.int16))           # lv: level of a creature that is not of its species' level, else 0
+                 ("lv", np.int16),           # lv: level of a creature that is not of its species' level, else 0
+                 ("hurt", np.float64), ("calm", np.float64), ("trail", np.float64))   # wounds; times until which it
+#                                              leaves the party alone, and is on its trail
+_SPEED: dict[str, int] = {}                # species -> speed in a fight
 _DAY = 24 * 60
 _DETOUR = 64                               # voxels beside the straight way home that are searched for a way around a wall
 _RESPAWN_CHECK = 30                        # game minutes between two looks for packs that are due
@@ -155,6 +187,7 @@ class LifeSim:
         self.cells: dict[tuple, _Cell] = {}
         self.dormant: dict[tuple, tuple[_Cell, dict]] = {}
         self.actors: list[tuple[int, int, int]] = []
+        self.party_speed = 10.0            # of the actors, for hunters on their trail
         self._a = _empty_agents()
         self._packs: list[str] = []
         self._pack_size: list[int] = []            # members the generator gave each pack: births refill up to this
@@ -187,6 +220,8 @@ class LifeSim:
         self._t_senses = np.array([b.senses for b in bs], dtype=np.float64)
         self._t_chase = np.array([b.chase for b in bs], dtype=np.float64)
         self._t_herd = np.array([b.herd for b in bs])
+        self._t_nature = np.array([B.nature_of(k) for k in self._species])
+        self._t_unfit = np.array([self.config.unfit[k] for k in self._t_nature.tolist()])
         self._t_active = np.array([{B.ANY: 0, B.DAY: 1, B.NIGHT: 2}[b.active] for b in bs])
 
     def configure(self, config: SimConfig) -> None:
@@ -239,6 +274,7 @@ class LifeSim:
         lx, ly = self._local(a["gx"], a["gy"])
         nx, ny = cell.depth.shape
         inside = (lx >= cell.lx) & (lx < cell.lx + nx) & (ly >= cell.ly) & (ly < cell.ly + ny)
+        a["trail"][inside] = 0.0                               # the party is out of reach
         self.dormant[key] = (cell, {k: v[inside] for k, v in a.items()})
         self._a = {k: v[~inside] for k, v in a.items()}
         del self.cells[key]
@@ -428,17 +464,118 @@ class LifeSim:
         return self._t_active[sp] != (1 if self.night else 2)
 
     def hostiles_near(self, gx: int, gy: int, radius: float, layer: int = 0) -> list[LiveCreature]:
-        """Hostile creatures within ``radius`` voxels of a column right now, nearest first.
+        """Creatures that would attack within ``radius`` voxels of a column right now, nearest first.
 
         For ambushes on a resting party. Each has ``awake``: a sleeping monster is less of a threat.
         """
         out = []
         for c in self.creatures(layer=layer):
-            if c.temper == B.HOSTILE:
+            if c.attacks:
                 d = float(np.hypot(self._dx(c.x - gx), c.y - gy))
                 if d <= radius:
                     out.append((d, c))
         return [c for _, c in sorted(out, key=lambda t: (t[0], t[1].uid))]
+
+    # -------------------------------------------------- on the trail ----
+    def _pick(self, uids):
+        return np.isin(self._a["uid"], np.fromiter((int(u) for u in uids), dtype=np.int64))
+
+    def wound(self, uid: int, hurt: float) -> None:
+        """Leave a creature hurt: 0 = healthy, 1 = almost dead. It heals with time."""
+        self._a["hurt"][self._pick([uid])] = min(1.0, max(0.0, hurt))
+
+    def follow(self, uids) -> None:
+        """The party got away from these, and they go after it: hunters wherever it goes, others within their range."""
+        i, cfg = self._pick(uids), self.config
+        stalks = self._t_nature[self._a["sp"][i]] == B.STALKER
+        self._a["trail"][i] = self.time + np.where(stalks, cfg.hunt_minutes, cfg.follow_minutes)
+        self._a["calm"][i] = self.time + cfg.head_start
+
+    def forget(self, uids) -> None:
+        """These let the party go: they are off its trail and leave it alone for a while."""
+        i = self._pick(uids)
+        self._a["trail"][i] = 0.0
+        self._a["calm"][i] = self.time + self.config.calm_minutes
+
+    def followers(self) -> list[Followers]:
+        """The packs on the trail of the party right now, the nearest first."""
+        if not self.actors or not (self._a["trail"] > self.time).any():
+            return []
+        packs: dict[str, list] = {}
+        for c in self.creatures():
+            if c.follows:
+                packs.setdefault(c.group, []).append(c)
+        out = []
+        for group, cs in packs.items():
+            gap = min(float(np.hypot(self._dx(c.x - ax), c.y - ay)) for c in cs for ax, ay, _ in self.actors)
+            if gap <= self.config.lost_at:
+                out.append(Followers(group, cs[0].nature, gap, self._stride(cs[0].species), cs))
+        return sorted(out, key=lambda f: (f.distance, f.group))
+
+    def _stride(self, species: str) -> float:
+        """Steps per minute of a hunter on the trail; the party makes one."""
+        from ..rpg.monsters import MonsterTemplate
+        if species not in _SPEED:
+            _SPEED[species] = MonsterTemplate.from_creature(A.BY_KEY[species]).speed
+        return min(1.6, max(0.6, 1.0 + self.config.pace_per_speed * (_SPEED[species] - self.party_speed)))
+
+    def _track(self) -> None:
+        """Hunters on the trail walk the shortest way to the party, around walls and through gates."""
+        a = self._a
+        on = np.nonzero((a["trail"] > self.time) & (a["calm"] <= self.time) & (self._t_nature[a["sp"]] == B.STALKER))[0]
+        if not len(on) or not self.actors:
+            return
+        lx, ly = self._local(a["gx"], a["gy"])
+        busy = set(zip(a["dom"].tolist(), lx.tolist(), ly.tolist()))
+        u = self._u(4)
+        for i in on.tolist():
+            dom, at = int(a["dom"][i]), (int(lx[i]), int(ly[i]))
+            layer = 0 if dom <= AIR else dom - 2
+            goals = [tuple(int(v) for v in self._local(ax, ay)) for ax, ay, al in self.actors if al == layer]
+            if not goals:
+                continue
+            goal = min(goals, key=lambda g: np.hypot(g[0] - at[0], g[1] - at[1]))
+            if np.hypot(goal[0] - at[0], goal[1] - at[1]) > self.config.lost_at:
+                a["trail"][i] = 0.0
+                continue
+            stride = self._stride(self._species[a["sp"][i]])
+            steps = int(stride) + (u[i] < stride % 1)
+            busy.discard((dom, *at))
+            way = self._way(dom, at, goal, busy)[:steps] if steps else []
+            if way:
+                at = way[-1]
+                a["gx"][i], a["gy"][i] = self._global_x(at[0]), at[1] + self._oy
+            busy.add((dom, *at))
+            a["mood"][i] = _CHASE
+
+    def _way(self, dom: int, start: tuple, goal: tuple, busy: set, limit: int = 4000) -> list[tuple[int, int]]:
+        """Columns to walk from ``start`` until next to ``goal``; empty when there or when there is no way."""
+        W, H = self._size
+        stand, wall = self._stand[dom], self._wall
+        climb = 10 ** 6 if dom in (WATER, AIR) else self.config.climb
+
+        def gap(p):
+            return max(abs(p[0] - goal[0]), abs(p[1] - goal[1]))
+        came, cost, edge = {start: None}, {start: 0}, [(gap(start), 0, start)]
+        while edge and len(came) < limit:
+            _, _, p = heappop(edge)
+            if gap(p) <= 1:
+                way = []
+                while came[p] is not None:
+                    way.append(p)
+                    p = came[p]
+                return way[::-1]
+            for k in range(1, 9):
+                q = p[0] + int(_DX[k]), p[1] + int(_DY[k])
+                if not (0 <= q[0] < W and 0 <= q[1] < H) or stand[q] < 0 or (dom, *q) in busy or q == goal:
+                    continue
+                if abs(int(stand[q]) - int(stand[p])) > climb and stand[p] >= 0 or dom == LAND and wall[q]:
+                    continue
+                c = cost[p] + 1
+                if c < cost.get(q, 1 << 30):
+                    cost[q], came[q] = c, p
+                    heappush(edge, (c + gap(q), abs(q[0] - goal[0]) + abs(q[1] - goal[1]), q))
+        return []
 
     # --------------------------------------------------------------- step ----
     def step(self, ticks: int = 1) -> list[dict]:
@@ -458,6 +595,7 @@ class LifeSim:
         """Let the time of some ticks go by and bring back the packs that are due."""
         before = self.time
         self.time += ticks * self.config.minutes_per_tick
+        np.maximum(0.0, self._a["hurt"] - ticks * self.config.minutes_per_tick / (60 * self.config.heal_hours), out=self._a["hurt"])
         if self._losses and self.time // _RESPAWN_CHECK > before // _RESPAWN_CHECK:
             return self._return_packs()
         return []
@@ -696,14 +834,25 @@ class LifeSim:
                 near = np.where(closer, d9[:, 0], near)
                 near9 = np.where(closer[:, None], d9, near9)
             noticed = near <= self._t_senses[sp] * np.where(awake, 1.0, cfg.off_hours_senses)
-            shy, hostile = noticed & (temper == 1), noticed & (temper == 2)
+            nature = self._t_nature[sp]
+            calm = a["calm"] > self.time
+            follows = (a["trail"] > self.time) & ~calm
+            territorial = (temper == 2) & (nature == B.TERRITORIAL) & awake
+            for ax, ay, layer in self.actors:                          # its whole territory is watched, not only what is near
+                away = np.hypot(self._dx(a["hx"] - ax), a["hy"] - ay)
+                noticed |= territorial & (layer_of == layer) & (away <= roam + self._t_chase[sp])
+            shy = noticed & (temper == 1)
+            hostile = noticed & (temper == 2) & ~calm & (a["hurt"] <= self._t_unfit[sp]) | follows & np.isfinite(near)
+            found = hostile & awake & (nature == B.STALKER) & ~follows
+            a["trail"][found] = self.time + cfg.hunt_minutes           # a hunter that has seen the party does not let up
             score[shy] += 3.0 * (near9[shy] - near9[shy][:, :1])
             score[hostile] += 3.0 * (near9[hostile][:, :1] - near9[hostile])
             score[shy | hostile, 0] -= 1.0
             chasing = hostile
-            roam[hostile] += self._t_chase[sp][hostile]
+            roam[hostile] += np.where(follows, np.maximum(self._t_chase[sp], 10), self._t_chase[sp])[hostile]
             pace[shy | hostile] = np.maximum(pace[shy | hostile], 0.9)
             mood[shy], mood[hostile] = _FLEE, _CHASE
+            pace[(a["trail"] > self.time) & (nature == B.STALKER) & np.isfinite(near)] = 0.0      # they move in ``_track``
 
         # home and pack
         hdx = self._dx(a["gx"][:, None] + _DX[None, :] - a["hx"][:, None])
@@ -780,6 +929,7 @@ class LifeSim:
             order = np.argsort(keep["uid"], kind="stable")
             keep = {k: v[order] for k, v in keep.items()}
         self._a = keep
+        self._track()
 
     def _way_home(self, i: int, lx: int, ly: int, cx: np.ndarray, cy: np.ndarray) -> np.ndarray | None:
         """Steps home from the nine columns around a creature, if a wall lies between it and its home, else None."""
@@ -850,7 +1000,10 @@ class LifeSim:
                                     self._packs[a["pack"][i]], s.source, int(a["uid"][i]),
                                     (int(a["hx"][i]), int(a["hy"][i])), b.roam, round(float(a["hunger"][i]), 3),
                                     MOODS[a["mood"][i]], b.temper, b.active,
-                                    b.active != (B.DAY if self.night else B.NIGHT)))
+                                    b.active != (B.DAY if self.night else B.NIGHT), str(self._t_nature[a["sp"][i]]),
+                                    round(float(a["hurt"][i]), 3), bool(a["trail"][i] > self.time),
+                                    bool(a["calm"][i] <= self.time and (a["trail"][i] > self.time or b.temper == B.HOSTILE
+                                                                        and a["hurt"][i] <= self._t_unfit[a["sp"][i]]))))
         out.sort(key=lambda c: (c.x, c.y, c.z))
         return out
 
@@ -903,7 +1056,7 @@ class LifeSim:
             return {"key": list(c.key), "level": c.level, "haven": asdict(c.haven) if c.haven else None,
                     "fields": {k: v.round(4).tolist() for k, v in c.fields.items()}}
         return {"tick": self.tick, "night": self.night, "minutes": self._minutes, "time": self.time,
-                "losses": [[p, t] for p, t in sorted(self._losses.items())], "packs": list(self._packs), "pack_size": list(self._pack_size), "actors": [list(t) for t in self.actors],
+                "party_speed": self.party_speed, "losses": [[p, t] for p, t in sorted(self._losses.items())], "packs": list(self._packs), "pack_size": list(self._pack_size), "actors": [list(t) for t in self.actors],
                 "agents": agents(self._a), "cells": [cell(c) for c in self.cells.values()],
                 "dormant": [dict(cell(c), agents=agents(a)) for c, a in self.dormant.values()]}
 
@@ -917,7 +1070,7 @@ class LifeSim:
         wc = world.config
 
         def agents(d):
-            old = {"slot": d["uid"], "lv": [0] * len(d["uid"])}               # saves from before these fields
+            old = {"slot": d["uid"], **{k: [0] * len(d["uid"]) for k in ("lv", "hurt", "calm", "trail")}}     # saves from before these fields
             return {k: np.array(d[k] if k in d else old[k], dtype=t) for k, t in _AGENT_FIELDS}
 
         def haven(d):
@@ -935,6 +1088,7 @@ class LifeSim:
         sim._pack_ix = {k: i for i, k in enumerate(sim._packs)}
         sim.actors = [tuple(t) for t in state["actors"]]
         sim.time = state.get("time", float(sim.tick))
+        sim.party_speed = state.get("party_speed", 10.0)
         sim._losses = {int(p): t for p, t in state.get("losses", [])}
 
         def asleep(d):

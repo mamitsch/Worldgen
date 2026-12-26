@@ -524,22 +524,51 @@ def _chase(*species, level=5, count=2, seed=1):
     return encounter_from_creatures(party_at(level), [(BY_KEY[s], count) for s in species], seed=seed)
 
 
-def test_some_monsters_chase_and_some_let_go():
-    from worldgen.data.behavior import FOLLOWS, HUNTS, LETS_GO, pursuit_of
-    assert {k: pursuit_of(k) for k in ("deer", "bubbly_slime", "clay_man", "orc", "black_bear", "wolf", "bushwacker", "dragon")} == {
-        "deer": LETS_GO, "bubbly_slime": LETS_GO, "clay_man": LETS_GO, "orc": FOLLOWS, "black_bear": FOLLOWS,
-        "wolf": HUNTS, "bushwacker": HUNTS, "dragon": HUNTS}
-    slime, orc, wolf = (_chase(k).flee_chance() for k in ("bubbly_slime", "orc", "wolf"))
-    assert slime == 90 and slime > orc > wolf
-    both = _chase("bubbly_slime", "wolf")
-    assert both.flee_chance() == wolf and {t.template.key for t in both.pursuers()} == {"wolf"}
+def _hurt(actors, share):
+    for a in actors:
+        a.hp = max(1, round(a.max_hp * share))
+
+
+def test_four_natures_decide_who_follows():
+    from worldgen.data.behavior import nature_of
+    assert {k: nature_of(k) for k in ("deer", "clay_man", "dragon", "orc", "black_bear", "wolf", "bushwacker")} == {
+        "deer": "timid", "clay_man": "territorial", "dragon": "territorial", "orc": "normal", "black_bear": "normal",
+        "wolf": "hunter", "bushwacker": "hunter"}
+    easy = _chase("deer").flee_chance()
+    assert easy == 90 and not _chase("deer").pursuers()
+    orcs = _chase("orc")                                       # normal: only when they are well and the party is not
+    assert not orcs.pursuers() and orcs.flee_chance() == easy
+    _hurt(orcs.members, 0.4)
+    assert orcs.pursuers() and orcs.flee_chance() < easy
+    _hurt(orcs.monsters.actors, 0.3)
+    assert not orcs.pursuers()
+    guards = _chase("clay_man")                                # territorial: as long as they are not badly hurt
+    assert guards.pursuers() and guards.flee_chance() < easy
+    _hurt(guards.monsters.actors, 0.3)
+    assert not guards.pursuers()
+    wolves = _chase("wolf")                                    # hunters: always
+    _hurt(wolves.monsters.actors, 0.1)
+    assert wolves.pursuers() and wolves.flee_chance() < 50
+    both = _chase("deer", "wolf")
+    assert {t.template.key for t in both.pursuers()} == {"wolf"}
     for t in both.pursuers():
         t.add_condition("asleep", 3)
-    assert both.flee_chance() == slime and both.pursuers() == []      # the hunters sleep, the slime lets go
+    assert both.flee_chance() == easy and not both.pursuers()   # the hunters sleep
     lair = _chase("wolf")
     lair.foes_stay = True
-    assert lair.flee_chance() == slime
+    assert lair.flee_chance() == easy
+    wolf = _chase("wolf").flee_chance()
     assert _chase("wolf", level=1).flee_chance() < wolf and _chase("wolf", count=9).flee_chance() < wolf
+
+
+def test_timid_creatures_run_away_themselves():
+    fight = _chase("deer", level=1, count=4)
+    for _ in range(12):
+        fight.round({m: Defend() for m in fight.members})
+    gone = [t for t in fight.monsters.actors if t.fled]
+    assert len(gone) >= 3 and (fight.winner in (None, "party"))
+    if fight.winner:
+        assert fight.result.xp == 0 and "The foes are gone." in [e.text for e in fight.events]
 
 
 def test_the_party_runs_together_and_a_failed_try_costs_a_free_attack():

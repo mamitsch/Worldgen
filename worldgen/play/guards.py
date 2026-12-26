@@ -26,6 +26,7 @@ from collections import Counter
 from dataclasses import asdict, dataclass, field
 
 from ..core import mix, py_rng
+from ..words import count
 from .clock import MINUTES_PER_DAY, GameClock
 from .services import CITY, TOWN, VILLAGE, settlement_tier
 from .shops import ShopError
@@ -86,14 +87,6 @@ def word(standing: float) -> str:
         "trusted" if standing > 0 else "unknown"
 
 
-def _count(n: int, one: str, many: str) -> str:
-    return f"{n} {one if n == 1 else many}"
-
-
-def _plural(kind: str) -> str:
-    return kind if kind.endswith("s") else kind[:-1] + "ves" if kind.endswith("f") else kind + "s"
-
-
 class Guards:
     """The guards of all places of one game."""
 
@@ -150,7 +143,7 @@ class Guards:
         return {"site": site, "guards": ready, "full": full, "level": self.level(site), "standing": standing,
                 "word": word(standing), "refusal": self.refusal(site),
                 "text": "No guards." if not full else "No guards are left." if not ready else
-                        f"{_count(ready, 'guard', 'guards')} of level {self.level(site)} in {_count(squads, 'squad', 'squads')}."}
+                        f"{count(ready, 'guard')} of level {self.level(site)} in {count(squads, 'squad')}."}
 
     # ------------------------------------------------------- what happens ----
     def _now(self, site: int) -> Watch | None:
@@ -198,7 +191,7 @@ class Guards:
         clash = Clash(site, level, ready)
         kinds = Counter(c.species.replace("_", " ") for c in creatures)
         first = min(r.squad, ready)
-        clash.log.append(f"{', '.join(_count(n, k, _plural(k)) for k, n in kinds.items())} followed the party into {name}. "
+        clash.log.append(f"{', '.join(count(n, k) for k, n in kinds.items())} followed the party into {name}. "
                          + (f"A squad of {first} guards of level {level} attacks." if first > 1 else f"The last guard, level {level}, attacks."))
         while ready > 0 and any(m.in_fight for m, _ in foes):
             squad = template.spawn_group(rng, min(r.squad, ready))
@@ -219,11 +212,10 @@ class Guards:
         clash.won = not clash.left
         w.missing += clash.killed
         clash.change = clash.killed * r.killed + clash.wounded * r.wounded + (0 if clash.won else r.overrun)
-        hurt = [_count(clash.killed, "guard is dead", "guards are dead")] if clash.killed else []
-        hurt += [_count(clash.wounded, *(("is badly wounded", "are badly wounded") if clash.killed else
-                                         ("guard is badly wounded", "guards are badly wounded")))] if clash.wounded else []
+        hurt = [f"{count(n, 'guard')} {'is' if n == 1 else 'are'} {how}"
+                for n, how in ((clash.killed, "dead"), (clash.wounded, "badly wounded")) if n]
         end = f"{'The monsters are beaten' if not clash.fled else 'The monsters are beaten or have run'}" if clash.won else \
-            f"The guards are beaten, and {_count(len(clash.left), 'monster is', 'monsters are')} still after the party"
+            f"The guards are beaten, and {count(len(clash.left), 'monster')} {'is' if len(clash.left) == 1 else 'are'} still after the party"
         clash.log.append(f"{end}: {', '.join(hurt)}." if hurt else f"{end}. No guard is badly hurt.")
         if clash.change:
             before = self.refusal(site)

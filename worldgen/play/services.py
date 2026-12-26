@@ -20,6 +20,7 @@ from ..core import mix, py_rng
 from .clock import GameClock
 from .rest import REST_RULES, RestResult, RestRules, sleep
 from .shops import MARKUP, SHOP_KINDS, Shop, ShopError, pay, total_gold
+from ..words import count
 from .temple import Temple
 from .trainers import School, trainers
 
@@ -104,9 +105,14 @@ class Inn:
             hours = max(hours, math.ceil(clock.minutes_until(rules.morning) / 60))
         return min(hours, rules.max_hours)
 
+    def wakes_at(self, clock: GameClock, rules: RestRules = REST_RULES) -> int:
+        """Hour of the day at which a guest who lies down now wakes."""
+        return (clock.hour + self.hours(clock, rules)) % 24
+
     def stay(self, party, clock: GameClock, room: str = "common", payer=None,
-             rules: RestRules = REST_RULES) -> RestResult:
-        """Pay for a night and sleep safely. Raises ``ShopError`` if the party cannot pay."""
+             rules: RestRules = REST_RULES, until_morning: bool = False) -> RestResult:
+        """Pay for a night and sleep safely. Raises ``ShopError`` if the party cannot pay. With ``until_morning``
+        guests who come early sit by the fire first and wake in the morning."""
         r = self._room(room)
         cost = self.price(room, party)
         if cost > total_gold(party):
@@ -117,9 +123,17 @@ class Inn:
             for cond in r.cures:
                 if m.alive and m.conditions.pop(cond, None) is not None:
                     cured.append((m.name, cond))
-        result = sleep(party, clock, self.hours(clock, rules), safe=True, quality=r.quality, place=room, rules=rules)
+        hours, evening = self.hours(clock, rules), 0
+        if until_morning:
+            total = math.ceil(clock.minutes_until(rules.morning) / 60)
+            hours = min(rules.max_hours, max(total, 1))
+            evening = total - hours
+            clock.advance_hours(evening)
+        result = sleep(party, clock, hours, safe=True, quality=r.quality, place=room, rules=rules)
         result.cost, result.cured = cost, cured
         result.log.insert(0, f"The party takes the {r.name} at {self.name}" + (f" for {cost} gold." if cost else "."))
+        if evening:
+            result.log.insert(1, f"The party spends {count(evening, 'hour')} by the fire before it goes to bed.")
         for name, cond in cured:
             result.log.append(f"The house healer cures {name} ({cond}).")
         return result

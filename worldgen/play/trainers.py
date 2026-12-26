@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from ..core import mix, py_rng
 from ..rpg.skills import SKILL_BY_KEY, SKILLS
 from ..rpg.tiers import TIERS
+from ..words import a
 from .shops import Receipt, ShopError, pay, shares_text, total_gold
 
 FEE = 1000                          # gold for a Grandmaster lesson, on top of the skill points
@@ -103,7 +104,7 @@ class School:
         rows = []
         for key in self.skills:
             t = ch.next_tier(key)
-            why = ch.tier_obstacle(key, trainer=True) if ch.may_learn(key) else f"not for a {ch.cls.name}"
+            why = ch.tier_obstacle(key, trainer=True) if ch.may_learn(key) else f"not for {a(ch.cls.name)}"
             if why is None and t is not None and not t.trainer:
                 why = "beyond any trainer" if t.insight else "needs no trainer yet"
             rows.append({"key": key, "name": SKILL_BY_KEY[key].name, "price": self.fee, "affordable": self.fee <= gold,
@@ -122,5 +123,5 @@ class School:
         shares = pay(party, self.fee, ch)
         tier = ch.open_tier(skill, trainer=True)
         return Receipt("service", "lesson", f"{tier.name} lesson", 1, self.fee, ch.name,
-                       f"{ch.name} becomes a {tier.name} of {row['name']} for {self.fee} gold{shares_text(shares, ch.name)}.",
+                       f"{ch.name} becomes {a(tier.name)} of {row['name']} for {self.fee} gold{shares_text(shares, ch.name)}.",
                        shares)

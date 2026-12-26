@@ -11,6 +11,7 @@ import random
 from dataclasses import dataclass, field
 
 from ..core import py_rng
+from ..words import a as an
 from . import bags
 from . import rules as R
 from .actor import Actor, AttackProfile
@@ -473,7 +474,7 @@ class Character(Actor):
     def train(self, skill: str, points: int = 1) -> int:
         """Study: spend level-up points on a skill, up to the cap of its tier. Returns the points spent."""
         if not self.may_learn(skill):
-            raise ValueError(f"a {self.cls.name} of level {self.level} cannot study {SKILL_BY_KEY[skill].name}")
+            raise ValueError(f"{an(self.cls.name)} of level {self.level} cannot study {SKILL_BY_KEY[skill].name}")
         if not SKILL_BY_KEY[skill].by_study:
             raise ValueError(f"{SKILL_BY_KEY[skill].name} grows by use, not by study")
         each = self.rules.study_per_point
@@ -504,7 +505,7 @@ class Character(Actor):
         if t is None:
             return "the highest tier is open"
         if not self.may_learn(skill):
-            return f"a {self.cls.name} cannot learn it"
+            return f"{an(self.cls.name)} cannot learn it"
         if t.insight and not self.on_path(skill):
             return "not on this path"
         if self.skill(skill) < self.skill_ceiling(skill):
@@ -889,7 +890,7 @@ class Character(Actor):
         if it.slot is None:
             raise ValueError(f"{it.name} cannot be worn or wielded")
         if not self.can_use(it):
-            raise ValueError(f"a {self.profile.name[:-1] if self.profile.name.endswith('s') else self.profile.name} "
+            raise ValueError(f"{an(self.profile.name[:-1] if self.profile.name.endswith('s') else self.profile.name)} "
                              f"{self.cls.name} cannot use {it.name}")
         if it.stackable and self.ammo.get(it.key, 0) <= 0:
             raise ValueError(f"{self.name} carries no {it.name}")
@@ -1103,7 +1104,7 @@ def create_character(name: str, race: str, cls: str, sex: str = "female", seed=N
     c = character_class(cls)
     prof = race_profile(race)
     if c.sex and rules.valkyrie_female_only and sex != c.sex:
-        raise ValueError(f"only {c.sex} characters can become a {c.name}")
+        raise ValueError(f"only {c.sex} characters can become {an(c.name)}")
     need = points_needed(race, cls, sex, rules)
     if bonus is None:
         bonus = roll_bonus_points(rng)
@@ -1113,7 +1114,7 @@ def create_character(name: str, race: str, cls: str, sex: str = "female", seed=N
             tries += 1
         bonus = max(bonus, need)
     elif bonus < need:
-        raise ValueError(f"a {prof.name} needs {need} bonus points to become a {c.name}, only {bonus} given")
+        raise ValueError(f"{an(prof.name)} needs {need} bonus points to become {an(c.name)}, only {bonus} given")
     ch = Character(name, race, cls, sex, rules)
     ch.bonus_points = bonus
     ch.attributes["kar"] = rng.randint(3, 15)
@@ -1205,8 +1206,39 @@ class Party:
     def __init__(self, members: list[Character] | None = None, rules: Rules = DEFAULT_RULES):
         self.rules = rules
         self.members: list[Character] = []
+        self.made: dict[str, list[float]] = {}      # item key -> what each piece the party made itself is worth to a shop
         for m in members or []:
             self.add(m)
+
+    def pieces(self, key: str) -> int:
+        """How many of an item the party has, worn ones included."""
+        return sum(m.ammo.get(key, 0) + sum(i.key == key for i in m.inventory)
+                   + sum(i is not None and i.key == key and not i.stackable for i in m.equipment.values()) for m in self.members)
+
+    def made_worth(self, key: str) -> list[float]:
+        """The worth of every self-made piece of an item the party has at hand, the lowest first."""
+        return sorted(self.made.get(key, ()))[:self.pieces(key)] if key in self.made else []
+
+    def prune_made(self, elsewhere: dict | None = None) -> None:
+        """Forget self-made pieces that are used up. ``elsewhere``: item key -> pieces the party has left lying
+        and may still pick up; those stay self-made."""
+        for key in list(self.made):
+            kept = sorted(self.made[key])[:self.pieces(key) + sum(m.left.get(key, 0) for m in self.members)
+                                            + (elsewhere or {}).get(key, 0)]
+            if kept:
+                self.made[key] = kept
+            else:
+                del self.made[key]
+
+    def note_made(self, key: str, worth: float, n: int = 1) -> None:
+        """``n`` pieces were just made; call it once they are in the packs."""
+        self.made[key] = sorted(self.made.get(key, []) + [worth] * n)
+
+    def forget_made(self, key: str, n: int = 1) -> None:
+        """``n`` pieces leave the party; self-made ones go first."""
+        left = sorted(self.made.pop(key, ()))[n:]
+        if left:
+            self.made[key] = left
 
     def add(self, ch: Character) -> None:
         if len(self.members) >= self.rules.party_size:

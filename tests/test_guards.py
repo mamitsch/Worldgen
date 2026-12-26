@@ -2,6 +2,7 @@
 import json
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
 from worldgen import WorldConfig, generate_world
@@ -110,7 +111,7 @@ def test_guards_survive_a_save(world, guards):
 def trail(monkeypatch):
     """The packs that follow the party, set by the test. How a pack comes to follow it is tested in test_sim.py."""
     packs = []
-    monkeypatch.setattr(LifeSim, "followers", lambda self: list(packs), raising=False)
+    monkeypatch.setattr(LifeSim, "followers", lambda self: list(packs))
     return packs
 
 
@@ -126,8 +127,8 @@ def test_guards_come_when_a_pack_is_in_town(world, trail, monkeypatch):
     site = game.town_here().settlement
     gone, driven, wounds = [], [], {}
     monkeypatch.setattr(game.sim, "remove", gone.append)
-    monkeypatch.setattr(game.sim, "forget", driven.extend, raising=False)
-    monkeypatch.setattr(game.sim, "wound", wounds.__setitem__, raising=False)
+    monkeypatch.setattr(game.sim, "forget", driven.extend)
+    monkeypatch.setattr(game.sim, "wound", wounds.__setitem__)
     game.open_town()
     assert game.town_around() is game.town
     pack = _follow(game, trail, "wolf", 1, 2)
@@ -170,3 +171,27 @@ def test_the_town_screen_shows_the_guard(world, monkeypatch):
             app.draw()
     finally:
         pygame.quit()
+
+
+def test_a_hunter_that_was_run_from_comes_to_town_and_meets_the_guards(world):
+    """The whole way: a real creature on the trail, no stand-in."""
+    game = Game(world)
+    town = game.town_here()
+    assert game.town_around() is not None
+    a, ground = game.sim._a, game._grounds[town.settlement]
+    prey = [c for c in game.sim.creatures(layer=0)][:3]
+    pack = [c.uid for c in prey]
+    i = game.sim._pick(pack)
+    a["sp"][i], a["lv"][i], a["pack"][i] = game.sim._sp_ix["wolf"], 0, game.sim._pack("test:wolf")
+    a["dom"][i] = 0
+    a["gx"][i], a["gy"][i] = ground[2] + 8 + np.arange(3), game.y       # outside, to the east
+    game.sim.set_actors([(game.x, game.y, 0)])
+    game.sim.follow(pack)
+    assert game.followers()
+    assert game.followers()[0].distance > 12
+    for _ in range(150):
+        game.pass_time(1)
+        if game.guards.watches:
+            break
+    assert game.guards.watches[town.settlement].clashes == 1
+    assert not game.followers() and any("3 wolves followed the party into" in line for line in game.log)

@@ -226,6 +226,45 @@ def test_materials_are_traded():
     assert rpg.ITEM_BY_KEY["star_iron_ore"].level > MAX_ITEM_LEVEL[3]         # the best is not for sale
 
 
+def test_self_made_goods_sell_for_their_materials(world):
+    from worldgen.play.shops import Shop
+    p, rng = party(12), random.Random(1)
+    b = p.members[0]
+    b.skills["smithing"] = b.skills["leatherworking"] = 60
+    r = crafts.recipe("smithing:blunderbuss:1")
+    give(p, r, 4)
+    shop = Shop("t:general", "general", "Goods", 3)
+    shop.gold = 10 ** 6
+    work = crafts.craft(p, b, r, rng)
+    maker = work.owner
+    row = next(x for x in shop.buying(maker, p) if x["key"] == work.item.key)
+    assert row["made"] and row["offer"] <= crafts.material_value(r) * 0.45 < shop.offer(work.item, maker) / 5
+    maker.give(work.item)                                                     # the same piece again, but found
+    two = shop.offer(work.item, maker, 2, p)
+    assert row["offer"] + shop.offer(work.item, maker) - 1 <= two <= row["offer"] + shop.offer(work.item, maker) + 1
+    assert shop.sell(p, maker, work.item.key).gold == row["offer"]            # the self-made one goes first
+    assert shop.sell(p, maker, work.item.key).gold == shop.offer(work.item, maker) and not p.made
+    # an enchanted find is worth what it was plus the dust
+    maker.give("bastard_sword")
+    plus = crafts.recipe("enchanting:plus:1")
+    give(p, plus)
+    work = crafts.craft(p, b, plus, rng, crafts.find_target(p, "bastard_sword"), skill=85)
+    worth = rpg.ITEM_BY_KEY["bastard_sword"].value + crafts.material_value(plus)
+    assert shop.offer(work.item, None, 1, p) == int(min(worth, work.item.value) * 0.4)
+    # arrows: what was shot is forgotten
+    arrows = crafts.recipe("leatherworking:arrow")
+    give(p, arrows)
+    crafts.craft(p, b, arrows, rng, skill=85)
+    assert len(p.made_worth("arrow")) == arrows.count
+    for m in p.members:
+        m.take("arrow", m.count("arrow")) if m.count("arrow") else None
+    assert p.made_worth("arrow") == []
+    p.prune_made({"arrow": 3})                                                # three lie on the ground
+    assert len(p.made["arrow"]) == 3
+    p.prune_made()
+    assert "arrow" not in p.made
+
+
 # ---------------------------------------------------------------- gathering
 def test_mining_takes_what_the_ground_holds(world):
     p, clock = party(6), GameClock()
@@ -338,9 +377,34 @@ def test_crafting_in_the_game(world):
         made = forge.make(rpg.ITEM_BY_KEY["long_sword"], 3, quality=1, plus=2)
         me.give(made)
         again = save.restore(json.loads(json.dumps(save.to_dict(game), default=lambda v: v.item())), world)
+        assert again.rpg.made == game.rpg.made
         assert again.mined == game.mined and made in again.rpg.members[0].inventory
         old = save.to_dict(game)
-        del old["mined"]                                                      # a save from before the mines
+        del old["mined"], old["made"]                                                      # a save from before the mines
         assert save.restore(old, world).mined == set()
     finally:
         pygame.quit()
+
+
+def test_dropping_a_self_made_piece_does_not_make_it_a_find(world):
+    from gameui.game import Game
+    game = Game(world)
+    p, r = game.rpg, crafts.recipe("smithing:short_sword:1")
+    give(p, r)
+    work = crafts.craft(p, p.members[0], r, random.Random(1), skill=50)
+    owner = next(m for m in p.members if work.item in m.inventory)
+    owner.inventory.remove(work.item)
+    game.piles.lay(game.spot, work.item.key)
+    p.prune_made(game.piles.counts())
+    assert p.made_worth(work.item.key) == []                                  # not at hand
+    game.piles.take(p, game.spot)
+    assert p.made_worth(work.item.key) == [crafts.material_value(r)]
+
+
+def test_taking_apart_with_full_packs(world, monkeypatch):
+    p = party(12)
+    p.members[1].give("the_avenger")
+    for m in p.members:
+        monkeypatch.setattr(type(m), "room_for", lambda self, it: 0)
+    work = crafts.salvage(p, p.members[1], crafts.find_target(p, "the_avenger"), random.Random(2))
+    assert work.ok and p.members[0].left["bright_dust"] == work.count

@@ -461,8 +461,39 @@ def test_the_run_button_tells_the_chance_and_who_follows(game):
     assert "hunted by: wolf" in battle.run_note() and everyone == battle.enc.flee_chance()
     battle.choose(combat.PARRY)
     assert battle.run_chance() == max(5, everyone - battle.enc.rules.flee_rearguard)
-    assert "nobody" in combat.Battle(game.rpg, _foes("bubbly_slime"), seed=1).run_note()
+    assert "nobody" in combat.Battle(game.rpg, _foes("deer"), seed=1).run_note()
 
+
+
+def test_hunters_stay_on_the_trail_after_an_escape_and_find_the_camp(game):
+    from worldgen.data.behavior import nature_of
+    prey = next(c for c in game.sim.creatures(layer=0) if c.species in fauna_land() and abs(c.x - game.x) + abs(c.y - game.y) > 6)
+    a = game.sim._a
+    i = int(np.nonzero(a["uid"] == prey.uid)[0][0])
+    a["sp"][i], a["lv"][i], a["pack"][i] = game.sim._sp_ix["wolf"], 0, game.sim._pack("test:wolf")
+    wolf = next(c for c in game.sim.creatures() if c.uid == prey.uid)
+    assert wolf.species == "wolf" and nature_of("wolf") == "hunter" and not game.followers()
+    game.fight([wolf])
+    foe = game.battle.enc.monsters.actors[0]
+    foe.hp = max(1, foe.max_hp // 2)
+    game.battle.enc.winner = "fled"
+    game.battle_events([])
+    game.end_battle()
+    a["gx"][i], a["gy"][i] = game.x + 5, game.y
+    pack, = game.followers()
+    assert pack.uids == [wolf.uid] and 0.4 < pack.creatures[0].hurt < 0.7 and "on your trail" in " ".join(game.log)
+    assert game.camp_hint() == "R · hunted"
+    before = game.minutes
+    game.rest()
+    assert game.battle is not None and game.minutes == before and game.battle.enc.monsters.actors[0].hp < foe.max_hp
+    game.battle.enc.winner = "fled"
+    game.battle_events([])
+    game.end_battle()
+
+
+def fauna_land():
+    from worldgen.data import fauna
+    return {c.key for c in fauna.FAUNA if c.medium == fauna.LAND}
 
 # --------------------------------------------------------------- window ----
 def test_window_layout_and_drawing(game):
@@ -1773,9 +1804,110 @@ def test_ruined_walls_and_houses_do_not_block():
     assert not any(game.walled(st.x + 1, st.y + 1) for st in world.structures(town.id) if st.kind == "building" and st.level == 0)
 
 
+# ----------------------------------------------------- smaller faults of the playtest ----
+def test_farms_and_mines_are_reached_beside_their_buildings(game, world):
+    seen = 0
+    for site in world.sites:
+        if site.ruined is not None or site.kind not in ("farm", "mine") or not game.place_in_tile(site.x, site.y) or game.town_here():
+            continue
+        gap = game.buildings_gap()
+        if gap is None:
+            continue
+        assert gap[1] <= 12, site.name
+        seen += 1
+        game.open_town()
+        assert site.name in game.log[-1] and "no settlement" not in game.log[-1]
+        if seen == 6:
+            break
+    assert seen
+
+
+def test_the_forecast_of_nights_fits_the_road(game, world):
+    from worldgen.play.travel import Route
+    party = game.rpg
+    for hours, nights in ((6, 0), (12, 0), (14, 0), (15, 1), (26, 1), (47, 3)):
+        assert Route([(0, 0)], [hours]).nights == nights
+    road = Route([(0, 0)], [10])
+    game.clock.advance_to(17)                            # night falls after four hours
+    assert road.nights == 0 and road.nights_from(game.clock) == 1 and road.supplies(party, game.clock) == 6
+    game.clock.advance_to(23)
+    assert road.nights_from(game.clock) == 1 and "1 night in camp" in road.describe(game.clock)
+
+
+def test_the_sick_are_named_before_a_rest(game):
+    pygame, app = _window(game, "Character")
+    m = game.member
+    m.hp = 3
+    m.add_condition("diseased", 9999)
+    game.grace = 99
+    game.refresh()
+    before = game.minutes
+    _key(pygame, app, pygame.K_r)
+    assert app.dialog is not None and m.name in app.dialog.text and game.minutes == before
+    app.draw()
+    _key(pygame, app, pygame.K_ESCAPE)
+    assert app.dialog is None and game.minutes == before
+    _key(pygame, app, pygame.K_r)
+    _key(pygame, app, pygame.K_RETURN)
+    assert game.minutes > before
+    assert game.battle is not None or any(m.name in line and "cured" in line for line in game.log)
+
+
+def test_an_early_bed_lasts_until_morning_and_healing_works_in_town(game):
+    pygame, app = _window(game, "Spellbook")
+    game.rpg.members[0].gold += 500
+    game.enter(game.town_here(), "inn")
+    game.clock.advance_to(16.5)
+    app.ask_stay("room")
+    assert "00:30" in app.dialog.text
+    app.draw()
+    day = game.clock.day
+    _key(pygame, app, pygame.K_RETURN)
+    assert game.clock.day == day + 1 and 6 <= game.clock.hour <= 8
+    app.ask_stay("stable")                                 # by day there is nothing to ask
+    assert app.dialog is None
+    healer = next(i for i, c in enumerate(game.party) if any(s.key == "heal_wounds" for s in c.spells))
+    game.active = healer
+    game.selected_spell = next(i for i, s in enumerate(game.character.spells) if s.key == "heal_wounds")
+    game.member.sp["divine"][0] = max(game.member.sp["divine"][0], 10)
+    hurt = game.rpg.members[0]
+    hurt.hp = 1
+    game.refresh()
+    _key(pygame, app, pygame.K_c)
+    assert hurt.hp > 1 and game.town is not None
+
+
+def test_words_and_names_of_ores():
+    from worldgen.play import gather
+    from worldgen.words import a, count, plural
+    assert (a("eagle"), a("Orc"), a("wolf")) == ("an eagle", "an Orc", "a wolf")
+    assert [plural(w) for w in ("Vorpal Bunny", "Dwarf", "wolf", "snowman", "lynx")] == \
+        ["Vorpal Bunnies", "Dwarves", "wolves", "snowmen", "lynxes"]
+    assert (count(1, "tile"), count(2, "tile")) == ("1 tile", "2 tiles")
+    assert gather.signs_of("hematite") == "hematite (Iron Ore)" and gather.signs_of("brimstone") == "brimstone"
+    assert "hematite" in gather.minerals_of("iron_ore")
+
+
 def test_poison_wears_off_while_the_party_waits(game):
     m = game.rpg.members[0]
     m.add_condition("poisoned", 6)
     for _ in range(4):
         game.wait()
     assert not m.has("poisoned") and any("poison has left" in line for line in game.log)
+
+
+def test_a_bag_is_bought_only_after_a_question(game):
+    pygame, app = _window(game, "Inventory")
+    game.open_town()
+    game.town_service = next(s.id for s in game.town.shops if s.kind == "general")
+    m = game.member
+    m.gold = 50_000
+    row = next(r for r in game.shelf() if r["key"] == "small_ore_bag")
+    app.ask_bag(row)
+    app.draw()
+    _key(pygame, app, pygame.K_ESCAPE)
+    assert m.gold == 50_000 and not m.space.special
+    app.ask_bag(row)
+    app.draw()
+    _key(pygame, app, pygame.K_RETURN)
+    assert m.gold == 50_000 - row["price"] and m.space.special == (("ore", 0, 15),)

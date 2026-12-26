@@ -26,7 +26,8 @@ from dataclasses import dataclass, field, replace
 from ..core import py_rng
 from ..play.clock import MINUTES_PER_DAY
 from ..play.gather import NODE_DAYS, NODE_KINDS, nodes, work_node
-from ..play.rest import _plural, camp as _camp
+from ..play.rest import camp as _camp
+from ..data.behavior import STALKER
 from ..rpg import rules as R
 from ..rpg.combat import Encounter
 from ..rpg.loot import Loot, hand_out, handed_text, stack_name, treasure_chest
@@ -36,12 +37,15 @@ from ..rpg.rules import Dice, clamp
 from ..rpg.legends import FINDER_BONUS, FINDER_FLOOR
 from ..rpg.skills import SKILL_BY_KEY
 from ..rpg.spells import spell as get_spell
+from ..words import a, count, plural as _plural
 from .gen import (BOSS, BOSS_EVERY, BOSS_LEVELS_ABOVE, CHEST_TRAPS, DOOR, FLOOR, FLOOR_TRAPS, FOUNTAINS, HORDE, LOCKED, PASSABLE, SECRET, STANDARD,
                   UNIQUE, WALL, Chest, Dungeon, Floor, Pack, Trap)
 from .themes import QUEEN, TITAN, WARLORD
 from .trials import ECHOES, SPIRIT_LEVELS_ABOVE, SPIRIT_MIGHT
 
 STEP_MINUTES, SEARCH_MINUTES, LOCK_MINUTES = 1, 10, 5
+HUNT_LEAD, HUNT_LOST = 6, 40       # steps between the party and the hunters it has just got away from, and at which they lose it
+HUNT_PACE = 0.06                   # steps more per step of the party for every point of speed above it
 SEARCH_RADIUS = 2
 SEARCH_BONUS = 20                 # looking on purpose is easier than noticing in passing
 WANDER_CHANCE = 0.012             # per step
@@ -235,6 +239,8 @@ class Delve:
         self.floating = 0                     # steps left of a Levitate spell
         self._nodes: dict = {}
         self.trial: list = []                 # (member, insight) at stake in the fight with a spirit
+        self.fight_depth: int | None = None   # floor the monsters of the fight come from, if not this one
+        self.hunt: dict | None = None         # hunters on the trail of the party, see ``_hunted``
         self._look()
 
     # ------------------------------------------------------------- gathering
@@ -435,7 +441,38 @@ class Delve:
         return [(x + dx, y + dy) for dy in range(-radius, radius + 1) for dx in range(-radius, radius + 1)
                 if (dx or dy) and test((x + dx, y + dy))]
 
+    # ---------------------------------------------------------------- hunted
+    def _hunted(self, fight: Encounter, pack: Pack) -> list[Note]:
+        """Hunters do not wait in their room when the party has got away: they come after it."""
+        left = [[m.hp / m.max_hp for m in g if m.alive and not m.summoned and m.template.nature == STALKER]
+                if not fight.foes_stay else [] for g in fight.monsters.groups]
+        mine = [m.attr("spd") for m in self.alive if m.can_act] or [1]
+        theirs = [m.attr("spd") for g in fight.monsters.groups for m in g if m.alive and m.template.nature == STALKER]
+        if not any(left):
+            return []
+        pace = clamp(1 + HUNT_PACE * (sum(theirs) / len(theirs) - sum(mine) / len(mine)), 0.6, 1.6)
+        self.hunt = {"pack": pack.id, "depth": self.fight_depth or self.depth, "lead": float(HUNT_LEAD), "pace": pace, "left": left}
+        return [Note("hunted", "They are hunters, and they are on your trail. Standing still or camping lets them catch up.",
+                     {"pack": pack.id})]
+
+    def _catch_up(self, camping: bool = False) -> list[Note]:
+        """The fight with the hunters, once they have reached the party."""
+        h = self.hunt
+        if h is None:
+            return []
+        if h["lead"] > HUNT_LOST:
+            self.hunt = None
+            return [Note("hunted", "The hunters have lost your trail.", {})]
+        if h["lead"] > 0 and not camping:
+            return []
+        f = self.dungeon.floor(h["depth"])
+        pack = next(p for p in list(f.packs.values()) + f.wandering if p.id == h["pack"])
+        self.prev = self.pos                                # there is nowhere to fall back to
+        return [Note("hunted", "The hunters find the camp!" if camping else "The hunters have caught up!", {})] + self._start_fight(pack, hunt=h)
+
     def _tick(self, minutes: int) -> None:
+        if self.hunt is not None:
+            self.hunt["lead"] -= minutes / STEP_MINUTES * self.hunt["pace"]
         if self.clock is not None:
             self.clock.advance(minutes)
 
@@ -568,7 +605,7 @@ class Delve:
             scout = self._ablest("notice trap")
             if scout and self._roll(scout, "notice trap", trap.difficulty) >= 0:
                 st.known_traps.add(to)
-                return [Note("trap_found", f"{scout.name} stops the party: a {FLOOR_TRAPS[trap.kind][0]} ahead.",
+                return [Note("trap_found", f"{scout.name} stops the party: {a(FLOOR_TRAPS[trap.kind][0])} ahead.",
                              {"at": to, "trap": trap.kind, "who": scout.name})]
         warning = self._boss_door(to)
         if warning:
@@ -576,6 +613,8 @@ class Delve:
         self.prev, self.pos = self.pos, to
         self.steps += 1
         self._tick(STEP_MINUTES)
+        if self.hunt is not None:
+            self.hunt["lead"] += 1
         self._wear_off()
         self._look()
         if armed and trap.kind == "pit" and self.floating > 0:
@@ -588,7 +627,7 @@ class Delve:
         notes += self._notice_secrets()
         if self.pos != to:                          # a teleporter took the party elsewhere
             return notes + self._enter_room()
-        notes += self._enter_room()
+        notes += self._enter_room() or self._catch_up()
         if self.fight:
             return notes
         if to in f.fountains:
@@ -624,10 +663,22 @@ class Delve:
         room = f.room_at(*self.pos)
         if room is None or room.id in st.cleared or room.id not in f.packs:
             return []
-        return self._start_fight(f.packs[room.id])
+        h = self.hunt
+        ours = h is not None and h["depth"] == self.depth and h["pack"] == f.packs[room.id].id
+        return self._start_fight(f.packs[room.id], hunt=h if ours else None)      # its hunters are out, and near
 
-    def _start_fight(self, pack: Pack, share: float = 1.0) -> list[Note]:
+    def _start_fight(self, pack: Pack, share: float = 1.0, hunt: dict | None = None) -> list[Note]:
+        """``hunt``: the pack comes after the party, it does not wait in its room."""
         groups = spawn_pack(pack, self.rng, len(self.alive), share, len(self.members))
+        self.fight_depth = None
+        if hunt is not None:                                # those who are left, with their wounds
+            self.fight_depth = hunt["depth"]
+            for g, left in zip(groups, hunt["left"]):
+                del g[len(left):]
+                for m, share_left in zip(g, left):
+                    m.hp = max(1, round(m.max_hp * share_left))
+            groups = [g for g in groups if g]
+            self.hunt = None
         self.fight = Encounter(self.party, groups, rng=random.Random(self.rng.getrandbits(48)),
                                dark=pack.kind != BOSS)          # a boss's hall is lit
         self.fight.foes_stay = pack.kind == BOSS                # a boss does not leave its hall
@@ -664,9 +715,10 @@ class Delve:
         if fight.winner == "party":
             notes = [Note("victory", "The way is clear.", {"pack": pack.id, "kind": pack.kind})]
             if pack.room >= 0:
-                self.here.cleared.add(pack.room)
+                home = self.state[self.fight_depth or self.depth]
+                home.cleared.add(pack.room)
                 if self.clock is not None:
-                    self.here.slain_at[pack.room] = self.clock.minutes
+                    home.slain_at[pack.room] = self.clock.minutes
             if pack.kind == BOSS:
                 last = self.depth == self.dungeon.depth
                 new = self.depth > self.beaten
@@ -687,7 +739,7 @@ class Delve:
             self.over = "defeat"
             return [Note("defeat", "The party has fallen in the dark.")]
         self.pos = self.prev
-        return [Note("fled", "The party runs back the way it came.", {"position": self.pos})]
+        return [Note("fled", "The party runs back the way it came.", {"position": self.pos})] + self._hunted(fight, pack)
 
     # ---------------------------------------------------------------- trials
     def _seekers(self) -> list:
@@ -755,7 +807,7 @@ class Delve:
             if self._roll(eyes, "notice trap", f.traps[p].difficulty, SEARCH_BONUS) >= 0:
                 st.known_traps.add(p)
                 st.seen.add(p)
-                notes.append(Note("trap_found", f"{eyes.name} spots a {FLOOR_TRAPS[f.traps[p].kind][0]}.",
+                notes.append(Note("trap_found", f"{eyes.name} spots {a(FLOOR_TRAPS[f.traps[p].kind][0])}.",
                                   {"at": p, "trap": f.traps[p].kind}))
         if self.rng.random() < WANDER_CHANCE * SEARCH_MINUTES / 2:
             return notes + self._wanderers(0.6)
@@ -768,7 +820,7 @@ class Delve:
         if at is not None:
             self.here.spent_traps.add(at)
             self.here.known_traps.add(at)
-        notes = [Note("trap", f"A {name}!", {"trap": kind, "at": at})]
+        notes = [Note("trap", f"{a(name).capitalize()}!", {"trap": kind, "at": at})]
         alive = self.alive
         targets = {"one": [self.rng.choice(alive)] if alive else [], "front": alive[:3], "all": alive,
                    "opener": [opener or (alive[0] if alive else None)], "none": []}[who]
@@ -883,7 +935,7 @@ class Delve:
         else:
             guess = self.rng.choice([None] + [k for k in CHEST_TRAPS if k != armed])
         self.here.inspected[c.id] = guess
-        text = f"{who.name} thinks: " + (f"a {CHEST_TRAPS[guess][0]}." if guess else "no trap.")
+        text = f"{who.name} thinks: " + (f"{a(CHEST_TRAPS[guess][0])}." if guess else "no trap.")
         return [Note("inspected", text + (" The chest is locked." if c.locked and c.id not in self.here.open_locks else ""),
                      {"guess": guess, "who": who.name, "locked": c.locked and c.id not in self.here.open_locks})]
 
@@ -1041,7 +1093,7 @@ class Delve:
         trap = c.trap if c.id not in self.here.safe_chests else None
         self.here.divined.add(c.id)
         self.here.inspected[c.id] = trap
-        return [Note("inspected", f"The spell shows a {CHEST_TRAPS[trap][0]}." if trap else "The spell shows no trap.",
+        return [Note("inspected", f"The spell shows {a(CHEST_TRAPS[trap][0])}." if trap else "The spell shows no trap.",
                      {"guess": trap, "who": who.name, "certain": True,
                       "locked": c.locked and c.id not in self.here.open_locks})]
 
@@ -1055,7 +1107,7 @@ class Delve:
         for p in self._near(lambda p: p in f.traps and p not in st.known_traps and p not in st.spent_traps, 3 + 2 * power):
             st.known_traps.add(p)
             st.seen.add(p)
-            notes.append(Note("trap_found", f"{who.name} senses a {FLOOR_TRAPS[f.traps[p].kind][0]}.",
+            notes.append(Note("trap_found", f"{who.name} senses {a(FLOOR_TRAPS[f.traps[p].kind][0])}.",
                               {"at": p, "trap": f.traps[p].kind}))
         return notes or [Note("nothing", "Nothing is hidden near by.")]
 
@@ -1074,7 +1126,15 @@ class Delve:
         if fo is None:
             return [Note("nothing", "There is no fountain here.")]
         notes = []
-        for m in ([who] if who is not None else self.alive):
+        thirsty = [who] if who is not None else self.alive
+        if fo.id in st.tasted and fo.kind in ("healing", "mana") and st.sips.get(fo.id, 0) < fo.sips:
+            # the water is known: no sip is wasted on those who lack nothing
+            thirsty = [m for m in thirsty if (m.hp < m.max_hp if fo.kind == "healing" else any(now < top for now, top in m.sp.values()))]
+            if not thirsty:
+                name = who.name if who is not None else "nobody"
+                return [Note("nothing", f"This water closes wounds, but {name} {'is not' if who is not None else 'is'} hurt." if fo.kind == "healing" else
+                             f"This water restores spell points, but {name} {'does not need' if who is not None else 'needs'} any.")]
+        for m in thirsty:
             if st.sips.get(fo.id, 0) >= fo.sips:
                 notes.append(Note("dry", "The fountain has run dry."))
                 break
@@ -1082,10 +1142,10 @@ class Delve:
             tier = self.floor.tier
             if fo.kind == "healing":
                 n = m.heal(m.max_hp)
-                text = f"{m.name} drinks and regains {n} hit points."
+                text = f"{m.name} drinks and regains {count(n, 'hit point')}." if n else f"{m.name} drinks. It is good for wounds, but {m.name} has none."
             elif fo.kind == "mana":
                 n = m.restore_spell_points(10 ** 6)
-                text = f"{m.name} drinks and regains {n} spell points."
+                text = f"{m.name} drinks and regains {count(n, 'spell point')}." if n else f"{m.name} drinks. It clears the mind, but {m.name} lacks no spell points."
             elif fo.kind == "vigor":
                 m.restore_stamina(m.max_stamina)
                 for c in (R.WEAKENED, R.SLOWED, R.AFRAID, R.NAUSEATED):
@@ -1151,7 +1211,7 @@ class Delve:
         for a while (``_refill``). What was found and opened stays so.
 
         ``depth`` puts the party on the first stair of a floor instead and leaves the monsters as they are."""
-        self.over = None
+        self.over = self.hunt = None
         self.closed = 0 if depth else self.beaten
         done = self.closed == self.dungeon.depth
         self.depth = depth or min(self.closed + 1, self.dungeon.depth)
@@ -1212,6 +1272,8 @@ class Delve:
             return b
         if self.clock is None:
             return [Note("nothing", "Without a clock nobody knows how long to sleep.")]
+        if self.hunt is not None and self.hunt["lead"] <= HUNT_LOST:
+            return self._catch_up(camping=True)
         f = self.floor
         room = f.room_of(*self.pos)
         quiet = room is not None and (room.id in self.here.cleared or room.id not in f.packs)
@@ -1227,7 +1289,7 @@ class Delve:
     def to_dict(self) -> dict:
         return {"contents": CONTENTS, "site_id": self.dungeon.site_id, "seed": self.dungeon.seed, "depth": self.depth, "pos": list(self.pos),
                 "prev": list(self.prev), "over": self.over, "steps": self.steps, "floating": self.floating,
-                "passages": dict(self.passages), "closed": self.closed,
+                "passages": dict(self.passages), "closed": self.closed, "hunt": self.hunt,
                 "floors": {str(d): s.to_dict() for d, s in self.state.items()}}
 
     def load(self, data: dict) -> "Delve":
@@ -1235,6 +1297,7 @@ class Delve:
         self.pos, self.prev = tuple(data["pos"]), tuple(data["prev"])
         self.over, self.steps = data["over"], data["steps"]
         self.floating = data.get("floating", 0)
+        self.hunt = data.get("hunt")
         self.state = {int(d): _FloorState.from_dict(s) for d, s in data["floors"].items()}
         if data.get("contents", 1) < 3:
             self._rearrange()

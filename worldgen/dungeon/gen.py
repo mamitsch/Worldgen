@@ -24,7 +24,7 @@ from collections import deque
 from dataclasses import asdict, dataclass, field
 
 from ..core import mix, py_rng
-from ..play.rest import _plural
+from ..words import plural as _plural
 from .themes import QUEEN, THEMES, TITAN, WARLORD, theme_of
 
 WALL, FLOOR, DOOR, LOCKED, SECRET = "#", ".", "+", "L", "S"
@@ -741,12 +741,11 @@ def _dry(world, gx: int, gy: int) -> bool:
 
 
 def entrance_of(world, site) -> tuple[int, int]:
-    """Voxel column of the stair down: in the middle of a ruin or lair, on open ground beside a living place's
-    buildings. Always on dry land where there is any near by."""
+    """Voxel column of the stair down: in the middle of a ruin or lair, but always on open ground beside the
+    buildings, fallen ones included. Always on dry land where there is any near by."""
     if site.id not in world._entrances:
         cx, cy = _centre(world, site)
-        living = site.ruined is None and site.kind not in ("precursor_vault", "lair")
-        blocks = [s for s in world.structures(site.id) if s.level == 0 and s.kind != "yard"] if living else []
+        blocks = [s for s in world.structures(site.id) if s.level == 0 and s.kind != "yard"] if site.kind != "lair" else []
         found = (cx, cy)
         for r in range(0, ENTRANCE_SEARCH, 3):
             ring = [(0, 0)] if r == 0 else [(r, 0), (0, r), (-r, 0), (0, -r), (r, r), (-r, r), (-r, -r), (r, -r)]
