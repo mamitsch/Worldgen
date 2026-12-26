@@ -185,6 +185,11 @@ bleibt am Körper. Auch die Rucksäcke der Gefallenen lassen sich leeren. Alles 
 die Regel ist `rpg.hand_over`. Beim Schmieden und Ledern fragt die Werkbank, für wen das Stück ist (`Game.craft_for`), und
 vor dem Ersetzen einer Rune wird gewarnt.
 
+**Hinweise vor dem Rasten.** Ist jemand verletzt und zugleich vergiftet oder krank, nennen Lager und Gasthaus das vorher
+(`play.ailing`). Wer im Gasthaus mitten in der Nacht aufwachen würde, kann bis zum Morgen bleiben (`Inn.stay(...,
+until_morning=True)`). Zauber (`C`) und Tränke (`U`) gehen auch im Stadtbildschirm. Höfe und Bergwerke betritt eine
+Reisegruppe neben den Gebäuden; `Town` nennt dort den Ort mit Abstand und Richtung.
+
 **Gegenstände, Munition, Beute.** Das Inventar zeigt Stapel mit Stückzahl (Pfeile, Wurfwaffen, Tränke), `E` für
 Getragenes und `L` für die geladene Munition; magische Stücke sind blau, verfluchte rosa. `Use` (Taste `U`)
 legt an oder ab, lädt die gewählte Munition oder benutzt Tränke, Schriftrollen und Stäbe (`rpg.use_item`).
@@ -460,7 +465,8 @@ book.to_dict(); book.load(data, party)      # Spielstand
 from worldgen.play import Journey, TravelError, plan_route
 
 route = plan_route(world, here, goal)       # Weltkacheln; TravelError mit lesbarem Text, wenn kein Landweg hinführt
-route.text, route.hours, route.nights       # "31 hours on foot, 3 nights in camp"
+route.text, route.hours, route.nights       # "31 hours on foot, 2 nights in camp", Aufbruch am Morgen
+route.describe(clock), route.supplies(party, clock)          # dasselbe für einen Aufbruch jetzt
 journey = Journey(world, party, clock, route, frontier)       # die verlassenen Zellen schlafen ein
 stop = journey.go()                         # läuft bis zum nächsten Halt: "encounter" oder "arrived"
 while stop.kind == "encounter":             # stop.creatures, stop.at_night, stop.log

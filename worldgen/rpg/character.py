@@ -11,6 +11,7 @@ import random
 from dataclasses import dataclass, field
 
 from ..core import py_rng
+from ..words import a as an
 from . import bags
 from . import rules as R
 from .actor import Actor, AttackProfile
@@ -473,7 +474,7 @@ class Character(Actor):
     def train(self, skill: str, points: int = 1) -> int:
         """Study: spend level-up points on a skill, up to the cap of its tier. Returns the points spent."""
         if not self.may_learn(skill):
-            raise ValueError(f"a {self.cls.name} of level {self.level} cannot study {SKILL_BY_KEY[skill].name}")
+            raise ValueError(f"{an(self.cls.name)} of level {self.level} cannot study {SKILL_BY_KEY[skill].name}")
         if not SKILL_BY_KEY[skill].by_study:
             raise ValueError(f"{SKILL_BY_KEY[skill].name} grows by use, not by study")
         each = self.rules.study_per_point
@@ -504,7 +505,7 @@ class Character(Actor):
         if t is None:
             return "the highest tier is open"
         if not self.may_learn(skill):
-            return f"a {self.cls.name} cannot learn it"
+            return f"{an(self.cls.name)} cannot learn it"
         if t.insight and not self.on_path(skill):
             return "not on this path"
         if self.skill(skill) < self.skill_ceiling(skill):
@@ -889,7 +890,7 @@ class Character(Actor):
         if it.slot is None:
             raise ValueError(f"{it.name} cannot be worn or wielded")
         if not self.can_use(it):
-            raise ValueError(f"a {self.profile.name[:-1] if self.profile.name.endswith('s') else self.profile.name} "
+            raise ValueError(f"{an(self.profile.name[:-1] if self.profile.name.endswith('s') else self.profile.name)} "
                              f"{self.cls.name} cannot use {it.name}")
         if it.stackable and self.ammo.get(it.key, 0) <= 0:
             raise ValueError(f"{self.name} carries no {it.name}")
@@ -1103,7 +1104,7 @@ def create_character(name: str, race: str, cls: str, sex: str = "female", seed=N
     c = character_class(cls)
     prof = race_profile(race)
     if c.sex and rules.valkyrie_female_only and sex != c.sex:
-        raise ValueError(f"only {c.sex} characters can become a {c.name}")
+        raise ValueError(f"only {c.sex} characters can become {an(c.name)}")
     need = points_needed(race, cls, sex, rules)
     if bonus is None:
         bonus = roll_bonus_points(rng)
@@ -1113,7 +1114,7 @@ def create_character(name: str, race: str, cls: str, sex: str = "female", seed=N
             tries += 1
         bonus = max(bonus, need)
     elif bonus < need:
-        raise ValueError(f"a {prof.name} needs {need} bonus points to become a {c.name}, only {bonus} given")
+        raise ValueError(f"{an(prof.name)} needs {need} bonus points to become {an(c.name)}, only {bonus} given")
     ch = Character(name, race, cls, sex, rules)
     ch.bonus_points = bonus
     ch.attributes["kar"] = rng.randint(3, 15)

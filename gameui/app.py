@@ -12,6 +12,7 @@ from .iso import IsoMap
 from .mapview import TIER_COLOUR, BattleView, DelveView, LocalMap, WorldMap, creature_colour
 from worldgen import generate_world, rpg
 from worldgen.stages.danger import LEVELS
+from worldgen.words import count
 
 from .creation import ALLOCATABLE, PARTY_SIZE
 from .party import ATTRIBUTE_NAMES, ATTRIBUTES, EQUIP_SLOTS, GROUPS, REALMS, SKILL_CATEGORIES, group_of
@@ -1047,10 +1048,10 @@ class App:
         if near is not None:
             site, dx, dy = near
             steps = max(abs(dx), abs(dy))
-            rows += (("Dungeon", f"below {site.name}, " + (f"{steps} steps {direction(dx, dy)}" if steps else "right here")),)
+            rows += (("Dungeon", f"below {site.name}, " + (f"{count(steps, 'step')} {direction(dx, dy)}" if steps else "right here")),)
         hum = g.stones.sense(g.x, g.y) if g.delve is None and g.journey is None else None
         if hum is not None:
-            rows += (("Hum", f"a waystone, {hum[1]} steps {direction(*hum[2:])}"),)
+            rows += (("Hum", f"a waystone, {count(hum[1], 'step')} {direction(*hum[2:])}"),)
         for label, value in rows:
             self.text(label, (r.x, y), "body", DIM)
             self.text(value, (r.x + 110, y), "body", TEXT, max_width=r.w - 110)
@@ -1094,7 +1095,7 @@ class App:
             state = f"ruined in {s.ruined}" if s.ruined is not None else f"founded {s.founded}"
             self.text(s.name, (r.x, y), "body", TEXT, max_width=r.w - 260)
             self.text(f"{nice(s.kind)}, {state}", (r.right - 250, y), "body", DIM, max_width=170)
-            self.text(f"{dist(s):.0f} tiles", (r.right, y), "body", TEXT, "right")
+            self.text(count(round(dist(s)), "tile"), (r.right, y), "body", TEXT, "right")
             y += 20
 
     def tab_quests(self, r: pygame.Rect) -> None:
@@ -1190,7 +1191,7 @@ class App:
             if g.town_shop() is not None and g.has_trophies:
                 self.button(pygame.Rect(inner.x + 188, inner.y + 36, 180, 48), "Sell all trophies", lambda _pos: g.sell_trophies(),
                             hint="whole party")
-            self.text("Click a row to choose it. 1 to 6 picks who buys; the others chip in if needed.", (inner.x, inner.y + 96),
+            self.text("Click a row to choose it. 1 to 6 picks who buys; the others chip in if needed. C casts, U uses what is picked on the right.", (inner.x, inner.y + 96),
                       "small", DIM, max_width=inner.w)
             self.text(f"Supplies for camping: {g.supplies_text()}.", (inner.x, inner.y + 116), "body", TEXT, max_width=inner.w)
             return
@@ -1275,8 +1276,29 @@ class App:
                       (x0, y), "small", DIM, max_width=inner.right - x0)
 
     def run_action(self, action: Action) -> None:
-        action.run(self.game)
         self.log_scroll = 0
+        sick = self.game.ailments() if action.id in ("rest", "camp") and not self.game.busy else []
+        if sick:
+            self.ask("Camp all the same?", " ".join(sick), [("Camp", pygame.K_RETURN, lambda: action.run(self.game)),
+                                                            ("Not now", pygame.K_ESCAPE, None)])
+        else:
+            action.run(self.game)
+
+    def ask_stay(self, room: str) -> None:
+        """Take a room. Who comes early may sleep on until morning, and who will not heal hears of it first."""
+        g = self.game
+        hour, sick = g.wakes_in_the_dark(), g.ailments(room)
+        if g.town.inn.price(room, g.rpg) > g.party_gold() or hour is None and not sick:
+            g.stay(room)
+            return
+        words = " ".join(sick)
+        leave = ("Not now", pygame.K_ESCAPE, None)
+        if hour is None:
+            self.ask("Take the room all the same?", words, [("Take it", pygame.K_RETURN, lambda: g.stay(room)), leave])
+        else:
+            self.ask("How long?", f"Eight hours of sleep end at {hour:02d}:{g.clock.minute:02d}. {words}",
+                     [("Until morning", pygame.K_RETURN, lambda: g.stay(room, True)),
+                      ("Eight hours", pygame.K_e, lambda: g.stay(room)), leave])
 
     # ------------------------------------------------------------ input ----
     def click(self, pos) -> None:
@@ -1366,6 +1388,9 @@ class App:
                     self.select_character(event.key - pygame.K_1)
                 elif event.key == pygame.K_TAB:
                     self.tab = (self.tab + 1) % len(TABS)
+                elif event.key in (pygame.K_c, pygame.K_u):
+                    (g.cast if event.key == pygame.K_c else g.use)()
+                    self.log_scroll = 0
             elif g.creation is not None:
                 self.creation_key(event)
             elif g.choosing:
@@ -1549,7 +1574,7 @@ class App:
             yy = y + 28
             for room in town.inn.listing(g.rpg):
                 row = pygame.Rect(x2, yy, w2, 62)
-                self.list_row(row, False, lambda _pos, key=room["key"]: g.stay(key))
+                self.list_row(row, False, lambda _pos, key=room["key"]: self.ask_stay(key))
                 self.text(room["name"], (row.x + 6, row.y + 3), "bold", TEXT if room["affordable"] else DIM)
                 self.text(f"{room['price']} gold" if room["price"] else "free", (row.right - 6, row.y + 3), "body",
                           ACCENT if room["affordable"] else (150, 70, 60), "right")
@@ -1729,7 +1754,7 @@ class App:
             self.text(d["name"], (row.x + 6, row.y + 3), "bold", TEXT if d["affordable"] else DIM, max_width=r.w - 110)
             self.text(f"{d['toll']} gold", (row.right - 6, row.y + 3), "body", ACCENT if d["affordable"] else (150, 70, 60), "right")
             what = f"dungeon in danger zone {d['danger']}" if d["danger"] else g.biome_name(d["tile"]) if d["wild"] else g.world.sites[int(d["id"][1:])].kind
-            self.text(f"{nice(what)}, {d['distance']:.0f} tiles away" + ("" if d["known"] else ", known in this city only, double toll"),
+            self.text(f"{nice(what)}, {count(round(d['distance']), 'tile')} away" + ("" if d["known"] else ", known in this city only, double toll"),
                       (row.x + 6, row.y + 22), "small", DIM, max_width=r.w - 12)
             y += 44
         more = len(rows) - fit

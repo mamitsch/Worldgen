@@ -34,6 +34,7 @@ from dataclasses import asdict, dataclass
 from ..core import mix, py_rng, wrap_delta
 from ..stages.danger import level_of
 from ..stages.strongholds import strongholds
+from ..words import count
 from .clock import MINUTES_PER_DAY, MINUTES_PER_HOUR, GameClock
 from .shops import ShopError
 
@@ -89,7 +90,7 @@ class Hold:
 
 def _span(minutes: int) -> str:
     hours = max(1, math.ceil(minutes / MINUTES_PER_HOUR))
-    return f"{hours} hour{'s' if hours != 1 else ''}" if hours < 48 else f"{round(hours / 24)} days"
+    return count(hours, "hour") if hours < 48 else count(round(hours / 24), "day")
 
 
 class Strongholds:
@@ -121,7 +122,7 @@ class Strongholds:
             if s.id not in self.holds:
                 rng = py_rng(self.world.config.seed, "stronghold", s.id)
                 self.holds[s.id] = Hold(s.id, float(rng.randint(*self.rules.first)), seen=self.clock.minutes)
-                where = "here" if (s.x, s.y) == tile else f"{max(1, round(self._gap(s, tile)))} tiles away"
+                where = "here" if (s.x, s.y) == tile else count(max(1, round(self._gap(s, tile))), "tile") + " away"
                 self._tell(f"The stronghold {s.name} stands {where}: beds, traders and healers, and walls that need defenders.")
             else:
                 self._herald(self.holds[s.id])
