@@ -56,6 +56,14 @@ def test_clock_counts_days_hours_and_phases():
     assert GameClock.from_dict(c.to_dict()).minutes == c.minutes
 
 
+def test_three_nights_of_a_month_have_no_moon():
+    dark = [n for n in range(56) if GameClock(minutes=(n * 24 + 23) * 60).is_moonless]
+    assert dark == [13, 14, 15, 41, 42, 43]
+    evening, small_hours = GameClock(minutes=(13 * 24 + 23) * 60), GameClock(minutes=(16 * 24 + 3) * 60)       # one night, two dates
+    assert evening.darkness == small_hours.darkness == 2 and evening.light == small_hours.light == 0.05
+    assert GameClock(minutes=(14 * 24 + 12) * 60).darkness == 0 and GameClock(minutes=23 * 60).darkness == 1
+
+
 def test_clock_tells_its_listeners():
     c, seen = GameClock(), []
     fn = c.subscribe(lambda clock, minutes: seen.append((clock.hour, minutes)))

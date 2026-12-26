@@ -15,7 +15,7 @@ from worldgen.data.aspects import BY_ASPECT
 from worldgen.data.lore import about, called
 from worldgen.stages import danger
 from worldgen.stages.biomes import Biome
-from worldgen.words import a, count
+from worldgen.words import a, count, listing
 
 from . import combat
 from worldgen import rpg
@@ -863,7 +863,7 @@ class Game:
     def fight(self, foes: list, intro: str = "An encounter!", surprised: bool = False) -> None:
         self.encounters += 1
         self.battle = combat.Battle(self.rpg, foes, seed=hash((self.cfg.seed, self.x, self.y, self.encounters)) & 0x7FFFFFFF,
-                                    dark=self.clock.is_dark, surprised=surprised)
+                                    dark=self.clock.darkness, surprised=surprised)
         self.say(f"{intro} " + ", ".join(g.name for g in self.battle.groups) + ".")
         self.battle_events(self.battle.opening())
 
@@ -1127,7 +1127,27 @@ class Game:
 
 
     def clock_label(self) -> str:
-        return f"{self.clock.label()}, {self.clock.phase}"
+        return f"{self.clock.label()}, {'moonless night' if self.clock.is_moonless and self.clock.is_night else self.clock.phase}"
+
+    @property
+    def light_hint(self) -> str:
+        return "0 · lit" if self.rpg.lit else "0 · out"
+
+    def toggle_light(self) -> None:
+        """Put the torches out or light them again."""
+        party = self.rpg
+        party.lit = not party.lit
+        dark = 2 if self.delve is not None else 1
+        if party.lit:
+            self.say("The party lights its torches. Everybody sees, and is seen.")
+        elif party.sees_in(dark):
+            self.say("The party puts out its torches. Everybody sees well enough, and foes may be taken unawares.")
+        else:
+            blind = [m.name for m in party.members if m.alive and rpg.BLINDNESS[m.sight][dark]]
+            self.say(f"The party puts out its torches. {listing(blind)} can hardly see.")
+        if self.delve is not None:
+            self.delve.look()
+        self.refresh()
 
     def say(self, text: str) -> None:
         self.log.append(text)
@@ -1581,7 +1601,7 @@ class Game:
             return
         self.encounters += 1
         seed = hash((self.cfg.seed, self.x, self.y, self.encounters)) & 0x7FFFFFFF
-        self.battle = combat.Battle.of(self.rpg, self.quests.encounter(q, self.rpg, seed, self.clock.is_dark), indoors=False)
+        self.battle = combat.Battle.of(self.rpg, self.quests.encounter(q, self.rpg, seed, self.clock.darkness), indoors=False)
         self.battle.quest = q
         self.say(f"{q.name} comes out of its den!" if q.kind == HUNT else f"{q.name} is there, and something has cornered it!")
         self.battle_events(self.battle.opening())
@@ -2082,7 +2102,7 @@ def delve_actions(game: Game) -> list[Action]:
     if game.on_ground():
         out.append(Action("take", "Pick up", ",", Game.pick_up))
     return out + [Action("cast", "Cast", "c", Game.cast), Action("use", "Use", "u", Game.use),
-                  Action("level", "Level", "v", Game.open_levelup)]
+                  Action("level", "Level", "v", Game.open_levelup), Action("light", "Light", "0", Game.toggle_light, game.light_hint)]
 
 
 def default_actions() -> list[Action]:
@@ -2094,5 +2114,5 @@ def default_actions() -> list[Action]:
             A("use", "Use", "u", Game.use), A("wait", "Wait", ".", Game.wait),
             A("map", "World", "m", Game.toggle_map), A("travel", "Travel", "t", Game.travel),
             A("enter", "Enter", "e", Game.step_up),
-            A("level", "Level", "v", Game.open_levelup), A("town", "Town", "n", Game.open_town), A("craft", "Craft", "h", Game.open_workshop),
+            A("level", "Level", "v", Game.open_levelup), A("town", "Town", "n", Game.open_town), A("craft", "Craft", "h", Game.open_workshop), A("light", "Light", "0", Game.toggle_light),
             A("take", "Pick up", ",", Game.pick_up)]

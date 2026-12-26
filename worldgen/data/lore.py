@@ -6,7 +6,7 @@ pictures and the tables of behaviour go by them; whatever a player reads goes th
 
     called("orc")        # "horned yaoguai"
     about("orc")         # "a squat brute with one horn and an iron club"
-    folk("dane")         # "huli", for one member of a people
+    folk("dane")         # "fox yao", for one member of a people
 
 The monsters are those of Chinese myth and of xianxia, none of them purely Japanese. The names come from old folklore only: none from living novels or games, no real people as a monster, and nobody
 who is worshipped today as a foe.
@@ -157,20 +157,24 @@ PEOPLES: dict[str, tuple[str, str]] = {
     "hobbit": ("tanuki", "Raccoon dogs in human shape: farmers and traders who enjoy a full table."),
     "faerie": ("flower spirit", "Tiny winged spirits of old blossoms, frail and strong in magic."),
     "lizardman": ("kappa", "River folk with a shell and a dish of water on the head; no one wrestles better."),
-    "dracon": ("longren", "Descendants of the Dragon Kings, who still breathe what burns."),
-    "felpurr": ("nekomata", "Cat people with a forked tail, quick and awake at night."),
-    "rawulf": ("okami", "Wolf people, messengers of the mountains, healers and hunters."),
+    "dracon": ("dragon yao", "The court of the dragons, descendants of the Dragon Kings."),
+    "felpurr": ("tiger yao", "The court of the tigers, quick, proud and awake at night."),
+    "rawulf": ("wolf yao", "The court of the wolves, who hunt and live as one pack."),
     "mook": ("bai ze", "Great shaggy beasts who know every spirit by its name."),
     "trang": ("tsuchigumo", "Earth spiders under a queen, with four arms and a head for trade."),
     "umpani": ("niumo", "Ox demons in drilled regiments, who trust in armour and powder."),
     "rattkin": ("nezumi", "Rat people of the back alleys; whatever is missing, they can get it."),
     "munk": ("tengu", "Winged ascetics of the high temples."),
     "gorn": ("yaksha", "Fierce guardians of the forests, sworn to a king."),
-    "dane": ("huli", "Fox people with up to nine tails, keepers of secrets and strong magic."),
-    "helazoid": ("yumin", "Feathered people of the high peaks, who fight with sky lances."),
+    "dane": ("fox yao", "The court of the foxes, with up to nine tails, keepers of secrets and strong magic."),
+    "helazoid": ("peng yao", "The court of the great birds on the high peaks, who fight with sky lances."),
     "trynnie": ("kodama", "Small tree spirits of the deep forest, shy and quick."),
     "rapax": ("oni", "Horned lords of fire and iron, at war with everyone."),
 }
+
+
+# what characters of saved games from before the bloodlines call themselves
+OLDER_FOLK = {"dracon": "longren", "felpurr": "nekomata", "rawulf": "okami", "dane": "huli", "helazoid": "yumin"}
 
 
 def called(species: str, aspect: str = "") -> str:

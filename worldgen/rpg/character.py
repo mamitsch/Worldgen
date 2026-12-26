@@ -1415,9 +1415,14 @@ class Party:
     def __init__(self, members: list[Character] | None = None, rules: Rules = DEFAULT_RULES):
         self.rules = rules
         self.members: list[Character] = []
+        self.lit = True                             # torches or a lantern light the way; put out, the sight of each counts
         self.made: dict[str, list[float]] = {}      # item key -> what each piece the party made itself is worth to a shop
         for m in members or []:
             self.add(m)
+
+    def sees_in(self, dark: int) -> bool:
+        """Do all who are up see without a light in this darkness (1 moonlight, 2 total)?"""
+        return all(not lineage.BLINDNESS[m.sight][dark] for m in self.members if m.alive)
 
     def pieces(self, key: str) -> int:
         """How many of an item the party has, worn ones included."""

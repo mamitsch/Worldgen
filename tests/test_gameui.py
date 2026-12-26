@@ -776,8 +776,10 @@ def test_walking_into_a_new_cell_calculates_it(game):
     home = game.cell_of(game.x, game.y)
     assert game.cell_levels[home] == game.cfg.start_level
     game.grace = 10 ** 6
-    step = next(d for d in ((1, 0), (-1, 0), (0, 1), (0, -1))
-                if all(game.walkable(game.x + d[0] * k, game.y + d[1] * k) for k in range(1, side)))
+    x0, y0 = game.x, game.y                               # a straight way out of the cell, from the start or a little beside it
+    step, game.x, game.y = next(
+        (d, x, y) for x in range(x0, x0 + 60, 6) for y in range(y0, y0 + 60, 6) for d in ((1, 0), (-1, 0), (0, 1), (0, -1))
+        if game.cell_of(x, y) == home and all(game.walkable(x + d[0] * k, y + d[1] * k) for k in range(side)))
     for _ in range(side):
         game.grace = 10 ** 6
         if game.cell_of(game.x, game.y) != home or game.busy:
@@ -1845,7 +1847,7 @@ def test_town_walls_block_and_gates_let_through():
 
 
 def test_ruined_walls_and_houses_do_not_block():
-    world = generate_world(WorldConfig.preset("smaller", seed=3))
+    world = generate_world(WorldConfig.preset("smaller", seed=3, courts=False))       # with a ruin that had walls
     ruin = next(s for s in world.sites if s.ruined is not None and any(st.kind == "wall" for st in world.structures(s.id)))
     game = Game(world)
     assert not any(game.walled(st.x, st.y) for st in world.structures(ruin.id) if st.kind == "wall")
@@ -1983,3 +1985,18 @@ def test_the_world_map_can_be_enlarged_and_moved_around_the_planet(game):
     app.draw()
     assert m._tile == whole
     game.mode = "local"
+
+
+def test_torches_can_be_put_out_and_stay_out_in_a_save(game):
+    from gameui import save
+    from gameui.game import default_actions
+    toggle = next(a for a in default_actions() if a.id == "light")
+    assert game.rpg.lit and game.light_hint == "0 · lit"
+    toggle.run(game)
+    assert not game.rpg.lit and "puts out its torches" in game.log[-1]
+    data = save.to_dict(game)
+    assert not save.restore(data, game.world).rpg.lit
+    del data["lit"]
+    assert save.restore(data, game.world).rpg.lit                 # older saves know of no torches
+    toggle.run(game)
+    assert game.rpg.lit and game.rpg.sees_in(1) == all(m.sight != "day" for m in game.rpg.members)

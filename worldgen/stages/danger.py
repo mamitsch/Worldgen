@@ -262,6 +262,9 @@ def _lay_out(world: World, wildness: np.ndarray, rules: DangerRules, tame: int, 
             if doomed:
                 height = np.where(free, np.minimum(tier, np.floor(bare + 0.25)), 0)
                 top = int(height.max())
+                if top < tier and cfg.courts:             # an inn at every corner: a small, steep zone, its rim still under the lid
+                    height = np.where(free, np.minimum(tier, np.floor(bare + 2.25)), 0)
+                    top = int(height.max())
             if top < 3:
                 break
             y, x = np.unravel_index(int(np.where(height == top, lust - fame * (top >= rules.great) + 0.35 * rng.random((H, W)), -9.0).argmax()), (H, W))
@@ -353,8 +356,9 @@ def _faults(world: World) -> dict:
     if tiles[8] + tiles[9] > 0.08 * area:
         out["wild"] = "too much land of the highest tiers"
     tops = sorted(h[2] for h in world.hearts)
-    if area >= rules.summit_area and (not tops or tops[-1] < rules.summit):
-        out["low"] = f"no heart of tier {rules.summit} or more"
+    summit = TIERS if world.config.courts else rules.summit      # goblin and kobold realms crowd the land: ask again for the highest
+    if area >= rules.summit_area and (not tops or tops[-1] < summit):
+        out["low"] = f"no heart of tier {summit} or more"
     level = LEVELS[1] + FLOORS_PER_TIER                   # what the catacombs of the starts and their surroundings teach
     for t in tops:
         if level_of(t) > level + 1:

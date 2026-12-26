@@ -22,6 +22,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 DAY, NIGHT, DARK = "day", "night", "dark"       # sight: by daylight, by moonlight too, in total darkness too
+# percent to hit that the dark costs without a light: by moonlight, in total darkness
+BLINDNESS = {DAY: (0, 10, 25), NIGHT: (0, 0, 25), DARK: (0, 0, 0)}
 ASLEEP, AWAKENED, PURE, ANCESTRAL = range(4)
 STAGE_NAMES = ("asleep", "awakened", "pure", "ancestral")
 
@@ -128,8 +130,8 @@ BLOODLINES: tuple[Blood, ...] = (
 )
 ANCESTRIES: tuple[Blood, ...] = (
     Blood("stone", "Stone", ("metal", "earth"), "stone",
-          ("once a fight, when badly hurt, turns to stone: half damage for two rounds", "turns to stone for three rounds when badly hurt",
-           "turns to stone for four rounds when badly hurt"),
+          ("badly hurt, once a fight: two rounds of stone, half harm", "stone for three rounds",
+           "stone for four rounds"),
           sight=DARK, mods=({"physical": 10, "poison": 50}, {"physical": 14, "poison": 75}, {"physical": 18, "poison": 100}),
           asleep={"physical": 5, "poison": 25}),
     Blood("forest", "Forest", ("wind", "water"), "sap",
@@ -188,7 +190,7 @@ def blood_attributes(race: str, blood: str | None) -> dict[str, int]:
 
 def stage_words(blood: Blood, stage: int) -> str:
     """What a blood gives at a stage, the gift first. Stage 0: what a half has while it sleeps."""
-    words = {"health": "no disease", "physical": "blows {} % weaker", "poison": "poison ends {} % sooner",
+    words = {"health": "no disease", "physical": "blows {} % weaker", "poison": "poison {} % shorter",
              "resist_all": "resistance to all magic {:+d} %"}
     mods = blood.mods[stage - 1] if stage else blood.asleep
     out = [blood.texts[stage - 1]] if stage else []

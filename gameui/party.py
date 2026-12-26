@@ -8,7 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from worldgen import rpg
-from worldgen.data.lore import folk
+from worldgen.data.lore import OLDER_FOLK, folk
 from worldgen.rpg import bags
 
 ATTRIBUTE_NAMES = {"str": "Strength", "int": "Intelligence", "pie": "Piety", "vit": "Vitality", "dex": "Dexterity",
@@ -181,7 +181,7 @@ def view(ch: "rpg.Character", extra: list[Item] | None = None, party=None) -> Ch
     h = s["higher_dao"]
     ammo = "" if not shot else f"{shot['name']} x{shot['count']}" if shot["name"] else "no ammunition"
     out = Character(
-        s["name"], folk(s["race"]).title(), s["class_name"], s["level"], s["hp"], s["hp_max"], s["stamina"],
+        s["name"], OLDER_FOLK.get(s["race"], folk(s["race"])).title(), s["class_name"], s["level"], s["hp"], s["hp_max"], s["stamina"],
         s["stamina_max"], s["xp"], s["xp_next"], s["armor_class"], s["gold"], s["load"], s["carrying_capacity"],
         {ATTRIBUTE_NAMES[k]: v for k, v in s["attributes"].items()},
         {k.capitalize(): list(v) for k, v in s["spell_points"].items()},

@@ -49,7 +49,8 @@ import numpy as np
 
 from .core import py_rng
 from .data import fauna
-from .data.lore import called
+from .data.lore import called, folk
+from .data.races import COURTS
 from .data.reagents import BY_KEY as MATERIAL
 from .dungeon.delve import monster_template, pack_scale, party_level
 from .dungeon.gen import BOSS_EVERY, BOSS_READY, dungeon_sites, site_floors, unique_name
@@ -215,12 +216,22 @@ class QuestBook:
             n = int(mean) + (rng.random() < mean % 1)
             b.notices = self._write(site, party, rng, rng.sample(PEOPLE_KINDS, len(PEOPLE_KINDS)), n) if n else []
             language = self.world.language(site.race) if site.race else None
-            for q, folk in zip(b.notices, rng.sample(_FOLK, len(b.notices))):
-                q.person = f"{language.person(rng)[0]}, {folk}" if language is not None else folk
+            for q, who in zip(b.notices, rng.sample(_FOLK, len(b.notices))):
+                q.person = f"{language.person(rng)[0]}, {who}" if language is not None else who
+                half = self._half_blood(site)
+                if half and q.id % 3 == 0:                        # no draw: the quests stay the same
+                    q.person += f", half {half}"
                 if q.kind == HUNT:
                     q.text += " " + rng.choice(("It killed my brother.", "It took my child's father. I want to hear that it is dead.",
                                                 "The watch does nothing. I pay out of my own pocket."))
         return b.notices
+
+    def _half_blood(self, site) -> str:
+        """The other parent of the half peoples in a town where humans live beside dwarves, elves or Yao, else ""."""
+        if not self.cfg.courts or not site.residents.get("human"):
+            return ""
+        others = {r: n for r, n in site.residents.items() if n and r in ("dwarf", "elf", *COURTS)}
+        return folk(max(others, key=lambda r: (others[r], r))) if others else ""
 
     def _board_kinds(self, rng) -> list[str]:
         first = rng.choice((HUNT, CULL))                          # something to fight close by comes first

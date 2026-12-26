@@ -77,6 +77,10 @@ Zauber, Pillen und Talismane, Geisteradern statt Ley-Linien, Array-Steine (`ways
   Resistenzen, Schwächen (im Kampf angezeigt), Zustände, Atem und mehr Erfahrung. Bosse und Tiere haben keinen, wessen Name schon ein Element nennt auch nicht.
 - **Völker, die es nicht mehr gibt.** `races.RETIRED` (T'Rang, Umpani, Lizardman, Munk) sind weder spielbar noch in neuen Welten.
   Alte Spielstände laden mit `WorldConfig.retired_peoples = True` und behalten ihre Reiche und Figuren.
+- **Reiche neuer Welten.** `races.REALM_FOUNDERS`: Menschen, Zwerge, Elfen, Goblins, Kobolde und fünf Höfe der Yao (`COURTS`: Drache,
+  Fuchs, Wolf, Tiger, Peng). In großen Welten gründet ein Volk auch mehrere Reiche. Halbe haben kein eigenes Reich; in Orten, in
+  denen Menschen neben Zwergen, Elfen oder Yao leben, tauchen sie unter den Leuten mit Aufträgen auf. Alte Spielstände laden mit
+  `WorldConfig.courts = False`: gleiche Orte, gleiche Geschichte, nur die Höfe heißen auch dort nach ihrem Blut.
 - **Regeln für neue Namen.** Nur alte Folklore, nichts aus heutigen Romanen oder Spielen, keine wirklichen Menschen als
   Monster, niemand als Gegner, der heute verehrt wird.
 
@@ -975,6 +979,13 @@ Ahnen: Meditation in der Halle des letzten Bosses eines Dungeons ab Monsterstufe
 hinterlassen selten Herzblut (`heart_blood_*`), das einem Menschen ab Stufe 40 eine Blutlinie gibt. Zahlen liest man mit
 `Character.body_mod(key)`, Gaben mit `Character.gift(key)`. Figuren alter Spielstände behalten Volk, Werte und Wurzeln
 (`Character.old_people`). `python tools/balance/bloods.py` vergleicht alle in Kämpfen.
+
+**Licht und Sicht.** Die Gruppe hat immer Fackeln; `Party.lit` sagt, ob sie brennen (Taste `0`). Ohne Licht zählt `Character.sight`
+(`lineage.BLINDNESS`): bei Mondlicht trifft *day* 10 % schlechter, in völliger Dunkelheit (Dungeon, drei mondlose Nächte in 28,
+`GameClock.is_moonless`) *day* und *night* 25 %, *dark* nie. Im Dungeon sieht eine Gruppe ohne Licht und ohne *dark* nur das nächste
+Feld. Dafür streifen dort weniger Monster heran (`WANDER_UNLIT`), und sehen alle genug, sind Gegner in 30 % der Kämpfe überrascht
+(15 % bei Tieren, Untoten, Drachen). Gegner, die selbst Licht tragen, heben beides auf. `Encounter(dark=)` nimmt
+`GameClock.darkness`: 0 hell, 1 Mondlicht, 2 dunkel.
 
 **Dao** (`rpg/dao.py`). Ab Stufe 4 wählt eine Figur eins von acht Elementen mit kleinem Bonus: Die starke Wurzel verdoppelt ihn, unter
 der schwachen wächst Übung nur halb so schnell. Das Element bestimmt auch, was die schwere Wunde eines Bosses

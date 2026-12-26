@@ -1,7 +1,7 @@
 """Peoples of the world: five from Dwarf Fortress, the others from the folklore of Asia.
 
 ``source`` records where a people comes from. The keys are older than the names
-("dane" are the Huli) and never change, since saved games and pictures go
+("dane" are the Fox Yao) and never change, since saved games and pictures go
 by them; the word for one member of a people is in ``lore.folk``.
 
 habitats use biome categories (see stages/biomes.py). Scores 0..1:
@@ -39,9 +39,9 @@ RACES: list[Race] = [
     _R("hobbit", "Tanuki", "Japanese folklore", ("grassland", "hills"), 0.1, 0.3, 0.3),
     _R("faerie", "Flower Spirits", "Chinese folklore (huaxian)", ("forest", "wetland"), 0.2, 1.0, 0.1),
     _R("lizardman", "Kappa", "Japanese folklore", ("wetland", "desert"), 0.7, 0.1, 0.2),
-    _R("dracon", "Longren", "Chinese myth", ("mountain", "desert"), 0.6, 0.5, 0.4),
-    _R("felpurr", "Nekomata", "Japanese folklore", ("grassland", "forest"), 0.4, 0.5, 0.3),
-    _R("rawulf", "Okami", "Japanese folklore", ("tundra", "forest", "hills"), 0.3, 0.6, 0.3),
+    _R("dracon", "Dragon Yao", "Chinese myth", ("mountain", "desert"), 0.6, 0.5, 0.4),
+    _R("felpurr", "Tiger Yao", "Chinese folklore", ("grassland", "forest"), 0.4, 0.5, 0.3),
+    _R("rawulf", "Wolf Yao", "Chinese folklore", ("tundra", "forest", "hills"), 0.3, 0.6, 0.3),
     _R("mook", "Bai Ze", "Chinese myth", ("tundra", "mountain"), 0.3, 0.7, 0.6, starfaring=True),
     # --- from folklore: orders, regiments and rings ---
     _R("trang", "Tsuchigumo", "Japanese folklore", ("wetland", "desert"), 0.7, 0.3, 1.0, starfaring=True),
@@ -49,8 +49,8 @@ RACES: list[Race] = [
     _R("rattkin", "Nezumi", "Japanese folklore", ("forest", "wetland"), 0.6, 0.3, 0.5, underground=True),
     _R("munk", "Tengu", "Japanese folklore", ("mountain", "hills"), 0.4, 0.8, 0.2),
     _R("gorn", "Yaksha", "Indian and Buddhist myth", ("forest", "hills"), 0.6, 0.3, 0.5),
-    _R("dane", "Huli", "Chinese folklore", ("hills", "grassland"), 0.5, 0.9, 0.3),
-    _R("helazoid", "Yumin", "Chinese myth", ("mountain",), 0.5, 0.6, 0.9),
+    _R("dane", "Fox Yao", "Chinese folklore", ("hills", "grassland"), 0.5, 0.9, 0.3),
+    _R("helazoid", "Peng Yao", "Chinese myth", ("mountain",), 0.5, 0.6, 0.9),
     # --- from folklore: the forest and the fire ---
     _R("trynnie", "Kodama", "Japanese folklore", ("forest",), 0.1, 0.5, 0.3),
     _R("rapax", "Oni", "Japanese folklore", ("mountain", "desert"), 1.0, 0.7, 0.5),
@@ -71,4 +71,7 @@ RACES: list[Race] = [
 # Peoples that have left the world. Worlds made before (``WorldConfig.retired_peoples``) still have them, and so do the
 # characters of saved games; nobody new can be one.
 RETIRED = frozenset({"trang", "umpani", "lizardman", "munk"})
+# Who founds realms in new worlds: the peoples of Dwarf Fortress and five courts of Yao, each of one bloodline.
+COURTS = {"dracon": "dragon", "dane": "fox", "rawulf": "wolf", "felpurr": "tiger", "helazoid": "peng"}
+REALM_FOUNDERS = ("human", "dwarf", "elf", "goblin", "kobold", *COURTS)
 RACE_BY_KEY = {r.key: r for r in RACES}

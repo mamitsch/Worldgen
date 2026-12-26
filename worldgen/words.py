@@ -32,3 +32,8 @@ def plural(name: str) -> str:
 def count(n: int, noun: str) -> str:
     """ "1 tile", "3 tiles". """
     return f"{n} {noun if n == 1 else plural(noun)}"
+
+
+def listing(names: list[str]) -> str:
+    """"Mei", "Mei and Bo", "Mei, Bo and Lan"."""
+    return " and ".join(([", ".join(names[:-1])] if names[1:] else []) + names[-1:])

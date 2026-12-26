@@ -616,7 +616,7 @@ class IsoMap:
         self._signs(canvas, scene)
         dark = int((1.0 - game.clock.light) * 170)
         if dark > 0:
-            canvas.blit(art.night(rect.size, dark, max(130, w * 6)), (0, 0))
+            canvas.blit(art.night(rect.size, dark, max(130, w * 6) if game.rpg.lit else 1), (0, 0))
             for style, right, spot, drop, at in scene["lit"]:
                 canvas.blit(self._panes(style, right, spot, drop), at)
             for colour, foot, n_ in glow:

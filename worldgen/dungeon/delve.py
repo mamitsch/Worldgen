@@ -33,7 +33,7 @@ from ..rpg import rules as R
 from ..rpg.combat import Encounter
 from ..rpg.loot import Loot, hand_out, handed_text, stack_name, treasure_chest
 from ..rpg.monsters import SIZE_MIGHT, SIZES, MonsterTemplate, varied
-from ..rpg.lineage import ANCESTOR, ANCESTOR_TIER
+from ..rpg.lineage import ANCESTOR, ANCESTOR_TIER, BLINDNESS
 from ..rpg.magic import cast_outside_combat, use_item_outside_combat
 from ..rpg.rules import Dice, clamp
 from ..rpg.legends import FINDER_BONUS, FINDER_FLOOR
@@ -51,6 +51,7 @@ HUNT_PACE = 0.06                   # steps more per step of the party for every 
 SEARCH_RADIUS = 2
 SEARCH_BONUS = 20                 # looking on purpose is easier than noticing in passing
 WANDER_CHANCE = 0.012             # per step
+WANDER_UNLIT = 0.6                # ... times this without a light
 LIGHT = 4                         # tiles the party sees along a passage
 FULL_PARTY = 6                    # encounters are sized for this many; smaller parties meet fewer monsters, see ``pack_scale``
 BOSS_HP, TITAN_HP = 1.5, 2.5      # times the hit points of a unique monster
@@ -562,7 +563,8 @@ class Delve:
         f, st = self.floor, self.here
         x, y = self.pos
         room = f.room_of(x, y)
-        if room:
+        light = LIGHT if self.party_sees else 1
+        if room and self.party_sees:
             for ty in range(room.y - 1, room.y + room.h + 1):
                 for tx in range(room.x - 1, room.x + room.w + 1):
                     st.seen.add((tx, ty))
@@ -570,11 +572,25 @@ class Delve:
             for dx in (-1, 0, 1):
                 st.seen.add((x + dx, y + dy))
         for dx, dy in DIRECTIONS.values():
-            for k in range(1, LIGHT + 1):
+            for k in range(1, light + 1):
                 tx, ty = x + dx * k, y + dy * k
                 st.seen.update(((tx, ty), (tx + dy, ty + dx), (tx - dy, ty - dx)))
                 if f.tile(tx, ty) != FLOOR:
                     break
+
+    def look(self) -> None:
+        """See again from the same spot, when the light has changed."""
+        self._look()
+
+    @property
+    def party_sees(self) -> bool:
+        """By its light, or because somebody who sees in total darkness leads the way."""
+        return getattr(self.party, "lit", True) or any(not BLINDNESS[m.sight][2] for m in self.alive)
+
+    @property
+    def _wander_chance(self) -> float:
+        """Whoever carries no light is found less often."""
+        return WANDER_CHANCE if getattr(self.party, "lit", True) else WANDER_CHANCE * WANDER_UNLIT
 
     def _blocked(self) -> list[Note] | None:
         if self.over:
@@ -647,7 +663,7 @@ class Delve:
             notes.append(Note("stairs", f"Stairs lead down into the dark. {sign['text']}", sign))
         elif to == f.up:
             notes.append(Note("stairs", "Stairs lead up." if self.depth > 1 else "The stairs lead back to daylight."))
-        if not f.room_of(*to) and self.rng.random() < WANDER_CHANCE:
+        if not f.room_of(*to) and self.rng.random() < self._wander_chance:
             notes += self._wanderers(0.6)
         return notes
 
@@ -687,7 +703,7 @@ class Delve:
             groups = [g for g in groups if g]
             self.hunt = None
         self.fight = Encounter(self.party, groups, rng=random.Random(self.rng.getrandbits(48)),
-                               dark=pack.kind != BOSS)          # a boss's hall is lit
+                               dark=2 * (pack.kind != BOSS))    # a boss's hall is lit
         self.fight.foes_stay = pack.kind == BOSS                # a boss does not leave its hall
         self.fight_pack = pack
         count = sum(len(g) for g in groups)
@@ -828,7 +844,7 @@ class Delve:
                 st.seen.add(p)
                 notes.append(Note("trap_found", f"{eyes.name} spots {a(FLOOR_TRAPS[f.traps[p].kind][0])}.",
                                   {"at": p, "trap": f.traps[p].kind}))
-        if self.rng.random() < WANDER_CHANCE * SEARCH_MINUTES / 2:
+        if self.rng.random() < self._wander_chance * SEARCH_MINUTES / 2:
             return notes + self._wanderers(0.6)
         return notes or [Note("nothing", "The search turns up nothing.")]
 
