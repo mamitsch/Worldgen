@@ -296,3 +296,10 @@ def test_export_and_legends():
 
 if __name__ == "__main__":
     pytest.main([__file__, "-q"])
+
+
+def test_peoples_of_a_large_world_meet():
+    w = generate_world(WorldConfig.preset("large", seed=4))
+    owner = {s.id: s.civ_id for s in w.sites}
+    assert sum(owner[r.a] != owner[r.b] for r in w.trade_routes) > 40 and len(w.wars) > 4
+    assert sum(s.mixed for s in w.sites) > 10

@@ -1,6 +1,6 @@
 # Balance from level 1 to 50: what was measured
 
-A party of six is the yardstick; playing alone stays the hard mode. Six scripts, each with its use at the top:
+A party of six is the yardstick; playing alone stays the hard mode. Seven scripts, each with its use at the top:
 
 | script | measures | minutes on 4 cores |
 |---|---|---|
@@ -9,9 +9,10 @@ A party of six is the yardstick; playing alone stays the hard mode. Six scripts,
 | `dungeons.py [--shift N]` | M4: ordinary floors and bosses of every theme at the recommended level and four deeper | 1 |
 | `quests.py` | M5: share of a level that a quest pays each member | 0.2 |
 | `packs.py` | M6: share of the finds of three floors that stays behind, by party size and bags | 1 |
+| `spirits.py` | M8: the last trial, against the spirit of a boss, by level and theme | 0.5 |
 | `firstday.py` | M7: the first day of new parties; with `--goal 4` the fights until level 4 | 3 |
 
-`land.py`, `dungeons.py`, `quests.py` and `packs.py` need the parties of `career.py 1` to `career.py 4`, which lie in
+`land.py`, `dungeons.py`, `quests.py`, `packs.py` and `spirits.py` need the parties of `career.py 1` to `career.py 4`, which lie in
 `out/balance/`. The seeds are fixed, so a change of a number is a change of the rules. All of them use the automatic
 orders of the rules; none knows how a person plays, and haggling, traps and potions drunk in a fight are left out.
 
@@ -134,3 +135,26 @@ From level 12 on, gold in the pocket was more than three times the dearest thing
 (before: 44 of 304), all in three of the eight careers.
 14 of 392 levels took more than 50 fights, up to 94 (before: 9 of 392, up to 96).
 Not measured: how it feels to a person, large worlds, trials and meditation.
+
+## Leftovers (after pull request 95)
+
+Changed: `CROWD` at the levels of danger 4 and 5; the water is thinned out like the land, more kinds live in rivers and lakes, and
+from level 10 on all of them count alike there; medium bags cost 10,000 and large ones 42,000 gold; `SPIRITS` by theme.
+
+| aim | before | after |
+|---|---|---|
+| busiest place at most 7, danger 4 / 5 | 8.1 / 7.5 | 6.9 / 6.2 |
+| fights per 100 steps 2 to 3.5, danger 4 / 5 | 2.4 / 2.6 | 2.0 / 2.1 |
+| no species over half of the packs, danger 7 | 65 % | 51 % |
+| medium bags for all at level 22 to 30 | 16 to 21 | 19 to 24 |
+| large bags for all at level 45 to 50 | 38 to 45 | 44 to 49 |
+| bosses at the end of three floors, buying / crafting | 79 / 84 % | 82 / 78 % |
+| last trial won (M8), all themes together | 48 % | 57 % |
+| ... easiest and hardest theme | 100 and 7 % | 72 and 40 % |
+
+The 65 % at danger 7 came from the water: beside rivers only depth dwellers lived, off the coasts mostly sea monsters.
+A trial counts only for a seeker who is still standing, which was so in 45 % of all trials; it can be tried again.
+
+**Large worlds** (257 x 257 tiles, seeds 1 to 8): 6 to 8 seconds and under 100 MB to make one (seeds 3, 7, 11). Trade between realms went from 0 to 18 routes a
+world to 26 to 157, wars from 0 to 4 to 4 to 11, mixed towns from 0 to 5 to 3 to 42. The nearest trial of a skill is about 40 tiles from a start
+(before: 84 to 99), as on a medium map. Three worlds were played for 40 journeys each, with saves: no fault.

@@ -345,3 +345,11 @@ def test_high_land_is_varied_and_not_crowded(monkeypatch):
     thin = packs(20)
     monkeypatch.setattr(fauna, "CROWD", ((1, 1.0), (40, 1.0)))
     assert 0 < len(thin) < 0.5 * len(packs(20)) and thin <= packs(20)
+
+
+def test_dangerous_waters_are_varied():
+    pool = [("depth_dweller", 1e-9), ("rynjin", 1.0)]
+    assert fauna._varied(pool, 17, water=True) == [("depth_dweller", 2.0), ("rynjin", 2.0)]
+    assert fauna._varied(pool, 5, water=True) == pool and len(fauna._varied(pool[:1], 17, water=True)) == 1
+    for place in ("river", "lake", "ocean"):
+        assert sum(place in c.habitats and not c.benign for c in A.FAUNA) >= 2

@@ -44,12 +44,14 @@ STARTER_MONSTER_LEVEL = 2        # strongest species of a starter pack
 STARTER_CLEAR = 32               # voxels around the tamest spot of the cell (inn, party) that stay free of them
 STARTER_SPACING = 20             # voxels between two starter packs, less where the ground is short
 STARTER_ANYWHERE = ("rogue", "bushwacker", "giant_rat", "orc", "kobold")   # follow people into any country
-CROWD = ((5, 1.0), (7, 0.6), (10, 0.35), (13, 0.5), (17, 0.35), (20, 0.2), (23, 0.15))
+CROWD = ((5, 1.0), (7, 0.45), (10, 0.3), (13, 0.5), (17, 0.35), (20, 0.2), (23, 0.15))
 # ^ (level of the place, share of its monster packs that are really there): the higher the land, the farther its packs
-#   hunt and the longer they take to beat, so fewer of them make it dangerous enough. Wildlife is not thinned out.
+#   hunt and the longer they take to beat, so fewer of them make it dangerous enough. Waters are thinned out like the
+#   land, or their packs would be most of what a party sees near a shore. Wildlife is not thinned out.
 VARIED_FROM, VARIED_KINDS, VARIED_REACH = 10, 3, 6
 # ^ from this level of the place on, no monster makes up more than half of the packs, where so many species live that
-#   are at most so many levels below the place
+#   are at most so many levels below the place. Few kinds live in the water and none of them is that strong, so there
+#   all of them count, elders as they are
 PLACE_MAX = 40                   # the land itself may be more dangerous than the strongest species: then all are elders
 MAX_HEADS = 9                    # largest pack the dangers of a zone make; as many as fit into one group of a fight
 ELDER_FROM, ELDER_SHARE = 5, 0.9        # from this level of a place on, its monsters have at least this share of its level
@@ -197,7 +199,7 @@ def tile_fauna(world: World, x: int, y: int, level: float, stream: str = "land")
                 w *= 2.0                                   # the magical fauna stands out, like the magical flora
             if w > 0:
                 pools[c.benign].append((c.key, w))
-        pools[False] = _varied(pools[False], level)
+        pools[False] = _varied(pools[False], level, stream == "water")
         # each pool is normalised on its own: where no monster matches the level of the place,
         # the strongest ones that live there take its share instead of leaving it to the deer
         quota = A.wildlife_share(level)
@@ -211,9 +213,13 @@ def tile_fauna(world: World, x: int, y: int, level: float, stream: str = "land")
     return cache[key]
 
 
-def _varied(pool: list[tuple[str, float]], level: float) -> list[tuple[str, float]]:
+def _varied(pool: list[tuple[str, float]], level: float, water: bool = False) -> list[tuple[str, float]]:
     """The monsters of a tile with none of them more common than all others together, see ``VARIED_FROM``."""
-    if level < VARIED_FROM or sum(A.BY_KEY[k].level >= level - VARIED_REACH for k, _ in pool) < VARIED_KINDS:
+    if water and level >= VARIED_FROM:
+        pool = [(k, A.BY_KEY[k].weight) for k, _ in pool]
+        if len(pool) < 2:
+            return pool
+    elif level < VARIED_FROM or sum(A.BY_KEY[k].level >= level - VARIED_REACH for k, _ in pool) < VARIED_KINDS:
         return pool
     top = max(pool, key=lambda t: t[1])
     rest = sum(w for _, w in pool) - top[1]
@@ -295,7 +301,7 @@ def populate(world: World, area) -> list[Creature]:
             chance = np.full(len(ax), 0.30)
         u_there = _lattice(hx, ccy, zero + 3, seed)
         spawn = inside & (u_there < chance * density)
-        thinned = chance * density * (np.interp(lvl, *zip(*CROWD)) if stream in ("land", "air") else 1.0)
+        thinned = chance * density * (np.interp(lvl, *zip(*CROWD)) if _LAYER[stream] == 0 else 1.0)
         u_species = _lattice(hx, ccy, zero + 4, seed)
         u_size = _lattice(hx, ccy, zero + 5, seed)
         u_more = _lattice(hx, ccy, zero + 6, seed)

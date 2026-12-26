@@ -382,6 +382,9 @@ class App:
             else:
                 self.crawl.step(-down)
             return
+        if g.mode == "world" and g.delve is None and not g.busy:
+            self.worldmap.pan(right, down)
+            return
         if self.local is self.iso and g.mode == "local" and g.delve is None:
             right, down = self.iso.steer(right, down)
         g.move(right, down)
@@ -497,6 +500,9 @@ class App:
                 note = (f"{zone[0]} {note[0]}", zone[1] and note[1]) if note is not None else zone
         if note is not None:
             self.map_note(area, *note)
+
+    def change_zoom(self, step: int) -> None:
+        (self.worldmap if self.game.mode == "world" else self.local).change_zoom(step)
 
     def toggle_zones(self) -> None:
         self.worldmap.danger = not self.worldmap.danger
@@ -1284,8 +1290,8 @@ class App:
             self.button(b, label, lambda _pos, a=a: self.run_action(a),
                         hint=g.camp_hint() if a.id == "rest" else a.hotkey.upper(), dim=dim)
         zx = inner.right - zoom_w
-        self.button(pygame.Rect(zx, inner.y, zoom_w, bh), "+", lambda _pos: self.local.change_zoom(1), hint="zoom")
-        self.button(pygame.Rect(zx, inner.y + bh + 6, zoom_w, bh), "−", lambda _pos: self.local.change_zoom(-1), hint="zoom")
+        self.button(pygame.Rect(zx, inner.y, zoom_w, bh), "+", lambda _pos: self.change_zoom(1), hint="zoom")
+        self.button(pygame.Rect(zx, inner.y + bh + 6, zoom_w, bh), "−", lambda _pos: self.change_zoom(-1), hint="zoom")
         y = inner.y + rows * (bh + 6) + 2
         if y + 16 <= inner.bottom:
             self.text("Arrows/WASD move · Tab sheet · F6 look · F7 angle · F10 ink" + (" · PgUp/PgDn turn" if self.local is self.iso else " · F9 load"),
@@ -1388,8 +1394,8 @@ class App:
                 g.workshop.scroll -= event.y * 3
             elif g.town is not None or g.stone is not None:
                 self.shop_scroll = max(0, getattr(self, "shop_scroll", 0) - event.y * (1 if g.town_service in ("quests", "people") else 3))
-            elif self.rects["map"].collidepoint(pos) and g.mode == "local" and g.delve is None:
-                self.local.change_zoom(1 if event.y > 0 else -1)
+            elif self.rects["map"].collidepoint(pos) and g.delve is None:
+                self.change_zoom(1 if event.y > 0 else -1)
         elif event.type == pygame.KEYDOWN and self.dialog is not None:
             self.dialog_key(event)
         elif event.type == pygame.KEYDOWN and self.sheet_key(event):
@@ -1443,6 +1449,8 @@ class App:
                     g.next_start(-1)
                 elif event.key == pygame.K_o:
                     self.toggle_zones()
+                elif event.key in (pygame.K_PLUS, pygame.K_EQUALS, pygame.K_KP_PLUS, pygame.K_MINUS, pygame.K_KP_MINUS):
+                    self.change_zoom(-1 if event.key in (pygame.K_MINUS, pygame.K_KP_MINUS) else 1)
             elif event.key == pygame.K_o and g.mode == "world" and g.delve is None and not g.occupied:
                 self.toggle_zones()
             elif g.levelup is not None:
@@ -1468,9 +1476,9 @@ class App:
             elif pygame.K_1 <= event.key <= pygame.K_9:
                 self.select_character(event.key - pygame.K_1)
             elif event.key in (pygame.K_PLUS, pygame.K_EQUALS, pygame.K_KP_PLUS):
-                self.local.change_zoom(1)
+                self.change_zoom(1)
             elif event.key in (pygame.K_MINUS, pygame.K_KP_MINUS):
-                self.local.change_zoom(-1)
+                self.change_zoom(-1)
             else:
                 name = pygame.key.name(event.key)
                 for a in delve_actions(g) if g.delve is not None else road_actions() if g.journey is not None else self.actions:

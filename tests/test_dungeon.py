@@ -1049,3 +1049,21 @@ def test_the_stair_of_a_ruin_stands_clear_of_its_walls():
         for site in dungeon_sites(world):
             x, y = entrance_of(world, site)
             assert not [s for s in world.structures(site.id) if s.level == 0 and s.kind in ("building", "wall") and s.covers(x, y)], site.name
+
+
+def test_every_theme_has_a_spirit_and_large_worlds_have_trials_nearby(world):
+    from types import SimpleNamespace
+    from worldgen.dungeon import trial_site, trials as all_trials
+    from worldgen.dungeon.trials import SPIRITS, copies
+    assert set(SPIRITS) == set(THEMES)
+    size = lambda n: SimpleNamespace(config=SimpleNamespace(width=n, height=n))
+    assert [copies(size(n)) for n in (17, 33, 65, 129, 257)] == [1, 1, 1, 1, 4]
+    a, b = world.sites[0], world.sites[-1]
+    known = world._trials
+    world._trials = {a.id: {"divine": ("sword",)}, b.id: {"divine": ("sword",)}}
+    try:
+        assert trial_site(world, "sword", "divine", (a.x, a.y)) is a and trial_site(world, "sword", "divine", (b.x, b.y)) is b
+        assert trial_site(world, "sword", "divine") is a and trial_site(world, "sword", "legendary", (0, 0)) is None
+    finally:
+        world._trials = known
+    assert all_trials(world) is known

@@ -1960,3 +1960,26 @@ def test_a_bag_is_bought_only_after_a_question(game):
     app.draw()
     _key(pygame, app, pygame.K_RETURN)
     assert m.gold == 50_000 - row["price"] and m.space.special == (("ore", 0, 15),)
+
+
+def test_the_world_map_can_be_enlarged_and_moved_around_the_planet(game):
+    from gameui.app import App
+    app = App(game)
+    game.mode, game.world_cursor = "world", None
+    app.draw()
+    m, W = app.worldmap, game.world.config.width
+    whole = m._tile
+    app.change_zoom(1)
+    app.draw()
+    assert m._tile > whole
+    for _ in range(W):                                        # once around, and every click hits the tile that is drawn there
+        app.step(-1, 0)
+        app.draw()
+        r = m._rect
+        for pos in ((r.x + 4, r.y + 4), r.center, (r.right - 5, r.bottom - 5)):
+            c = m.centre(*m.tile_at(pos))
+            assert abs(c[0] - pos[0]) <= m._tile / 2 + 1 and abs(c[1] - pos[1]) <= m._tile / 2 + 1
+    app.change_zoom(-1)
+    app.draw()
+    assert m._tile == whole
+    game.mode = "local"

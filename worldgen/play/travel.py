@@ -24,6 +24,8 @@ import heapq
 import math
 from dataclasses import dataclass, field
 
+import numpy as np
+
 from ..core import py_rng
 from ..model import WATER_LAKE
 from ..rpg.rules import clamp
@@ -112,11 +114,6 @@ def _wet(world, x: int, y: int) -> bool:
     return bool(world.fields["ocean"][y, x]) or int(world.fields["water"][y, x]) == WATER_LAKE
 
 
-def _slowness(world, x: int, y: int, rules: TravelRules) -> float:
-    b = Biome(int(world.fields["biome"][y, x]))
-    return rules.mountain if b == Biome.MOUNTAIN else rules.rough if b in _ROUGH else 1.0
-
-
 def plan_route(world, start: tuple[int, int], goal: tuple[int, int], rules: TravelRules = TRAVEL_RULES,
                level: float | None = None) -> Route:
     """The quickest way on foot between two world tiles. Raises ``TravelError`` if the sea lies between.
@@ -134,22 +131,27 @@ def plan_route(world, start: tuple[int, int], goal: tuple[int, int], rules: Trav
     if _wet(world, *goal):
         raise TravelError("There is no dry ground to stand on there.")
 
+    # looked up once for the whole map: on a large one the search visits every tile of a continent
+    f = world.fields
+    water = (f["ocean"].astype(bool) | (f["water"] == WATER_LAKE))
+    pace = np.ones(256)
+    for b in Biome:
+        pace[int(b)] = rules.mountain if b == Biome.MOUNTAIN else rules.rough if b in _ROUGH else 1.0
+    slow = np.where(water, 1.0, pace[f["biome"].astype(int)]).tolist()
+    dread = (1.0 + rules.detour * np.maximum(0.0, f["wild_level"].astype(float) - (math.inf if level is None else level) - 1.0)).tolist()
+    water = water.tolist()
+
     def neighbour(x, y, dx, dy):
         nx, ny = x + dx, y + dy
         if cfg.wrap_x:
             nx %= cfg.width
         return (nx, ny) if 0 <= nx < cfg.width and 0 <= ny < cfg.height else None
 
-    def slow(t):
-        return 1.0 if _wet(world, *t) else _slowness(world, *t, rules)
-
-    def dread(t):
-        if level is None:
-            return 1.0
-        return 1.0 + rules.detour * max(0.0, float(world.fields["wild_level"][t[1], t[0]]) - level - 1.0)
+    def wet(t):
+        return water[t[1]][t[0]]
 
     def hours(a, b):
-        return rules.hours_per_tile * math.hypot(min(1, abs(a[0] - b[0])), min(1, abs(a[1] - b[1]))) * (slow(a) + slow(b)) / 2
+        return rules.hours_per_tile * math.hypot(min(1, abs(a[0] - b[0])), min(1, abs(a[1] - b[1]))) * (slow[a[1]][a[0]] + slow[b[1]][b[0]]) / 2
 
     best, came, queue = {start: 0.0}, {}, [(0.0, start)]
     while queue:
@@ -160,12 +162,12 @@ def plan_route(world, start: tuple[int, int], goal: tuple[int, int], rules: Trav
             continue
         for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)):
             n = neighbour(*tile, dx, dy)
-            if n is None or _wet(world, *n):
+            if n is None or wet(n):
                 continue
-            if dx and dy and all(s is None or _wet(world, *s)
+            if dx and dy and all(s is None or wet(s)
                                  for s in (neighbour(*tile, dx, 0), neighbour(*tile, 0, dy))):
                 continue
-            c = cost + hours(tile, n) * dread(n)
+            c = cost + hours(tile, n) * dread[n[1]][n[0]]
             if c < best.get(n, math.inf) - 1e-9:
                 best[n], came[n] = c, tile
                 heapq.heappush(queue, (c, n))
