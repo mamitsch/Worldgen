@@ -12,6 +12,8 @@ from worldgen.dungeon import (BOSS, HORDE, LOCKED, QUEEN, SECRET, STANDARD, THEM
                               Delve, DungeonBook, Fountain, Trap, autoplay, dungeon_sites, generate_dungeon, make_boss,
                               make_pack, monster_template, spawn_pack, theme_of)
 from worldgen.play import Frontier, GameClock
+from worldgen.play.gather import nodes
+from worldgen.dungeon.delve import DIRECTIONS
 from worldgen.rpg import Encounter, Flee, Rally, create_party
 from worldgen.rpg import rules as R
 from worldgen.rpg.actor import Condition
@@ -122,6 +124,67 @@ def test_things_do_not_share_a_tile(many):
             assert len(spots) == len(set(spots))
 
 
+def test_nothing_stands_in_the_way():
+    """Over many floors: doors, passages and stairs stay clear, one can walk around everything, stairs lie in niches."""
+    sides = ((0, -1), (1, 0), (0, 1), (-1, 0))
+    around = lambda t: [(t[0] + dx, t[1] + dy) for dx, dy in sides]
+    stairs = loose = things = 0
+    for seed in range(60):
+        d = generate_dungeon(seed, 1 + seed % 6, 9, sorted(THEMES)[seed % len(THEMES)])
+        for f in d.floors:
+            where = (seed, f.depth)
+            doors = {(x, y) for y in range(f.size) for x in range(f.size) if f.tile(x, y) in ("+", LOCKED, SECRET)}
+            assert not any(n in doors for t in doors if f.tile(*t) == "+" for n in around(t)), where
+            ores = nodes(d.seed, f.depth, f)
+            solid = [*f.chests, *f.fountains, *ores, *([f.gate] if f.gate else [])]
+            things += len(solid)
+            ends = [f.up] + ([f.down] if f.down else [])
+            everything = [*solid, *ends, *f.traps]
+            assert len(everything) == len(set(everything)), where
+            for at in ends:
+                stairs += 1
+                open_sides = [n for n in around(at) if f.tile(*n) != WALL]
+                loose += len(open_sides) > 1
+                assert any(f.tile(*n) == WALL for n in around(at)) and not set(open_sides) & {*solid, *f.traps}, where
+            for r in f.rooms:
+                ahead = {n for t in {n for t in r.tiles() for n in around(t)} if not r.inside(*t) and f.tile(*t) != WALL for n in around(t)}
+                mine = [t for t in solid if r.inside(*t)]
+                assert not ahead & {*mine}, where
+                assert all(any(f.tile(*n) == WALL for n in around(t)) for t in mine), where
+                free = set(r.tiles()) - {*mine}
+                seen, todo = set(), [min(free)]
+                while todo:
+                    t = todo.pop()
+                    if t in free and t not in seen:
+                        seen.add(t)
+                        todo += around(t)
+                assert seen == free and all(any(n in free for n in around(t)) for t in mine), where
+            assert not any(n in doors for t in f.traps for n in (t, *around(t)) if not f.room_at(*t)), where
+    assert things > 2000 and loose < stairs / 50
+
+
+def test_a_save_from_before_the_places_finds_everything_again():
+    d = generate_dungeon(5, 1, 6)
+    old = Delve(d, party_at(6), clock=GameClock(), seed=1)
+    for depth, f in enumerate(d.floors, 1):
+        st, before = old.state[depth], {new: at for at, new in f.moved.items()}
+        st.seen |= {before.get(t, t) for r in f.rooms for t in r.tiles()} | set(before.values())
+        st.known_traps |= {before.get(t, t) for t in f.traps}
+        st.spent_traps |= {before.get(t, t) for t in list(f.traps)[:2]}
+        st.opened |= {0}
+        st.cleared |= set(f.packs) - {f.boss}
+    old.pos = old.prev = d.floor(1).rooms[0].center                 # where the stair was
+    data = json.loads(json.dumps({**old.to_dict(), "contents": 2}))
+    new = Delve(d, old.party, clock=old.clock).load(data)
+    assert new.pos == d.floor(1).up and "ascend" in new.actions()
+    for depth, f in enumerate(d.floors, 1):
+        new.depth, st = depth, new.state[depth]
+        assert st.known_traps == set(f.traps) and st.spent_traps == set(list(f.traps)[:2])
+        assert st.opened == {0} and st.cleared == set(f.packs) - {f.boss}
+        kinds = [x["kind"] for x in new.view()["features"]]
+        assert kinds.count("chest") == len(f.chests) and kinds.count("fountain") == len(f.fountains) and "stair_up" in kinds
+
+
 def test_dungeons_have_all_the_furniture(many):
     floors = [f for d in many for f in d.floors]
     assert sum(len(f.secret_doors()) for f in floors) / len(floors) > 0.8
@@ -162,7 +225,9 @@ def quiet():
     for f in d.floors:
         f.packs = {k: p for k, p in f.packs.items() if p.kind == BOSS}
         f.traps, f.wandering = {}, []
-    return Delve(d, party_at(3), clock=GameClock())
+    delve = Delve(d, party_at(3), clock=GameClock())
+    delve.pos = delve.prev = d.floor(1).rooms[0].center         # off the stair, with room on all sides
+    return delve
 
 
 def walk(delve, target):
@@ -386,7 +451,8 @@ def test_thief_and_ranger_notice_traps_before_they_go_off():
         for t in range(n):
             d = generate_dungeon(11, 1, 3)
             delve = Delve(d, create_party(specs, seed=1), seed=t)
-            f, (x, y) = delve.floor, delve.pos
+            f = delve.floor
+            x, y = delve.pos = f.rooms[0].center
             f.packs, f.wandering, f.traps = {}, [], {(x + 1, y): Trap("dart", x + 1, y, 45)}
             hits += delve.move(1, 0)[0].kind == "trap_found"
         return hits / n
@@ -490,7 +556,8 @@ def test_every_stair_names_the_level_below(quiet):
     sign = quiet.stair_sign()
     assert sign["depth"] == 2 and "recommended from level 4" in sign["text"] and not sign["ready"]     # a level 3 party
     assert next(f for f in quiet.view()["features"] if f["kind"] == "stair_down")["sign"] == sign
-    assert any("recommended from level 4" in n.text for n in quiet.move(1, 0) + quiet.move(-1, 0))    # the log has it too
+    off = next(step for step in DIRECTIONS.values() if quiet.passable(quiet.pos[0] + step[0], quiet.pos[1] + step[1]))
+    assert any("recommended from level 4" in n.text for n in quiet.move(*off) + quiet.move(-off[0], -off[1]))    # the log has it too
     quiet.descend()
     quiet.pos = quiet.floor.down
     assert quiet.stair_sign()["boss"]
@@ -715,7 +782,7 @@ def test_a_save_from_before_the_themes_keeps_the_map_and_restocks_the_floors():
     new.view()
     st, boss = new.state[1], d.floor(3).boss
     assert {(1, 1), (2, 1)} <= st.seen and not (st.known_traps or st.opened or st.inspected or st.sips)
-    assert st.cleared <= {d.floor(1).room_at(*new.pos).id}                          # nothing springs up around the party
+    assert st.cleared <= {d.floor(1).room_of(*new.pos).id}                          # nothing springs up around the party
     assert new.state[3].cleared == {boss}
     hoard = {c.id for at, c in d.floor(3).chests.items() if d.floor(3).rooms[boss].inside(*at)}
     assert hoard and new.state[3].opened == hoard
@@ -769,7 +836,7 @@ def slay(delve, depth):
     delve.fight_pack = delve.floor.packs[delve.floor.boss]
     delve.fight = Encounter(delve.party, spawn_pack(delve.fight_pack, delve.rng), rng=random.Random(1))
     delve.fight.winner = "party"
-    delve.pos = delve.prev = delve.floor.rooms[delve.floor.boss].center
+    delve.pos = delve.prev = delve.floor.down or delve.floor.gate
     return delve.after_fight()
 
 
@@ -783,16 +850,18 @@ def test_a_portal_opens_behind_a_slain_boss_and_the_party_comes_back_there():
     delve = deep_delve()
     assert delve.portal is None and "portal" in [n.kind for n in slay(delve, 3)]
     assert "descend" in delve.actions() and delve.do("descend")
-    assert delve.depth == 4 and delve.pos == delve.portal == delve.floor.up
-    assert {"portal", "ascend"} <= set(delve.actions())             # on this visit the way up is still open
+    assert delve.depth == 4 and delve.pos == delve.floor.up and "ascend" in delve.actions()     # the way up is still open
+    walk(delve, delve.portal)
     assert delve.do("portal")[0].kind == "exit" and delve.over == "left"
     delve.enter()
-    assert (delve.depth, delve.pos) == (4, delve.floor.up) and "ascend" not in delve.actions()
-    assert delve.ascend()[0].kind == "sealed" and delve.depth == 4
+    assert (delve.depth, delve.pos) == (4, delve.portal) and "ascend" not in delve.actions()
     assert [f["kind"] for f in delve.view()["features"] if (f["x"], f["y"]) == delve.pos] == ["portal"]
+    walk(delve, delve.floor.up)
+    assert "ascend" not in delve.actions() and delve.ascend()[0].kind == "sealed" and delve.depth == 4
     slay(delve, 6)
     delve.do("descend")
-    assert delve.depth == 7 and delve.do("portal") and delve.enter() and delve.depth == 7
+    walk(delve, delve.portal)
+    assert delve.depth == 7 and delve.do("portal")[0].kind == "exit" and delve.enter() and delve.depth == 7
 
 
 @pytest.mark.parametrize("end", ["left", "defeat"])
@@ -897,6 +966,7 @@ def test_passages_are_saved_and_older_saves_count_their_slain_bosses():
     assert new.beaten == new.closed == 3 and "ascend" not in new.actions()
     del data["passages"], data["closed"]
     old = Delve(delve.dungeon, delve.party, clock=delve.clock).load(data)
+    old.pos = old.floor.up
     assert old.beaten == 3 and old.closed == 0 and "ascend" in old.actions()        # this visit goes on as it began
     old.over = "left"
     old.enter()
