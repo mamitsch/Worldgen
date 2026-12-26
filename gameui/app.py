@@ -613,7 +613,8 @@ class App:
         for k, verb in enumerate(shown):
             box = pygame.Rect(inner.x + k * (bw + 6), y, bw, 52)
             if verb in verbs:
-                self.button(box, combat.LABELS[verb], lambda _pos, verb=verb: self.battle_order(verb), hint=keys[verb])
+                self.button(box, combat.LABELS[verb], lambda _pos, verb=verb: self.battle_order(verb),
+                            hint=keys[verb] + (f"  {b.run_chance()} %" if verb == combat.RUN else ""))
             else:
                 pygame.draw.rect(self.screen, BORDER, box, 1, border_radius=4)
                 self.text(combat.LABELS[verb], (box.centerx, box.centery - 9), "bold", (90, 84, 74), "center")
@@ -634,6 +635,7 @@ class App:
             self.text("   ".join(notes) + ". Pick another in the tabs above.", (inner.x, y), "small", DIM, max_width=inner.w)
         if c.attacks:
             self.text("Attack: " + "; ".join(c.attacks), (inner.x, y + 18), "small", DIM, max_width=inner.w)
+        self.text(b.run_note(), (inner.x, y + 36), "small", DIM, max_width=inner.w)
 
     def click_map(self, pos) -> None:
         if self.game.mode == "local":
