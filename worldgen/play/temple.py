@@ -21,9 +21,9 @@ _BATTLE_ONLY = ("armormelt",)
 @dataclass(frozen=True)
 class TempleRules:
     """Every tunable number of death and defeat."""
-    raise_per_level: int = 100          # gold per character level ...
-    novice_level: int = 5               # ... but up to this level only
-    novice_per_level: int = 40          # ... this much, about five fights' income
+    novice_per_level: int = 40          # gold per character level up to ``novice_level``, about five fights' income ...
+    novice_level: int = 5
+    raise_per_level: int = 100          # ... and this much for every level above it
     charity_days: int = 3               # a party that cannot pay is helped for all it has, this often
     raised_hp: float = 0.5              # share of max hit points after being raised
     defeat_gold: float = 0.5            # share of its gold a beaten party loses
@@ -58,7 +58,8 @@ class Temple:
     def price(self, ch) -> int:
         """Gold to raise a character."""
         level, r = max(1, ch.level), self.rules
-        return level * (r.novice_per_level if level <= r.novice_level else r.raise_per_level)
+        above = max(0, level - r.novice_level)
+        return (level - above) * r.novice_per_level + above * r.raise_per_level
 
     def charity_wait(self) -> int:
         """Minutes until the priests raise somebody for less than the price again; 0 = now."""
@@ -68,8 +69,8 @@ class Temple:
     def terms(self) -> str:
         """The prices in one sentence, for a user interface."""
         r = self.rules
-        return (f"The priests raise the dead for {r.novice_per_level} gold a level, {r.raise_per_level} a level "
-                f"above level {r.novice_level}. Every {r.charity_days} days they help a party that cannot pay "
+        return (f"The priests raise the dead for {r.novice_per_level} gold a level up to level {r.novice_level} "
+                f"and {r.raise_per_level} more for each level above. Every {r.charity_days} days they help a party that cannot pay "
                 f"for whatever it has.")
 
     def listing(self, party) -> list[dict]:

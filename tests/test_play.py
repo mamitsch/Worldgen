@@ -493,7 +493,11 @@ def test_temple_raises_the_dead_for_gold(party):
     prices = []
     for pip.level in (1, 3, 5, 6, 12):
         prices.append(town.temple.price(pip))
-    assert prices == [40, 120, 200, 600, 1200]
+    assert prices == [40, 120, 200, 300, 900]
+    ladder = []
+    for pip.level in range(1, 51):
+        ladder.append(town.temple.price(pip))
+    assert ladder[-1] == 4700 and all(0 < b - a <= 100 for a, b in zip(ladder, ladder[1:]))      # no jump anywhere
     pip.level = 3
     pip.die()
     vit = pip.attributes["vit"]
