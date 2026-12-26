@@ -251,3 +251,46 @@ def test_reports_show_settlements():
     assert rows[farm.y][farm.x] == "f"
     live = w.summary()["living_sites"]
     assert live["farm"] == sum(s.kind == "farm" for s in w.sites) and live["village"] > 0
+
+
+def test_walls_have_a_gate_on_each_side():
+    checked = 0
+    for w in worlds():
+        for s in _built(w):
+            sts = w.structures(s.id)
+            wall, gates = [st for st in sts if st.kind == "wall"], [st for st in sts if st.kind == "gate"]
+            assert len(gates) == (4 if wall else 0)
+            if not wall:
+                continue
+            checked += 1
+            n, (x0, y0) = w.site_plan(s.id).size, (min(st.x for st in wall), min(st.y for st in wall))
+            for i in range(n):
+                for x, y in ((i, 0), (i, n - 1), (0, i), (n - 1, i)):      # the ring is closed except for the gates
+                    here = {st.kind for st in wall + gates if st.covers(x0 + x, y0 + y)}
+                    assert here == ({"gate"} if i in (n // 2, n // 2 + 1) else {"wall"}), (s.id, x, y)
+            houses = [st for st in sts if st.kind == "building" and st.level == 0]
+            assert not any(h.covers(q.x + i, q.y + j) for q in wall + gates for h in houses for i in range(q.w) for j in range(q.h))
+    assert checked
+
+
+def test_towns_below_the_ground_have_stairs_from_the_surface():
+    from worldgen.layout import service_buildings
+    checked = 0
+    for w in worlds():
+        for s in _built(w):
+            sts = w.structures(s.id)
+            stairs = [st for st in sts if st.kind == "entrance"]
+            assert s.ruined is None or not stairs
+            solid = [st for st in sts if st.level == 0 and st.kind in ("building", "wall", "entrance")]
+            for st in stairs:
+                room = w.site_plan(s.id).rooms[st.room]
+                assert st.level == 0 and room.level < 0
+                assert room.x <= st.x - w.site_plan(s.id).region_tile[0] * w.config.region_tile_voxels <= room.x + room.w - st.w
+                assert not any(o is not st and o.x < st.x + st.w and st.x < o.x + o.w and o.y < st.y + st.h and st.y < o.y + o.h for o in solid)
+            if s.ruined is None and s.civ_id is not None:      # each service can be reached from the open
+                for role, house in service_buildings(w, s.id).items():
+                    assert house.kind == "building"
+                    if house.level < 0:
+                        checked += 1
+                        assert any(st.role == role for st in stairs), (s.id, role)
+    assert checked

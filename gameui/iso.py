@@ -34,6 +34,7 @@ class IsoMap:
         self.width = width
         self.turn = turn
         self._roofs: dict[int, tuple] = {}                # number of the house -> place, size, form and steepness
+        self._ways: list[tuple] = []                      # stairs down to people who live below
         self._scene: tuple | None = None                  # key and what _survey found
         self._pieces: dict[tuple, pygame.Surface] = {}
         self._masks: dict[int, tuple] = {}
@@ -238,7 +239,7 @@ class IsoMap:
         # from here on in the axes of the view: first index down right, second down left
         spin = lambda m: np.rot90(m, self.turn) if self.turn else m
         high, what, wall = spin(high), spin(what), spin(wall)
-        scene = {"r": r, "high": high, "what": what, "wall": wall, "plants": plants, "houses": built,
+        scene = {"r": r, "high": high, "what": what, "wall": wall, "plants": plants, "houses": built, "ways": self._ways,
                  "zero": int(high[r, r]) if wall[r, r] == 0 else ground}
         scene["paint"] = self._paint_list(scene, rect, night)
         if len(self._pieces) > 6000:
@@ -249,16 +250,19 @@ class IsoMap:
 
     def _build(self, houses: list, high: np.ndarray, what: np.ndarray, wall: np.ndarray, w: int, r: int) -> list:
         """Put streets, fields, walls and houses on the land. Houses in front of the party or around it are opened."""
-        self._roofs = {}
+        self._roofs, self._ways = {}, []
         n = len(high)
-        order = {"yard": 0, "field": 1, "pond": 1, "wall": 2, "building": 3}
+        order = {"yard": 0, "field": 1, "pond": 1, "gate": 1, "wall": 2, "entrance": 3, "building": 3}
         out = []
         for x, y, st in sorted(houses, key=lambda q: order.get(q[2].kind, 1)):
             at = slice(max(0, x), max(0, min(n, x + st.w))), slice(max(0, y), max(0, min(n, y + st.h)))
             if at[0].start >= at[0].stop or at[1].start >= at[1].stop:
                 continue
             land = what[at] >= 0
-            if st.kind == "yard":
+            if st.kind == "entrance":                       # a level spot for the stair, which is drawn later
+                high[at] = np.where(land, high[at].max(), high[at])
+                self._ways.append((x, y, st))
+            elif st.kind in ("yard", "gate"):
                 what[at] = np.where(land, _COBBLE, what[at])
             elif st.kind == "pond":
                 what[at] = np.where(land, _POND, what[at])
@@ -266,7 +270,7 @@ class IsoMap:
                 labels = list(mapview._FIELD_COLOUR)
                 what[at] = np.where(land, _FIELD + (labels.index(st.label) if st.label in labels else 0), what[at])
             elif st.kind == "wall" or st.ruined:
-                rise = int(w * _TOWN_WALL) if not st.ruined else int(w * 0.14)
+                rise = int(w * _TOWN_WALL * (1.8 if st.label == "gate tower" else 1)) if not st.ruined else int(w * 0.14)
                 high[at] = np.where(land, high[at] + rise, high[at])
                 what[at] = np.where(land, _RUIN if st.ruined else _BRICK, what[at])
             else:
@@ -589,6 +593,11 @@ class IsoMap:
             if cell is not None:
                 gates.append(cell)
                 put(cell, lambda canvas, foot: self._gate(canvas, foot), 0, 0, None, -1)
+        for x, y, st in scene["ways"]:                      # down to the homes and shops of a people that lives below
+            cell = self._cell(scene, x0 + x + st.w // 2, y0 + y + st.h // 2)
+            if cell is not None:
+                board = art.sign(st.role, 36 if w > 32 else 26 if w > 16 else 18) if st.role else None
+                put(cell, lambda canvas, foot, board=board: self._gate(canvas, foot, True, board), 0, 0, None, -1)
         for q in {id(q): q for tile in tiles for q in game.quests.dens(tile)}.values():
             cell = self._cell(scene, *game.quests.den_of(q))
             if cell is not None:                            # where a quest leads: the sign floats above the spot
@@ -605,19 +614,26 @@ class IsoMap:
                     canvas, pygame.Rect(foot[0] - w // 2, foot[1] - w + w // 8, w, w), awake), 0, w * 3 // 5, None, 0)
         return gates
 
-    def _gate(self, canvas: pygame.Surface, foot: tuple[int, int]) -> None:
-        """A stair into the ground in a frame of stone."""
-        w = self.width * 5 // 4
+    def _gate(self, canvas: pygame.Surface, foot: tuple[int, int], lit: bool = False, board: pygame.Surface | None = None) -> None:
+        """A stair into the ground in a frame of stone. Where people live below, lamps burn and a ``board`` names the shop."""
+        w = self.width * (13 if lit else 10) // 8
         def ring(k, sink=0):
             return [(foot[0] + dx * k, foot[1] + dy * k / 2 + sink) for dx, dy in ((0, -1), (1, 0), (0, 1), (-1, 0))]
-        for k, colour in ((w * 0.78, (30, 26, 28)), (w * 0.75, (156, 150, 148)), (w * 0.60, (92, 88, 90)), (w * 0.56, (10, 8, 12))):
+        for k, colour in ((w * 0.78, (30, 26, 28)), (w * 0.75, (188, 168, 132) if lit else (156, 150, 148)), (w * 0.60, (92, 88, 90)),
+                          (w * 0.56, (232, 160, 76) if lit else (10, 8, 12))):
             pygame.draw.polygon(canvas, colour, ring(k))
         k = w * 0.56
         for step in range(4):                               # steps leading down from the lower left
             t, tone = step / 4.5, 150 - 32 * step
             a, b = (foot[0] - k + k * t, foot[1] - k / 2 * t), (foot[0] + k * t, foot[1] + k / 2 - k / 2 * t)
             c = k / 4.5
-            pygame.draw.polygon(canvas, (tone, tone - 4, tone - 2), [a, (a[0] + c * 0.7, a[1] - c * 0.35), (b[0] + c * 0.7, b[1] - c * 0.35), b])
+            shade = (tone + 34 * step // 2, tone - 4 + 8 * step, tone - 20) if lit else (tone, tone - 4, tone - 2)
+            pygame.draw.polygon(canvas, shade, [a, (a[0] + c * 0.7, a[1] - c * 0.35), (b[0] + c * 0.7, b[1] - c * 0.35), b])
+
+        if board is not None:                               # on a post at the far corner
+            top = foot[0], int(foot[1] - w * 0.5)
+            pygame.draw.rect(canvas, (70, 48, 32), (top[0] - max(1, w // 24), top[1] - w // 2, max(2, w // 12), w // 2 + w // 8))
+            canvas.blit(board, board.get_rect(midbottom=(top[0], top[1] - w // 5)))
 
     def _signs(self, canvas: pygame.Surface, scene: dict) -> None:
         """A board above every inn, shop and temple."""

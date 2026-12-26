@@ -2,8 +2,8 @@
 
 A ``Structure`` is a rectangle of voxel columns in world coordinates. The
 structures of a site are a pure function of (seed, site): the rooms of its floor
-plan (history/ruins.py) put on the site's ground, a wall around a defended
-walled town, and for a farm the fields, pastures or ponds on the eight region
+plan (history/ruins.py) put on the site's ground, a wall with four gates around a
+defended walled town, stairs down to the rooms of a people that lives below, and for a farm the fields, pastures or ponds on the eight region
 tiles around the farmstead.
 
 Because every structure has one fixed place in the world, a detailed area only
@@ -24,12 +24,14 @@ import numpy as np
 from .core import py_rng
 
 BUILDING, WALL, FIELD, POND, YARD = "building", "wall", "field", "pond", "yard"
+GATE, ENTRANCE = "gate", "entrance"             # an opening in a wall; a stair from the ground down to a room
+DOORSTEP = 3                                    # voxel columns per side of an entrance
 
 
 @dataclass(frozen=True)
 class Structure:
     site_id: int
-    kind: str                       # building | wall | field | pond | yard (streets and open ground of a living place)
+    kind: str                       # building | wall | gate | entrance | field | pond | yard (streets and open ground of a living place)
     label: str                      # the room ("market", "barn") or what the field carries ("grain", "pasture")
     x: int                          # world voxel column of the north-west corner
     y: int
@@ -73,6 +75,26 @@ def _roles(site, plan) -> dict[int, str]:
     return roles
 
 
+def _entrances(plan, roles: dict[int, str]) -> list[tuple]:
+    """(room, x, y) of the stairs from the ground to the rooms below: one to every inn, shop and temple down there, and
+    one to every other room right below the ground. Each lies above its room, where nothing else stands."""
+    n = DOORSTEP
+    taken = [(r.x, r.y, r.w, r.h) for r in plan.rooms if r.level == 0]
+    out = []
+    for r in sorted((r for r in plan.rooms if r.level < 0 and (r.id in roles or r.level == -1)),
+                    key=lambda r: (r.id not in roles, r.id)):
+        mx, my = r.x + (r.w - n) // 2, r.y + (r.h - n) // 2
+        spots = sorted(((x, y) for x in range(r.x, r.x + r.w - n + 1) for y in range(r.y, r.y + r.h - n + 1)),
+                       key=lambda q: (abs(q[0] - mx) + abs(q[1] - my), q))
+        spot = next((q for gap in ((1, 0) if r.id in roles else (1,)) for q in spots
+                     if not any(q[0] < x + w + gap and x < q[0] + n + gap and q[1] < y + h + gap and y < q[1] + n + gap
+                                for x, y, w, h in taken)), None)
+        if spot is not None:
+            taken.append((*spot, n, n))
+            out.append((r, *spot))
+    return out
+
+
 def site_structures(world, site) -> list[Structure]:
     cache = world._structures
     if site.id not in cache:
@@ -98,9 +120,19 @@ def _build(world, site) -> list[Structure]:
         out.insert(0, Structure(site.id, YARD, label, ox, oy, plan.size, plan.size))
     if site.style == "walled" and site.defenses:
         n = plan.size
-        for x, y, w, h in ((0, 0, n, 1), (0, n - 1, n, 1), (0, 1, 1, n - 2), (n - 1, 1, 1, n - 2)):
-            out.append(Structure(site.id, WALL, "curtain wall", ox + x, oy + y, w, h, 0,
-                                 "breached" if ruined else "intact", None, ruined))
+        c, state = n // 2, "breached" if ruined else "intact"
+        for far in (0, n - 1):                       # a gate two columns wide in the middle of each side, between two towers
+            deep = 0 if far == 0 else n - 2
+            for kind, label, along, across, w, h in (
+                    (WALL, "curtain wall", 0, far, c - 2, 1), (WALL, "gate tower", c - 2, deep, 2, 2), (GATE, "town gate", c, far, 2, 1),
+                    (WALL, "gate tower", c + 2, deep, 2, 2), (WALL, "curtain wall", c + 4, far, n - c - 4, 1)):
+                out.append(Structure(site.id, kind, label, ox + along, oy + across, w, h, 0, state, None, ruined))
+                if label == "curtain wall":          # the corners belong to the walls in the north and south
+                    along, w = (1, w - 1) if along == 0 else (along, w - 1)
+                out.append(Structure(site.id, kind, label, ox + across, oy + along, h, w, 0, state, None, ruined))
+    if not ruined and site.civ_id is not None:
+        out += [Structure(site.id, ENTRANCE, r.kind, ox + x, oy + y, DOORSTEP, DOORSTEP, 0, r.condition, r.id, False,
+                          roles.get(r.id, "")) for r, x, y in _entrances(plan, roles)]
     if site.kind == "farm" and site.extent >= 3 and site.rx >= 0:
         rng = py_rng(world.config.seed, "fields", site.id)
         below = site.subtype == "fungus caverns"
@@ -121,7 +153,8 @@ def _build(world, site) -> list[Structure]:
 
 def service_buildings(world, site_id: int) -> dict[str, Structure]:
     """Role -> building of a living place, e.g. ``service_buildings(world, 12)["inn"]``."""
-    return {st.role: st for st in site_structures(world, world.sites[site_id]) if st.role}
+    return {st.role: st for st in site_structures(world, world.sites[site_id])
+            if st.role and st.kind == BUILDING}
 
 
 def _cells(world) -> dict[tuple[int, int], list[int]]:

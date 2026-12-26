@@ -70,7 +70,7 @@ s.parent, world.settlements_of(12)   # zu welcher Stadt ein Dorf, Hof oder eine 
 s.residents, s.mixed                 # {"gnome": 3053, "human": 1386}: gemischte Stadt verträglicher Völker
 s.rx, s.ry, s.extent                 # Grundfläche in Regionskacheln, trocken gelegt (nicht im Fluss, See oder Meer)
 world.fields["territory"]            # Reich (civ id) je Weltkachel, -1 = herrenlos
-world.structures(12)                 # Structure: Gebäude, Mauern, Felder, Teiche, Straßenfläche in Welt-Voxelkoordinaten
+world.structures(12)                 # Structure: Gebäude, Mauern mit vier Toren, Treppen zu unterirdischen Orten, Felder, Teiche, Straßenfläche in Welt-Voxelkoordinaten
 world.structures_in(gx0, gy0, gx1, gy1, level=0)
 area.structures, area.sites, area.settlements(world)    # dasselbe für ein Startgebiet; chunk.structures je Chunk
 from worldgen.layout import service_buildings

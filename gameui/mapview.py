@@ -124,7 +124,7 @@ class LocalMap:
 
     def _paint_structures(self, surf: pygame.Surface, structures: list, ox: int, oy: int) -> None:
         t, cfg = art.TILE, self.game.cfg
-        layer = {"yard": 0, "field": 1, "pond": 1, "wall": 2, "building": 3}
+        layer = {"yard": 0, "field": 1, "pond": 1, "gate": 1, "wall": 2, "entrance": 3, "building": 3}
         for st in sorted(structures, key=lambda q: (layer.get(q.kind, 1), q.y)):
             x = (st.x - ox) % cfg.world_voxels_x if cfg.wrap_x else st.x - ox
             if x > surf.get_width() // t:
@@ -140,13 +140,18 @@ class LocalMap:
                     surf.fill((86, 62, 44), (box.x, row, box.w, 2))
                     for col in range(box.left + 2, box.right - 2, 5):
                         surf.fill(tuple(int(c * (0.8 + 0.25 * ((col * 7 + row) % 3) / 2)) for c in colour), (col, row + 2, 3, 4))
-            elif st.kind in ("yard", "pond"):
-                look = art.surface_of((168, 152, 124), "cobble", box.w, box.h) if st.kind == "yard" else art.surface_of(_WATER_COLOUR, "water", box.w, box.h)
+            elif st.kind == "entrance":
+                draw_stair(surf, box.inflate(-t // 2, -t // 2), True, (0, -1), True)
+            elif st.kind in ("yard", "gate", "pond"):
+                look = art.surface_of((168, 152, 124), "cobble", box.w, box.h) if st.kind != "pond" else art.surface_of(_WATER_COLOUR, "water", box.w, box.h)
                 surf.blit(look, box)
             else:
                 surf.blit(art.surface_of((96, 90, 88) if st.ruined else (138, 134, 130), "masonry", box.w, box.h), box)
                 if not st.ruined:
                     pygame.draw.rect(surf, (52, 48, 48), box, 1)
+                    if st.label == "gate tower":            # its roof stands above the wall
+                        surf.fill((176, 172, 166), box.inflate(-t // 3, -t // 3))
+                        pygame.draw.rect(surf, (74, 70, 70), box.inflate(-t // 3, -t // 3), 2)
 
     def _chunk_surface(self, cx: int, cy: int) -> pygame.Surface | None:
         game, z = self.game, self.zoom
@@ -193,7 +198,7 @@ class LocalMap:
     def _draw_structures(self, surf: pygame.Surface, structures: list, ox: int, oy: int) -> None:
         """Streets, fields and ponds first, then walls and roofs; service buildings get their own roof colour."""
         z = self.zoom
-        layer = {"yard": 0, "field": 1, "pond": 1, "wall": 2, "building": 3}
+        layer = {"yard": 0, "field": 1, "pond": 1, "gate": 1, "wall": 2, "entrance": 3, "building": 3}
         for st in sorted(structures, key=lambda t: layer.get(t.kind, 1)):
             x = (st.x - ox) % self.game.cfg.world_voxels_x if self.game.cfg.wrap_x else st.x - ox
             if x > surf.get_width() // z:                # a structure reaching in from the chunk to the west
@@ -210,8 +215,12 @@ class LocalMap:
                     pygame.draw.line(surf, tuple(int(c * 0.82) for c in colour), (box.left, row), (box.right - 1, row), max(1, z // 6))
             elif st.kind == "pond":
                 surf.fill(_WATER_COLOUR, box)
+            elif st.kind == "gate":
+                surf.fill((176, 160, 128), box)
+            elif st.kind == "entrance":
+                draw_stair(surf, box.inflate(-(z // 2), -(z // 2)), True, (0, -1), True)
             elif st.kind == "wall":
-                surf.fill((70, 66, 64) if st.ruined else (112, 108, 104), box)
+                surf.fill((70, 66, 64) if st.ruined else (150, 146, 140) if st.label == "gate tower" else (112, 108, 104), box)
             else:
                 roof = (86, 76, 70) if st.ruined else ROLE_COLOUR.get(st.role.split("_")[0], (132, 92, 62))
                 surf.fill(tuple(int(c * 0.55) for c in roof), box)
@@ -271,7 +280,10 @@ class LocalMap:
                     if self.retro:
                         board = art.sign(st.role, 18 if z < 16 else 36)
                         if board is not None and not (z < 8):
-                            screen.blit(board, board.get_rect(center=(ox + gx * z + st.w * z // 2, oy + st.y * z + st.h * z // 3)))
+                            spot = board.get_rect(center=(ox + gx * z + st.w * z // 2, oy + st.y * z + st.h * z // 3))
+                            if st.kind == "entrance":       # beside the stair, not over it
+                                spot.bottom = oy + st.y * z + z // 4
+                            screen.blit(board, spot)
                             continue
                     mark = self._font.render(ROLE_SIGN.get(st.role, "?"), True, (250, 244, 226))
                     screen.blit(mark, mark.get_rect(center=(ox + gx * z + st.w * z // 2, oy + st.y * z + st.h * z // 2)))
@@ -464,7 +476,7 @@ def built_on(game: Game, cx: int, cy: int) -> np.ndarray:
         return kept[1]
     out = np.zeros((s, s), bool)
     for st in structures:
-        if st.kind in ("building", "wall"):
+        if st.kind in ("building", "wall", "entrance"):
             x = st.x - key[0] * s
             if cfg.wrap_x and x > s:
                 x -= cfg.world_voxels_x
@@ -766,9 +778,9 @@ def draw_figure(screen: pygame.Surface, kind: str, colour, cx: int, base: int, h
         eyes(-h * 0.5, h * 0.72, h * 0.07)
 
 
-def draw_stair(screen: pygame.Surface, box: pygame.Rect, down: bool, way: tuple[int, int] = (0, 1)) -> None:
+def draw_stair(screen: pygame.Surface, box: pygame.Rect, down: bool, way: tuple[int, int] = (0, 1), lit: bool = False) -> None:
     """Steps seen from above, along the ``way`` one walks onto them: down into a dark hole in the floor, or up,
-    lighter from step to step and with an arrow, since the hole in the ceiling can not be seen from there."""
+    lighter from step to step and with an arrow, since the hole in the ceiling can not be seen from there. Where people live below, it is ``lit``."""
     n, w, h = 5, box.w, box.h
     side = max(1, w // 10)
     screen.fill((58, 54, 52), box)
@@ -780,7 +792,12 @@ def draw_stair(screen: pygame.Surface, box: pygame.Rect, down: bool, way: tuple[
             if way in ((0, -1), (-1, 0)):
                 start, stop = length - stop, length - start
             part = (side, start, w - 2 * side, stop - start) if way[1] else (start, side, stop - start, h - 2 * side)
-            screen.fill((min(255, shade), max(0, min(255, shade - 4)), max(0, min(255, shade - 10))), pygame.Rect(part).move(box.topleft))
+            if lit and down:                                # lamps burn at the foot of the stair
+                glow = k / (n - 1)
+                colour = tuple(int(shade * (1 - glow) + c * glow) for c in (236, 168, 84))
+            else:
+                colour = min(255, shade), max(0, min(255, shade - 4)), max(0, min(255, shade - 10))
+            screen.fill(colour, pygame.Rect(part).move(box.topleft))
     if not down and w >= 12:                                # an arrow: this way goes up
         (dx, dy), r, (cx, cy) = way, w * 0.26, box.center
         pygame.draw.polygon(screen, (54, 40, 30), [(cx + dx * r, cy + dy * r), (cx - dx * r * 0.6 - dy * r, cy - dy * r * 0.6 + dx * r),
