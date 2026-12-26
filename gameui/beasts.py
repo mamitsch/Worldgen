@@ -45,7 +45,9 @@ class Beast:
         self.seed = seed
         self.layers: list[dict] = []
         self.top: list[tuple] = []
+        self.window: tuple | None = None                   # (x, y, side): paint only this square
         self.under: list[tuple] = []
+        self.tall = 0.0                                     # how high a full picture is, for those who are smaller than others
 
     def part(self, colour: tuple, belly: tuple | None = None, fur: float = 0.0, melt: float = 0.05) -> None:
         """What follows is one piece with a contour of its own, before all that came so far."""
@@ -72,6 +74,9 @@ class Beast:
 
     # -------------------------------------------------------- the painting ----
     def _frame(self) -> tuple[float, float, float]:
+        if self.window:
+            x, y, side = self.window
+            return 1 / side, 0.5 - x / side, 0.5 - y / side
         lo, hi = np.full(2, 9e9), np.full(2, -9e9)
         for layer in self.layers:
             for p, r in layer["limbs"]:
@@ -80,6 +85,8 @@ class Beast:
             p = np.array(points, np.float32)
             lo, hi = np.minimum(lo, p.min(0) - wide / 2), np.maximum(hi, p.max(0) + wide / 2)
         scale = min(0.92 / (hi[0] - lo[0]), 0.90 / (hi[1] - lo[1]))
+        if self.tall:
+            scale = min(scale, 0.90 / self.tall)
         return scale, 0.5 - scale * (lo[0] + hi[0]) / 2, 0.955 - scale * hi[1]
 
     def _strokes(self, n: int, marks: list, at, scale: float, thinnest: float) -> pygame.Surface:
@@ -88,7 +95,7 @@ class Beast:
             q = [at(p) for p in points]
             if len(q) == 1:
                 r = max(thinnest * 0.55, wide * scale * n)
-                pygame.draw.circle(layer, (*colour, alpha), q[0], r) if r < 4 else dab(layer, *q[0], r, colour, alpha, 1.0, int(self.rng.integers(99)))
+                pygame.draw.circle(layer, (*colour, alpha), q[0], r) if r < 4 or alpha == 255 else dab(layer, *q[0], r, colour, alpha, 1.0, int(self.rng.integers(99)))
                 continue
             soft, _ = _spline(q, [1])
             stroke(layer, soft.tolist(), max(thinnest, wide * scale * n), max(thinnest * 0.7, thin * scale * n), self.rng, 0.02, colour, alpha)
@@ -99,59 +106,64 @@ class Beast:
         scale, dx, dy = self._frame()
         at = lambda p: ((p[0] * scale + dx) * n, (p[1] * scale + dy) * n)
         thinnest = max(1.4, 0.95 * n / size)
-        rim_width = max(1.15 * n / size, 0.0145 * n)
+        rim_width = max(0.90 * n / size, 0.0145 * n)
         rgb, cover = np.full((n, n, 3), 255, np.float32), np.zeros((n, n), np.float32)
         slow, tooth, bristle = over(2, n, n, self.seed * 53), over(40, n, n, self.seed * 31), over(13, n, n, self.seed * 17)
         dry_paper = step(over(1, n, n, self.seed * 71 + 90) * 0.75 + over(4, n, n, self.seed * 41) * 0.25, 0.44, 0.74)[..., None] * 0.55
         grid = np.arange(n, dtype=np.float32) + 0.5
 
-        def put(colour, alpha):
-            nonlocal rgb, cover
-            a = alpha[..., None]
-            whole = a + cover[..., None] * (1 - a)
-            rgb = np.where(whole > 1e-4, (colour * a + rgb * cover[..., None] * (1 - a)) / np.maximum(whole, 1e-4), rgb)
-            cover = whole[..., 0]
+        def put(colour, alpha, part=(slice(None), slice(None))):
+            a, below = alpha[..., None], cover[part][..., None]
+            whole = a + below * (1 - a)
+            rgb[part] = np.where(whole > 1e-4, (colour * a + rgb[part] * below * (1 - a)) / np.maximum(whole, 1e-4), rgb[part])
+            cover[part] = whole[..., 0]
 
-        def lay(surface, inside=None):
-            alpha = pygame.surfarray.array_alpha(surface).astype(np.float32) / 255 * np.clip(0.6 + 0.8 * tooth, 0.6, 1)
-            put(pygame.surfarray.array3d(surface).astype(np.float32), alpha if inside is None else alpha * inside)
+        def lay(surface, inside=None, part=(slice(None), slice(None))):
+            alpha = pygame.surfarray.array_alpha(surface)[part].astype(np.float32) / 255 * np.clip(0.6 + 0.8 * tooth[part], 0.6, 1)
+            put(pygame.surfarray.array3d(surface)[part].astype(np.float32), alpha if inside is None else alpha * inside, part)
 
         if self.under:
             lay(self._strokes(n, self.under, at, scale, thinnest))
         for layer in self.layers:
             melt = max(1.0, layer["melt"] * scale * n)
-            d = np.full((n, n), 1e4, np.float32)
-            for p, r in layer["limbs"]:
-                q, r = p * scale * n + (dx * n, dy * n), r * scale * n
+            limbs = [(p * scale * n + (dx * n, dy * n), r * scale * n) for p, r in layer["limbs"]]
+            reach = melt + layer["fur"] * scale * n * 0.5 + rim_width * 2 + 0.01 * n + 3
+            lo = np.min([(q - r[:, None]).min(0) for q, r in limbs], 0) - reach
+            hi = np.max([(q + r[:, None]).max(0) for q, r in limbs], 0) + reach
+            left, top = (int(v) for v in np.clip(lo, 0, n - 8))
+            w, h = max(8, min(n, int(hi[0]) + 1) - left), max(8, min(n, int(hi[1]) + 1) - top)
+            part = slice(left, left + w), slice(top, top + h)              # only this piece of the sheet is worked on
+            d = np.full((w, h), 1e4, np.float32)
+            for q, r in limbs:
                 pad = r.max() + melt * 3 + 6
-                x0, y0 = np.clip((q.min(0) - pad).astype(int), 0, n - 1)
-                x1, y1 = np.clip((q.max(0) + pad).astype(int) + 1, 1, n)
-                gx, gy = grid[x0:x1, None], grid[None, y0:y1]
+                x0, y0 = np.clip((q.min(0) - pad).astype(int) - (left, top), 0, (w - 1, h - 1))
+                x1, y1 = np.clip((q.max(0) + pad).astype(int) + 1 - (left, top), 1, (w, h))
+                gx, gy = grid[left + x0:left + x1, None], grid[None, top + y0:top + y1]
                 one = np.full((x1 - x0, y1 - y0), 1e4, np.float32)
                 for a, b, ra, rb in zip(q, q[1:], r, r[1:]) if len(q) > 1 else ((q[0], q[0], r[0], r[0]),):
                     ex, ey = b - a
                     t = np.clip(((gx - a[0]) * ex + (gy - a[1]) * ey) / max(1e-6, ex * ex + ey * ey), 0, 1)
                     one = np.minimum(one, np.hypot(gx - a[0] - ex * t, gy - a[1] - ey * t) - ra - (rb - ra) * t)
                 old = d[x0:x1, y0:y1]
-                h = np.clip(0.5 + 0.5 * (old - one) / melt, 0, 1)
-                d[x0:x1, y0:y1] = old * (1 - h) + one * h - melt * h * (1 - h) * (old < 9e3)
-            d += (slow - 0.5) * 0.016 * n + (bristle - 0.5) * layer["fur"] * 0.8 * scale * n
-            sx, sy = np.gradient(resized(np.clip(0.5 + d / (0.6 * n), 0, 1), (n // 3, n // 3)))
+                k = np.clip(0.5 + 0.5 * (old - one) / melt, 0, 1)
+                d[x0:x1, y0:y1] = old * (1 - k) + one * k - melt * k * (1 - k) * (old < 9e3)
+            d += (slow[part] - 0.5) * 0.016 * n + (bristle[part] - 0.5) * layer["fur"] * 0.8 * scale * n
+            sx, sy = np.gradient(resized(np.clip(0.5 + d / (0.6 * n), 0, 1), (max(2, w // 3), max(2, h // 3))))
             steep = np.maximum(np.hypot(sx, sy), 1e-4)
-            up, side = resized(0.5 - 0.5 * sy / steep, (n // 20, n // 20)), resized(0.5 + 0.5 * (sx + sy) / steep / 1.42, (n, n))
-            up = resized(up, (n, n))                        # 1 on the back, 0 below: soft where they meet
+            soft = max(2, w * 20 // n), max(2, h * 20 // n)
+            up, side = resized(resized(0.5 - 0.5 * sy / steep, soft), (w, h)), resized(0.5 + 0.5 * (sx + sy) / steep / 1.42, (w, h))
             body = step(-d, -0.8, 0.8)
-            back = step(up, 0.15, 0.75)[..., None]
+            back = step(up, 0.15, 0.75)[..., None]                         # 1 on the back, 0 below: soft where they meet
             wash = layer["belly"] * (1 - back) + layer["colour"] * back
             pool = np.exp(np.minimum(d, 0) / (0.035 * n))[..., None] * 0.14 + 0.16 * side[..., None] ** 2        # pigment gathers at the rim and in the shade
             wash = wash * (1 - pool) + 14 * pool
-            wash = wash * (1 - dry_paper * (1 - 0.5 * side[..., None])) + 255 * dry_paper * (1 - 0.5 * side[..., None])
-            put(wash, body)
+            bare = dry_paper[part] * (1 - 0.5 * side[..., None])
+            put(wash * (1 - bare) + 255 * bare, body, part)
             if layer["marks"]:
-                lay(self._strokes(n, layer["marks"], at, scale, thinnest), body)
-            width = rim_width * (0.55 + 0.75 * side + 0.9 * (slow - 0.5))
-            ink = step(width - np.abs(d + width * 0.35), -0.7, 0.8) * np.clip(0.62 + 0.8 * tooth, 0.62, 1) * 0.95
-            put(np.array(SUMI, np.float32), ink)
+                lay(self._strokes(n, layer["marks"], at, scale, thinnest), body, part)
+            width = rim_width * (0.55 + 0.75 * side + 0.9 * (slow[part] - 0.5))
+            ink = step(width - np.abs(d + width * 0.35), -0.7, 0.8) * np.clip(0.62 + 0.8 * tooth[part], 0.62, 1) * 0.95
+            put(np.array(SUMI, np.float32), ink, part)
         if self.top:
             lay(self._strokes(n, self.top, at, scale, thinnest))
         return picture(rgb, cover, (size, size))
