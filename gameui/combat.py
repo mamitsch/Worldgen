@@ -7,7 +7,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from worldgen import rpg
-from worldgen.data.behavior import HUNTS
+from worldgen.data.behavior import STALKER
 
 FIGHT, PARRY, SPELL, USE, RUN = "fight", "parry", "spell", "use", "run"
 HIDE, BERSERK, BREATHE, DISPEL, SWITCH = "hide", "berserk", "breathe", "dispel", "switch"
@@ -78,7 +78,9 @@ class Battle:
         for c in kept:
             k = seen.get(c.species, 0)
             seen[c.species] = k + 1
-            self.sources[by_species[c.species][k].uid] = c
+            foe = by_species[c.species][k]
+            self.sources[foe.uid] = c
+            foe.hp = max(1, round(foe.max_hp * (1 - getattr(c, "hurt", 0.0))))        # wounds of an earlier fight
         self.orders: dict[int, tuple[str, object]] = {}   # member index -> (label, rules order)
         self.pending: Pending | None = None
         self.indoors = False                              # fought in a dungeon: no sky, no placed creatures
@@ -149,7 +151,7 @@ class Battle:
             return "If you run, nobody comes after you."
         names = sorted({nice(t.template.key) for t in chasers})
         who = ", ".join(names[:2]) + (" and others" if len(names) > 2 else "")
-        return f"If you run, you will be {'hunted' if chasers[0].template.pursues == HUNTS else 'followed'} by: {who}."
+        return f"If you run, you will be {'hunted' if chasers[0].template.nature == STALKER else 'followed'} by: {who}."
 
     def _reachable(self, o: dict) -> tuple:
         live = self.groups                               # the rules number the living groups, nearest first
@@ -303,6 +305,11 @@ class Battle:
     def fallen(self) -> list:
         """The monsters that did not survive, without those that were called up during the fight."""
         return [m for g in self.enc.monsters.groups for m in g if not m.alive and not m.summoned]
+
+    def survivors(self) -> list[tuple]:
+        """(placed creature, how badly it is hurt from 0 to 1, whether it goes after the party) of those that live."""
+        return [(self.sources[m.uid], 1 - m.hp / m.max_hp, self.state == FLED and self.enc.would_follow(m))
+                for g in self.enc.monsters.groups for m in g if m.alive and m.uid in self.sources]
 
     def slain(self) -> list:
         """The placed creatures that did not survive."""

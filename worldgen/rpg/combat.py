@@ -24,7 +24,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 
 from ..core import py_rng
-from ..data.behavior import LETS_GO
+from ..data.behavior import NORMAL, STALKER, TERRITORIAL, TIMID
 from . import rules as R
 from .actor import Actor, AttackProfile, Condition
 from .items import ITEM_BY_KEY, Item
@@ -388,7 +388,7 @@ class Encounter:
             shares = {m.uid: int(sum(f.xp * R.xp_share(m.level, f.level, self.rules) for f in fallen) / len(alive) + 1e-6)
                       for m in alive}
             each = round(sum(shares.values()) / max(1, len(shares)))
-            self._say("victory", text=f"The party is victorious and gains {'about ' if len(set(shares.values())) > 1 else ''}{each} experience each.", amount=each)
+            self._say("victory", text="The foes are gone." if not fallen else f"The party is victorious and gains {'about ' if len(set(shares.values())) > 1 else ''}{each} experience each.", amount=each)
             drop = roll_loot(fallen, self.rng, items=self.loot)
             gold = drop.gold
             if gold and alive:
@@ -1017,23 +1017,39 @@ class Encounter:
     def _able_foes(self) -> list[Actor]:
         return [t for t in self.monsters.standing if t.can_act]
 
+    def _fitness(self, actors) -> float:
+        """Share of their hit points these still have, the fallen counted as 0."""
+        actors = [a for a in actors if not a.summoned]
+        return sum(max(0, a.hp) for a in actors if a.alive) / max(1, sum(a.max_hp for a in actors))
+
+    def would_follow(self, foe: Actor) -> bool:
+        """Whether a foe goes after the party if it runs now, by its nature (``worldgen.data.behavior``)."""
+        if not isinstance(foe, Monster) or foe.summoned or self.foes_stay:
+            return False
+        nature, r = foe.template.nature, self.rules
+        if nature in (STALKER, TIMID):
+            return nature == STALKER
+        fit = self._fitness(next(g for g in self.monsters.groups if foe in g))
+        if nature == TERRITORIAL:
+            return fit >= r.territory_fit
+        return fit >= r.follow_fit and self._fitness(self.members) <= r.follow_low
+
     def pursuers(self) -> list[Actor]:
-        """The foes who would go after the party if it ran now: the most persistent of those who can act.
-        Empty when all of them let go, or when the party can leave their lair (``foes_stay``)."""
-        able = [t for t in self._able_foes() if isinstance(t, Monster) and not t.summoned]
-        worst = max((t.template.pursues for t in able), default=LETS_GO)
-        return [] if self.foes_stay or worst == LETS_GO else [t for t in able if t.template.pursues == worst]
+        """The foes who would go after the party if it ran now: the hunters if there are any, else all who follow."""
+        able = [t for t in self._able_foes() if self.would_follow(t)]
+        return [t for t in able if t.template.nature == STALKER] or able
 
     def flee_chance(self, runners: int | None = None) -> int:
         """Percent chance that the party gets away this round if ``runners`` of it run (None: everyone who can).
-        Foes that let go are easily left behind. For the others speed, level and numbers count, and every
+        Where nobody follows it is easy. For the others speed, level and numbers count, and every
         failed try brings the party closer to safety. It also costs a free attack by the foe that keeps up."""
         r = self.rules
         if not self._able_foes():
             return 100
         able = [m for m in self.party.standing if m.can_act and not m.summoned]
         chasers = self.pursuers()
-        chance = r.flee_chance[chasers[0].template.pursues if chasers else LETS_GO] + r.flee_again * self.flee_tries
+        hunted = bool(chasers) and chasers[0].template.nature == STALKER
+        chance = (r.flee_hunted if hunted else r.flee_followed if chasers else r.flee_let_go) + r.flee_again * self.flee_tries
         if chasers and able:
             def mean(actors, value):
                 return sum(map(value, actors)) / len(actors)
@@ -1100,6 +1116,9 @@ class Encounter:
         rng = self.rng
         if not actor.can_act:
             return Defend()
+        if isinstance(actor, Monster) and actor.template.nature == TIMID and not actor.deathless and not actor.summoned \
+                and not actor.has(R.CHARMED) and rng.randint(1, 100) <= self.rules.timid_flight[actor.hp < actor.max_hp]:
+            return Flee()
         allies = [a for a in self.allies_of(actor).actors if a.alive and not a.fled]
         if isinstance(actor, Monster) and actor.template.rally and rng.random() < RALLY_CHANCE:
             command = self._command_for(actor)

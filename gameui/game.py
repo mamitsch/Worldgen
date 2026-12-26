@@ -109,7 +109,7 @@ class Game:
         self._rings: dict[int, tuple | None] = {}        # site -> the box of its wall and the gates in it
         self.inside = None                               # the service building the party stands in
         self._new_land()
-        self.clock.subscribe(lambda c, m: self.sim.advance(m, night=c.is_night, max_ticks=MAX_SIM_MINUTES))
+        self.clock.subscribe(lambda c, m: self.sim.advance(m, night=c.is_night, max_ticks=60 if self.sim.followers() else MAX_SIM_MINUTES))
         self.clock.subscribe(lambda c, m: self.keep_news(tick=True))
         self.delve = None                                 # the dungeon the party is in; the surface waits meanwhile
         self._delve_site = None
@@ -552,6 +552,8 @@ class Game:
     def pass_time(self, minutes: int) -> None:
         """Game time passes, and the creatures of the active cells live through it."""
         self.sim.set_actors([(self.x, self.y, 0)] if self.journey is None else [])
+        able = [m for m in self.rpg.members if m.can_act]
+        self.sim.party_speed = sum(m.attr("spd") for m in able) / len(able) if able else 1.0
         before = self.clock.minutes
         self.clock.advance(minutes)
         self._by_cell = None
@@ -625,10 +627,10 @@ class Game:
 
     @staticmethod
     def hostile(creature) -> bool:
-        """Whether it attacks on sight. The simulation knows each creature's temper."""
-        temper = getattr(creature, "temper", None)
-        if temper is not None:
-            return temper == "hostile"
+        """Whether it attacks on sight. The simulation knows each creature's temper, wounds and whom it follows."""
+        attacks = getattr(creature, "attacks", None)
+        if attacks is not None:
+            return attacks
         species = fauna_data.BY_KEY.get(creature.species)
         return species is None or not species.benign
 
@@ -801,6 +803,7 @@ class Game:
             self.pass_time(b.round)
         for c in b.slain():
             self.sim.remove(getattr(c, "uid", -1))
+        self._after_them(b)
         fallen = b.fallen()
         if not b.indoors:
             for q in self.quests.slain(self.tile_xy, fallen):
@@ -826,6 +829,26 @@ class Game:
         if b.indoors and self.delve is not None:
             self.delve_notes(self.delve.after_fight())
         self.refresh()
+
+    def followers(self) -> list:
+        """The packs on the trail of the party right now, the nearest first, see ``LifeSim.followers``."""
+        return self.sim.followers()
+
+    def _after_them(self, b) -> None:
+        """Those who live keep their wounds. After a flight some go after the party, the others let it be."""
+        chase, rest = [], []
+        for c, hurt, follows in b.survivors():
+            if getattr(c, "uid", None) is not None:
+                self.sim.wound(c.uid, hurt)
+                (chase if follows else rest).append(c)
+        if b.state != combat.FLED:
+            return
+        self.sim.forget([c.uid for c in rest])
+        self.sim.follow([c.uid for c in chase])
+        if chase:
+            hunts = any(c.nature == "hunter" for c in chase)
+            names = ", ".join(sorted({nice(c.species) for c in chase if not hunts or c.nature == "hunter"}))
+            self.say(f"Hunters are on your trail: {names}. They will find any camp." if hunts else f"Still after you: {names}.")
 
     def _tell_levels(self) -> None:
         for m in self.rpg.members:
@@ -1651,6 +1674,8 @@ class Game:
 
     def camp_hint(self) -> str:
         """For the camp button: how many nights the supplies last."""
+        if self.delve is None and self.followers():
+            return "R · hunted"
         n = math.floor(supplies.nights(self.rpg))
         return f"R · {n}x" if n else "R · short" if supplies.portions(self.rpg) else "R · none"
 
@@ -1801,6 +1826,11 @@ class Game:
             return
         if not any(m.can_act for m in self.rpg.members):
             self.say("Nobody can walk.")
+            return
+        fast = [f for f in self.followers() if f.nature == "hunter" and f.pace >= 1]
+        if fast:                                          # the road does not shake off who is as fast as the party
+            self.mode = "local"
+            self.fight(fast[0].creatures, "Before the party is on the road, its hunters catch up!")
             return
         self.say(f"The party sets out for {self.place_name(self.world_cursor)}: {route.text}.")
         self.sim.set_actors([])

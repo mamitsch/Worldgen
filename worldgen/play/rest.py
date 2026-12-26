@@ -211,6 +211,8 @@ def hourly_cap(hours: int, rules: RestRules = REST_RULES) -> float:
 def _is_hostile(creature) -> bool:
     from ..data import fauna
     species = fauna.BY_KEY.get(getattr(creature, "species", ""))
+    if getattr(creature, "follows", False):
+        return True
     return species is None or not species.benign
 
 
@@ -380,6 +382,10 @@ def sleep(party, clock: GameClock, hours: int | None = None, *, safe: bool = Fal
         if fed < 0.999:
             result.log.append(("Too few supplies" if fed > 0 else "No supplies") + ": hungry and cold, the party can recover only in part.")
     for n in range(1, planned + 1):
+        hunters = [] if safe or not hasattr(sim, "followers") else [f for f in sim.followers() if f.distance <= rules.near_radius]
+        if hunters:                         # whoever is on the trail finds the camp, all of the pack
+            result.ambush = Ambush(hunters[0].creatures[: rules.max_pack], n - 1, source="followers")
+            break
         if not safe and not clock.is_quiet:
             near = [c for c in (hostiles_near(rules.near_radius) if hostiles_near else [])
                     if _is_hostile(c) and getattr(c, "awake", True)]

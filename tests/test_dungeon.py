@@ -8,6 +8,7 @@ import pytest
 from worldgen import WorldConfig, generate_world
 from worldgen.core import py_rng
 from worldgen.data import fauna
+from worldgen.dungeon.gen import Pack
 from worldgen.dungeon import (BOSS, HORDE, LOCKED, QUEEN, SECRET, STANDARD, THEMES, TITAN, UNIQUE, WALL, WARLORD, Chest,
                               Delve, DungeonBook, Fountain, Trap, autoplay, dungeon_sites, generate_dungeon, make_boss,
                               make_pack, monster_template, spawn_pack, theme_of)
@@ -827,6 +828,49 @@ def test_a_party_can_withdraw_from_a_boss():
             assert [n.kind for n in delve.after_fight()] == ["fled"]
             assert delve.pos == door and delve.floor.boss not in delve.here.cleared
     assert away >= 17
+
+
+def fled_from(delve, *groups):
+    """The party has just run from a pack of these in a room of the first floor."""
+    room = next(r for r in delve.floor.rooms[1:] if r.id not in delve.floor.packs)
+    pack = Pack(77, room.id, STANDARD, list(groups))
+    delve.floor.packs[room.id] = pack
+    delve._start_fight(pack)
+    for g in delve.fight.monsters.groups:
+        g[0].hp, g[0].conditions["dead"] = 0, Condition("dead", 0)      # one of each group is dead, the others are hurt
+        for t in g[1:]:
+            t.hp = max(1, t.max_hp // 2)
+    delve.fight.winner = "fled"
+    return pack, delve.after_fight()
+
+
+def test_hunters_come_after_the_party_in_a_dungeon(quiet):
+    pack, notes = fled_from(quiet, ("wolf", 3, 4), ("skeleton", 3, 3))
+    assert [n.kind for n in notes] == ["fled", "hunted"] and quiet.fight is None
+    quiet = Delve(quiet.dungeon, quiet.party, clock=quiet.clock).load(json.loads(json.dumps(quiet.to_dict())))
+    assert quiet.hunt["left"][1] == [] and len(quiet.hunt["left"][0]) == 3
+    minutes = quiet.clock.minutes
+    assert "encounter" in [n.kind for n in quiet.camp()] and quiet.clock.minutes == minutes      # no camping with them about
+    wolves = [t for g in quiet.fight.monsters.groups for t in g]
+    assert len(wolves) == 3 and all(t.template.key == "wolf" and t.hp < t.max_hp for t in wolves)
+    quiet.fight.winner = "party"
+    quiet.after_fight()
+    assert quiet.hunt is None and pack.room in quiet.here.cleared
+
+
+def test_standing_still_lets_the_hunters_catch_up(quiet):
+    fled_from(quiet, ("wolf", 3, 3))
+    quiet.hunt["pace"] = 1.0
+    here = quiet.pos
+    steps = [d for d in DIRECTIONS.values() if quiet.passable(here[0] + d[0], here[1] + d[1])][0]
+    assert not any(n.kind == "encounter" for n in quiet.move(*steps))
+    quiet.search()
+    assert "encounter" in [n.kind for n in quiet.move(-steps[0], -steps[1])]
+
+
+def test_only_hunters_leave_their_room(quiet):
+    _pack, notes = fled_from(quiet, ("clay_man", 4, 3))
+    assert [n.kind for n in notes] == ["fled"] and quiet.hunt is None
 
 
 # ------------------------------------------------------- portals, restarts, bosses that return
