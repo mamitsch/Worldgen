@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 import pygame
 
 from .game import Action, Game, default_actions, delve_actions, direction, nice, road_actions
-from . import art, combat, craftview, save
+from . import art, combat, craftview, ink, save
 from .crawl import CrawlView
 from .iso import IsoMap
 from .mapview import TIER_COLOUR, BattleView, DelveView, LocalMap, WorldMap, creature_colour
@@ -88,6 +88,8 @@ class App:
         self.tab = 0
         self.retro = save.settings().get("retro", True)   # pictures instead of plain shapes
         self.angled = save.settings().get("angled", False)        # the land at an angle instead of from above
+        self.ink = save.settings().get("ink", False)      # the pictures as an ink painting on paper
+        art.set_plain(self.ink and self.retro)
         self.flat, self.iso = LocalMap(game, retro=self.retro), IsoMap(game)
         self.worldmap = WorldMap(game, self.retro)
         self.battleview = BattleView(game, self.retro)
@@ -393,6 +395,25 @@ class App:
         self.flat.set_retro(self.retro)
         self.worldmap.retro = self.battleview.retro = self.delveview.retro = self.retro
         save.keep_setting("retro", self.retro)
+        if self.ink:
+            self._new_pictures()
+
+    def toggle_ink(self) -> None:
+        """Between the pixel art and the same pictures as an ink painting. This look needs the pictures."""
+        self.ink = not (self.ink and self.retro)
+        if self.ink and not self.retro:
+            self.toggle_retro()
+        save.keep_setting("ink", self.ink)
+        self._new_pictures()
+
+    def _new_pictures(self) -> None:
+        """Throw away what was painted in the other look."""
+        art.set_plain(self.ink and self.retro)
+        game = self.game
+        self.flat, self.iso = LocalMap(game, self.flat.zoom, self.retro), IsoMap(game, self.iso.width, self.iso.turn)
+        self.worldmap, danger = WorldMap(game, self.retro), self.worldmap.danger
+        self.worldmap.danger = danger
+        self.battleview, self.delveview = BattleView(game, self.retro), DelveView(game, self.retro)
 
     def icon(self, image: pygame.Surface | None, x: int, y: int) -> None:
         if image is not None:
@@ -434,6 +455,8 @@ class App:
                 self.hits.append((area, lambda pos: self.crawl.click(pos, area)))
             else:
                 self.delveview.draw(self.screen, area)
+                if art.PLAIN:
+                    ink.wash(self.screen, area)
                 self.hits.append((area, lambda pos: g.delve_walk(*self.delveview.tile_at(pos))))
             clock_w = self.text(g.clock_label(), (rect.right - 10, rect.y + 6), "body", DIM, "right")
             used = self.text(v["dungeon"], (rect.x + 10, rect.y + 5), "bold", ACCENT, max_width=rect.w - clock_w - 200)
@@ -445,6 +468,8 @@ class App:
             return
         if g.mode == "local":
             self.local.draw(self.screen, area)
+            if art.PLAIN:
+                ink.wash(self.screen, area)
             where = g.place_name()
             biome = g.biome_name()
         else:
@@ -513,6 +538,8 @@ class App:
         live = b.groups
         asking = b.pending is not None and b.pending.ask == "group"
         self.battleview.draw(self.screen, area, highlight=asking, floor=area.bottom - 14 - 22 * len(live))
+        if art.PLAIN:
+            ink.wash(self.screen, area)
         clock_w = self.text(g.clock_label(), (rect.right - 10, rect.y + 6), "body", DIM, "right")
         title = {combat.ONGOING: f"Combat, round {b.round + 1}", combat.WON: "Victory",
                  combat.LOST: "Defeat", combat.FLED: "Escaped"}[b.state]
@@ -1267,7 +1294,7 @@ class App:
         self.button(pygame.Rect(zx, inner.y + bh + 6, zoom_w, bh), "−", lambda _pos: self.change_zoom(-1), hint="zoom")
         y = inner.y + rows * (bh + 6) + 2
         if y + 16 <= inner.bottom:
-            self.text("Arrows/WASD move · Tab sheet · F6 look · F7 angle" + (" · PgUp/PgDn turn" if self.local is self.iso else " · F9 load"),
+            self.text("Arrows/WASD move · Tab sheet · F6 look · F7 angle · F10 ink" + (" · PgUp/PgDn turn" if self.local is self.iso else " · F9 load"),
                       (x0, y), "small", DIM, max_width=inner.right - x0)
         if y + 34 <= inner.bottom:
             self.text(f"Supplies for camping: {g.supplies_text()}", (x0, y + 18), "small", TEXT, max_width=inner.right - x0)
@@ -1386,6 +1413,8 @@ class App:
             self.toggle_eyes()
         elif event.type == pygame.KEYDOWN and event.key == pygame.K_F7:
             self.toggle_angle()
+        elif event.type == pygame.KEYDOWN and event.key == pygame.K_F10:
+            self.toggle_ink()
         elif event.type == pygame.KEYDOWN and event.key in (pygame.K_PAGEUP, pygame.K_PAGEDOWN) and self.local is self.iso:
             self.iso.rotate(1 if event.key == pygame.K_PAGEUP else -1)
         elif event.type == pygame.KEYDOWN:

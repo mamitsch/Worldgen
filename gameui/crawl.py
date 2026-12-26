@@ -11,7 +11,7 @@ import math
 import numpy as np
 import pygame
 
-from . import art
+from . import art, ink
 from .game import Game
 from .mapview import DelveView
 
@@ -51,7 +51,7 @@ def look_of(theme: str) -> tuple:
 
 def fabric(colour: tuple, style: str) -> np.ndarray:
     """A wall, floor or ceiling texture, [x, y, rgb]; two tiles wide and high."""
-    key = (colour, style)
+    key = (colour, style, art.PLAIN)
     if key not in _FABRIC:
         _FABRIC[key] = _weave(colour, style)
     return _FABRIC[key]
@@ -180,9 +180,11 @@ class CrawlView:
         self._follow(v)
         d = self.game.delve
         theme = d.dungeon.theme
-        key = (rect.size, self.facing, v["position"], theme, tuple(v["map"]), repr(v["features"]), v["depth"] == 1 and not self.game.clock.is_night)
+        key = (rect.size, self.facing, v["position"], theme, tuple(v["map"]), repr(v["features"]), v["depth"] == 1 and not self.game.clock.is_night,
+               art.PLAIN)
         if self._kept is None or self._kept[0] != key:
-            self._kept = key, self._paint(rect.size, v, theme)
+            scene = self._paint(rect.size, v, theme)
+            self._kept = key, ink.sheet(scene, "dim") if art.PLAIN else scene
         screen.blit(self._kept[1], rect)
         if not self.show_plan:
             self.plan_rect = pygame.Rect(0, 0, 0, 0)
