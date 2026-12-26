@@ -144,7 +144,7 @@ def run(world: World) -> None:
     rng = py_rng(cfg.seed, "ley")
     nodes = []
     for i in range(cfg.n_ley_nodes):
-        nodes.append(LeyNode(i, rng.randrange(W), rng.randrange(H), make_name(rng) + " Nexus", round(rng.uniform(0.6, 1.0), 2)))
+        nodes.append(LeyNode(i, rng.randrange(W), rng.randrange(H), make_name(rng, eastern=world.config.eastern) + " Nexus", round(rng.uniform(0.6, 1.0), 2)))
     lines, seen = [], set()
     for n in nodes:
         near = sorted((m for m in nodes if m.id != n.id),

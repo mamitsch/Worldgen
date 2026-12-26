@@ -57,7 +57,7 @@ THEMES = {t.key: t for t in (
        "goblin orc hobgoblin goblin_wolf_rider bugbear hobgoblin_captain cave_troll troll ogre ogre_lord "
        "war_troll giant ettin stone_troll troll_berserker goblin_warlord troll_king",
        titan=1.5, warlord=3, queen=1, ruler="chief", might=1.5, gifts=("fury", "haste", "shelter")),
-    _t("dragon", "a dragon brood", "Shed scales crunch underfoot, and tiny claws scurry away.",
+    _t("dragon", "a brood of dragons", "Shed scales crunch underfoot, and tiny claws scurry away.",
        "kobold kobold_trapper drake_hatchling kobold_dragonguard dragon_puppy draconian wyvern draconian_champion "
        "gas_dragon cave_dragon fire_dragon draconian_overlord dragon elder_wyrm",
        titan=3, warlord=2, queen=1, ruler="broodmother", might=0.75, gifts=("fury", "shelter")),
@@ -77,11 +77,11 @@ THEMES = {t.key: t for t in (
        "spark_wisp gas_cloud thunder_bat storm_hawk storm_harpy lightning_lizard wind_elemental will_o_wisp thunder_basilisk "
        "storm_elemental storm_giant roc storm_dragon tempest_lord",
        titan=2, warlord=1, queen=1.5, ruler="eye", might=1.1, gifts=("haste", "fury")),
-    _t("vault", "a vault of machines", "Far below, metal turns against metal, steady as a heart.",
+    _t("vault", "a vault of puppets", "Far below, metal turns against metal, steady as a heart.",
        "clockwork_beetle clay_man brass_hound defender savant_guard iron_man golem savant_trooper savant_henchman "
        "juggernaut brass_sentinel war_engine bronze_colossus",
        titan=3, warlord=2, queen=0.7, ruler="maker", might=0.8, gifts=("shelter", "mend", "haste")),
-    _t("rift", "a demon rift", "The air tastes of ash, and the shadows lean the wrong way.",
+    _t("rift", "a broken demon seal", "The air tastes of ash, and the shadows lean the wrong way.",
        "hell_leech ash_fiend fire_imp hungry_head creeping_eye blood_man horned_fiend hell_hound lesser_devil lesser_demon "
        "pit_fiend greater_demon flack demon_prince",
        titan=2, warlord=2, queen=1, ruler="gate", might=1.2, gifts=("fury", "haste")),

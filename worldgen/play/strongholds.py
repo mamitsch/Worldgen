@@ -123,7 +123,7 @@ class Strongholds:
                 rng = py_rng(self.world.config.seed, "stronghold", s.id)
                 self.holds[s.id] = Hold(s.id, float(rng.randint(*self.rules.first)), seen=self.clock.minutes)
                 where = "here" if (s.x, s.y) == tile else count(max(1, round(self._gap(s, tile))), "tile") + " away"
-                self._tell(f"The stronghold {s.name} stands {where}: beds, traders and healers, and walls that need defenders.")
+                self._tell(f"The sect outpost {s.name} stands {where}: beds, traders and healers, and walls that need defenders.")
             else:
                 self._herald(self.holds[s.id])
 

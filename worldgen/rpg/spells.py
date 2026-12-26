@@ -1,6 +1,6 @@
-"""The spells of Wizardry VII: six realms, four spellbooks, seven power levels.
+"""The spells, after Wizardry VII: six realms, four spellbooks, seven power levels.
 
-Names, realms, spell levels, base costs, spellbooks and targets follow Wizardry VII
+Realms, spell levels, base costs, spellbooks and targets follow Wizardry VII
 (checked against two fan-made spell databases that agree on every spell compared).
 The numeric effects (dice, durations) are this engine's own.
 
@@ -92,10 +92,72 @@ class Spell:
         return p.get("what", "")
 
 
+# What the player reads where it is not the old name, from which the key is made: "Energy Blast" is "energy_blast"
+# in saved games and in the tables of items and monsters.
+_CALLED = {
+    "Energy Blast": "Flying Spark",
+    "Psionic Fire": "Soul Fire",
+    "Fireball": "Fire Crow",
+    "Dazzling Lights": "Lantern Dance",
+    "Lightning": "Heavenly Thunder",
+    "Prismic Missile": "Five Colour Arrows",
+    "Nuclear Blast": "Nine Suns",
+    "Chilling Touch": "Frost Palm",
+    "Stamina": "Circulate Qi",
+    "Restfull": "Restful Breath",
+    "Iceball": "Ice Lotus",
+    "Superman": "Vajra Body",
+    "Deepfreeze": "Glacial Coffin",
+    "Draining Cloud": "Qi-Draining Mist",
+    "Missile Shield": "Arrow Ward",
+    "Shrill Sound": "Crane's Cry",
+    "Air Pocket": "Breath Ward",
+    "Toxic Vapors": "Poison Mist",
+    "Asphyxiation": "Stolen Breath",
+    "Deadly Air": "Deadly Miasma",
+    "Levitate": "Cloud Step",
+    "Armor Shield": "Iron Shirt",
+    "Direction": "Find North",
+    "Knock-Knock": "Open Gate",
+    "Blades": "Rain of Swords",
+    "Armorplate": "Golden Bell",
+    "Web": "Spider Silk",
+    "Armormelt": "Melt Armour",
+    "Whipping Rocks": "Flying Stones",
+    "Crush": "Mountain Press",
+    "Create Life": "Wake Puppet",
+    "Mental Attack": "Soul Needle",
+    "Cure Lesser Cnd.": "Cure Minor Ills",
+    "Divine Trap": "Sense Trap",
+    "Watchbells": "Temple Bells",
+    "Hold Monsters": "Binding Seal",
+    "Psionic Blast": "Soul Shock",
+    "Wizard's Eye": "Crane's Eye",
+    "Spooks": "Parade of Ghosts",
+    "Mind Flay": "Shatter Souls",
+    "Make Wounds": "Wounding Word",
+    "Magic Missile": "Flying Swords",
+    "Dispel Undead": "Lay Ghosts",
+    "Enchanted Blade": "Blessed Blade",
+    "Blink": "Shadow Step",
+    "Magic Screen": "Eight Trigrams Ward",
+    "Conjuration": "Call Spirit",
+    "Anti-Magic": "Seal Magic",
+    "Healfull": "Healing Rain",
+    "Lifesteal": "Drink Life",
+    "Astral Gate": "Banish Demon",
+    "Zap Undead": "Sunlight Seal",
+    "Fire Shield": "Fire Ward",
+    "Ice Shield": "Ice Ward",
+}
+# the four spellbooks, for the player
+BOOK_NAMES = {"thaumaturgy": "talisman arts", "theology": "temple rites", "alchemy": "pill arts", "theosophy": "soul arts"}
+
+
 def _s(name, realm, level, cost, books, target, kind, **params) -> Spell:
     assert realm in R.REALMS and target in TARGETS and 1 <= level <= 7, name
     key = name.lower().replace("'", "").replace("-", "_").replace(" ", "_").replace(".", "")
-    return Spell(key, name, realm, level, cost, tuple(_BOOKS[b] for b in books), target, kind, params)
+    return Spell(key, _CALLED.get(name, name), realm, level, cost, tuple(_BOOKS[b] for b in books), target, kind, params)
 
 
 def _dmg(dice, **kw):

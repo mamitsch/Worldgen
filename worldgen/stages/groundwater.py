@@ -78,7 +78,7 @@ def run(world: World) -> None:
         mat = M.BY_ID[int(host[y0, x0])]
         kind = "soil" if mat.cls == M.SOIL else "karst" if mat.key in _KARST else "bedrock"
         aid = len(world.aquifers)
-        world.aquifers.append(Aquifer(aid, make_name(rng) + " Aquifer", kind, mat.key, len(tiles),
+        world.aquifers.append(Aquifer(aid, make_name(rng, eastern=world.config.eastern) + " Aquifer", kind, mat.key, len(tiles),
                                       round(float((aquifer[ys, xs] == AQUIFER_HEAVY).mean()), 2),
                                       round(float(f["water_table"][ys, xs].mean()), 1),
                                       (round(float(xs.mean()), 1), round(float(ys.mean()), 1))))

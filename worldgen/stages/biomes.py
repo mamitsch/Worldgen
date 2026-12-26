@@ -113,7 +113,7 @@ def run(world: World) -> None:
         xs, ys = np.array([t[0] for t in tiles]), np.array([t[1] for t in tiles])
         cat = CATEGORIES[int(cat_index[ys[0], xs[0]])]
         align = int(np.sign(round(float(f["alignment"][ys, xs].mean()) * 1.5)))
-        world.regions.append(Region(rid, f"The {make_name(rng)} {_REGION_NOUN[cat]}", cat, len(tiles),
+        world.regions.append(Region(rid, f"The {make_name(rng, eastern=world.config.eastern)} {_REGION_NOUN[cat]}", cat, len(tiles),
                                     ALIGNMENT_NAMES[align], round(float(f["savagery"][ys, xs].mean()), 1),
                                     (round(float(xs.mean()), 1), round(float(ys.mean()), 1))))
     f["region"] = labels

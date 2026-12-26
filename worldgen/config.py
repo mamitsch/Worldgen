@@ -56,7 +56,7 @@ class WorldConfig:
     danger_zones: bool = True            # lay out danger tiers 1 to 9, see ``stages/danger.py``. False: the monster level
     #                                      follows the wildness of the land alone, as in worlds made before the zones
     cavern_level_step: float = 2.0       # levels added per cavern layer below the surface
-    wizardry_share: float = 1.0          # weight of Wizardry monsters against Dwarf Fortress creatures
+    wizardry_share: float = 1.0          # weight of the creatures with ids 300 to 399 (once from Wizardry) against the others
     # --- voxel scale ---
     # Dwarf Fortress scale: world tile -> 16 x 16 region tiles -> 48 x 48 voxel columns each.
     region_tiles_per_world_tile: int = 16
@@ -70,6 +70,7 @@ class WorldConfig:
     # --- history (preliminary stage) ---
     history_years: int = 250
     n_civilizations: int = 8
+    eastern: bool = True                 # peoples speak the tongues of the eastern world; False: as in worlds made before it
     n_precursor_sites: int = 10
     # --- settlements ---
     settlement_density: float = 1.0      # scales the number of villages, farms and mines around a town

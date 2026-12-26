@@ -7,8 +7,17 @@ def a(noun: str) -> str:
     return f"{'an' if noun[:1].lower() in tuple('aeiou') else 'a'} {noun}"
 
 
+# names from the east, and others, that are the same for one and for many
+_SAME = frozenset("""oni nuppeppo jiangshi kamaitachi satori zhen amanojaku enenra feiyi wangliang noppera-bo qilin tiangou yayu bashe
+    shanxiao tengu suanni jiao chiwen qiongqi raiju bixi suiko fei nue wuchang kui rakshasa omukade xingtian daidarabotchi umibozu
+    yuki-onna hanba hundun bifang jorogumo yinglong horse-face jiaoren miasma yaoguai yeren huodou onibi onryo peng xiangliu
+    dokkaebi tanuki kappa longren nekomata okami ze tsuchigumo niumo nezumi yaksha huli yumin kodama""".split())
+
+
 def plural(name: str) -> str:
     """More than one of a creature or thing: "wolves", "harpies", "snowmen"."""
+    if name.rsplit(" ", 1)[-1].lower() in _SAME:
+        return name
     if name.endswith(("man", "Man")):
         return name[:-2] + "en"
     if name.endswith("s"):

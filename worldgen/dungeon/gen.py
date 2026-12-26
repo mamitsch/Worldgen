@@ -24,6 +24,7 @@ from collections import deque
 from dataclasses import asdict, dataclass, field
 
 from ..core import mix, py_rng
+from ..data.lore import called
 from ..words import plural as _plural
 from .themes import QUEEN, THEMES, TITAN, WARLORD, theme_of
 
@@ -164,7 +165,7 @@ class Pack:
         parts = []
         for i, (key, level, count) in enumerate(self.groups):
             names = ([self.name] if self.name else []) + list(self.lieutenants)
-            who = names[i] if i < len(names) else key.replace("_", " ")
+            who = names[i] if i < len(names) else called(key)
             parts.append(f"{count} x {who} (level {level})" if count > 1 else f"{who} (level {level})")
         return ", ".join(parts)
 
@@ -315,7 +316,7 @@ def _species(rng, lo: int, hi: int, theme: str, solo: bool = False):
 def unique_name(rng, species_key: str) -> str:
     syl = ("gor", "mal", "ash", "vek", "dra", "ul", "thu", "zar", "nok", "bel", "ix", "mor", "ka", "ren", "og", "sha")
     name = "".join(rng.choice(syl) for _ in range(rng.randint(2, 3))).capitalize()
-    return f"{name} {rng.choice(_EPITHETS)}, {species_key.replace('_', ' ')}"
+    return f"{name} {rng.choice(_EPITHETS)}, {called(species_key)}"
 
 
 def make_pack(rng, pid: int, room: int, kind: str, tier: int, theme: str, size: float = 1.0) -> Pack:
@@ -379,7 +380,7 @@ def make_boss(rng, pid: int, room: int, tier: int, theme: str, variant: str | No
     size = min(18, round(might * rng.randint(*SWARM) * LONERS.get(brood.group[1], 1.0)) + max(0, SMALL_FRY - tier))      # level 1 and 2 only count in numbers
     gifts = ("brood", rng.choice([g for g in t.gifts if g != "mend"]))
     return Pack(pid, room, BOSS, [(s.key, top, 1), (brood.key, level, size - size // 2), (brood.key, level, size // 2)],
-                f"{name.split(',')[0]}, {t.ruler} of the {_plural(brood.key.replace('_', ' '))}", variant, gifts, might=might)
+                f"{name.split(',')[0]}, {t.ruler} of the {_plural(called(brood.key))}", variant, gifts, might=might)
 
 
 # ------------------------------------------------------------------- floors ----

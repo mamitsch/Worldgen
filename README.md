@@ -1,7 +1,7 @@
 # Weltgenerator (Prototyp)
 
 Erzeugt aus einem Seed eine Fantasy-Welt als reine Objektstruktur: Platten, Höhen, Klima, Flüsse,
-Biome, Vegetation, Gesteinsschichten, Grundwasserleiter, Erze, Höhlen mit eigener Flora, Ley-Linien,
+Biome, Vegetation, Gesteinsschichten, Grundwasserleiter, Erze, Höhlen mit eigener Flora, Geisteradern,
 Völker und Ruinen. Voxel werden pro Chunk auf Abruf berechnet. Keine Grafik, nur Daten. Benötigt Python 3.11+ und numpy.
 Ein Befehl holt alles, auch für das Spiel: `pip install -r requirements.txt`.
 
@@ -56,6 +56,22 @@ plan = world.site_plan(12)           # Grundriss eines Ortes: Räume, Zustand, F
 plan.rooms, plan.features, plan.grid(0)
 world.language("dwarf").compound("iron", "hold")   # ("Kazgul", "Ironhold"): Name und Bedeutung
 ```
+
+## Östliche Welt
+
+Die Tierwelt, die Simulation und fünf Völker (Menschen, Zwerge, Elfen, Goblins, Kobolde) sind die von Dwarf Fortress.
+Alles andere trägt Namen aus Xianxia, Wuxia und alter Folklore aus China, Japan, Korea und Indien: Völker, Wesen, Klassen,
+Zauber, Pillen und Talismane, Geisteradern statt Ley-Linien, Array-Steine (`waystone`) und Missionshallen (`quests`).
+
+- **Schlüssel bleiben alt.** `orc`, `trang`, `valkyrie`, `fireball` stehen in Spielständen, Bildern und Regeltabellen. Was ein
+  Spieler liest, kommt aus `data/lore.py` (`called("orc")` ist „lesser oni“, `about`, `folk`) oder aus dem Feld `name` von
+  Volk, Klasse, Zauber und Gegenstand. Nie einen Schlüssel mit `replace("_", " ")` anzeigen.
+- **Sprachen.** `language.EASTERN` gibt Menschen und den siebzehn Völkern neue Laute. Spielstände merken sich die Namen der
+  Orte, deshalb haben Welten von vorher `WorldConfig.eastern = False`. Die Geschichte ist in beiden Fällen dieselbe.
+- **Titel.** `rpg.realm_title(level)`: Qi Refining, Foundation Establishment (10), Golden Core (20), Nascent Soul (30), Spirit
+  Severing (40), Ascension (50). Nur Anzeige.
+- **Regeln für neue Namen.** Nur alte Folklore, nichts aus heutigen Romanen oder Spielen, keine wirklichen Menschen als
+  Monster, niemand als Gegner, der heute verehrt wird.
 
 ## Siedlungen der lebenden Völker
 
@@ -558,9 +574,10 @@ Plattengrenzen, Ozeane mit Schelf und Tiefsee).
 | `worldgen/data/balance_table.py` | erzeugte Kalibriertabelle, mit `python -m worldgen.balance --write` neu schreiben |
 | `worldgen/stages/danger.py` | Gefahrenzonen, Gefahrenherde, Startorte und ihre Prüfung |
 | `worldgen/stages/fauna.py` | Wildnisstufe der Welt, Stufe einer Zelle, Kreaturen je Kachel, Rudel im Startgebiet |
-| `worldgen/data/fauna.py` | 257 Kreaturen: Tierwelt aus Dwarf Fortress, Monster aus Wizardry 1 und 6 bis 8, je mit Stufe |
+| `worldgen/data/fauna.py` | 341 Kreaturen: Tierwelt aus Dwarf Fortress, Wesen aus asiatischer Folklore, je mit Stufe |
+| `worldgen/data/lore.py` | Namen und Kurzbeschreibungen der Wesen und Völker, siehe „Östliche Welt“ |
 | `worldgen/data/flora.py` | Pflanzenarten der Biome und der drei Höhlenebenen |
-| `worldgen/data/races.py` | Völker aus Dwarf Fortress und Wizardry |
+| `worldgen/data/races.py` | fünf Völker aus Dwarf Fortress, siebzehn aus asiatischer Folklore |
 | `worldgen/dungeon/` | Dungeons unter Ruinen, Gewölben und Städten: Ebenen, Begegnungen, Fallen, Truhen, Brunnen, Erkundung |
 | `worldgen/quests.py` | Questboards: Aufträge aus Land, Dungeons und Siedlungen, Fristen, Belohnungen |
 | `worldgen/sim/life.py` | Lebenssimulation der aktiven Zellen: zellulärer Automat (Futter, Witterung), wandernde Tiere und Monster |
@@ -687,10 +704,10 @@ guards.report(site_id)                      # alles für die Anzeige
 
 ## Fauna und Monsterstufe
 
-- **Kreaturen.** Jede Art hat eine Stufe von 1 (Hase, Bubbly Slime) bis 20 (Bronzekoloss), Lebensräume
+- **Kreaturen.** Jede Art hat eine Stufe von 1 (Hase, Nuppeppo) bis 20 (Bronzekoloss), Lebensräume
   (Biome, Fluss, See, Meer, Höhlenebene 1 bis 3), ein Medium (Land, Wasser, Luft) und eine Rudelgröße.
-  Die Tierwelt und die niedrigen Stufen kommen aus Dwarf Fortress, die meisten Monster ab Stufe 3 aus
-  Wizardry. Riesentiere und Tiermenschen gibt es wie in Dwarf Fortress nur in wilden Gegenden, Untote
+  Die Tierwelt und die niedrigen Stufen kommen aus Dwarf Fortress, die meisten Wesen ab Stufe 3 aus
+  asiatischer Folklore. Riesentiere und Tiermenschen gibt es wie in Dwarf Fortress nur in wilden Gegenden, Untote
   nur in verderbten, Konstrukte und Dämonen nur bei starker arkaner Strömung.
 - **Stufe einer Zelle.** `level` ist ein Eingabewert des Startgebiets. Er gilt in der Mitte. Zum Rand
   hin geht er in die Wildnisstufe über (`wild_level`, ein Feld der Weltkarte, das aus den Gefahrenzonen kommt), der äußerste Streifen hat genau die Wildnisstufe. Ein Startgebiet
@@ -773,7 +790,7 @@ Ansehen im Terminal: `python -m worldgen.sim --seed 7 --ticks 400 --every 100 --
   dieselbe Welt. `state()` und `LifeSim.restore()` speichern und laden den Zustand als einfache Listen.
 - **Tempo.** Etwa 2 ms je Tick für eine Zelle von 4 x 4 Regionskacheln mit rund 370 Kreaturen.
 
-## Charaktere und Kampf (nach Wizardry VI/VII)
+## Charaktere und Kampf (Regeln nach Wizardry VI/VII)
 
 `worldgen/rpg/` ist das Regelwerk für Charaktere und rundenbasierten Kampf, als reine Logik ohne Grafik.
 Es hängt nur an `worldgen.core` (Zufall aus dem Seed), an der Völkerliste `data/races.py` und an der
@@ -821,6 +838,7 @@ use_item_outside_combat(vi, "heal_potion")           # Trank oder Schriftrolle i
 | `rpg/legends.py` | was Legendär und Göttlich je Skill bewirken |
 | `rpg/spells.py` | 96 Zauber in 6 Familien (Reichen) und 4 Zauberbüchern, Machtstufen 1 bis 7 |
 | `rpg/items.py` | Waffen, Rüstungen, Munition, Tränke, Bomben, Schriftrollen, Stäbe, Schmuck; Startausrüstung je Klasse |
+| `rpg/cultivation.py` | Titel der Stufen: von Qi Refining bis Ascension |
 | `rpg/loot.py` | Beute der Besiegten und Schatztruhen nach Stufe |
 | `rpg/character.py` | `Character`, `Party`: Erschaffung, Stufenaufstieg, Klassenwechsel, Ausrüstung, Rast |
 | `rpg/monsters.py` | `MonsterTemplate`: Kampfwerte aus Stufe, Art und Größe; Adapter für `data/fauna.py` |
@@ -829,8 +847,8 @@ use_item_outside_combat(vi, "heal_potion")           # Trank oder Schriftrolle i
 
 **Charaktere.** Acht Attribute (Stärke, Intelligenz, Frömmigkeit, Vitalität, Geschick, Tempo, Persönlichkeit,
 Karma, höchstens 18). Jedes Volk hat Startwerte, die Klasse verlangt Mindestwerte, die Lücke füllen die
-gewürfelten Bonuspunkte. Die elf Wizardry-Völker haben Startwerte und Resistenzen aus den Spielen (nach
-der FAQ von Stephen S. Lee), die übrigen elf (Goblins, Kobolde, T'Rang, Umpani, Rattkin ...) eigene Werte
+gewürfelten Bonuspunkte. Elf Völker haben Startwerte und Resistenzen aus den Spielen (nach
+der FAQ von Stephen S. Lee), die übrigen elf (Goblins, Kobolde, Tsuchigumo, Niumo, Nezumi ...) eigene Werte
 im selben Rahmen. Das Geschlecht ändert nichts an Werten oder Klassenwahl; die Regeln des Originals (Frauen 2 Stärke
 weniger, je 1 Persönlichkeit und Karma mehr, Walküre nur weiblich) liegen abgeschaltet in
 `Rules.sex_modifiers` und `Rules.valkyrie_female_only`. Beim Aufstieg gibt es Trefferpunkte nach den Würfeln der Klasse
@@ -955,7 +973,7 @@ Metall und Blade zu Sharpness. Jeder Pfad hat drei davon, 27 insgesamt (`HIGHER_
 Wahl des Elements steht dabei, mit welchem Pfad es zu welchem höheren Dao wird.
 
 **Automatischer Aufstieg.** Er öffnet zuerst Stufen und spart auf die nächste. Reine Zauberer lernen
-neben Kampfzaubern auch Knock-Knock, Divine Trap, Detect Secret und Levitate. Levitate ist wie im Original
+neben Kampfzaubern auch Open Gate, Sense Trap, Detect Secret und Cloud Step. Cloud Step ist wie im Original
 ein Zauber der Stufe 5: automatisch um Charakterstufe 18 bis 24, wer viel Luftmagie zaubert und deren Stufen zuerst öffnet, um Stufe 10.
 
 **Herkunft der Zahlen.** Geprüft gegen die Wizardry-VI-FAQ von Stephen S. Lee (stützt sich auf den
@@ -967,7 +985,7 @@ Zauberstufen und Machtstufen, Tragkraft und Überladung, Angriffsarten, Reichwei
 Vorlage: die genaue Rechnung für Treffen, Durchdringen, Schaden und Initiative, dazu Monsterwerte und
 Erfahrung je Monster. Bewusst nicht übernommen: die Paraden Block/Dodge/Guard, Resistenzen je Klasse, der
 Wechsel der Bischofs-Zauberstufen und die Manaregeneration je Reich (Rasten liegt in `worldgen/play/`).
-Die Wizardry-Namen sind Platzhalter wie im übrigen Projekt.
+Die Namen kommen nicht von dort, siehe „Östliche Welt“.
 
 **Bosse und Übung.** Bosse und einzigartige Monster (`MonsterTemplate.deathless`) sterben nicht am tödlichen
 Treffer, an Todeszaubern oder am Bannen: Sie erleiden eine schwere Wunde (dreifacher Schaden, bei Zaubern ein
@@ -1021,7 +1039,7 @@ treasure_chest(6, rng); random_item(4, rng, kinds=("potion",))
   gemachtes Stück höherer Güte, siehe Handwerk.
 - **Rüstung:** Mehr als 50 Punkte (10 minus Rüstungsklasse) zählen nur noch halb (`Rules.armour_full`).
 - Noch offen: Gegenstände sind immer erkannt (kein Identify), Fallen und Schlösser an Truhen fehlen. Preise,
-  Werte und Beutechancen sind eigene Zahlen im Stil von Wizardry VII, die Namen Platzhalter wie sonst auch.
+  Werte und Beutechancen sind eigene Zahlen im Stil von Wizardry VII.
 
 ## Packs, Platz und Raumtaschen
 

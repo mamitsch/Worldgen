@@ -1227,7 +1227,7 @@ def test_only_waystones_save_the_game(game):
         path = save.path_for(game)
         before = path.read_bytes()
         _key(pygame, app, pygame.K_F5)
-        assert path.read_bytes() == before and "waystone" in game.log[-1]
+        assert path.read_bytes() == before and "array stone" in game.log[-1]
         for m in game.rpg.members:
             m.max_hp = m.hp = 500
         game.rest()                                              # neither a camp saves ...
@@ -1645,7 +1645,7 @@ def test_finds_without_room_lie_there_until_picked_up(game, tmp_path):
     assert again.on_ground() == game.on_ground()
     game.rpg.members[0].take("dagger", 1)
     game.pick_up()
-    assert "Long Sword" in game.log[-1] and not game.on_ground()
+    assert "Jian" in game.log[-1] and not game.on_ground()
 
 
 # ---------------------------------------------------- packs and spellbooks ----

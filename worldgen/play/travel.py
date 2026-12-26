@@ -27,6 +27,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from ..core import py_rng
+from ..data.lore import called
 from ..model import WATER_LAKE
 from ..rpg.rules import clamp
 from ..stages.biomes import Biome
@@ -172,7 +173,7 @@ def plan_route(world, start: tuple[int, int], goal: tuple[int, int], rules: Trav
                 best[n], came[n] = c, tile
                 heapq.heappush(queue, (c, n))
     if goal not in came:
-        raise TravelError("No way on foot leads there: water lies between. Only a waystone reaches that land.")
+        raise TravelError("No way on foot leads there: water lies between. Only an array stone reaches that land.")
     path = [goal]
     while path[-1] != start:
         path.append(came[path[-1]])
@@ -333,7 +334,7 @@ class Journey:
         self.quiet = self.rules.quiet_hours
         names: dict[str, int] = {}
         for c in pack:
-            names[c.species.replace("_", " ")] = names.get(c.species.replace("_", " "), 0) + 1
+            names[called(c.species)] = names.get(called(c.species), 0) + 1
         who = ", ".join(f"{n} {plural(k)}" if n > 1 else f"1 {k}" for k, n in names.items())
         log.append(f"On the road the party meets {who}.")
         return Stop(ENCOUNTER, tile, list(pack), False, log)

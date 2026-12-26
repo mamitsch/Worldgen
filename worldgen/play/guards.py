@@ -26,6 +26,7 @@ from collections import Counter
 from dataclasses import asdict, dataclass, field
 
 from ..core import mix, py_rng
+from ..data.lore import called
 from ..words import count
 from .clock import MINUTES_PER_DAY, GameClock
 from .services import CITY, TOWN, VILLAGE, settlement_tier
@@ -128,7 +129,7 @@ class Guards:
             return self.keeps.refusal(site)
         if self.standing(site) > self.rules.closed:
             return None
-        return f"{self.world.sites[site].name} does not serve those who led monsters to it. Work from the quest board or time may mend that."
+        return f"{self.world.sites[site].name} does not serve those who led monsters to it. Work from the mission hall or time may mend that."
 
     def admit(self, site: int) -> None:
         """Raises ``ShopError`` if the party gets no service here."""
@@ -189,7 +190,7 @@ class Guards:
         foes = spawn_creatures(creatures, key & 0x7FFFFFFF)    # [(monster, creature)]
         template = MonsterTemplate.derive("guard", level, ("humanoid",), name="Guard", group=(r.squad, r.squad), toughness=r.toughness)
         clash = Clash(site, level, ready)
-        kinds = Counter(c.species.replace("_", " ") for c in creatures)
+        kinds = Counter(called(c.species) for c in creatures)
         first = min(r.squad, ready)
         clash.log.append(f"{', '.join(count(n, k) for k, n in kinds.items())} followed the party into {name}. "
                          + (f"A squad of {first} guards of level {level} attacks." if first > 1 else f"The last guard, level {level}, attacks."))

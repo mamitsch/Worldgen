@@ -478,7 +478,7 @@ class World:
         """Language of a people (race key); created on first use, stable per seed."""
         if key not in self.languages:
             from .language import Language
-            self.languages[key] = Language(self.config.seed, key)
+            self.languages[key] = Language(self.config.seed, key, eastern=self.config.eastern)
         return self.languages[key]
 
     def site_plan(self, site_id: int):

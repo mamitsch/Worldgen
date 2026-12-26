@@ -59,10 +59,10 @@ _POWERS = {"earth": "cannot be moved against its bearer's will", "forge": "never
            "trickery": "is never where it was left", "law": "burns the hand of an oathbreaker",
            "healing": "closes wounds", "machines": "ticks without being wound", "hunt": "always finds its quarry",
            "dreams": "shows the sleeper other lives"}
-_DEVICE_POWERS = ("shows the nearest ley line", "stores lightning", "speaks across great distance",
+_DEVICE_POWERS = ("shows the nearest spirit vein", "stores lightning", "speaks across great distance",
                   "opens the doors of the Ancients", "keeps a hall warm forever", "remembers what it has seen",
-                  "lifts stone as if it were down", "turns ley current into light")
-_TENETS = ("the dead must be burned", "no blade may be drawn at night", "ley stones are sacred and must not be cut",
+                  "lifts stone as if it were down", "turns qi into light")
+_TENETS = ("the dead must be burned", "no blade may be drawn at night", "spirit stones are sacred and must not be cut",
            "every child learns the names of the stars", "gold is unclean", "the old vaults are forbidden",
            "debts are forgiven every seventh year", "the forests may not be felled", "machines have souls",
            "the sea must be fed", "rulers must fast before judging", "no roof may stand higher than the temple")
@@ -92,9 +92,9 @@ TECHS = [
     Tech("steel", "Steel", ("metallurgy",), 0.025, "tech", "learn the secret of steel"),
     Tech("siegecraft", "Siegecraft", ("masonry", "metallurgy"), 0.02, "tech", "build their first siege engines"),
     Tech("astronomy", "Astronomy", ("writing",), 0.02, "scholarship", "chart the wandering stars"),
-    Tech("ley_tapping", "Ley Tapping", ("writing",), 0.02, "magic", "learn to draw power from the ley lines",
+    Tech("ley_tapping", "Vein Tapping", ("writing",), 0.02, "magic", "learn to draw qi from the spirit veins",
          add={"calamity": 0.004}, mul={"artifact": 1.5}),
-    Tech("ley_engines", "Ley Engines", ("ley_tapping", "metallurgy"), 0.015, "tech", "build engines driven by ley current",
+    Tech("ley_engines", "Spirit Engines", ("ley_tapping", "metallurgy"), 0.015, "tech", "build engines driven by qi",
          add={"calamity": 0.008}),
     Tech("warding", "Warding", ("ley_tapping",), 0.02, "magic", "learn to ward their works against wild magic",
          mul={"calamity_ward": 0.3}),
@@ -300,8 +300,8 @@ class Simulation:
             return
         cataclysm = -rng.randint(1200, 2000)
         self.event(cataclysm, "cataclysm",
-                   f"The ley network overloads; {len(self.vaults)} vaults of the Ancients fall silent.",
-                   cause="the Ancients drew more from the ley lines than the world could give")
+                   f"The spirit veins run dry; the Ancients ascend and shut the gate of heaven behind them, and {len(self.vaults)} of their vaults fall silent.",
+                   cause="the Ancients drew more qi from the spirit veins than the world could give")
         for v in self.vaults:
             v.ruined = cataclysm + rng.randint(0, 40)
             name, meaning = lang.thing(rng, "device")
@@ -383,7 +383,7 @@ class Simulation:
         founder.titles.append(f"{cul.ruler_title} of {civ.name}")
         civ.ruler, civ.rulers = founder.id, [founder.id]
         if civ.origin == "starfaring":
-            reason, kind = "Falling from the stars in a burning vessel", "arrival"
+            reason, kind = "Falling from the heavens in a burning vessel", "arrival"
             for key in _STARFARER_TECHS:
                 self.apply_tech(civ, TECH_BY_KEY[key])
         else:
@@ -393,7 +393,7 @@ class Simulation:
             if self.river[y][x]:
                 reasons.append("Following the river to its bend")
             if self.flux[y][x] > 50:
-                reasons.append("Where the ley currents sing in the ground")
+                reasons.append("Where the spirit veins sing in the ground")
             reason, kind = rng.choice(reasons), "founding"
         self.event(year, kind, f"{reason}, {founder.name} leads {civ.name} to found {cap.name} (\"{cap.meaning}\").",
                    civ.id, cap.id, [founder.id], cause=reason[0].lower() + reason[1:])
@@ -879,7 +879,7 @@ class Simulation:
         else:
             civ.chances["calamity"] += 0.004
             self.event(year, "expedition", f"The expedition of {leader.name} wakes something in {vault.name}; "
-                       f"the ley lines of {civ.name} grow restless.", civ.id, vault.id, [leader.id])
+                       f"the spirit veins of {civ.name} grow restless.", civ.id, vault.id, [leader.id])
 
     # ----------------------------------------------------------------- war ----
     def strength(self, civ):
@@ -1289,7 +1289,7 @@ class Simulation:
             hot = [s for s in self.civ_sites(civ) if self.flux[s.y][s.x] > 45]
             if hot:
                 s = rng.choices(hot, [self.flux[t.y][t.x] for t in hot])[0]
-                works = "ley engines" if "ley_engines" in civ.techs else "ley taps"
+                works = "spirit engines" if "ley_engines" in civ.techs else "vein taps"
                 severity = rng.random() * self.flux[s.y][s.x] / 100 * (1.6 if "ley_engines" in civ.techs else 1.0)
                 ch["calamity"] *= 0.6
                 ch["warding_urge"] = 3.0

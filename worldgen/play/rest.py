@@ -24,6 +24,7 @@ from typing import Callable
 
 from ..core import py_rng
 from ..data.behavior import OVERAWED_LEVELS, overawed
+from ..data.lore import called
 from ..rpg import rules as R
 from ..rpg.rules import REALMS, clamp
 from ..words import count as counted, plural as _plural
@@ -135,7 +136,7 @@ class Ambush:
         return out
 
     def text(self) -> str:
-        parts = [f"{n} {_plural(k.replace('_', ' ')) if n > 1 else k.replace('_', ' ')}"
+        parts = [f"{n} {_plural(called(k)) if n > 1 else called(k)}"
                  for k, n in self.species.items()]
         return "Ambush! " + ", ".join(parts) + (" fall" if len(self.creatures) > 1 else " falls") + " upon the camp."
 

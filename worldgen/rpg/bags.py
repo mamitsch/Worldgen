@@ -29,8 +29,8 @@ _SORT_OF_FAMILY = {"herb": "herb", "fibre": "herb", "ore": "ore", "gem": "ore", 
 # size: name, slots, price, item level (which decides how big a town must be to sell it)
 SIZES = (("small", "Small", 6, 1_200, 3), ("medium", "", 10, 10_000, 9),
          ("large", "Large", 16, 42_000, 14), ("vast", "Vast", 24, 120_000, 20))
-_KINDS = (("", "spatial_bag", "Spatial Bag"), ("herb", "herb_bag", "Spatial Herb Bag"),
-          ("ore", "ore_bag", "Spatial Ore Bag"), ("part", "trophy_bag", "Spatial Trophy Bag"))
+_KINDS = (("", "spatial_bag", "Storage Pouch"), ("herb", "herb_bag", "Herb Storage Pouch"),
+          ("ore", "ore_bag", "Ore Storage Pouch"), ("part", "trophy_bag", "Trophy Storage Pouch"))
 WEIGHT = 1.0                                               # of a bag, whatever is in it
 
 

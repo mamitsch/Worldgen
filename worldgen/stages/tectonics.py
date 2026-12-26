@@ -179,5 +179,5 @@ def place_volcanoes(world: World) -> None:
     for y, x in sorted(zip(ys.tolist(), xs.tolist()), key=lambda t: -v[t[0], t[1]])[:max(4, W // 5)]:
         near_hot = any(abs(x - hx) <= 3 and abs(y - hy) <= 3 for hx, hy in hot)
         kind = "hotspot" if near_hot else ("arc" if world.fields["stress"][y, x] > 0.25 else "rift")
-        world.volcanoes.append(Volcano(len(world.volcanoes), x, y, "Mount " + make_name(rng), kind))
+        world.volcanoes.append(Volcano(len(world.volcanoes), x, y, "Mount " + make_name(rng, eastern=world.config.eastern), kind))
         world.fields["volcanism"][y, x] = 100.0

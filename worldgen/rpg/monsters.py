@@ -15,6 +15,7 @@ import random
 from dataclasses import dataclass, field, replace
 
 from ..data.behavior import nature_of
+from ..data.lore import called
 from . import rules as R
 from .actor import Actor, AttackProfile
 from .rules import DEFAULT_RULES, REALMS, Dice, Rules, clamp
@@ -174,7 +175,7 @@ class MonsterTemplate:
                                          realm=k.get("realm", k["breath"]), area=True))
         spells = tuple(s for s in k.get("spells", ()) if level >= 6)
         base = MonsterTemplate(
-            key=key, name=name or key.replace("_", " ").title(), level=level, kinds=kinds, size=size,
+            key=key, name=name or called(key).title(), level=level, kinds=kinds, size=size,
             hp=hp, ac=ac, speed=speed, attacks=tuple(attacks), resist=resist, spells=spells,
             power=clamp(1 + level // 8, 1, 7), group=tuple(group),
             xp=max(5, int((XP_EARLY if level <= 2 else XP_SHARE) * _xp_step(level) * mult * tough)),

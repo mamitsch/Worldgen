@@ -13,6 +13,7 @@ from .iso import IsoMap
 from .look import C
 from .mapview import BattleView, DelveView, LocalMap, WorldMap, creature_colour
 from worldgen import generate_world, rpg
+from worldgen.data.lore import PEOPLES, called, folk
 from worldgen.stages.danger import LEVELS
 from worldgen.words import count
 
@@ -20,6 +21,9 @@ from .creation import ALLOCATABLE, PARTY_SIZE
 from .party import ATTRIBUTE_NAMES, ATTRIBUTES, EQUIP_SLOTS, GROUPS, REALMS, SKILL_CATEGORIES, group_of
 
 SORT_NAMES = {"herb": "Herbs", "ore": "Ore", "part": "Monster parts"}       # what the special bags hold
+KIND_WORDS = {"potion": "pill", "scroll": "talisman", "bag": "pouch"}            # kinds of things whose name is older than the world
+SHORT_CLASS = {"Talisman Master": "Talisman", "Daoist Priest": "Daoist", "Shadow Hand": "Shadow", "Pill Alchemist": "Pills", "Qin Player": "Qin",
+               "Soul Cultivator": "Soul", "Heavenly Guard": "Guard", "Celestial Master": "Celestial"}      # on the narrow cards of the party
 TABS = ("Character", "Inventory", "Spellbook", "Skills", "Journal", "Quests")
 ROW_H = 23                                       # of the lists in the sheet
 DETAIL = 3                                       # lines kept free below them for the words on the picked row, so that the list never jumps
@@ -267,10 +271,10 @@ class App:
         return True
 
     def save_here(self) -> bool:
-        """The player wants to save: only at a waystone."""
+        """The player wants to save: only at an array stone."""
         if self.game.can_save:
             return self.write_save()
-        self.game.say("The game can only be saved at a waystone.")
+        self.game.say("The game can only be saved at an array stone.")
         return False
 
     def first_save(self) -> None:
@@ -712,10 +716,10 @@ class App:
             order = g.battle.orders.get(i) if g.battle is not None else None
             note = order[0] if order else "Level!" if c.owes_choices and g.creation is None else f"{c.race} {c.profession}"
             if side and note.startswith(c.race):
-                note = c.profession                       # the race can be seen
+                note = SHORT_CLASS.get(c.profession, c.profession)       # the race can be seen
             if side and order:
                 note = re.split(" at | on ", note)[0]     # what fits beside the picture; the target shows in the log
-            self.text(note, (cell.x + 6 + side, cell.y + 22), "small", C.DIM if note in (c.profession, f"{c.race} {c.profession}") else C.ACCENT,
+            self.text(note, (cell.x + 6 + side, cell.y + 22), "small", C.DIM if note in (c.profession, SHORT_CLASS.get(c.profession), f"{c.race} {c.profession}") else C.ACCENT,
                       max_width=cell.w - 10 - side)
             self.bar(pygame.Rect(cell.x + 6 + side, cell.y + 40, cell.w - 12 - side, 6), c.hp, c.hp_max, C.HP)
             self.bar(pygame.Rect(cell.x + 6 + side, cell.y + 48, cell.w - 12 - side, 5), c.stamina, c.stamina_max, C.STAMINA)
@@ -761,8 +765,9 @@ class App:
     def tab_character(self, r: pygame.Rect) -> None:
         c = self.game.character
         self.text(c.name, (r.x, r.y), "title", C.ACCENT)
-        self.text(f"Level {c.level} {c.race} {c.profession}", (r.right, r.y + 3), "body", C.TEXT, "right")
-        y = r.y + 30
+        self.text(f"Level {c.level} {c.race} {c.profession}", (r.right, r.y - 2), "body", C.TEXT, "right")
+        self.text(rpg.realm_title(c.level), (r.right, r.y + 13), "small", C.DIM, "right")
+        y = r.y + 34
         side = 72 if self.retro and self.portrait(c, r.x, y - 2, 64) else 0
         for label, v, m, colour in (("Hit points", c.hp, c.hp_max, C.HP), ("Stamina", c.stamina, c.stamina_max, C.STAMINA),
                                     ("Experience", c.xp, c.xp_next, C.XP)):
@@ -883,7 +888,7 @@ class App:
                 if self.retro:
                     self.icon(art.item(item.key, item.kind, item.name, 22), row.x + 26, row.y)
                 self.text(item.name, (row.x + (54 if self.retro else 30), row.y + 2), "body", colour, max_width=edge - row.x - 252)
-                self.text(item.kind, (edge - 190, row.y + 2), "body", C.DIM)
+                self.text(KIND_WORDS.get(item.kind, item.kind), (edge - 190, row.y + 2), "body", C.DIM)
                 self.text(str(item.qty), (edge - 80, row.y + 2), "body", C.TEXT, "right")
                 self.text(f"{item.weight * item.qty:.1f}", (edge - 6, row.y + 2), "body", C.TEXT, "right")
             return paint
@@ -936,7 +941,7 @@ class App:
             if self.retro:
                 self.icon(art.item(it.key, it.kind, it.name, 22), row.x + 26, row.y)
             self.text(it.name, (row.x + (54 if self.retro else 30), row.y + 2), "body", C.DIM, max_width=edge - row.x - 252)
-            self.text(it.kind, (edge - 190, row.y + 2), "body", C.DIM)
+            self.text(KIND_WORDS.get(it.kind, it.kind), (edge - 190, row.y + 2), "body", C.DIM)
             self.text(str(n), (edge - 80, row.y + 2), "body", C.DIM, "right")
             self.text(f"{it.weight * n:.1f}", (edge - 6, row.y + 2), "body", C.DIM, "right")
         return paint
@@ -1092,7 +1097,7 @@ class App:
         rows = (("Place", g.place_name()), ("Biome", nice(t.biome)), ("World tile", f"{tx}, {ty}"),
                 ("Position", f"{g.x}, {g.y}"), ("Elevation", f"{t.elevation_m:.0f} m"),
                 ("Climate", f"{t.temperature_c:.0f} °C, {t.rainfall_mm:.0f} mm rain"),
-                ("Surroundings", f"{t.alignment}, savagery {t.savagery:.0f}, arcane flux {t.arcane_flux:.0f}"),
+                ("Surroundings", f"{t.alignment}, savagery {t.savagery:.0f}, qi {t.arcane_flux:.0f}"),
                 ("Danger", f"tier {int(g.world.fields['danger'][ty, tx])} of 9, monster level {g.danger_level():.1f} here, "
                            f"{float(g.world.fields['wild_level'][ty, tx]):.0f} in the wilds"))
         near = g.nearest_dungeon()
@@ -1102,7 +1107,7 @@ class App:
             rows += (("Dungeon", f"below {site.name}, " + (f"{count(steps, 'step')} {direction(dx, dy)}" if steps else "right here")),)
         hum = g.stones.sense(g.x, g.y) if g.delve is None and g.journey is None else None
         if hum is not None:
-            rows += (("Hum", f"a waystone, {count(hum[1], 'step')} {direction(*hum[2:])}"),)
+            rows += (("Hum", f"an array stone, {count(hum[1], 'step')} {direction(*hum[2:])}"),)
         for label, value in rows:
             self.text(label, (r.x, y), "body", C.DIM)
             self.text(value, (r.x + 110, y), "body", C.TEXT, max_width=r.w - 110)
@@ -1127,7 +1132,7 @@ class App:
                 self.icon(art.creature(c.species, 20), r.x - 4, y - 1)
             else:
                 pygame.draw.circle(self.screen, creature_colour(c), (r.x + 6, y + 9), 5)
-            self.text(nice(species), (r.x + 18, y), "body", C.TEXT, max_width=r.w - 280)
+            self.text(called(species), (r.x + 18, y), "body", C.TEXT, max_width=r.w - 280)
             self.text(f"{nice(c.kind)}, level {c.level}", (r.right - 250, y), "body", C.DIM, max_width=150)
             self.text(f"{d:.0f} {direction(dx, dy)}" if d >= 1 else "here", (r.right, y), "body", C.TEXT, "right")
             y += 20
@@ -1156,7 +1161,7 @@ class App:
         self.text(f"{g.quests.finished} finished", (r.right, r.y + 3), "body", C.DIM, "right")
         y = r.y + 32
         if not g.quests.open:
-            self.paragraph("The party has no quest. Every village, town and city has a quest board, next to its inn.",
+            self.paragraph("The party has no quest. Every village, town and city has a mission hall, next to its inn.",
                            r.x, y, r.w, "body", C.DIM)
         self.quest_scroll = max(0, min(self.quest_scroll, len(g.quests.open) - 1))
         for k, q in enumerate(g.quests.open[self.quest_scroll:]):
@@ -1522,12 +1527,12 @@ class App:
         for k, race in enumerate(races):
             row = pygame.Rect(x + (k // half) * (col_r // 2), y + (k % half) * rh, col_r // 2 - 4, rh - 2)
             self.list_row(row, race == c.race, lambda _pos, race=race: c.set_race(race))
-            self.text(nice(race).title(), (row.x + 6, row.y + 2), "body", C.TEXT, max_width=row.w - 8)
+            self.text(folk(race).title(), (row.x + 6, row.y + 2), "body", C.TEXT, max_width=row.w - 8)
         ok = c.eligible()
         for k, cls in enumerate(rpg.CLASSES):
             row = pygame.Rect(xc, y + k * rh, col_c, rh - 2)
             self.list_row(row, cls.key == c.cls, lambda _pos, key=cls.key: c.set_class(key))
-            self.text(cls.name, (row.x + 6, row.y + 2), "body", C.TEXT if cls.key in ok else C.FAINT, max_width=row.w - 40)
+            self.text(cls.name, (row.x + 6, row.y + 2), "body", C.TEXT if cls.key in ok else C.FAINT, max_width=row.w - 26)
             self.text(str(c.needed(cls.key)), (row.right - 6, row.y + 2), "body", C.DIM if cls.key in ok else C.FAINT, "right")
         wa = area.right - 12 - xa
         self.text(f"Bonus points: {c.bonus}", (xa, y), "body", C.TEXT)
@@ -1543,10 +1548,11 @@ class App:
                         dim=c.remaining <= 0)
             ya += 28
         self.text("Karma is rolled.", (xa, ya + 2), "small", C.DIM)
+        ya = self.paragraph(PEOPLES[c.race][1], xa, ya + 24, wa, "small", C.TEXT) - 16
         cls = rpg.CLASS_BY_KEY[c.cls]
         needs = ", ".join(f"{ATTRIBUTE_NAMES[a]} {v}" for a, v in cls.requirements.items()) or "nothing"
         ya = self.paragraph(f"{cls.name} needs {needs}.", xa, ya + 24, wa, "small", C.DIM)
-        books = ", ".join(nice(b) for b in cls.spellbooks) or "no spells"
+        books = ", ".join(rpg.BOOK_NAMES[b] for b in cls.spellbooks) or "no spells"
         self.paragraph(f"Hit die {cls.hit_die}, {books}. The number beside a profession is the bonus it costs this race. "
                        "Points left over go to its main attributes.", xa, ya + 4, wa, "small", C.DIM)
 
@@ -1603,7 +1609,7 @@ class App:
         yy = y + 24
         stone, keep = g.stone_here(), g.keep
         places = ([("keep", "The walls", {"warned": "A host is coming", "siege": "Under attack", "fallen": "Fallen"}.get(
-            keep["state"], f"Standing {keep['standing']}: {keep['word']}"))] if keep else []) + [("inn", town.inn.name, "Inn"), ("quests", "Quest board", "Work and rewards")]
+            keep["state"], f"Standing {keep['standing']}: {keep['word']}"))] if keep else []) + [("inn", town.inn.name, "Inn"), ("quests", "Mission hall", "Work and rewards")]
         watch = None if keep else g.guards.report(town.settlement)
         if watch:
             places.insert(0, ("guards", "Town guard", f"Reputation {watch['standing']}"))
@@ -1615,7 +1621,7 @@ class App:
         if town.school:
             places.append(("school", town.school.name[:1].upper() + town.school.name[1:], "Trainers"))
         if stone is not None:
-            places.append(("stone", "Waystone", "Save the game, travel"))
+            places.append(("stone", "Array Stone", "Save the game, travel"))
         step = min(40, (area.bottom - yy - 4) // len(places))              # a city has many, a small window little room
         due = {"people" if q.person else "quests" for q in g.quests.due(town.settlement, g.rpg)}      # where a reward waits
         for key, name, what in places:
@@ -1719,7 +1725,7 @@ class App:
                 ok = r["affordable"] and r["usable"]
                 name = r["name"] + (f" x{r['pieces']}" if r["pieces"] > 1 else "") + (" (used)" if r["second_hand"] else "")
                 self.text(name, (row.x + 6, row.y + 2), "body", C.TEXT if ok else C.DIM, max_width=w2 - 136 - dear)
-                self.text(r["kind"] if r["usable"] else "cannot use", (row.right - 56 - dear, row.y + 2), "small", C.DIM, "right")
+                self.text(KIND_WORDS.get(r["kind"], r["kind"]) if r["usable"] else "cannot use", (row.right - 56 - dear, row.y + 2), "small", C.DIM, "right")
                 self.text(f"{r['stock']} left", (row.right - 6 - dear, row.y + 4), "small", C.DIM, "right")
                 self.text(f"{r['price']} g", (row.right - 6, row.y + 2), "body", C.ACCENT if r["affordable"] else C.DEAR,
                           "right")
@@ -1743,7 +1749,7 @@ class App:
     def draw_board(self, town, people: bool, r: pygame.Rect) -> None:
         """The quest board, or the people who need help: rewards to collect first, then the notices. A click takes one."""
         g = self.game
-        self.text(f"People of {town.name}" if people else f"Quest board of {town.name}", (r.x, r.y), "bold", C.ACCENT, max_width=r.w - 90)
+        self.text(f"People of {town.name}" if people else f"Mission hall of {town.name}", (r.x, r.y), "bold", C.ACCENT, max_width=r.w - 90)
         self.text(f"{len(g.quests.open)} taken", (r.right, r.y), "body", C.DIM, "right")
         rows = [(q, True) for q in g.quests.due(town.settlement, g.rpg) if bool(q.person) == people] \
             + [(q, False) for q in (g.callers() if people else g.notices())]
@@ -1786,7 +1792,7 @@ class App:
         if keep["can_fight"]:
             label = "Storm the gate" if keep["state"] == "fallen" else "Meet the wave"
             self.button(pygame.Rect(r.x, y, 180, 44), label, lambda _pos: g.defend(), hint=f"wave {keep['beaten'] + 1} of {keep['waves']}")
-            below = self.paragraph("Between two waves the healers patch the party up, and it can leave this screen to cast and to use potions. "
+            below = self.paragraph("Between two waves the healers patch the party up, and it can leave this screen to cast and to use pills. "
                            "The next wave does not wait for a night's sleep.", r.x + 192, y + 2, r.w - 192, "small", C.DIM)
             y = max(y + 52, below + 8)
         self.paragraph(f"A host comes in {keep['waves']} waves with monsters up to level {keep['top']} and a warlord at the end. Recommended from level "
@@ -1805,7 +1811,7 @@ class App:
         if watch["refusal"]:
             y = self.paragraph(watch["refusal"], r.x, y, r.w, "body", red) + 6
         self.paragraph(f"The guards attack monsters that follow the party into town, one squad of {rules.squad} after the other. Every guard who dies or is "
-                       f"badly wounded lowers the reputation of the party. At {rules.closed} only the quest board and the waystone are left to it. "
+                       f"badly wounded lowers the reputation of the party. At {rules.closed} only the mission hall and the array stone are left to it. "
                        "Quests done for the town raise it, and a bad name fades with time.", r.x, y, r.w, "small", C.DIM)
 
     def draw_stone(self, stone, r: pygame.Rect) -> None:
@@ -1814,7 +1820,7 @@ class App:
         self.text(stone.name, (r.x, r.y), "bold", C.ACCENT, max_width=r.w - 150)
         self.text(f"Party: {g.party_gold()} gold", (r.right, r.y), "body", C.DIM, "right")
         self.button(pygame.Rect(r.x, r.y + 28, 150, 44), "Save game", lambda _pos: self.save_here(), hint="F5")
-        self.paragraph("The game is saved at waystones only. Every settlement and every dungeon from danger 4 on has one, and a few stand in the wild.",
+        self.paragraph("The game is saved at array stones only. Every settlement and every dungeon from danger 4 on has one, and a few stand in the wild.",
                        r.x + 162, r.y + 32, r.w - 162, "small", C.DIM)
         y = r.y + 88
         self.text("Travel to", (r.x, y), "bold", C.ACCENT)
