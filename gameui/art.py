@@ -188,9 +188,54 @@ def _blades(rng, field: np.ndarray, count: int, light: float, dark: float) -> No
         field[(x + 1) % n, (y + 1) % n] *= dark
 
 
+PLAIN = False                       # the ink look: flat tones with a few brush marks, see ``ink.py``
+
+
+def set_plain(on: bool) -> None:
+    """Switch all textures between the pixel art and the flat tones the ink look washes over."""
+    global PLAIN, _block
+    if on != PLAIN:
+        PLAIN, _block = on, None
+        _made.clear()
+        _kept.clear()
+
+
+def _plain(colour: tuple, style: str, rng) -> np.ndarray:
+    """One tone and a few marks: tufts on grass, a broken wave on water, a crack here and there in stone."""
+    n = _FIELD
+    tone = 0.97 + 0.06 * _noise(rng, 2)
+    y = np.arange(n)[None, :]
+    if style == "grass":
+        for px, py in rng.integers(0, n, (7, 2)):
+            for k in range(5):
+                tone[(px + k // 2) % n, (py - k) % n] *= 0.55
+    elif style == "water":
+        wave = np.sin((y + 30 * _noise(rng, 3)) * 2 * np.pi / 22)
+        tone = np.where((wave > 0.93) & (_noise(rng, 5) > 0.5), tone * 0.6, tone * 1.1)
+    elif style == "sand":
+        tone = np.where(rng.random((n, n)) > 0.992, tone * 0.6, tone)
+    elif style == "plank":
+        tone = np.where(y % 16 == 15, tone * 0.55, tone)
+    elif style not in ("earth", "snow"):
+        _which, seam = _cells(rng, 4 if style == "cobble" else 2)
+        tone = np.where((seam < 0.8) & (_noise(rng, 4) > 0.66), tone * 0.55, tone)
+    return np.clip(np.array(colour, np.float32) * np.asarray(tone, np.float32)[..., None], 0, 255).astype(np.uint8)
+
+
+def _courses(colour: tuple, bw: int, bh: int, seed: int) -> np.ndarray:
+    """Masonry or shingles for the ink look: only some of the joints, as a brush would hint at them."""
+    rng = np.random.default_rng(seed)
+    x, y = np.indices((_FIELD, _FIELD))
+    u = (x + (y // bh % 2) * bw // 2) % _FIELD
+    joint = ((y % bh == bh - 1) | ((u % bw == bw - 1) if bw else False)) & (_noise(rng, 5) > 0.5)
+    return np.clip(np.array(colour) * np.where(joint, 0.5, 0.97 + 0.06 * _noise(rng, 2))[..., None], 0, 255).astype(np.uint8)
+
+
 def texture(colour: tuple, style: str, seed: int = 0) -> np.ndarray:
     """A square of ``_FIELD`` pixels ([x, y, rgb]) that repeats without a seam."""
     rng = np.random.default_rng(seed * 7919 + _hash(style))
+    if PLAIN:
+        return _plain(colour, style, rng)
     n = _FIELD
     base = np.array(colour, np.float32)
     tone = 0.90 + 0.20 * _steps(0.65 * _noise(rng, 8) + 0.35 * rng.random((n, n), np.float32), 4)
@@ -400,7 +445,7 @@ _ROOFS: dict[tuple, np.ndarray] = {}
 
 def surface_of(colour: tuple, style: str, w: int, h: int) -> pygame.Surface:
     """A rectangle covered with a texture."""
-    key = (colour, style)
+    key = (colour, style, PLAIN)
     if key not in _ROOFS:
         _ROOFS[key] = _shingles(colour) if style == "shingles" else _masonry(colour) if style == "masonry" else texture(colour, style)
     t = _ROOFS[key]
@@ -408,6 +453,8 @@ def surface_of(colour: tuple, style: str, w: int, h: int) -> pygame.Surface:
 
 
 def _shingles(colour) -> np.ndarray:
+    if PLAIN:
+        return _courses(colour, 0, 8, 3)
     rng = np.random.default_rng(3)
     x, y = np.indices((_FIELD, _FIELD))
     row = y // 4
@@ -417,6 +464,8 @@ def _shingles(colour) -> np.ndarray:
 
 
 def _masonry(colour, bw: int = 16, bh: int = 8) -> np.ndarray:
+    if PLAIN:
+        return _courses(colour, bw * 2, bh * 2, 4)
     rng = np.random.default_rng(4)
     x, y = np.indices((_FIELD, _FIELD))
     row = y // bh

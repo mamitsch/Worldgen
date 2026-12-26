@@ -9,7 +9,7 @@ import pygame
 from worldgen.data import materials as M
 from worldgen.stages.biomes import Biome
 
-from . import art, scenery
+from . import art, ink, scenery
 from .game import Game
 
 ZOOMS = (4, 6, 8, 12, 16, 24, 32)       # pixels per voxel column
@@ -602,7 +602,9 @@ class WorldMap:
 
     def _painted(self) -> pygame.Surface:
         if not self._tiles:
-            self._tiles[False] = scenery.world_tiles(self.game.world, _BIOME_COLOUR)
+            self._tiles[False] = ink.world_scroll(self.game.world) if art.PLAIN else scenery.world_tiles(self.game.world, _BIOME_COLOUR)
+        if self.danger and True not in self._tiles and art.PLAIN:
+            self._tiles[True] = ink.zones(self._tiles[False], self.game.world.fields["danger"])
         if self.danger and True not in self._tiles:
             f, n = self.game.world.fields, scenery.WORLD_TILE
             rgb = pygame.surfarray.array3d(self._tiles[False]).astype(np.float32)
@@ -639,7 +641,8 @@ class WorldMap:
                 continue                                  # the hearts are drawn below, the farms would only hide the zones
             c = centre(s.x, s.y)
             if painted and (tw >= 12 or s.kind not in ("farm", "mine")):
-                icon = scenery.site_icon(s.kind, getattr(s, "rank", ""), s.ruined is not None and s.kind != "precursor_vault",
+                icon = (ink.site_mark if art.PLAIN else scenery.site_icon)(
+                    s.kind, getattr(s, "rank", ""), s.ruined is not None and s.kind != "precursor_vault",
                                          max(10, int(tw * (0.95 if s.kind not in ("farm", "mine", "lair") else 0.75))))
                 screen.blit(icon, icon.get_rect(center=c))
                 continue
