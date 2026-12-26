@@ -17,7 +17,7 @@ import pygame
 from worldgen.data import materials as M
 from worldgen.rpg.items import ITEM_BY_KEY
 
-from . import brush
+from . import beasts, brush
 
 FOLDER = Path(__file__).parent / "art"
 TILE = 16                           # pixels per voxel column in the textures
@@ -71,6 +71,8 @@ def sprite(name: str, size: int = 32, tint: tuple | None = None, flip: bool = Fa
                 return pygame.transform.flip(plant_picture(name[6:], size, 0, tint), flip, False)
             if name[:6] == "thing/" and name[6:] in brush.THINGS:
                 return brush.thing(name[6:], size)
+            if name[:9] == "creature/" and beasts.painted(name[9:]):
+                return pygame.transform.flip(beasts.beast(name[9:], size), flip, False)
             return brush.brushed(pygame.transform.flip(image, flip, False), size, tint)
         if tint is not None:
             image = image.copy()

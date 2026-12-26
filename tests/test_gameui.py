@@ -1930,8 +1930,8 @@ def test_words_and_names_of_ores():
     from worldgen.play import gather
     from worldgen.words import a, count, plural
     assert (a("eagle"), a("Orc"), a("wolf")) == ("an eagle", "an Orc", "a wolf")
-    assert [plural(w) for w in ("Vorpal Bunny", "Dwarf", "wolf", "snowman", "lynx")] == \
-        ["Vorpal Bunnies", "Dwarves", "wolves", "snowmen", "lynxes"]
+    assert [plural(w) for w in ("Vorpal Bunny", "Dwarf", "wolf", "snowman", "Tiger Man", "lynx")] == \
+        ["Vorpal Bunnies", "Dwarves", "wolves", "snowmen", "Tiger Men", "lynxes"]
     assert (count(1, "tile"), count(2, "tile")) == ("1 tile", "2 tiles")
     assert gather.signs_of("hematite") == "hematite (Iron Ore)" and gather.signs_of("brimstone") == "brimstone"
     assert "hematite" in gather.minerals_of("iron_ore")
