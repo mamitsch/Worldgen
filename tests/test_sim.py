@@ -355,3 +355,30 @@ def test_losses_survive_sleep_and_saving():
         s.advance(60, max_ticks=0)
         assert sum(c.group == group for c in s.creatures()) == size
     assert [(c.uid, c.x, c.y) for c in sim.creatures()] == [(c.uid, c.x, c.y) for c in twin.creatures()]
+
+
+def test_town_walls_stop_creatures_and_the_way_home_leads_through_a_gate():
+    w = generate_world(WorldConfig.preset("smaller", seed=7))
+    S = w.config.region_tile_voxels
+    site = next(s for s in w.sites if s.ruined is None and any(st.kind == "wall" for st in w.structures(s.id)))
+    walls = [st for st in w.structures(site.id) if st.kind == "wall"]
+    x0, y0, n = min(st.x for st in walls), min(st.y for st in walls), w.site_plan(site.id).size
+    sim = LifeSim(w, SimConfig(roam_scale=0.1, breeding=False, respawn_days=0))
+    sim.activate(x0 // S - 2, y0 // S - 2, n // S + 4, n // S + 4, level=1)
+    a = sim._a
+    who = np.nonzero(a["dom"] == LAND)[0][0]
+    keep = np.arange(len(a["uid"])) == who
+    sim._a = {k: v[keep] for k, v in a.items()}
+    sim._a["hx"][0], sim._a["hy"][0] = x0 + n // 2 - 8, y0 + n + 14      # it lives in the south and has strayed into the town
+    sim._a["gx"][0], sim._a["gy"][0] = x0 + n // 2 - 8, y0 + n - 3
+    for _ in range(600):
+        sim.step()
+        x, y = int(sim._a["gx"][0]) - x0, int(sim._a["gy"][0]) - y0
+        assert not any(st.covers(x + x0, y + y0) for st in walls)
+        if y >= n:
+            break
+    assert y >= n
+    sim._a["gx"][0], sim._a["gy"][0] = x0 + 4, y0 + n - 1            # on top of the wall: it climbs down
+    for _ in range(200):
+        sim.step()
+    assert not any(st.covers(int(sim._a["gx"][0]), int(sim._a["gy"][0])) for st in walls)

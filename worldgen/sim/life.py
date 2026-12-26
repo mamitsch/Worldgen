@@ -105,6 +105,7 @@ class _Cell:
     capacity: np.ndarray                # automaton grid: forage the land can carry
     fields: dict                        # automaton fields of this cell while it is not on the canvas
     haven: object = None                # tame land the area was calculated with (stages.fauna.Haven)
+    wall: np.ndarray | None = None      # (nx, ny) an intact town wall stands here: nothing on foot steps onto it
     lx: int = 0                         # origin on the canvas
     ly: int = 0
 
@@ -123,6 +124,7 @@ _AGENT_FIELDS = (("uid", np.int64), ("sp", np.int32), ("gx", np.int64), ("gy", n
                  ("heading", np.int8), ("pack", np.int32), ("mood", np.int8), ("slot", np.int64),
                  ("lv", np.int16))           # lv: level of a creature that is not of its species' level, else 0
 _DAY = 24 * 60
+_DETOUR = 64                               # voxels beside the straight way home that are searched for a way around a wall
 _RESPAWN_CHECK = 30                        # game minutes between two looks for packs that are due
 
 
@@ -281,8 +283,13 @@ class LifeSim:
         open_ground = stands.reshape(nx // GRID, GRID, ny // GRID, GRID).mean(axis=(1, 3))
         capacity = (0.15 + 0.85 * veg) * open_ground
         zero = np.zeros_like(capacity)
+        wall = np.zeros((nx, ny), dtype=bool)
+        for st in area.structures or ():
+            if st.kind == "wall" and st.level == 0 and not st.ruined:
+                x = (st.x - x0 + st.w) % wc.world_voxels_x - st.w if wc.wrap_x else st.x - x0
+                wall[max(0, x):max(0, x + st.w), max(0, st.y - y0):max(0, st.y + st.h - y0)] = True
         return _Cell(key, float(area.level), x0, y0, stand, depth, capacity,
-                     {"forage": capacity.copy(), "prey": zero.copy(), "threat": zero.copy()}, haven=area.haven)
+                     {"forage": capacity.copy(), "prey": zero.copy(), "threat": zero.copy()}, haven=area.haven, wall=wall)
 
     def _adopt(self, cell: _Cell, area) -> dict:
         """The generated creatures of an area as simulation state."""
@@ -351,12 +358,15 @@ class LifeSim:
         W, H = self._size
         self._stand = np.full((N_DOMAINS, W, H), -1, dtype=np.int16)
         self._depth = np.zeros((W, H), dtype=np.int16)
+        self._wall = np.zeros((W, H), dtype=bool)
+        self._ways: dict[tuple, tuple] = {}                    # home -> steps to it around the walls, see ``_way_home``
         self._capacity = np.zeros((W // GRID, H // GRID))
         self._f = {k: np.zeros((W // GRID, H // GRID)) for k in ("forage", "prey", "threat")}
         for c in cells:
             nx, ny = c.depth.shape
             self._stand[:, c.lx:c.lx + nx, c.ly:c.ly + ny] = c.stand
             self._depth[c.lx:c.lx + nx, c.ly:c.ly + ny] = c.depth
+            self._wall[c.lx:c.lx + nx, c.ly:c.ly + ny] = c.wall
             sl = _grid_slice(c)
             self._capacity[sl] = c.capacity
             for k, v in c.fields.items():
@@ -534,7 +544,7 @@ class LifeSim:
                 for dy in range(-r, r + 1):
                     x, y = lx + dx, ly + dy
                     if (max(abs(dx), abs(dy)) == r and 0 <= x < W and 0 <= y < H
-                            and self._stand[dom, x, y] >= 0 and not occ[dom, x, y]):
+                            and self._stand[dom, x, y] >= 0 and not occ[dom, x, y] and not (dom == LAND and self._wall[x, y])):
                         occ[dom, x, y] = True
                         return int(self._global_x(x)), y + self._oy
         return None
@@ -640,6 +650,7 @@ class LifeSim:
         climb = np.where((dom == WATER) | (dom == AIR), 10 ** 6, cfg.climb)
         ok = inb & (there >= 0) & ((np.abs(there - here[:, None]) <= climb[:, None]) | (here[:, None] < 0))
         ok &= ~occ[dom[:, None], cx, cy]
+        ok &= ~(surface[:, None] & self._wall[cx, cy])                 # who stands on a wall may still climb down
         ok[:, 0] = True
 
         uid9 = np.repeat(a["uid"], 9)
@@ -671,6 +682,7 @@ class LifeSim:
 
         # the party: flee from it or come for it
         roam = self._t_roam[sp].copy()
+        chasing = np.zeros(n, dtype=bool)
         awake = self._awake(sp)
         pace = self._t_pace[sp] * np.where(awake, 1.0, cfg.off_hours_pace)
         if self.actors:
@@ -688,6 +700,7 @@ class LifeSim:
             score[shy] += 3.0 * (near9[shy] - near9[shy][:, :1])
             score[hostile] += 3.0 * (near9[hostile][:, :1] - near9[hostile])
             score[shy | hostile, 0] -= 1.0
+            chasing = hostile
             roam[hostile] += self._t_chase[sp][hostile]
             pace[shy | hostile] = np.maximum(pace[shy | hostile], 0.9)
             mood[shy], mood[hostile] = _FLEE, _CHASE
@@ -695,6 +708,11 @@ class LifeSim:
         # home and pack
         hdx = self._dx(a["gx"][:, None] + _DX[None, :] - a["hx"][:, None])
         home = np.hypot(hdx, a["gy"][:, None] + _DY[None, :] - a["hy"][:, None])
+        if self._wall.any():                                           # a wall between it and its home: around it, through a gate
+            for i in np.nonzero(surface & (home[:, 0] > roam) & ~chasing)[0].tolist():
+                steps = self._way_home(i, int(lx[i]), int(ly[i]), cx[i], cy[i])
+                if steps is not None:
+                    home[i] = roam[i] + steps
         score -= 2.5 * np.maximum(0.0, home - roam[:, None])
         ok[:, 1:] &= ~((home > roam[:, None]) & (home > home[:, :1]))[:, 1:]     # the range is a leash, not a wish
         mood[home[:, 0] > roam + 1] = _RETURN
@@ -740,7 +758,7 @@ class LifeSim:
                         continue
                     for k in range(1, 9):
                         x, y = int(lx2[i]) + int(_DX[k]), int(ly2[i]) + int(_DY[k])
-                        if (0 <= x < W and 0 <= y < H and self._stand[LAND, x, y] >= 0 and (x, y) not in taken
+                        if (0 <= x < W and 0 <= y < H and self._stand[LAND, x, y] >= 0 and (x, y) not in taken and not self._wall[x, y]
                                 and abs(int(self._stand[LAND, x, y]) - int(self._stand[LAND, lx2[i], ly2[i]])) <= cfg.climb):
                             taken.add((x, y))
                             grown[a["pack"][i]] += 1
@@ -762,6 +780,38 @@ class LifeSim:
             order = np.argsort(keep["uid"], kind="stable")
             keep = {k: v[order] for k, v in keep.items()}
         self._a = keep
+
+    def _way_home(self, i: int, lx: int, ly: int, cx: np.ndarray, cy: np.ndarray) -> np.ndarray | None:
+        """Steps home from the nine columns around a creature, if a wall lies between it and its home, else None."""
+        hx, hy = (int(v) for v in self._local(self._a["hx"][i], self._a["hy"][i]))
+        W, H = self._size
+        if not (0 <= hx < W and 0 <= hy < H):
+            return None
+        x0, x1, y0, y1 = min(hx, lx), max(hx, lx) + 1, min(hy, ly), max(hy, ly) + 1
+        if not self._wall[x0:x1, y0:y1].any() and (hx, hy) not in self._ways:
+            return None
+        kept = self._ways.get((hx, hy))
+        if kept is None or not (kept[0] < lx < kept[0] + kept[2].shape[0] - 1 and kept[1] < ly < kept[1] + kept[2].shape[1] - 1):
+            x0, x1, y0, y1 = max(0, x0 - _DETOUR), min(W, x1 + _DETOUR), max(0, y0 - _DETOUR), min(H, y1 + _DETOUR)
+            z = np.where(self._wall[x0:x1, y0:y1], -1, self._stand[LAND, x0:x1, y0:y1]).tolist()
+            far = np.full((x1 - x0, y1 - y0), np.inf)
+            far[hx - x0, hy - y0] = 0
+            edge, steps = [(hx - x0, hy - y0)], 0
+            while edge:                                                # rings of columns, each one step farther
+                steps += 1
+                ring = []
+                for x, y in edge:
+                    for k in range(1, 9):
+                        u, v = x + int(_DX[k]), y + int(_DY[k])
+                        if (0 <= u < x1 - x0 and 0 <= v < y1 - y0 and z[u][v] >= 0 and far[u, v] == np.inf
+                                and abs(z[u][v] - z[x][y]) <= self.config.climb):
+                            far[u, v] = steps
+                            ring.append((u, v))
+                edge = ring
+            kept = self._ways[hx, hy] = x0, y0, far
+        x, y = np.clip(cx - kept[0], 0, kept[2].shape[0] - 1), np.clip(cy - kept[1], 0, kept[2].shape[1] - 1)
+        steps = kept[2][x, y]
+        return steps if np.isfinite(steps).any() and np.isfinite(steps[0]) or self._wall[lx, ly] and np.isfinite(steps).any() else None
 
     # ---------------------------------------------------------- read out ----
     def __len__(self) -> int:

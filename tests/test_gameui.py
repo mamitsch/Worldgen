@@ -1541,3 +1541,42 @@ def test_a_stair_leads_into_a_shop_below_the_ground():
     assert game.service_at(stair.x, stair.y + 1)[1] == "inn"
     game.move(1, 0)
     assert game.town is not None and game.town_service == "inn"
+
+
+def _walled_town(world):
+    return next(s for s in world.sites if s.ruined is None and s.rank in ("town", "city")
+                and any(st.kind == "wall" for st in world.structures(s.id)))
+
+
+def test_town_walls_block_and_gates_let_through():
+    world = generate_world(WorldConfig.preset("smaller", seed=2))
+    site = _walled_town(world)
+    game = Game(world, start_tile=(site.x, site.y))
+    assert game.gate_ahead(site.id) is None and game.town_in_reach      # a party that starts here is inside the wall
+    sts = world.structures(site.id)
+    gate = max((st for st in sts if st.kind == "gate"), key=lambda st: st.y)
+    wall = next(st for st in sts if st.label == "curtain wall" and st.covers(gate.x - 6, gate.y))
+    game.creature_at = lambda x, y: None
+    game.x, game.y = gate.x - 6, wall.y + 1                # south of the wall
+    assert game.walled(game.x, wall.y) and not game.walkable(game.x, wall.y)
+    for dx in (-1, 0, 1):
+        assert not game.move(dx, -1) and game.y == wall.y + 1
+    assert "wall" in game.log[-1] and "gate is" in game.log[-1] and "steps east" in game.log[-1]
+    assert not game.town_in_reach
+    game.open_town()
+    assert game.town is None and "behind its wall" in game.log[-1]
+    game.x = gate.x
+    assert game.move(0, -1) and game.move(0, -1) and game.gate_ahead(site.id) is None
+    game.x, game.y = gate.x - 6, wall.y                    # an old saved game can leave the party on top of the wall
+    assert game.move(0, 1) and game.y == wall.y + 1
+    game.x, game.y = gate.x - 6, wall.y
+    assert game.move(0, -1) and game.y == wall.y - 1
+
+
+def test_ruined_walls_and_houses_do_not_block():
+    world = generate_world(WorldConfig.preset("smaller", seed=2))
+    ruin = next(s for s in world.sites if s.ruined is not None and any(st.kind == "wall" for st in world.structures(s.id)))
+    game = Game(world)
+    assert not any(game.walled(st.x, st.y) for st in world.structures(ruin.id) if st.kind == "wall")
+    town = _walled_town(world)
+    assert not any(game.walled(st.x + 1, st.y + 1) for st in world.structures(town.id) if st.kind == "building" and st.level == 0)
