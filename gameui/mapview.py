@@ -283,6 +283,10 @@ class LocalMap:
                             spot = board.get_rect(center=(ox + gx * z + st.w * z // 2, oy + st.y * z + st.h * z // 3))
                             if st.kind == "entrance":       # beside the stair, not over it
                                 spot.bottom = oy + st.y * z + z // 4
+                                v = game.cfg.voxels_per_tile
+                                stone = game.stones.in_tile(st.x // v, st.y // v)
+                                if stone is not None and -2 < stone.position[0] - st.x < st.w + 1 and -4 < stone.position[1] - st.y < 1:
+                                    spot.top = oy + (st.y + st.h) * z - z // 4      # a waystone stands there: below the stair
                             screen.blit(board, spot)
                             continue
                     mark = self._font.render(ROLE_SIGN.get(st.role, "?"), True, (250, 244, 226))
