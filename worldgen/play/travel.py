@@ -30,7 +30,7 @@ from ..rpg.rules import clamp
 from ..stages.biomes import Biome
 from ..words import count, plural
 from .clock import MINUTES_PER_HOUR, PHASES, GameClock
-from .rest import REST_RULES, RestRules, camp, fade_poison, sleep, wandering_pack
+from .rest import REST_RULES, RestRules, camp, fade_poison, mean_level, sleep, wandering_pack
 from .services import settlement_tier
 
 ARRIVED, ENCOUNTER, STOPPED = "arrived", "encounter", "stopped"
@@ -324,7 +324,7 @@ class Journey:
         if not met:
             return None
         awake = sum(1 for m in (self.party.members if hasattr(self.party, "members") else self.party) if m.alive)
-        pack = wandering_pack(self.world, tile, self.danger(tile), self.clock.is_dark, self.rng, self.rest_rules, awake)
+        pack = wandering_pack(self.world, tile, self.danger(tile), self.clock.is_dark, self.rng, self.rest_rules, awake, mean_level(self.party))
         if not pack:
             return None
         self.fights += 1

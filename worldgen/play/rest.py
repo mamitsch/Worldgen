@@ -23,6 +23,7 @@ from dataclasses import dataclass, field
 from typing import Callable
 
 from ..core import py_rng
+from ..data.behavior import OVERAWED_LEVELS, overawed
 from ..rpg import rules as R
 from ..rpg.rules import REALMS, clamp
 from ..words import count as counted, plural as _plural
@@ -66,6 +67,7 @@ class RestRules:
     ambush_pause: int = 12              # hours without another ambush after one: at most one per night
     near_radius: int = 24               # voxels: how far "close" reaches
     max_pack: int = 8                   # creatures in one ambush
+    overawed_levels: int = OVERAWED_LEVELS     # raids by monsters this far below the party do not happen, unless hunters lead them; 0 = off
     pack_budget: float = 0.6            # summed monster levels of an ambush per living sleeper and danger level
     wake_base: int = 55                 # percent chance to be awake when the fight starts ...
     wake_per_speed: int = 2             # ... plus this per point of speed
@@ -242,8 +244,10 @@ def _within_budget(creatures: list, budget: float, rules: RestRules) -> list:
 
 
 def wandering_pack(world, tile: tuple[int, int], danger: float, night: bool, rng: random.Random,
-                   rules: RestRules = REST_RULES, sleepers: int = 6) -> list[Prowler]:
-    """Draw an ambush from the creatures that live in a world tile at this level."""
+                   rules: RestRules = REST_RULES, sleepers: int = 6, party_level: float = 0.0) -> list[Prowler]:
+    """Draw an ambush from the creatures that live in a world tile at this level.
+
+    Nobody comes (an empty list) if the draw falls on a pack that is overawed by a party of ``party_level``."""
     from ..data import fauna
     from ..stages.danger import HEADS, heads_of
     from ..stages.fauna import individual_level, pack_heads
@@ -267,6 +271,8 @@ def wandering_pack(world, tile: tuple[int, int], danger: float, night: bool, rng
     count = clamp(pack_heads(cfg, species, rng.randint(lo, hi), danger, rng.random()), 1, rules.max_pack)
     more = max(1.0, heads_of(danger) / HEADS[0]) if cfg is not None and cfg.danger_zones else 1.0
     level = individual_level(cfg, species, danger)
+    if cfg is not None and overawed(species.key, level, party_level, rules.overawed_levels):
+        return []                                         # in a dungeon there is nowhere to keep away to
     pack = [Prowler(species.key, level) for _ in range(count)]
     return _within_budget(pack, more * pack_budget(danger, sleepers, rules), rules)
 
@@ -341,6 +347,12 @@ def _supper(party, clock: GameClock, hours: int, eaters: int, rules: RestRules) 
     return eaten, (owed + (hours - owed) * (eaten / due if due else 1.0)) / hours
 
 
+def mean_level(party) -> float:
+    """Mean level of the living, 0 without any."""
+    levels = [m.level for m in _members(party) if m.alive]
+    return sum(levels) / len(levels) if levels else 0.0
+
+
 def _members(party) -> list:
     return list(party.members if hasattr(party, "members") else party)
 
@@ -409,7 +421,7 @@ def sleep(party, clock: GameClock, hours: int | None = None, *, safe: bool = Fal
                 pack = _within_budget(_nearby_pack(near, rules), pack_budget(danger, awake, rules), rules)
                 source = "nearby"
                 if not pack and world is not None and tile is not None:
-                    pack = wandering_pack(world, tile, danger, clock.is_dark, rng, rules, awake)
+                    pack = wandering_pack(world, tile, danger, clock.is_dark, rng, rules, awake, mean_level(members))
                     source = "wandering"
                 if pack:
                     result.ambush = Ambush(list(pack), n - 1, source=source)

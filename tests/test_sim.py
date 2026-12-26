@@ -397,9 +397,9 @@ def place(sim, species, gap, party):
     return int(a["uid"][i])
 
 
-def field_sim():
+def field_sim(**cfg):
     """A sim with nothing in it but one creature, on flat ground without walls, and the party in the middle."""
-    sim, _ = new_sim(predation=False, breeding=False, respawn_days=0, respawn_days_start=0)
+    sim, _ = new_sim(predation=False, breeding=False, respawn_days=0, respawn_days_start=0, **cfg)
     sim._stand[LAND] = 100
     sim._wall[:] = False
     W, H = sim._size
@@ -431,6 +431,27 @@ def test_a_hunter_stays_on_the_trail_and_only_speed_shakes_it_off():
     slow_party, fast_party = ends[4], ends[30]
     assert slow_party and slow_party[0].distance <= 3 and slow_party[0].creatures[0].attacks
     assert not fast_party or fast_party[0].distance > slow_party[0].distance + 5
+
+
+def test_monsters_far_below_the_party_keep_away():
+    for species, nature in (("ogre", B.TERRITORIAL), ("orc", B.NORMAL), ("rogue", B.STALKER)):
+        assert B.nature_of(species) == nature
+        sim, (x, y) = field_sim()
+        uid = place(sim, species, 2, (x, y))
+        level = the_one(sim).level
+        for above, comes in ((7, True), (8, nature == B.STALKER)):
+            sim.party_level = level + above
+            assert the_one(sim).attacks == comes, (species, above)
+            sim.step()
+            assert (the_one(sim).mood == "chase") == comes or not the_one(sim).awake
+            assert bool(sim.hostiles_near(x, y, 10)) == comes
+        sim.follow([uid])                                               # attacked and in good shape, it comes after all
+        sim.time += 10
+        assert the_one(sim).attacks
+        sim, (x, y) = field_sim(overawed_levels=0)
+        place(sim, species, 2, (x, y))
+        sim.party_level = 50
+        assert the_one(sim).attacks                                     # switched off
 
 
 def test_a_hunter_finds_the_gate_in_a_wall():

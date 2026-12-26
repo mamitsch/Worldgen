@@ -90,6 +90,7 @@ class SimConfig:
     heal_hours: float = 12.0            # hours in which the worst wound closes
     unfit: dict = field(default_factory=lambda: {B.NORMAL: 0.5, B.TERRITORIAL: 0.6, B.TIMID: 0.0, B.STALKER: 2.0})
     # ^ how badly hurt a creature may be and still go for the party, by nature
+    overawed_levels: int = B.OVERAWED_LEVELS     # normal and territorial monsters this far below the party start no fight; 0 = off
     # --- who joins a fight ---
     join_packs: int = 2                 # most packs in one fight on open land; the others stay and leave the party alone
     join_foes: int = 12                 # most creatures in it
@@ -191,6 +192,7 @@ class LifeSim:
         self.dormant: dict[tuple, tuple[_Cell, dict]] = {}
         self.actors: list[tuple[int, int, int]] = []
         self.party_speed = 10.0            # of the actors, for hunters on their trail
+        self.party_level = 1.0             # ... for monsters that know better than to attack them
         self._a = _empty_agents()
         self._packs: list[str] = []
         self._pack_size: list[int] = []            # members the generator gave each pack: births refill up to this
@@ -480,6 +482,13 @@ class LifeSim:
         return [c for _, c in sorted(out, key=lambda t: (t[0], t[1].uid))]
 
     # -------------------------------------------------- on the trail ----
+    def _overawed(self, a) -> np.ndarray:
+        """Who is too far below the party to attack it by itself, see ``behavior.overawed``."""
+        most = self.party_level - self.config.overawed_levels
+        nature = self._t_nature[a["sp"]]
+        level = np.where(a["lv"] > 0, a["lv"], self._t_level[a["sp"]])
+        return (self.config.overawed_levels > 0) & (level <= most) & ((nature == B.NORMAL) | (nature == B.TERRITORIAL))
+
     def _pick(self, uids):
         return np.isin(self._a["uid"], np.fromiter((int(u) for u in uids), dtype=np.int64))
 
@@ -845,7 +854,7 @@ class LifeSim:
                 away = np.hypot(self._dx(a["hx"] - ax), a["hy"] - ay)
                 noticed |= territorial & (layer_of == layer) & (away <= roam + self._t_chase[sp])
             shy = noticed & (temper == 1)
-            hostile = noticed & (temper == 2) & ~calm & (a["hurt"] <= self._t_unfit[sp]) | follows & np.isfinite(near)
+            hostile = noticed & (temper == 2) & ~calm & (a["hurt"] <= self._t_unfit[sp]) & ~self._overawed(a) | follows & np.isfinite(near)
             found = hostile & awake & (nature == B.STALKER) & ~follows
             a["trail"][found] = self.time + cfg.hunt_minutes           # a hunter that has seen the party does not let up
             score[shy] += 3.0 * (near9[shy] - near9[shy][:, :1])
@@ -994,6 +1003,7 @@ class LifeSim:
             pick &= layers == layer
         idx = np.nonzero(pick)[0]
         zs = self._z(idx)
+        awed = self._overawed(a)
         out = []
         for i, z in zip(idx.tolist(), zs.tolist()):
             key = self._species[a["sp"][i]]
@@ -1006,7 +1016,7 @@ class LifeSim:
                                     b.active != (B.DAY if self.night else B.NIGHT), str(self._t_nature[a["sp"][i]]),
                                     round(float(a["hurt"][i]), 3), bool(a["trail"][i] > self.time),
                                     bool(a["calm"][i] <= self.time and (a["trail"][i] > self.time or b.temper == B.HOSTILE
-                                                                        and a["hurt"][i] <= self._t_unfit[a["sp"][i]]))))
+                                                                        and not awed[i] and a["hurt"][i] <= self._t_unfit[a["sp"][i]]))))
         out.sort(key=lambda c: (c.x, c.y, c.z))
         return out
 
@@ -1059,7 +1069,7 @@ class LifeSim:
             return {"key": list(c.key), "level": c.level, "haven": asdict(c.haven) if c.haven else None,
                     "fields": {k: v.round(4).tolist() for k, v in c.fields.items()}}
         return {"tick": self.tick, "night": self.night, "minutes": self._minutes, "time": self.time,
-                "party_speed": self.party_speed, "losses": [[p, t] for p, t in sorted(self._losses.items())], "packs": list(self._packs), "pack_size": list(self._pack_size), "actors": [list(t) for t in self.actors],
+                "party_speed": self.party_speed, "party_level": self.party_level, "losses": [[p, t] for p, t in sorted(self._losses.items())], "packs": list(self._packs), "pack_size": list(self._pack_size), "actors": [list(t) for t in self.actors],
                 "agents": agents(self._a), "cells": [cell(c) for c in self.cells.values()],
                 "dormant": [dict(cell(c), agents=agents(a)) for c, a in self.dormant.values()]}
 
@@ -1092,6 +1102,7 @@ class LifeSim:
         sim.actors = [tuple(t) for t in state["actors"]]
         sim.time = state.get("time", float(sim.tick))
         sim.party_speed = state.get("party_speed", 10.0)
+        sim.party_level = state.get("party_level", 1.0)
         sim._losses = {int(p): t for p, t in state.get("losses", [])}
 
         def asleep(d):

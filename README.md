@@ -875,6 +875,10 @@ kosten die Hälfte, und ein Zauber übt doppelt (`Rules.family_price`, `lessons_
 Familien verteilen. `gain_xp` bringt keine Übung;
 `Character.rise_to(stufe)` macht eine Figur mit der üblichen Übung erfahren.
 
+**Wer gar nicht erst angreift.** Normale und territoriale Monster, die acht oder mehr Stufen unter dem Durchschnitt der Gruppe
+liegen, gehen nicht mehr von selbst auf sie los, auch nicht nachts oder auf Reisen. Jäger kommen weiterhin, und wer angegriffen
+wird, wehrt sich. In Dungeons gilt das nicht. `OVERAWED_LEVELS = 0` in `data/behavior.py` schaltet die Regel ab.
+
 **Wer mitkämpft.** Im Freien kommen höchstens zwei Rudel und zwölf Gegner in einen Kampf: das angegriffene und das nächste
 feindliche in drei Schritten Umkreis (`join_packs`, `join_foes` in `SimConfig`). Wer sonst dort steht, hält sich heraus und lässt die
 Gruppe zwei Stunden in Ruhe.
