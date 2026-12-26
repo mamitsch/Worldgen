@@ -18,6 +18,7 @@ from .mapview import DelveView
 GRAIN = 3                           # screen pixels per painted pixel, as in the fights
 CELL = 64                           # texture pixels per tile
 EYE = 0.46                          # how far behind the middle of its tile the party's eyes are
+BACK = {"stair_up": 0.96, "stair_down": 1.2}      # the same for a party on a stair which it is about to take: it sees the whole flight
 LENS = 0.80                         # height of a wall one tile away, as a share of the picture
 FAR = 8                             # tiles until everything is dark
 FACES = ((0, -1), (1, 0), (0, 1), (-1, 0))        # north, east, south, west
@@ -143,6 +144,10 @@ class CrawlView:
             return
         old, self._seen_at = self._seen_at, now
         x, y = d.pos
+        stair = self._stair_here(v)
+        if stair is not None and (old is None or old[:2] != now[:2]):      # it comes off the stair and looks into the room
+            self.facing = FACES.index((-stair["way"][0], -stair["way"][1]))
+            return
         if old is not None and old[:2] == now[:2] and d.prev is not None:
             last = (x - d.prev[0], y - d.prev[1])
             if last in FACES:
@@ -156,6 +161,16 @@ class CrawlView:
         self.facing = max(range(4), key=lambda i: depth(FACES[i]))
 
     @staticmethod
+    def _stair_here(v: dict) -> dict | None:
+        return next((f for f in v["features"] if "way" in f and (f["x"], f["y"]) == tuple(v["position"])), None)
+
+    def _eye(self, v: dict) -> float:
+        """How far behind the middle of the party's tile the eyes are."""
+        stair, (fx, fy), (px, py) = self._stair_here(v), FACES[self.facing], v["position"]
+        ready = stair is not None and tuple(stair["way"]) == (fx, fy) and self._tile(v, px - fx, py - fy) == "."
+        return BACK[stair["kind"]] if ready else EYE
+
+    @staticmethod
     def _tile(v: dict, x: int, y: int) -> str:
         return v["map"][y][x] if 0 <= y < v["size"] and 0 <= x < v["size"] else " "
 
@@ -165,7 +180,7 @@ class CrawlView:
         self._follow(v)
         d = self.game.delve
         theme = d.dungeon.theme
-        key = (rect.size, self.facing, v["position"], theme, tuple(v["map"]), repr(v["features"]))
+        key = (rect.size, self.facing, v["position"], theme, tuple(v["map"]), repr(v["features"]), v["depth"] == 1 and not self.game.clock.is_night)
         if self._kept is None or self._kept[0] != key:
             self._kept = key, self._paint(rect.size, v, theme)
         screen.blit(self._kept[1], rect)
@@ -193,7 +208,7 @@ class CrawlView:
         light = self._light(reach["z"], w, h, reach["dusk"])
         out = np.clip(rgb * light[..., None] * glow, 0, 255).astype(np.uint8)
         surf = pygame.surfarray.make_surface(out)
-        self._things(surf, v, reach["wall"], glow)
+        self._things(surf, v, reach["near"], glow)
         return pygame.transform.scale(surf, (w * GRAIN, h * GRAIN))
 
     @staticmethod
@@ -207,10 +222,11 @@ class CrawlView:
         return np.clip(np.round(bright * 12 + grain) / 12, 0, 1.1)
 
     def _walls(self, w: int, h: int, v: dict, wall: np.ndarray, floor: np.ndarray, ceiling: np.ndarray) -> tuple:
-        """The bare place: [x, y, rgb], and the distance of each pixel and of the wall in each column."""
+        """The bare place with its stairs: [x, y, rgb], the distance of each pixel, and that of the wall or stair there."""
         (fx, fy), (rx, ry) = FACES[self.facing], FACES[(self.facing + 1) % 4]
         px, py = v["position"]
-        ex, ey = px + 0.5 - fx * EYE, py + 0.5 - fy * EYE
+        eye = self._eye(v)
+        ex, ey = px + 0.5 - fx * eye, py + 0.5 - fy * eye
         lens = LENS * h
         slope = (np.arange(w) + 0.5 - w / 2) / lens          # sideways per tile forward
         dx, dy = fx + rx * slope, fy + ry * slope
@@ -258,9 +274,101 @@ class CrawlView:
             strip = t[int(spot[i] * CELL) % len(t), (up[i, row] * CELL).astype(int) % len(t[0])]
             rgb[i, row] = strip * (0.78 if side[i] else 1.0)
             depth[i, row] = far[i]
+        near = np.repeat(far[:, None], h, 1)
+        for f in v["features"]:
+            if "way" in f:
+                self._stair(rgb, depth, near, f, (ex, ey, dx[:, None], dy[:, None], -rows[None, :] / lens), v)
         dark = np.where(np.array(kind) == " ", far, 99.0)
         away = abs(np.arange(w)[:, None] - np.arange(w)[None, :]) * 0.045
-        return rgb, {"z": depth, "wall": far, "dusk": (dark[None, :] + away).min(1)}
+        return rgb, {"z": depth, "near": near, "dusk": (dark[None, :] + away).min(1)}
+
+    def _stair(self, rgb: np.ndarray, depth: np.ndarray, near: np.ndarray, f: dict, rays: tuple, v: dict) -> None:
+        """A stair fills its tile and is built of blocks, so that it is right from every side. One that leads up rises
+        into a shaft in the ceiling, one that leads down sinks into a shaft in the floor and on under the wall."""
+        ex, ey, dx, dy, dh = rays
+        up, (wx, wy) = f["kind"] == "stair_up", f["way"]
+        here = (f["x"], f["y"]) == tuple(v["position"])
+        ox, oy = ex - f["x"] - 0.5, ey - f["y"] - 0.5
+        # the ray in the stair's own measures: along the way, across it, and upwards; each 0 to 1 on this floor
+        start = (ox * wx + oy * wy + 0.5, ox * -wy + oy * wx + 0.5, 0.5)
+        speed = [np.broadcast_to(np.where(abs(q) < 1e-6, 1e-6, q), depth.shape) for q in (dx * wx + dy * wy, dx * -wy + dy * wx, dh)]
+        cols = np.flatnonzero(self._through(start, speed, ((0, 1), (0, 1), (-9, 9)))[2][:, 0])
+        if not len(cols):
+            return
+        cols = slice(cols[0], cols[-1] + 1)
+        speed, depth, near, rgb = [q[cols] for q in speed], depth[cols], near[cols], rgb[cols]
+        colour = tuple(int(0.4 * a + 0.6 * b) for a, b in zip(look_of(self.game.delve.dungeon.theme)[0][0], (170, 166, 160)))
+        stone = fabric(colour, "masonry").astype(np.float32)
+        day = v["depth"] == 1 and not self.game.clock.is_night
+        drop, top = 0.25, 2.4                               # how deep the steps go down (steeper ones would hide from the eye), and the upper end of the shaft
+
+        def paint(t, side, where, shade, base=None):
+            """Colour the pixels ``where`` a block is hit after ``t`` on a side that looks along the axis ``side``."""
+            at = [start[q] + speed[q][where] * t[where] for q in range(3)]
+            axis = side[where]
+            a = np.where(axis == 1, at[0], at[1])
+            b = np.where(axis == 2, at[0], at[2])
+            if base is not None:                            # a step is one row of stones, whatever its height
+                a, b = np.where(axis == 1, a, a + base[2]), np.where(axis == 1, b, 0.06 + b - np.where(axis == 2, base[0], base[1]))
+            tone = stone[(a * CELL).astype(int) % len(stone), (b * CELL).astype(int) % len(stone)]
+            rgb[where] = tone * shade(at, axis)[:, None]
+            depth[where] = t[where]
+
+        # the opening: what is seen through it lies on the inside of the shaft
+        t = (0.5 if up else -0.5) / speed[2]
+        s, c = start[0] + speed[0] * t, start[1] + speed[1] * t
+        hole = (t > 0) & (t < near) & (s > 0.0) & (s < 1) & (c > 0) & (c < 1)
+        goes_on = not up and self._tile(v, f["x"] + wx, f["y"] + wy) == "#"
+        if hole.any():
+            shaft = ((0, 1), (0, 1), (1, top)) if up else ((0, 1), (0, 1), (-1.5, 0))
+            _t, out, _hit, _side, side = self._through(start, speed, shaft)
+            if up:
+                paint(out, side, hole, lambda at, axis: np.where(axis == 1, 0.62, 0.86) * np.where(axis == 2, 0.0, np.clip(1.25 - (at[2] - 1) * 0.8, 0.12, 1)))
+                if day:                                     # daylight falls in from above
+                    high = np.clip((start[2] + speed[2] * out - 1) / (top - 1), 0, 1)[hole][:, None]
+                    rgb[hole] = rgb[hole] * (1 - high * 0.7) + np.array((250, 250, 235)) * high * 1.5
+            else:
+                paint(out, side, hole, lambda at, axis: np.where((axis == 0) & (at[2] < (1 if goes_on else -0.03)), 0.02, np.where(axis == 1, 0.55, 0.8)) * np.clip(1 + at[2] * 1.4, 0.05, 1))
+            rim = hole & (((abs(s - 0.5) > 0.47) & ~(goes_on & (s > 0.5) & (abs(c - 0.5) < 0.40))) | (abs(c - 0.5) > 0.47))
+            rgb[rim] = np.array(colour) * (0.55 if up else 1.15)
+            depth[rim] = t[rim]
+        if goes_on:                                         # a low arch in the wall behind, where the stair goes on
+            t = (1 - start[0]) / speed[0]
+            c, height = start[1] + speed[1] * t, start[2] + speed[2] * t
+            low = 0.56 - 0.9 * np.maximum(0, abs(c - 0.5) - 0.24) ** 1.6 * 4
+            arch = (t > 0) & (abs(t - depth) < 0.02) & (height > 0) & (abs(c - 0.5) < 0.47)
+            ring, gap = arch & (height < low + 0.07), arch & (height < low) & (abs(c - 0.5) < 0.40)
+            rgb[ring] = np.array(colour) * np.where((c + 0.02 + height * 0.02)[ring] * 8 % 1 < 0.1, 0.6, 1.0)[:, None]
+            rgb[gap] = np.array(colour) * 0.02
+        steps = 7 if up else 5
+        if up and here and self._eye(v) == EYE:
+            return                                          # the party stands at the foot and looks away from the stair
+        for k in range(steps):
+            block = ((k / steps, 1), (0, 1), (k / steps, (k + 1) / steps)) if up else \
+                ((k / steps, (k + 1) / steps), (0, 1), (-1.5, -drop * (k + 1) / steps))
+            t, _out, hit, side, _side = self._through(start, speed, block)
+            seen = hit & (t > 0.02) & ((t < near) if up else hole) & (t < depth + 1e-4)
+            if not seen.any():
+                continue
+            def shade(at, axis, k=k):
+                tone = np.where(axis == 2, 1.22, np.where(axis == 0, 0.86, 0.6))
+                edge = np.where(axis == 2, (at[0] - k / steps) * steps, np.where(axis == 0, block[2][1] - at[2], 1.0) * steps)
+                tone = np.where(edge < 0.14, tone * np.where(axis == 2, 1.22, 1.3), tone)      # the worn edge catches the light
+                if not up:                                  # from above only the treads show: a bright edge, then the shadow of the step before
+                    tone = np.where(axis == 2, np.where(edge > 0.82, 1.45, np.where(edge < 0.2, 0.5, 1.0)), tone)
+                foot = (axis == 0) & up & (at[2] - block[2][0] < 0.02)
+                return np.where(foot, tone * 0.45, tone) * (1.0 if up else 1 - 0.75 * k / steps)
+            paint(t, side, seen, shade, (k / steps, block[2][0] if up else -drop * k / steps - 0.05, k * 0.37))
+            if up:
+                near[seen] = t[seen]
+
+    @staticmethod
+    def _through(start: tuple, speed: list, box: tuple) -> tuple:
+        """Where rays enter and leave a box: distances in and out, whether they meet it, and the axis of either side."""
+        ends = [((lo - o) / d, (hi - o) / d) for (lo, hi), o, d in zip(box, start, speed)]
+        first, last = np.stack([np.minimum(*q) for q in ends]), np.stack([np.maximum(*q) for q in ends])
+        t0, t1 = first.max(0), last.min(0)
+        return t0, t1, (t0 < t1) & (t1 > 0), first.argmax(0), last.argmin(0)
 
     @staticmethod
     def _panel(tile: str, wall: np.ndarray) -> np.ndarray:
@@ -277,12 +385,12 @@ class CrawlView:
             part[solid] = np.minimum(255, a[solid] * 1.5 + 8)
         return out
 
-    def _things(self, surf: pygame.Surface, v: dict, wall: np.ndarray, glow: np.ndarray) -> None:
+    def _things(self, surf: pygame.Surface, v: dict, near: np.ndarray, glow: np.ndarray) -> None:
         """Pictures of what stands on the known tiles, from far to near, cut where a wall is nearer."""
         w, h = surf.get_size()
         (fx, fy), (rx, ry) = FACES[self.facing], FACES[(self.facing + 1) % 4]
         px, py = v["position"]
-        lens = LENS * h
+        lens, eye = LENS * h, self._eye(v)
         row = []
         for f in v["features"]:
             dx, dy = f["x"] - px, f["y"] - py
@@ -290,12 +398,6 @@ class CrawlView:
             if 0 <= forward < FAR - 1:
                 row.append((forward, right, f))
         for forward, right, f in sorted(row, key=lambda q: -q[0]):
-            if f["kind"] == "stair_up":
-                self._steps(surf, forward, right, wall)
-                continue
-            if f["kind"] == "stair_down":
-                self._hole(surf, forward, right, wall)
-                continue
             name, tall = _THINGS.get(f["kind"], (None, 0.5))
             if f["kind"] == "node":
                 name = f"item/node_{f['what']}"
@@ -305,7 +407,7 @@ class CrawlView:
                 name = "thing/fountain_dry"
             if name is None or not art.has(name):
                 continue
-            z = forward + EYE
+            z = forward + eye
             n = max(6, int(lens / z * tall))
             foot = h / 2 + lens / z / 2 * (0.94 if f["kind"] != "portal" else 0.98)
             if not forward:                                  # what is on the party's own tile lies at its feet, small enough to look over
@@ -317,8 +419,8 @@ class CrawlView:
             image.fill(tuple(int(min(255, 255 * light * g)) for g in glow), special_flags=pygame.BLEND_RGB_MULT)
             if f["kind"] not in ("portal", "trap"):
                 shade = art.shadow(n)
-                self._behind(surf, shade, left, int(foot - shade.get_height() * 0.7), z, wall)
-            self._behind(surf, image, left, int(foot - n), z, wall)
+                self._behind(surf, shade, left, int(foot - shade.get_height() * 0.7), z, near)
+            self._behind(surf, image, left, int(foot - n), z, near)
 
     @staticmethod
     def _fine(name: str, n: int) -> pygame.Surface:
@@ -330,81 +432,22 @@ class CrawlView:
             return pygame.transform.scale(image, (n, n))
         return art._keep(("fine", name, n), make)
 
-    def _steps(self, surf: pygame.Surface, forward: int, right: int, wall: np.ndarray) -> None:
-        """A stair up: blocks of stone that rise away from the viewer into an opening in the ceiling."""
-        w, h = surf.get_size()
-        lens, count = LENS * h, 6
-        near, far = (forward + EYE - 0.42, forward + EYE + 0.42) if forward else (0.95, 1.5)
-        def at(across, z, up):                               # up: 0 on the floor, 1 at the ceiling
-            return w / 2 + (right + across) * lens / z, h / 2 + lens / z * (0.5 - up)
-        across = 0.36
-        xs = [at(k * across, z, 0)[0] for k in (-1, 1) for z in (near, far)]
-        columns = [x for x in range(max(0, int(min(xs))), min(w, int(max(xs)) + 1)) if wall[x] > forward + EYE - 0.05 or not forward]
-        if not columns:
-            return
-        glow = look_of(self.game.delve.dungeon.theme)[3]
-        surf.set_clip(pygame.Rect(columns[0], 0, columns[-1] - columns[0] + 1, h))
-        def tone(v, z):
-            light = float(np.clip(1.16 / (1 + 0.075 * z * z), 0.1, 1.1))
-            return tuple(int(min(255, v * light * g)) for g in glow)
-        pygame.draw.polygon(surf, (6, 5, 8), [at(-across, near + 0.1, 1), at(across, near + 0.1, 1), at(across, far, 1), at(-across, far, 1)])
-        top = 1.0 if forward else 0.34                        # on the party's own tile only the lowest steps are in sight
-        for k in reversed(range(count)):
-            z0, z1 = near + (far - near) * k / count, near + (far - near) * (k + 1) / count
-            low, high = top * k / count, top * (k + 1) / count
-            for side in (-1, 1):                             # the cheek of the stair where it is seen from beside
-                if (right + side * across) * side < 0:
-                    pygame.draw.polygon(surf, tone(88, z0), [at(side * across, z0, 0), at(side * across, z1, 0), at(side * across, z1, high), at(side * across, z0, high)])
-            if high < 0.5:
-                pygame.draw.polygon(surf, tone(190, z0), [at(-across, z0, high), at(across, z0, high), at(across, z1, high), at(-across, z1, high)])
-            face = [at(-across, z0, high), at(across, z0, high), at(across, z0, low), at(-across, z0, low)]
-            pygame.draw.polygon(surf, tone(134, z0), face)
-            pygame.draw.line(surf, tone(205, z0), face[0], face[1])
-            pygame.draw.line(surf, tone(62, z0), face[3], face[2])
-            for x in (-0.12, 0.16) if k % 2 else (-0.22, 0.04, 0.26):      # joints between the stones
-                pygame.draw.line(surf, tone(96, z0), at(x, z0, high), at(x, z0, low))
-        surf.set_clip(None)
-
     @staticmethod
-    def _hole(surf: pygame.Surface, forward: int, right: int, wall: np.ndarray) -> None:
-        """A stair down is an opening in the floor with steps that sink into it."""
-        w, h = surf.get_size()
-        lens = LENS * h
-        def at(across, z, sink=0.0):
-            return w / 2 + (right + across) * lens / z, h / 2 + lens / z * (0.5 + sink)
-        near, far = max(0.62, forward + EYE - 0.40), forward + EYE + 0.40
-        if not forward:
-            near, far = 0.84, 1.15
-        left, end = at(-0.4, far)[0], at(0.4, far)[0]
-        columns = [x for x in range(max(0, int(left)), min(w, int(end) + 1)) if wall[x] > far - 0.05]
-        if not columns:
+    def _behind(surf: pygame.Surface, image: pygame.Surface, left: int, top: int, z: float, near: np.ndarray) -> None:
+        """Blit the pixels which no wall and no stair covers."""
+        part = pygame.Rect(left, top, *image.get_size()).clip(surf.get_rect())
+        if not part.w or not part.h:
             return
-        surf.set_clip(pygame.Rect(max(0, columns[0] - int(lens / near * 0.2)), 0, columns[-1] - columns[0] + int(lens / near * 0.4), h))
-        light = max(0.12, 1.1 / (1 + 0.075 * near * near) - 0.04 * near)
-        tone = lambda v: tuple(int(min(255, c * light)) for c in (v, v * 0.96, v * 0.94))
-        ring = lambda k, a, b: [at(-k, a), at(k, a), at(k, b), at(-k, b)]
-        pygame.draw.polygon(surf, tone(168), ring(0.40, near, far))
-        pygame.draw.polygon(surf, (4, 3, 5), ring(0.33, near + 0.05, far - 0.05))
-        steps = 5
-        for k in range(steps):                               # from the far edge towards the viewer, each one deeper
-            z = far - 0.05 - (far - near - 0.1) * k / steps
-            nearer = far - 0.05 - (far - near - 0.1) * (k + 0.72) / steps
-            sink = 0.0
-            pygame.draw.polygon(surf, tone(150 - 26 * k), [at(-0.33, z, sink), at(0.33, z, sink), at(0.33, nearer, sink), at(-0.33, nearer, sink)])
-        surf.set_clip(None)
-
-    @staticmethod
-    def _behind(surf: pygame.Surface, image: pygame.Surface, left: int, top: int, z: float, wall: np.ndarray) -> None:
-        """Blit the pixel columns which no wall covers."""
-        w = surf.get_width()
-        free = [x for x in range(max(0, left), min(w, left + image.get_width())) if wall[x] > z]
-        if not free:
+        hidden = near[part.x:part.right, part.y:part.bottom] <= z
+        if hidden.all():
             return
-        if len(free) == free[-1] - free[0] + 1:              # one piece
-            surf.blit(image, (free[0], top), (free[0] - left, 0, len(free), image.get_height()))
-            return
-        for x in free:
-            surf.blit(image, (x, top), (x - left, 0, 1, image.get_height()))
+        cut = image.subsurface(part.move(-left, -top))
+        if hidden.any():
+            cut = cut.copy()
+            alpha = pygame.surfarray.pixels_alpha(cut)
+            alpha[hidden] = 0
+            del alpha
+        surf.blit(cut, part)
 
     # -------------------------------------------------------------- clicks ----
     def click(self, pos: tuple[int, int], rect: pygame.Rect) -> None:

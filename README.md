@@ -139,7 +139,8 @@ steht, öffnen sich; ist die Gruppe sonst verdeckt, bleibt ihr goldener Umriss s
 `runter` gehen vor und zurück, `links` und `rechts` drehen, `7` und `9` auf dem Ziffernblock gehen seitwärts. Ein Klick auf
 den Plan läuft dorthin. `N` blendet den kleinen Plan aus und wieder ein, `F8` wechselt zum Plan der ganzen Ebene. Wände, Boden und Licht richten sich nach dem Thema des
 Dungeons (`LOOKS` in `crawl.py`), auch hinter einem Kampf. Die Ansicht zeigt nur, was die Gruppe kennt. Dafür reicht ihr Licht
-in Gängen jetzt vier Felder weit (`LIGHT` in `worldgen/dungeon/delve.py`) statt eines.
+in Gängen jetzt vier Felder weit (`LIGHT` in `worldgen/dungeon/delve.py`) statt eines. Treppen sind aus Blöcken gebaut und stimmen von allen Seiten: hinauf durch
+eine Öffnung in der Decke, hinab durch eine im Boden. `delve.stair_way` sagt, in welche Richtung man sie betritt.
 
 Tiere und Monster der Umgebung kommen aus dem Generator und leben in der Lebenssimulation
 (`worldgen.sim.LifeSim`): Jeder Schritt und jede Aktion der Gruppe lässt Spielzeit vergehen, in der sie

@@ -112,6 +112,17 @@ class _FloorState:
         return s
 
 
+def stair_way(floor, at: tuple[int, int]) -> tuple[int, int]:
+    """The step with which one walks onto a stair: from the open floor in front of it towards the wall behind it. A
+    stair up rises that way, a stair down sinks that way. In a niche there is only one; elsewhere north goes first."""
+    x, y = at
+    is_wall = lambda dx, dy: floor.tile(x + dx, y + dy) in "#S "
+    def fit(way):
+        dx, dy = way
+        return 4 * (not is_wall(-dx, -dy)) + 2 * is_wall(dx, dy) + (is_wall(dy, dx) and is_wall(-dy, -dx))
+    return max(((0, -1), (1, 0), (0, 1), (-1, 0)), key=fit)
+
+
 def party_level(party) -> float | None:
     """Average level of the living members."""
     alive = [m for m in (party.members if hasattr(party, "members") else party or []) if m.alive]
@@ -306,6 +317,8 @@ class Delve:
                 continue
             if at and at in st.seen:
                 feats.append({"kind": kind, "x": at[0], "y": at[1]})
+                if kind != "portal":
+                    feats[-1]["way"] = stair_way(f, at)
                 if kind == "stair_down":
                     feats[-1]["sign"] = self._sign_below()
         return {"dungeon": self.dungeon.name, "depth": self.depth, "floors": self.dungeon.depth, "tier": f.tier,
