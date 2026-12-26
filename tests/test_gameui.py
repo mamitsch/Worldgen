@@ -1527,3 +1527,17 @@ def test_a_party_may_be_as_small_as_one(world):
     c.dismiss(7)
     assert [m.name for m in c.members] == ["Solveig"] and game.begin_adventure()
     assert game.settle() and [m.name for m in game.party] and len(game.rpg.members) == 1
+
+
+def test_a_stair_leads_into_a_shop_below_the_ground():
+    from gameui.app import App
+    world = generate_world(WorldConfig.preset("smaller", seed=7))
+    site = next(s for s in world.sites if s.ruined is None and any(st.kind == "entrance" and st.role == "inn" for st in world.structures(s.id)))
+    stair = next(st for st in world.structures(site.id) if st.kind == "entrance" and st.role == "inn")
+    game = Game(world, start_tile=(site.x, site.y))
+    game.x, game.y, game.grace = stair.x - 1, stair.y + 1, 99
+    app = App(game)
+    app.draw()
+    assert game.service_at(stair.x, stair.y + 1)[1] == "inn"
+    game.move(1, 0)
+    assert game.town is not None and game.town_service == "inn"

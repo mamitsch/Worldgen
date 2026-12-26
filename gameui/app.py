@@ -826,8 +826,8 @@ class App:
             for i, s in spells:
                 row = pygame.Rect(r.x, y, r.w, 22)
                 self.list_row(row, i == g.selected_spell, lambda _pos, i=i: setattr(g, "selected_spell", i))
-                self.text(s.name, (r.x + 30, y + 2), "body", TEXT if cur >= s.cost else DIM, max_width=r.w - 220)
-                self.text(f"level {s.level}", (r.right - 170, y + 2), "body", DIM)
+                self.text(s.name, (r.x + 30, y + 2), "body", TEXT if cur >= s.cost else DIM, max_width=r.w - 290)
+                self.text(f"level {s.level}", (r.right - 250, y + 2), "body", DIM)
                 self.text(f"{s.cost} pts" + (f", power to {s.max_power}" if s.max_power > 1 else ""), (r.right - 6, y + 2),
                           "body", TEXT, "right")
                 y += 23

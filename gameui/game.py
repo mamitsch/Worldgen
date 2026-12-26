@@ -336,7 +336,7 @@ class Game:
             return None
         s = self.cfg.chunk_size
         here = [st for st in self.structures(gx // s, gy // s) if st.covers(gx, gy)]
-        order = {"building": 0, "wall": 1, "pond": 2, "field": 3, "yard": 4}
+        order = {"building": 0, "entrance": 0, "wall": 1, "gate": 1, "pond": 2, "field": 3, "yard": 4}
         return min(here, key=lambda st: order.get(st.kind, 9), default=None)
 
     def service_at(self, gx: int, gy: int):
@@ -984,6 +984,10 @@ class Game:
                 text += f" {(lambda n: n[:1].upper() + n[1:])(self.service_name(town, sid))} stands here."
             elif st.kind == "building":
                 text += f" A {'ruined ' if st.ruined else ''}{nice(st.label)} of {self.world.sites[st.site_id].name}."
+            elif st.kind == "entrance":
+                text += f" A stair leads down to a {nice(st.label)} of {self.world.sites[st.site_id].name}."
+            elif st.kind == "gate":
+                text += f" A {'broken ' if st.ruined else ''}gate of {self.world.sites[st.site_id].name}."
             elif st.kind == "yard":
                 text += f" A street of {self.world.sites[st.site_id].name}."
             else:
