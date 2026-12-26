@@ -393,7 +393,11 @@ book.to_dict(); book.load(data, party)      # Spielstand
 - **Begegnungen.** Entweder Monster der Ebenenstufe, eine größere Horde niedrigerer Stufe oder ein einzelnes
   Unikat mit Namen, eine Stufe höher (höchstens eins je Ebene). Dazu selten umherziehende Monster in den Gängen.
   Auf der ersten Ebene sind die Rudel auf 60 % verkleinert (`FIRST_FLOOR_PACKS`), die Stufen bleiben.
-- **Portale.** Ist ein Boss besiegt, öffnet sich am Fuß der Treppe hinter seiner Halle ein Portal, auf der letzten Ebene in der Halle
+- **Plätze.** Treppen liegen in einer Nische in der Wand, möglichst im Norden. Portal, Truhen, Brunnen und Sammelstellen stehen an der
+  Wand oder in einer Ecke, nie vor einer Tür, einem Durchgang oder einer Treppe, und man kommt um alles herum (`Floor.places`,
+  `gen._arrange`). Türen öffnen nicht auf Türen, Fallen liegen nicht auf Schwellen. Ältere Spielstände finden alles am neuen Platz wieder
+  (`Floor.moved`).
+- **Portale.** Ist ein Boss besiegt, öffnet sich neben der Treppe hinter seiner Halle ein Portal, auf der letzten Ebene in der Halle
   selbst beim Hort. Es führt hinaus (Aktion `portal`) und bleibt offen. Beim nächsten Betreten beginnt die Gruppe dort
   (`delve.beaten`), die Ebenen darüber sind für sie geschlossen, der besiegte Boss auch. In einem ganz bezwungenen Dungeon bleibt nur
   die letzte Halle, dort meditiert man für Legendär und Göttlich.
