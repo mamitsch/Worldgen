@@ -38,7 +38,7 @@ from worldgen.data.trophies import PURSE_KINDS, PURSES  # noqa: E402
 from worldgen.data.races import COURTS, RACES, REALM_FOUNDERS, RETIRED  # noqa: E402
 from worldgen.history import sim as H  # noqa: E402
 from worldgen import rpg, words  # noqa: E402
-from worldgen.play import gather, rest, supplies  # noqa: E402
+from worldgen.play import gather, reputation, rest, services, shops, supplies, trainers  # noqa: E402
 from worldgen.rpg import bags, beasts, branches, character, classes, dao, fate, forge, items, legends, lineage, loot, monsters, rally, rules, skills, spells, tiers, treasures  # noqa: E402
 from worldgen.rpg.monsters import MonsterTemplate  # noqa: E402
 from worldgen.stages.settlements import PASTURES, PONDS  # noqa: E402
@@ -160,6 +160,15 @@ def fights() -> None:
         "mana_regen": rest.MANA_REGEN})
 
 
+def towns() -> None:
+    """What inns, shops, temples and masters go by."""
+    write("town.json", {
+        "shop_kinds": [plain(k) for k in shops.SHOP_KINDS.values()], "shops_by_tier": services.SHOPS_BY_TIER, "rooms_by_tier": services.ROOMS_BY_TIER,
+        "ranks": services._RANK_TIER, "rooms": [plain(r) for r in services.ROOMS.values()], "inn_adjectives": services._ADJ, "inn_nouns": services._NOUN,
+        "masters": trainers._SPHERES, "spheres": {c.race: c.spheres for c in CULTURES}, "people_of": {r.key: reputation.people_of(r.key) for r in RACES},
+        "regard": {f"{a}|{b}": n for (a, b), n in reputation.BLOOD.items()}})
+
+
 def heroes() -> None:
     """The rules of the heroes: peoples, classes, skills, the Dao, spells and gear, and a picture for every kind of hero."""
     rows = lambda many: [plain(o) for o in many]                 # noqa: E731
@@ -179,7 +188,7 @@ def heroes() -> None:
         "first_spells": character._FIRST_SPELLS, "exploring_spells": character._EXPLORING_SPELLS,
         "kit": items.STARTING_KIT, "stacks": items.STARTING_STACKS, "armor_users": {k: sorted(v) for k, v in items.ARMOR_USERS.items()},
         "shield_users": sorted(items.SHIELD_USERS), "party": party.DEFAULT_PARTY})
-    write("items.json", [plain(i) | {"stackable": i.stackable, "about": party.describe_item(i), "sort": bags.sort_of(i), "stack": bags.stack_of(i),
+    write("items.json", [plain(i) | {"stackable": i.stackable, "magical": i.magical, "about": party.describe_item(i), "sort": bags.sort_of(i), "stack": bags.stack_of(i),
                                      "each": bags.slots_each(i)} for i in items.ITEMS])
     looks = ["human", "dwarf", "elf", "half_dwarf", "half_elf"] + [f"{p}:{b.key}" for p in ("yao", "half_yao") for b in lineage.BLOODLINES]
     (OUT / "art/heroes").mkdir(parents=True, exist_ok=True)
@@ -280,6 +289,7 @@ def main() -> None:
     heroes()
     fights()
     fates()
+    towns()
     battle_grounds()
 
     # four grains of the paper in one repeating picture: fine, wide, blotches, and the evenly spread patches of snow and pools

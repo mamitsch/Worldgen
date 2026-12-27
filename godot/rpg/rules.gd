@@ -40,6 +40,7 @@ static func table(name: String) -> Variant:
 		_maps["="] = whole(Tables.of("rpg"))
 		_maps["="].merge(whole(Tables.of("fight")))
 		_maps["="].merge(whole(Tables.of("fate")))
+		_maps["="].merge(whole(Tables.of("town")))
 	return _maps["="][name]
 
 
