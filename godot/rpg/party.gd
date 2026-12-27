@@ -1,0 +1,78 @@
+class_name Party
+extends RefCounted
+## Up to six heroes in marching order; the first three stand in front. See ``Party`` in ``worldgen/rpg/character.py``.
+
+const SIZE := 6
+const FRONT := 3
+
+var members: Array[Hero] = []
+
+
+static func ready_made(seed_: int) -> Party:
+	var out := Party.new()
+	for who: Array in Rules.table("party"):
+		out.add(Hero.create(who[0], who[1], who[2], {"sex": "female" if Rules.entry("classes", who[2]).sex == "female" else "male", "seed": seed_}))
+	return out
+
+
+func add(h: Hero) -> bool:
+	if h == null or members.size() >= SIZE:
+		return false
+	members.append(h)
+	_count()
+	return true
+
+
+func remove(h: Hero) -> void:
+	members.erase(h)
+	_count()
+
+
+## Tells the members how many share the packing: in a small party each packs more.
+func _count() -> void:
+	for m in members:
+		m.party_of = members.size()
+
+
+## Mean level of the living.
+func level() -> float:
+	return _mean(func(m: Hero) -> int: return m.level)
+
+
+func speed() -> float:
+	return _mean(func(m: Hero) -> int: return m.attr("spd"))
+
+
+func _mean(of: Callable) -> float:
+	var up := members.filter(func(m: Hero) -> bool: return m.alive())
+	var sum := 0.0
+	for m: Hero in up:
+		sum += of.call(m)
+	return sum / up.size() if up else 1.0
+
+
+## The hero of a place changes places with the one ``by`` further back.
+func move(at: int, by: int) -> int:
+	var to := clampi(at + by, 0, members.size() - 1)
+	var h := members[at]
+	members[at] = members[to]
+	members[to] = h
+	return to
+
+
+func leader() -> Hero:
+	for m in members:
+		if m.alive():
+			return m
+	return members[0]
+
+
+func to_list() -> Array:
+	return members.map(func(m: Hero) -> Dictionary: return m.to_dict())
+
+
+static func from_list(rows: Array) -> Party:
+	var out := Party.new()
+	for r: Dictionary in rows:
+		out.add(Hero.from_dict(r))
+	return out

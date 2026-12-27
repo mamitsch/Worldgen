@@ -21,3 +21,18 @@ static func brush() -> ShaderMaterial:
 	m.shader = preload("res://view/ink.gdshader")
 	m.set_shader_parameter("grain", GRAIN)
 	return m
+
+
+## The picture of a hero, see ``Hero.look``. Every people has a sheet of its own, read when it is first needed.
+static func hero(look: String) -> AtlasTexture:
+	var who := look.split("/")
+	var t := AtlasTexture.new()
+	t.atlas = load("res://art/heroes/%s.png" % who[0].replace(":", "_"))
+	var cell := t.atlas.get_height() / 2.0
+	var trade := 0
+	for c: Dictionary in Rules.table("classes"):
+		if c.key == who[1]:
+			break
+		trade += 1
+	t.region = Rect2(trade * cell, cell * int(who[2] == "male"), cell, cell).grow(-1)
+	return t

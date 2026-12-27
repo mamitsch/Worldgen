@@ -27,6 +27,10 @@ var _low := Node2D.new()
 var _town := Node2D.new()
 var _high := Node2D.new()
 var _beasts := BeastView.new()
+var figure: AtlasTexture:             # who leads the party
+	set(v):
+		figure = v
+		_figure.queue_redraw()
 var _figure := Node2D.new()
 var _brush := Pictures.brush()
 var _drifts: Image = preload("res://art/drifts.png").get_image()
@@ -359,7 +363,7 @@ static func _plant(into: InkMesh, species: Dictionary, at: Vector2, gx: int, gy:
 
 ## The party in its golden ring. Trees in front of it are drawn once more, thinly where they would hide it.
 func _draw_figure() -> void:
-	if not ready_here():
+	if figure == null or not ready_here():
 		return
 	_figure.z_index = 4000
 	var loop := PackedVector2Array()
@@ -368,11 +372,10 @@ func _draw_figure() -> void:
 		loop.append(Vector2(cos(a) * 0.84, 0.36 + sin(a) * 0.32))
 	_figure.draw_polyline(loop, Color(InkMesh.SUMI, 0.66), 0.2, true)
 	_figure.draw_polyline(loop, Color8(228, 184, 96), 0.11, true)
-	var part := Pictures.part("figure")
 	var size := Vector2(Pictures.ATLAS.get_size())
 	var bob := -absf(sin((shown.x + shown.y) * PI)) * 0.10
 	_figure.draw_set_transform(Vector2.ZERO, 0, Vector2(facing, 1))
-	_figure.draw_texture_rect_region(Pictures.ATLAS, Rect2(-1.05, -1.55 + bob, 2.1, 2.1), Rect2(part.position * size, part.size * size))
+	_figure.draw_texture_rect_region(figure.atlas, Rect2(-1.05, -1.55 + bob, 2.1, 2.1), figure.region)
 	_figure.draw_set_transform(Vector2.ZERO)
 	for dy in range(1, 4):
 		for dx in range(-2, 3):
