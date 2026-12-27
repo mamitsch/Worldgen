@@ -242,7 +242,7 @@ def describe_item(it) -> str:
         parts.append(f"releases {rpg.SPELL_BY_KEY[it.spell].name} at power {it.power}")
     if it.effect == "mana":
         parts.append(f"restores {4 * it.power} spell points in every realm")
-    if it.kind == "treasure":
+    if it.kind == "treasure" or it.fated and it.kind != "bag":
         parts.append(it.description)
     if it.breaks:
         parts.append("may crumble when used")

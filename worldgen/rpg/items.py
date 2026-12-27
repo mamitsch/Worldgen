@@ -89,6 +89,8 @@ class Item:
     level: int = 0                  # 1..20, made gear up to 50: how deep into the game it belongs; 0 = from the price
     base: str = ""                  # enchanted and made gear: key of the plain piece it was made from
     rune: tuple = ()                # the part of ``mods`` that a rune gives; runes of a kind do not add up when worn
+    fated: bool = False             # a treasure of fate: grows with its bearer, no craft touches it, see ``treasures``
+    dao: str = ""                   # worn: the element whose bonus it gives once more to those who follow it
     # bags
     slots: int = 0                  # slots a spatial bag adds to the pack, see ``bags``
     holds: str = ""                 # ... for this sort of things only (a key of ``bags.SORTS``)
@@ -435,10 +437,13 @@ assert len(LISTED) == len(ITEMS), "duplicate item key"
 
 
 class _Catalogue(dict):
-    """Every item by its key. Made gear (see ``forge``) is built when its key is first asked for."""
+    """Every item by its key. Made gear (``forge``) and treasures of fate are built when their key is first asked for."""
 
     def __missing__(self, key):
-        from .forge import build
+        if str(key).startswith("fate_"):
+            from .treasures import build
+        else:
+            from .forge import build
         it = self[key] = build(key)
         return it
 

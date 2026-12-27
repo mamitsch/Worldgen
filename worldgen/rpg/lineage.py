@@ -31,6 +31,7 @@ STEPS = ((1, 0), (20, 20), (40, 30))            # level and skill points of each
 ESSENCE_GRADE, ESSENCE_PIECES = 2, 5            # what a full blood drinks to become pure: ``data.reagents``
 ANCESTOR_TIER = 35                              # monster level of the last floor whose hall shows the ancestor
 ANCESTOR = "ancestor"                           # the insight that hall gives
+ANCESTORS_MARK = "ancestors_mark"               # a gift of fate that stands for essence and trial, see ``fate``
 TREASURE_LEVEL = 40                             # from here on a human can take in the blood of a treasure
 
 OPPOSED = {"lightning": "earth", "fire": "water", "wind": "metal", "shadow": "light"}

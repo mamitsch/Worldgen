@@ -1008,6 +1008,18 @@ hinterlassen selten Herzblut (`heart_blood_*`), das einem Menschen ab Stufe 40 e
 `Character.body_mod(key)`, Gaben mit `Character.gift(key)`. Figuren alter Spielstände behalten Volk, Werte und Wurzeln
 (`Character.old_people`). `python tools/balance/bloods.py` vergleicht alle in Kämpfen.
 
+**Vom Schicksal gewürfelt** (`rpg/fate.py`, `rpg/treasures.py`, `gameui/fateroll.py`). Der zweite Weg der Erschaffung, Taste `F1`
+oder „Roll by fate“; der gewohnte bleibt der erste. `roll_fate(rng)` legt Volk, Blutlinie, Wurzel, Körpertechnik, Karma, sieben Werte
+und vielleicht eine Gabe fest. Frei sind nur der Beruf, der Platz jedes Werts (zwei Attribute anklicken tauscht sie), Name und
+Geschlecht. Ein Wert ist 2W6+3 (5 bis 15), die Summe liegt zwischen 62 und 84, im Mittel bei 71; Volk und Blut kommen oben drauf.
+Würfeln (`F2`) geht beliebig oft und bei jedem Besuch anders, Links und Rechts blättern in früheren Würfen, bis zu vier lassen sich
+behalten (`Hoch`, `Runter`). Ein gewünschter Beruf bleibt gemerkt, bis ein Wurf ihn erlaubt. Etwa jeder zweite Wurf bringt eine Gabe
+(`GIFTS`, in Prozent): eine Waffe mit dem Zeichen eines Elements (16), eine Dao-Perle, die den Bonus ihres Elements noch einmal gibt
+(10), einen Raumring (10), ein Geistertier, das einen Platz in der Gruppe braucht (10), oder eine Gabe des Bluts (5): Bei Halben ist
+es von Geburt an wach, volles Blut wird ohne Essenz und Prüfung rein. Menschen bekommen sie nur in 1 von 100 Würfen, als versiegeltes
+Herzblut, das wie jedes andere erst ab Stufe 40 wirkt. Waffen, Perlen und Ringe wachsen mit der Stufe ihres Trägers (`GROWTH`), sind
+unverkäuflich und für kein Handwerk zu haben; ihre Schlüssel (`fate_sword_fire_3`) stehen in keiner Beutetabelle.
+
 **Licht und Sicht.** Licht trägt die Gruppe mit sich (`play/light.py`). Eine *Fackel* (`torch`, 1 Gold) brennt 60 Minuten, ein Schritt im
 Dungeon kostet eine, eine Suche zehn; dann wird die nächste angezündet. Sie brennt nur im Dungeon und nachts in der Wildnis, nicht am Tag,
 in Orten oder beim Rasten. Ein *Glowstone* geht nie aus, ist aber schwächer, eine *Spirit Lantern* (`magic_lantern`) geht nie aus und reicht am

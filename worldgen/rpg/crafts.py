@@ -253,7 +253,7 @@ def find_target(party, key: str) -> Target | None:
 
 def changed(r: Recipe, it: Item) -> Item | None:
     """What an enchantment makes of a piece; None when it does not take it, or has as much already."""
-    if not r.change or it.stackable or it.cursed:
+    if not r.change or it.stackable or it.cursed or it.fated:
         return None
     try:
         now = F.parts(it)
@@ -398,6 +398,8 @@ def hire(r: Recipe, tier: int) -> dict:
 def salvage_of(it: Item) -> tuple[str, str, int] | None:
     """(craft, material, pieces) that a piece breaks down into, None when nothing is to be had of it.
     Magic turns to essence, never more than an enchanter would have put in; plain gear gives back a part of its stuff."""
+    if it.fated:
+        return None
     grade = max(i for i, g in enumerate(GRADES, 1) if g.level <= max(1, it.level))
     if it.kind in ("scroll", "wand") or it.magical and it.kind in ("weapon", "armor", "shield", "accessory"):
         if it.stackable:

@@ -18,6 +18,7 @@ from .crafts import (CRAFTS, RECIPES, Recipe, Target, Work, best_crafter, change
                      recipes, salvage, salvage_of, targets)
 from .cultivation import realm_title
 from .dao import CHANGE_PRICE, ELEMENT_BY_KEY, ELEMENTS, HIGHER_BY_PAIR, HIGHER_DAOS, PATH_BY_KEY, PATHS, Element, HigherDao, Path
+from .fate import Fate, Gift, roll_fate
 from .items import ITEM_BY_KEY, ITEMS, KINDS, Item, items_of
 from .legends import LEGENDS
 from .lineage import ANCESTRIES, BLINDNESS, BLOOD_BY_KEY, BLOODLINES, PEOPLE, TECHNIQUE_BY_KEY, TECHNIQUES, blood_attributes, stage_words

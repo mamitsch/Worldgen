@@ -1023,7 +1023,8 @@ class Game:
             gained = m.level_up(auto_train=False, auto_spells=False)
             realm = rpg.realm_title(gained.level)
             new = realm.split(",")[0] if realm.split(",")[0] != rpg.realm_title(gained.level - 1).split(",")[0] else ""
-            self.say(f"{m.name} reaches level {gained.level}: {gained.hp:+d} hit points." + (f" A breakthrough to {new}!" if new else ""))
+            self.say(f"{m.name} reaches level {gained.level}: {gained.hp:+d} hit points." + (f" A breakthrough to {new}!" if new else "")
+                     + "".join(f" The {name} grows with {m.name}." for name in gained.grown))
         elif m.skill_points > 0 or m.spell_picks > 0 or self.character.owes_choices:
             gained = None
         elif m.level >= m.rules.max_level:

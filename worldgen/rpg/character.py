@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from ..core import py_rng
 from ..words import a as an
 from ..data.reagents import GRADES
-from . import bags, lineage
+from . import bags, lineage, treasures
 from . import rules as R
 from .actor import Actor, AttackProfile
 from .branches import BRANCH_BY_KEY, Branch, branches_of
@@ -64,11 +64,13 @@ class LevelUp:
     skill_points: int
     skills: dict
     spells: list
+    grown: list = field(default_factory=list)      # names of the treasures of fate that took a new shape
 
     def text(self) -> str:
         parts = [f"level {self.level}", f"+{self.hp} hit points"]
         parts += [f"{R.ATTRIBUTE_NAMES[a]} +{v}" for a, v in self.attributes.items()]
         parts += [f"learned {SPELL_BY_KEY[s].name}" for s in self.spells]
+        parts += [f"the {name} grows" for name in self.grown]
         return ", ".join(parts)
 
 
@@ -239,7 +241,7 @@ class Character(Actor):
     @property
     def _needs_blood_rites(self) -> bool:
         p = self.people
-        return p is not None and bool(p.blood) and not p.half
+        return p is not None and bool(p.blood) and not p.half and lineage.ANCESTORS_MARK not in self.insights
 
     def body_obstacle(self, party=None, trainer: bool = False) -> str | None:
         """What keeps the next step of the body shut; None when it can be taken. ``party``: whose packs hold the essence."""
@@ -291,6 +293,12 @@ class Character(Actor):
         self._refresh()
         self._settle_body()
         return f"{option['name']}: {option['text']}"
+
+    def wake_blood(self) -> None:
+        """A gift of fate: the blood of a half is awake from birth and stays a stage ahead."""
+        self.blood_stage = max(self.blood_stage, lineage.AWAKENED)
+        self._refresh()
+        self._settle_body()
 
     def take_in_blood(self, blood: str) -> str:
         """The treasure of a human: the blood of a great beast. Every Dao stays open."""
@@ -739,7 +747,8 @@ class Character(Actor):
     def dao_mod(self, key: str) -> int:
         if self.element is None:
             return 0
-        v = ELEMENT_BY_KEY[self.element].mods.get(key, 0) * (2 if self.element == self.strong_root else 1)
+        v = ELEMENT_BY_KEY[self.element].mods.get(key, 0) * (1 + (self.element == self.strong_root)
+            + any(it is not None and it.dao == self.element for it in self.equipment.values()))
         h = self._higher()
         return v + h.mods[key] if h and key in h.mods and self.higher_dao else v
 
@@ -1027,7 +1036,7 @@ class Character(Actor):
         self._refresh()
         self._settle_body()
         self.stamina = self.max_stamina
-        return LevelUp(self.level, hp, gains, points, trained, learned)
+        return LevelUp(self.level, hp, gains, points, trained, learned, treasures.grow(self))
 
     def meets(self, cls: str) -> bool:
         c = character_class(cls)
@@ -1297,7 +1306,7 @@ class Character(Actor):
 def create_character(name: str, race: str, cls: str, sex: str = "female", seed=None, rng=None,
                      bonus: int | None = None, allocate: dict | None = None, spells: list[str] | None = None,
                      kit: bool = True, rules: Rules = DEFAULT_RULES, blood: str | None = None, element: str | None = None,
-                     technique: str | None = None) -> Character:
+                     technique: str | None = None, attributes: dict | None = None) -> Character:
     """Roll a level 1 character. ``race`` is a people, for Yao and half-Yao with their blood: "yao:fox"; without
     one a fitting bloodline is drawn. ``element`` and ``technique``: see ``Character``.
 
@@ -1305,6 +1314,7 @@ def create_character(name: str, race: str, cls: str, sex: str = "female", seed=N
     until they reach the minimum the class asks of this race (as players do).
     ``allocate`` spends them by hand ({"str": 3, ...}); what is left over goes to
     the class's requirements first and then to its primary attributes.
+    ``attributes`` fixes all of them instead, karma too; there are no bonus points then.
     """
     rng = rng or py_rng("character", name, race, cls, sex, seed if seed is not None else 0)
     c = character_class(cls)
@@ -1314,6 +1324,11 @@ def create_character(name: str, race: str, cls: str, sex: str = "female", seed=N
         raise ValueError(f"only {c.sex} characters can become {an(c.name)}")
     ch = Character(name, race, cls, sex, rules, blood or told or None, element, technique)
     need = points_needed(race, cls, sex, rules, ch.blood)
+    if attributes is not None:
+        short = {a: v for a, v in c.requirements.items() if attributes[a] < v}
+        if short:
+            raise ValueError(f"{an(c.name)} needs " + ", ".join(f"{R.ATTRIBUTE_NAMES[a]} {v}" for a, v in short.items()))
+        bonus = need = 0
     if bonus is None:
         bonus = roll_bonus_points(rng)
         tries = 0
@@ -1329,6 +1344,8 @@ def create_character(name: str, race: str, cls: str, sex: str = "female", seed=N
         ch.attributes["str"] = max(1, ch.attributes["str"] - 2)
         ch.attributes["per"] += 1
         ch.attributes["kar"] += 1
+    if attributes is not None:
+        ch.attributes.update(attributes)
     left = bonus
     cap = rules.attribute_cap
     for a, v in (allocate or {}).items():

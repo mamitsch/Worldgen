@@ -10,6 +10,7 @@ from worldgen import rpg
 from worldgen.names import make_name
 from worldgen.words import a
 
+from .fateroll import FateRoll
 from .party import ATTRIBUTE_NAMES
 
 PARTY_SIZE = 6
@@ -22,14 +23,24 @@ def _words(s: str) -> str:
 
 
 class Creation:
-    def __init__(self, seed: int = 0):
+    def __init__(self, seed: int = 0, fate_seed: int | None = None):
+        """``fate_seed`` fixes what fate rolls; without it every visit brings other characters."""
         self.rng = random.Random(seed)
+        self.fate: FateRoll | None = None               # while fate rolls the characters, see ``by_fate``
+        self._fate_seed = fate_seed
+        self._roll: FateRoll | None = None              # its rolls, kept while the player looks at the other screen
+        self._chosen: dict = {}                         # what stood on the ordinary screen meanwhile
+        self.with_beast: list[tuple] = []               # (hero, spirit beast) of those that belong together
         self.members: list[rpg.Character] = []
         self.message = "Choose a people, roll the bonus points, then a profession."
         self.new_character()
 
     def new_character(self) -> None:
-        self.name = make_name(self.rng)
+        self.name, self.named = make_name(self.rng), False          # named: by the player, so rolling keeps it
+        if self.fate is not None:
+            self.fate.used()
+            self._show_fate()
+            return
         self.race = rpg.PLAYABLE[0]
         self.blood = self.element = None                # bloodline of a Yao, strong root of an ancestry
         self.technique = rpg.TECHNIQUES[0].key          # of humans and halves
@@ -43,6 +54,54 @@ class Creation:
     @property
     def full(self) -> bool:
         return len(self.members) >= PARTY_SIZE
+
+    # -------------------------------------------------------------- fate ----
+    def by_fate(self, on: bool) -> None:
+        """Let fate roll the characters, or choose everything again. Neither loses what the other had."""
+        if on == (self.fate is not None):
+            return
+        mine = ("race", "blood", "element", "technique", "cls", "extra", "bonus")
+        if on:
+            self._chosen = {k: getattr(self, k) for k in mine}
+            self._roll = self._roll or FateRoll(self._fate_seed)
+            self.fate = self._roll
+            self._show_fate()
+            self.message = "Fate decides who you are. You choose the profession and the place of each value."
+        else:
+            self.fate = None
+            vars(self).update(self._chosen)
+            self.message = "Choose a people, roll the bonus points, then a profession."
+
+    def _show_fate(self) -> None:
+        f = self.fate.fate
+        self.race, self.blood, self.element, self.technique = f.people, f.blood, f.element, f.technique
+        self.cls = self.fate.cls
+
+    def leaf(self, step: int) -> None:
+        if self.fate.leaf(step):
+            self._show_fate()
+            self.message = f"Roll {self.fate.at + 1} of {len(self.fate.rolls)}."
+        else:
+            self.message = "There is no earlier roll." if step < 0 else "That was the latest roll."
+
+    def keep(self) -> None:
+        self.message = self.fate.keep()
+
+    def recall(self, i: int | None = None) -> None:
+        """Show a roll that was kept: that one, or the next in turn."""
+        if not self.fate.kept:
+            self.message = "Nothing is kept yet."
+            return
+        self.fate.recall_next() if i is None else self.fate.recall(i)
+        self._show_fate()
+        self.message = "This one was kept."
+
+    def swap(self, attr: str) -> None:
+        self.fate.pick(attr)
+        if self.fate.picked:
+            self.message = f"{ATTRIBUTE_NAMES[attr]}: now click the attribute to swap it with."
+        else:
+            self.message = self.fate.obstacle or "Swapped."
 
     def eligible(self) -> list[str]:
         return rpg.eligible_classes(self.race, self.bonus, self.sex, blood=self.blood)
@@ -86,15 +145,16 @@ class Creation:
                         + name(self.element or b.elements[0]) + "; " + " and ".join(name(e) for e in b.opposed)
                         + (" half as easy to learn." if people.half else " closed.")
                         + {"day": "", "night": " Sees by moonlight.", "dark": " Sees in total darkness."}[b.sight]))
-            stages = [(20, 1), (40, 2)] if people.half else [(1, 1), (20, 2), (40, 3)]
-            if people.half:
-                out.append(("From birth", _words(rpg.stage_words(b, 0))))
+            asleep = people.half and not (self.fate is not None and self.fate.fate.wakeful)
+            stages = [(20, 1), (40, 2)] if asleep else [(1, 1), (20, 2), (40, 3)]
+            if asleep:
+                out.append(("At birth", _words(rpg.stage_words(b, 0))))
             for lv, st in stages:                           # the resistances of an element are only named once, they grow evenly
                 said = rpg.stage_words(b, st).split("; ")
                 out.append((f"Level {lv}", _words("; ".join(w for w in said if lv == stages[0][0] or " resistance " not in w))))
         if self.trains:
             t = rpg.TECHNIQUE_BY_KEY[self.technique]
-            out.append((t.name, _words(t.texts[0]) + ("" if people.blood else " Deepen it or begin another at levels 20 and 40.")))
+            out.append(("Training" if self.fate is not None else t.name, _words(t.texts[0]) + ("" if people.blood else " Deepen it or begin another at levels 20 and 40.")))
         return out
 
     def set_blood(self, blood: str) -> None:
@@ -109,9 +169,14 @@ class Creation:
 
     def set_sex(self, sex: str) -> None:
         self.sex = sex
-        self._fit_class()
+        if self.fate is None:
+            self._fit_class()
 
     def set_class(self, cls: str) -> bool:
+        if self.fate is not None:
+            self.message = self.fate.set_class(cls)
+            self.cls = self.fate.cls
+            return self.cls == cls
         if cls not in self.eligible():
             c = rpg.CLASS_BY_KEY[cls]
             why = f"only {c.sex} characters" if c.sex and c.sex != self.sex else f"{self.needed(cls)} bonus points"
@@ -122,12 +187,23 @@ class Creation:
         return True
 
     def reroll(self) -> None:
+        if self.fate is not None:
+            self.fate.roll()
+            if not self.named:
+                self.rename()
+            self._show_fate()
+            gift = self.fate.fate.gift
+            self.message = f"Roll {self.fate.count}: " + (f"{gift.name}!" if gift else "no gift this time.")
+            return
         self.bonus = rpg.roll_bonus_points(self.rng)
         self._fit_class()
         self.message = f"Rolled {self.bonus} bonus points."
 
     def rename(self) -> None:
-        self.name = make_name(self.rng)
+        self.name, self.named = make_name(self.rng), False
+
+    def type_name(self, name: str) -> None:
+        self.name, self.named = name, bool(name)
 
     # --------------------------------------------------------- attributes ----
     def base(self, attr: str) -> int:
@@ -159,6 +235,8 @@ class Creation:
         if not name or any(m.name == name for m in self.members):
             self.message = "Give the character a name nobody else in the party has."
             return None
+        if self.fate is not None:
+            return self._create_fated(name)
         allocate = {a: self.value(a) - self.base(a) for a in ALLOCATABLE if self.value(a) > self.base(a)}
         try:
             ch = rpg.create_character(name, self.race, self.cls, sex=self.sex, bonus=self.bonus, allocate=allocate,
@@ -172,10 +250,31 @@ class Creation:
         self.new_character()
         return ch
 
+    def _create_fated(self, name: str) -> "rpg.Character | None":
+        why = self.fate.obstacle
+        fate = self.fate.fate
+        if why is None and fate.gift and fate.gift.kind == "beast" and len(self.members) + 2 > PARTY_SIZE:
+            why = "A spirit beast takes a place of its own. Dismiss somebody first."
+        if why:
+            self.message = why
+            return None
+        ch, beast = fate.create(name, self.fate.cls, dict(self.fate.order), self.sex, seed=self.rng.randrange(1 << 30))
+        self.members.append(ch)
+        if beast is not None:
+            self.members.append(beast)
+            self.with_beast.append((ch, beast))
+        self.new_character()
+        self.message = f"{ch.name} joins the party" + (f", and {beast.name} with them." if beast is not None else ".")
+        return ch
+
     def dismiss(self, index: int) -> None:
-        """Send a member away again: a party may be as small as one."""
+        """Send a member away again: a party may be as small as one. Hero and spirit beast go together."""
         if 0 <= index < len(self.members):
-            self.message = f"{self.members.pop(index).name} leaves the party."
+            who = self.members[index]
+            both = next((p for p in self.with_beast if any(m is who for m in p)), (who,))
+            self.with_beast = [p for p in self.with_beast if p is not both]
+            self.members[:] = [m for m in self.members if not any(m is b for b in both)]
+            self.message = " and ".join(m.name for m in both) + (" leaves" if len(both) == 1 else " leave") + " the party."
 
     @property
     def advice(self) -> str:
