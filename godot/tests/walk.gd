@@ -227,6 +227,7 @@ func _creatures() -> void:
 			check("a scroll tells about a creature", game._scroll.visible)
 			await press(KEY_ESCAPE)
 			break
+	await _gathering()
 	await _knowing()
 	check("every step was a minute for them", game._life.time == game.minutes and game._lived == 0)
 	for kind: String in ["hostile", "shy"]:
@@ -250,6 +251,70 @@ func _creatures() -> void:
 					check("a hostile one comes", game._fight.battle != null)
 					await _fights()
 				break
+
+
+## A herb by a tap, a tree by the menu, a search, and what is gathered stays gathered.
+func _gathering() -> void:
+	game._life.remove(game._life.beings.duplicate())
+	var spot: Variant = null                                 # a place with a herb two or three steps away and a tree not far
+	var who := Gather.best(game.party, "herbalism")
+	for r in range(1, 9):
+		for c: Vector2i in [Vector2i(r, 0), Vector2i(-r, 0), Vector2i(0, r), Vector2i(0, -r), Vector2i(r, r), Vector2i(-r, -r)]:
+			var g: Ground = game.land.ground(LandView.chunk_of(game.land.party) + c)
+			if g == null or spot != null:
+				continue
+			for p: Vector2i in g.plants:
+				var at: Vector2i = (LandView.chunk_of(game.land.party) + c) * 48 + p
+				if spot == null and Gather.use(g.plants[p]) == "herb" and not Gather.too_hard(who, "herbalism", Rules.item(g.plants[p].gives).level) and game._deed(at + Vector2i(2, 0)) != "no":
+					spot = at
+	if spot == null:
+		print("      no herb around here")
+		return
+	game.land.enter(game.world, spot + Vector2i(2, 0))
+	game._bring_to_life()
+	game._life.remove(game._life.beings.duplicate())
+	game.land.zoom = 28
+	while not game.land.ready_here():
+		await process_frame
+	await create_timer(1.0).timeout
+	var on_screen := Vector2(640 - 56, 400)
+	var move := InputEventMouseMotion.new()
+	move.position = root.get_final_transform() * on_screen
+	Input.parse_input_event(move)
+	await create_timer(0.3).timeout
+	check("the pointer shows a sprig over a herb", game._hint.sign_ == "gather")
+	await picture("hint_gather")
+	var before: int = game.minutes
+	await touch(on_screen, 0.1)
+	await create_timer(0.4).timeout
+	check("a tap gathers it", game._plant_at(spot) == null and game.minutes > before and "gathers" in game._log[-1])
+	print("      ", game._log[-1])
+	await picture("gathered")
+	await touch(on_screen + Vector2(0, 28), 0.7)
+	check("a long touch opens a menu there", game._scroll.visible)
+	await press(KEY_ESCAPE)
+	before = game.minutes
+	await press(KEY_E)
+	check("a search takes ten minutes", game.minutes == before + 10)
+	await picture("searched")
+	var tree: Variant = null
+	for t: Array in game._plants_near(14):
+		if Gather.use(t[1]) == "wood" and tree == null:
+			tree = t[0]
+	if tree != null:
+		game._menu(Vector2(640, 400) + Vector2(tree - game.land.party) * 28.0)
+		await picture("menu_tree")
+		await press(KEY_ESCAPE)
+		game._go_gather(tree)
+		for k in range(60):
+			await create_timer(0.1).timeout
+			if game._plant_at(tree) == null or not game._work.is_valid():
+				break
+		check("the party goes to a tree and fells it", game._plant_at(tree) == null)
+		print("      ", game._log[-1])
+	var saved: Dictionary = game._load()
+	check("what is gathered is saved", saved.gathered.size() == game.land.gathered_places().size() and saved.gathered.size() > 0)
+	game._bring_to_life()
 
 
 ## A creature put near the party: a mouse shows what a click does, a tap looks at or attacks it, and experience shows more.

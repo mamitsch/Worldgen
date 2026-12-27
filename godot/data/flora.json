@@ -15,7 +15,9 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "tree_broad"
+  "picture": "tree_broad",
+  "gives": "wood",
+  "food": false
  },
  {
   "key": "maple",
@@ -32,7 +34,9 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "tree_gold"
+  "picture": "tree_gold",
+  "gives": "wood",
+  "food": false
  },
  {
   "key": "beech",
@@ -48,7 +52,9 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "tree_broad2"
+  "picture": "tree_broad2",
+  "gives": "wood",
+  "food": true
  },
  {
   "key": "birch",
@@ -66,7 +72,9 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "tree_pale"
+  "picture": "tree_pale",
+  "gives": "wood",
+  "food": false
  },
  {
   "key": "willow",
@@ -85,7 +93,9 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "tree_wet"
+  "picture": "tree_wet",
+  "gives": "wood",
+  "food": false
  },
  {
   "key": "alder",
@@ -102,7 +112,9 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "tree_broad2"
+  "picture": "tree_broad2",
+  "gives": "wood",
+  "food": false
  },
  {
   "key": "pine",
@@ -121,7 +133,9 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "pine"
+  "picture": "pine",
+  "gives": "wood",
+  "food": false
  },
  {
   "key": "spruce",
@@ -139,7 +153,9 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "tree_conifer"
+  "picture": "tree_conifer",
+  "gives": "wood",
+  "food": false
  },
  {
   "key": "larch",
@@ -157,7 +173,9 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "tree_conifer"
+  "picture": "tree_conifer",
+  "gives": "wood",
+  "food": false
  },
  {
   "key": "cedar",
@@ -175,7 +193,9 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "pine"
+  "picture": "pine",
+  "gives": "wood",
+  "food": false
  },
  {
   "key": "mahogany",
@@ -191,7 +211,9 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "tree_broad"
+  "picture": "tree_broad",
+  "gives": "wood",
+  "food": false
  },
  {
   "key": "kapok",
@@ -207,7 +229,9 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "tree_palm"
+  "picture": "tree_palm",
+  "gives": "wood",
+  "food": false
  },
  {
   "key": "rubber_tree",
@@ -224,7 +248,9 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "tree_broad2"
+  "picture": "tree_broad2",
+  "gives": "wood",
+  "food": false
  },
  {
   "key": "mangrove_tree",
@@ -240,7 +266,9 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "tree_wet"
+  "picture": "tree_wet",
+  "gives": "wood",
+  "food": false
  },
  {
   "key": "bald_cypress",
@@ -257,7 +285,9 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "tree_conifer"
+  "picture": "tree_conifer",
+  "gives": "wood",
+  "food": false
  },
  {
   "key": "acacia",
@@ -275,7 +305,9 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "tree_gold"
+  "picture": "tree_gold",
+  "gives": "wood",
+  "food": false
  },
  {
   "key": "baobab",
@@ -291,7 +323,9 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "tree_gold"
+  "picture": "tree_gold",
+  "gives": "wood",
+  "food": true
  },
  {
   "key": "date_palm",
@@ -310,7 +344,9 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "tree_palm"
+  "picture": "tree_palm",
+  "gives": "wood",
+  "food": true
  },
  {
   "key": "olive",
@@ -327,7 +363,9 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "tree_pale"
+  "picture": "tree_pale",
+  "gives": "wood",
+  "food": false
  },
  {
   "key": "saguaro",
@@ -345,7 +383,9 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "tree_cactus"
+  "picture": "tree_cactus",
+  "gives": "",
+  "food": true
  },
  {
   "key": "apple",
@@ -363,7 +403,9 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "tree_blossom"
+  "picture": "tree_blossom",
+  "gives": "wood",
+  "food": true
  },
  {
   "key": "feather_tree",
@@ -386,7 +428,9 @@
   ],
   "alignment": 1,
   "min_flux": 0,
-  "picture": "tree_pale"
+  "picture": "tree_pale",
+  "gives": "wood",
+  "food": false
  },
  {
   "key": "silverbark",
@@ -406,7 +450,9 @@
   ],
   "alignment": 1,
   "min_flux": 0,
-  "picture": "tree_pale"
+  "picture": "tree_pale",
+  "gives": "wood",
+  "food": false
  },
  {
   "key": "glumprong",
@@ -432,7 +478,9 @@
   ],
   "alignment": -1,
   "min_flux": 0,
-  "picture": "tree_dead"
+  "picture": "tree_dead",
+  "gives": "wood",
+  "food": false
  },
  {
   "key": "gallows_oak",
@@ -453,7 +501,9 @@
   ],
   "alignment": -1,
   "min_flux": 0,
-  "picture": "tree_dead"
+  "picture": "tree_dead",
+  "gives": "wood",
+  "food": false
  },
  {
   "key": "aetherwood",
@@ -476,7 +526,9 @@
   ],
   "alignment": null,
   "min_flux": 60,
-  "picture": "tree_pale"
+  "picture": "tree_pale",
+  "gives": "wood",
+  "food": false
  },
  {
   "key": "chestnut",
@@ -493,7 +545,9 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "tree_broad"
+  "picture": "tree_broad",
+  "gives": "wood",
+  "food": true
  },
  {
   "key": "ash",
@@ -510,7 +564,9 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "tree_broad2"
+  "picture": "tree_broad2",
+  "gives": "wood",
+  "food": false
  },
  {
   "key": "highwood",
@@ -528,7 +584,9 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "tree_conifer"
+  "picture": "tree_conifer",
+  "gives": "wood",
+  "food": false
  },
  {
   "key": "cacao",
@@ -544,7 +602,9 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "tree_palm"
+  "picture": "tree_palm",
+  "gives": "wood",
+  "food": true
  },
  {
   "key": "banana",
@@ -561,7 +621,9 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "tree_palm"
+  "picture": "tree_palm",
+  "gives": "",
+  "food": true
  },
  {
   "key": "ginkgo",
@@ -577,7 +639,9 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "tree_gold"
+  "picture": "tree_gold",
+  "gives": "wood",
+  "food": true
  },
  {
   "key": "hazel",
@@ -594,7 +658,9 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "shrub2"
+  "picture": "shrub2",
+  "gives": "",
+  "food": true
  },
  {
   "key": "juniper",
@@ -613,7 +679,9 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "shrub2"
+  "picture": "shrub2",
+  "gives": "",
+  "food": true
  },
  {
   "key": "heather",
@@ -631,7 +699,9 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "shrub"
+  "picture": "shrub",
+  "gives": "healing_herb",
+  "food": false
  },
  {
   "key": "blueberry",
@@ -649,7 +719,9 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "shrub2"
+  "picture": "shrub2",
+  "gives": "",
+  "food": true
  },
  {
   "key": "sagebrush",
@@ -667,7 +739,9 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "shrub"
+  "picture": "shrub",
+  "gives": "healing_herb",
+  "food": false
  },
  {
   "key": "thornbush",
@@ -685,7 +759,9 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "shrub2"
+  "picture": "shrub2",
+  "gives": "",
+  "food": false
  },
  {
   "key": "bamboo",
@@ -702,7 +778,9 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "reed"
+  "picture": "reed",
+  "gives": "",
+  "food": false
  },
  {
   "key": "fern",
@@ -722,7 +800,9 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "herb"
+  "picture": "herb",
+  "gives": "",
+  "food": false
  },
  {
   "key": "reed",
@@ -740,7 +820,9 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "reed"
+  "picture": "reed",
+  "gives": "",
+  "food": false
  },
  {
   "key": "cattail",
@@ -757,7 +839,9 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "reed"
+  "picture": "reed",
+  "gives": "",
+  "food": true
  },
  {
   "key": "wild_wheat",
@@ -774,7 +858,9 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "reed"
+  "picture": "reed",
+  "gives": "",
+  "food": true
  },
  {
   "key": "wild_flax",
@@ -791,7 +877,9 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "flower_ce8496"
+  "picture": "flower_ce8496",
+  "gives": "fibre",
+  "food": false
  },
  {
   "key": "hemp",
@@ -809,7 +897,9 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "reed"
+  "picture": "reed",
+  "gives": "fibre",
+  "food": false
  },
  {
   "key": "cotton",
@@ -826,7 +916,9 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "flower_dcb45a"
+  "picture": "flower_dcb45a",
+  "gives": "fibre",
+  "food": false
  },
  {
   "key": "wild_strawberry",
@@ -844,7 +936,9 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "herb"
+  "picture": "herb",
+  "gives": "",
+  "food": true
  },
  {
   "key": "prickle_berry",
@@ -863,7 +957,9 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "shrub2"
+  "picture": "shrub2",
+  "gives": "",
+  "food": true
  },
  {
   "key": "lichen",
@@ -884,7 +980,9 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "moss"
+  "picture": "moss",
+  "gives": "",
+  "food": false
  },
  {
   "key": "edelweiss",
@@ -900,7 +998,9 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "flower_968cce"
+  "picture": "flower_968cce",
+  "gives": "healing_herb",
+  "food": false
  },
  {
   "key": "prickly_pear",
@@ -918,7 +1018,9 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "shrub2"
+  "picture": "shrub2",
+  "gives": "",
+  "food": true
  },
  {
   "key": "aloe",
@@ -936,7 +1038,9 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "flower_ce8496"
+  "picture": "flower_ce8496",
+  "gives": "healing_herb",
+  "food": false
  },
  {
   "key": "dwarf_willow",
@@ -952,7 +1056,9 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "shrub"
+  "picture": "shrub",
+  "gives": "healing_herb",
+  "food": false
  },
  {
   "key": "longland_grass",
@@ -971,7 +1077,9 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "reed"
+  "picture": "reed",
+  "gives": "",
+  "food": false
  },
  {
   "key": "sun_berry",
@@ -994,7 +1102,9 @@
   ],
   "alignment": 1,
   "min_flux": 0,
-  "picture": "shrub2"
+  "picture": "shrub2",
+  "gives": "",
+  "food": true
  },
  {
   "key": "sliver_barb",
@@ -1025,7 +1135,9 @@
   ],
   "alignment": -1,
   "min_flux": 0,
-  "picture": "shrub"
+  "picture": "shrub",
+  "gives": "",
+  "food": false
  },
  {
   "key": "mana_root",
@@ -1056,7 +1168,9 @@
   ],
   "alignment": null,
   "min_flux": 45,
-  "picture": "flower_968cce"
+  "picture": "flower_968cce",
+  "gives": "mana_root",
+  "food": false
  },
  {
   "key": "aether_bloom",
@@ -1082,7 +1196,9 @@
   ],
   "alignment": null,
   "min_flux": 62,
-  "picture": "flower_dcb45a"
+  "picture": "flower_dcb45a",
+  "gives": "mana_root",
+  "food": false
  },
  {
   "key": "rat_weed",
@@ -1102,7 +1218,9 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "herb"
+  "picture": "herb",
+  "gives": "",
+  "food": false
  },
  {
   "key": "fisher_berry",
@@ -1121,7 +1239,9 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "shrub2"
+  "picture": "shrub2",
+  "gives": "",
+  "food": true
  },
  {
   "key": "rope_reed",
@@ -1140,7 +1260,9 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "reed"
+  "picture": "reed",
+  "gives": "fibre",
+  "food": false
  },
  {
   "key": "blade_weed",
@@ -1159,7 +1281,9 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "herb"
+  "picture": "herb",
+  "gives": "healing_herb",
+  "food": false
  },
  {
   "key": "hide_root",
@@ -1178,7 +1302,9 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "herb"
+  "picture": "herb",
+  "gives": "",
+  "food": false
  },
  {
   "key": "muck_root",
@@ -1195,7 +1321,9 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "herb"
+  "picture": "herb",
+  "gives": "",
+  "food": true
  },
  {
   "key": "bloated_tuber",
@@ -1213,7 +1341,9 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "herb"
+  "picture": "herb",
+  "gives": "",
+  "food": true
  },
  {
   "key": "valley_herb",
@@ -1231,7 +1361,9 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "flower_968cce"
+  "picture": "flower_968cce",
+  "gives": "healing_herb",
+  "food": false
  },
  {
   "key": "kobold_bulb",
@@ -1249,7 +1381,9 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "herb"
+  "picture": "herb",
+  "gives": "healing_herb",
+  "food": false
  },
  {
   "key": "whip_vine",
@@ -1272,7 +1406,9 @@
   ],
   "alignment": 1,
   "min_flux": 0,
-  "picture": "herb"
+  "picture": "herb",
+  "gives": "",
+  "food": true
  },
  {
   "key": "bog_cotton",
@@ -1290,7 +1426,9 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "flower_968cce"
+  "picture": "flower_968cce",
+  "gives": "fibre",
+  "food": false
  },
  {
   "key": "cranberry",
@@ -1308,7 +1446,9 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "shrub"
+  "picture": "shrub",
+  "gives": "",
+  "food": true
  },
  {
   "key": "silver_barb",
@@ -1339,7 +1479,9 @@
   ],
   "alignment": -1,
   "min_flux": 0,
-  "picture": "shrub2"
+  "picture": "shrub2",
+  "gives": "mana_root",
+  "food": false
  },
  {
   "key": "ghost_orchid",
@@ -1359,7 +1501,9 @@
   ],
   "alignment": -1,
   "min_flux": 30,
-  "picture": "flower_8cb0ce"
+  "picture": "flower_8cb0ce",
+  "gives": "ghost_orchid",
+  "food": false
  },
  {
   "key": "moon_lily",
@@ -1381,6 +1525,8 @@
   ],
   "alignment": 1,
   "min_flux": 30,
-  "picture": "flower_8cb0ce"
+  "picture": "flower_8cb0ce",
+  "gives": "ghost_orchid",
+  "food": false
  }
 ]

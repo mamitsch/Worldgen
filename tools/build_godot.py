@@ -38,7 +38,7 @@ from worldgen.data.trophies import PURSE_KINDS, PURSES  # noqa: E402
 from worldgen.data.races import COURTS, RACES, REALM_FOUNDERS, RETIRED  # noqa: E402
 from worldgen.history import sim as H  # noqa: E402
 from worldgen import rpg, words  # noqa: E402
-from worldgen.play import rest  # noqa: E402
+from worldgen.play import gather, rest, supplies  # noqa: E402
 from worldgen.rpg import bags, beasts, branches, character, classes, dao, fate, forge, items, legends, lineage, loot, monsters, rally, rules, skills, spells, tiers, treasures  # noqa: E402
 from worldgen.rpg.monsters import MonsterTemplate  # noqa: E402
 from worldgen.stages.settlements import PASTURES, PONDS  # noqa: E402
@@ -258,7 +258,8 @@ def main() -> None:
             for seed in range(4):
                 keep(f"plant/{name}/{seed}", brush.plant(shape, CELL, colour, seed))
         species.append({"key": sp.key, "kind": sp.kind, "tree": sp.kind in F.TREE_KINDS, "habitats": sp.habitats, "weight": sp.weight,
-                        "temp": sp.temp, "alignment": sp.alignment, "min_flux": sp.min_flux, "picture": name})
+                        "temp": sp.temp, "alignment": sp.alignment, "min_flux": sp.min_flux, "picture": name,
+                        "gives": gather.material_of(sp.key) or "", "food": supplies.edible(sp.key)})
     write("flora.json", species)
     for kind in MARK_KINDS:
         for k in range(6):
