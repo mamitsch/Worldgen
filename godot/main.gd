@@ -2900,7 +2900,9 @@ func _help() -> void:
 		b.toggle_mode = true
 		b.set_pressed_no_signal(Studio.off == way[1])
 		brush.add_child(b)
-	brush.add_child(InkTheme.label(Studio.me().report(), 15, InkTheme.DIM))
+	var told := InkTheme.label(Studio.me().report(), 15, InkTheme.DIM, true)
+	told.custom_minimum_size.x = 260
+	brush.add_child(told)
 	_scroll.tell("Help", [letters, pace, brush, columns], 1060)
 
 
