@@ -69,7 +69,7 @@ static func needs_text(it: Dictionary) -> String:
 
 ## Is this kind of magic at home in somebody, by learning or by the root?
 static func at_home(h: Hero, family_: String) -> bool:
-	return h.skill(family_) >= SkillList.LEAST or (h.element and Realms.MAGIC.get(h.element, "") == family_)
+	return h.skill(family_) >= SkillList.LEAST or [h.element, h.strong_root()].any(func(e: String) -> bool: return Realms.MAGIC.get(e, "") == family_)
 
 
 static func handles(h: Hero, it: Dictionary) -> bool:

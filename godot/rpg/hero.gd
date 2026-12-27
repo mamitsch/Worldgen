@@ -40,6 +40,8 @@ var branches := {}                   # version chosen per skill
 var roots: Array = [""]              # the strong element, "" for humans, and the weak ones
 var element := ""                    # the Dao
 var path := ""
+var minor: Array = []                # [weapon skill or spell, widened] of a pure human, see ``Minor``
+var second: Array = []               # [element, path] of its second Dao
 var fed := {}                        # experience its treasures have taken in for their next shape, see ``Treasure``
 var realm := 1                       # 1 to 7, see ``Realms``
 var advised := 0                     # the realm a priest or a master has told the best medicine for
@@ -549,6 +551,8 @@ func attack_profiles() -> Array:
 	var out := [_weapon_profile(w, false) if w else _unarmed_profile()]
 	if off and off.kind == "weapon":
 		out.append(_weapon_profile(off, true))
+	for p: Dictionary in out if minor else []:
+		Minor.to_profile(self, p)
 	return out
 
 
@@ -876,7 +880,7 @@ func tier_price(key: String) -> int:
 
 # ----------------------------------------------------------------- dao ----
 func on_path(key: String) -> bool:
-	return path != "" and key in Rules.entry("paths", path).skills
+	return (path != "" and key in Rules.entry("paths", path).skills) or (second.size() > 1 and key in Rules.entry("paths", second[1]).skills)
 
 
 func dao_mod(key: String) -> int:
@@ -884,6 +888,8 @@ func dao_mod(key: String) -> int:
 		return 0
 	var twice := int(element == strong_root()) + int(equipment.values().any(func(it: Variant) -> bool: return it != null and it.dao == element))
 	var v: int = Rules.entry("elements", element).mods.get(key, 0) * (1 + twice)
+	if second:
+		v += Rules.entry("elements", second[0]).mods.get(key, 0)
 	var h := _higher()
 	return v + h.mods[key] if h and h.mods.has(key) and higher_dao() else v
 
@@ -1264,6 +1270,8 @@ func equip(it: Dictionary, slot: String = "") -> String:
 	if slot == "weapon" and it.hands == 2:
 		unequip("offhand")
 	equipment[slot] = it
+	if Ranks.on and Treasure.is_bound(self, it):
+		Treasure.release(self)
 	if Ranks.on and Treasure.shape(it):
 		Treasure.bind(self, it)
 	tally()
@@ -1382,6 +1390,10 @@ func to_dict() -> Dictionary:
 		out.fed = fed
 	if bound:
 		out.bound = bound
+	if minor:
+		out.minor = minor.duplicate(true)
+	if second:
+		out.second = second
 	if place >= 0:
 		out.place = place
 	out.realm = realm
@@ -1414,6 +1426,8 @@ static func from_dict(d: Dictionary) -> Hero:
 	h.lore = knows
 	h.fed = d.get("fed", {})
 	h.bound = d.get("bound", "")
+	h.minor = d.get("minor", [])
+	h.second = d.get("second", [])
 	h.place = d.get("place", -1)
 	h.realm = d.get("realm", Realms.at(h.highest_level))
 	h.boons = d.get("boons", {})
@@ -1425,6 +1439,8 @@ static func from_dict(d: Dictionary) -> Hero:
 		h.companion = from_dict(d.companion)
 	for s: String in Rules.SLOTS:
 		h.equipment[s] = Rules.item(d.equipment[s]) if d.equipment.has(s) else null
+	if d.equipment.has(Treasure.SIDE):
+		h.equipment[Treasure.SIDE] = Rules.item(d.equipment[Treasure.SIDE])
 	h.inventory = d.inventory.map(Rules.item)
 	h._refresh()
 	return h

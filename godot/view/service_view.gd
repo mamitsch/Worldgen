@@ -651,6 +651,9 @@ func _show_temple() -> void:
 		_choice("Raise %s" % h.name, "Level %d. " % h.level + ("The party cannot pay the full %d gold, and the priests take pity." % r.full if r.alms else ""), "%d gold" % r.price if r.price else "for nothing",
 			func() -> void: _done(towns.raise_dead(town, h, party, now.call())), r.affordable)
 	_unknown(func(_it: Dictionary) -> bool: return true, true)
+	for h: Hero in party.members:
+		if h.alive() and not h is Beast and (h.path_options() or Minor.second_elements(h) or Minor.second_paths(h)):
+			_choice("The shrine: %s" % h.name, "Follows %s and %s." % [Rules.entry("elements", h.element).name, Rules.entry("paths", h.path).name] if h.path else "A path can be chosen now, to join the Dao of %s." % Rules.entry("elements", h.element).name, "look ..." if h.path else "choose ...", _shrine.bind(h))
 	_rituals(false)
 
 
@@ -716,6 +719,46 @@ func _ritual(h: Hero, realm: int, member: bool) -> void:
 
 
 ## Which realm shall fall?
+## Where a hero finds or changes its Dao: the path that joins the element, and for pure humans a second pair.
+func _shrine(h: Hero) -> void:
+	var named := func(p: Dictionary) -> String: return ", ".join(p.skills.map(func(k: String) -> String: return Rules.entry("skills", k).name))
+	var higher := func(e: String, p: String) -> String:
+		for r: Dictionary in Rules.table("higher"):
+			if r.element == e and r.path == p:
+				return " Can become the Dao of %s: %s." % [r.name, r.text]
+		return ""
+	var turn := "%d points" % Hero.CHANGE_PRICE
+	var able := h.path == "" or h.skill_points >= Hero.CHANGE_PRICE
+	var parts := ["The skills of a path cost a fifth less and grow half again as fast. With the right element and a legendary skill of the path both become a higher Dao."]
+	if h.path:
+		parts.append("%s follows %s and %s. Turning to another path or element costs %d skill points, %s has %d." % [h.name, Rules.entry("elements", h.element).name, Rules.entry("paths", h.path).name, Hero.CHANGE_PRICE, h.name, h.skill_points])
+	for p: Dictionary in h.path_options():
+		var about: String = named.call(p) + "." + higher.call(h.element, p.key)
+		parts.append(InkTheme.choice("Path of " + p.name, about, turn if h.path else "walk", func() -> void:
+			_follow(h.choose_path(p.key), "%s walks the path of %s." % [h.name, p.name])) if able else InkTheme.line("Path of " + p.name, about, turn))
+	for e: Dictionary in h.element_options() if h.path else []:
+		var about: String = Words.upper(e.text) + "." + higher.call(e.key, h.path)
+		parts.append(InkTheme.choice("Dao of " + e.name, about, turn, func() -> void:
+			_follow(h.choose_element(e.key), "%s follows the Dao of %s." % [h.name, e.name])) if able else InkTheme.line("Dao of " + e.name, about, turn))
+	if Minor.second_elements(h):
+		parts.append("As a pure human in the realm of %s, %s can follow a second Dao beside the first. It never becomes a higher one, and it is chosen once and for all." % [Realms.called(h.realm), h.name])
+	for e: Dictionary in Minor.second_elements(h):
+		parts.append(InkTheme.choice("Second Dao: " + e.name, Words.upper(e.text) + ".", "follow", func() -> void:
+			h.second = [e.key]
+			h._refresh()
+			_follow(true, "%s follows the Dao of %s as well." % [h.name, e.name])))
+	for p: Dictionary in Minor.second_paths(h):
+		parts.append(InkTheme.choice("Second path: " + p.name, named.call(p) + ".", "walk", func() -> void:
+			h.second.append(p.key)
+			_follow(true, "%s walks the path of %s as well." % [h.name, p.name])))
+	scroll.tell("The Dao of %s" % h.name, parts, 640)
+
+
+func _follow(ok: bool, line: String) -> void:
+	scroll.close()
+	_done({"ok": ok, "text": line if ok else "The shrine stays silent."})
+
+
 func _foundations(h: Hero, member: bool) -> void:
 	var parts := ["Whoever has the foundation of a realm broken falls back to the level at which it began, and all later realms fall with it. The way up is the same as before, with new rituals and new medicines."]
 	for realm: int in Realms.breakable(h):

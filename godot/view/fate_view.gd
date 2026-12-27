@@ -341,7 +341,7 @@ func show_roll() -> void:
 	else:
 		line.add_child(InkTheme.label("No gift of fate", 16, InkTheme.DIM))
 	InkTheme.clear(_about)
-	for part: Array in _story(f, p):
+	for part: Array in Guide.dao(f.people, f.line() if p.blood else "", f.element, cls()) + _story(f, p):
 		_about.add_child(InkTheme.label(part[0], 14, InkTheme.RED))
 		_about.add_child(InkTheme.label(part[1], 15, InkTheme.TEXT, true))
 	var best := f.advice()

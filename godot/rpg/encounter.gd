@@ -270,7 +270,7 @@ static func _fighting(group: Array) -> Array:
 ## What a hero can do this round: {attack_groups, spells: [spell, most power], items, equip, hide, breathe, dispel, berserk}. Groups are numbers in ``live_groups``.
 func options(h: Hero) -> Dictionary:
 	var reach := 0
-	for p: Dictionary in h.attack_profiles():
+	for p: Dictionary in Qi.profiles(h):
 		reach = maxi(reach, p.reach)
 	var groups := foes_of(h).live_groups()
 	var spells := []
@@ -432,8 +432,13 @@ func _act(a: Actor, order: Order) -> void:
 			if mates:
 				return _attack(a, Order.of(Order.ATTACK, rng.choice(mates)), true)
 	match order.kind:
-		Order.ATTACK: _attack(a, order)
-		Order.CAST: _cast(a, order)
+		Order.ATTACK:
+			_attack(a, order)
+			_along(a, order.target)
+		Order.CAST:
+			_cast(a, order)
+			if Magic.hostile(order.spell):
+				_along(a, order.target)
 		Order.USE: _use(a, order)
 		Order.EQUIP: _equip(a, order)
 		Order.DEFEND: _say("defend", a, null, "%s parries." % a.name)
@@ -447,6 +452,18 @@ func _act(a: Actor, order: Order) -> void:
 		Order.TAME: _tame(a, order)
 		Order.STEP: _step(a, order.target)
 		Order.LAY: _lay(a)
+
+
+## An independent weapon strikes along with its hero.
+func _along(a: Actor, wanted: Variant) -> void:
+	if not ranks or not a is Hero or not a.in_fight() or a.has("charmed"):
+		return
+	var prof := Treasure.blow(a)
+	var t := _pick_target(a, wanted, Rules.LONG) if prof else null
+	if t == null and prof:
+		t = _pick_target(a, null, Rules.LONG)
+	if t:
+		_extra_blow(a, t, prof, "along", "The %s of %s strikes along." % [prof.name, a.name])
 
 
 ## Two heroes change places, for the turn of the first.
@@ -617,9 +634,9 @@ func to_hit_chance(a: Actor, t: Actor, prof: Dictionary, mode: String) -> int:
 	if gloom and a is Hero:
 		v -= BLINDNESS[a.sight()][gloom]
 	v -= Rules.rule("to_hit_per_ac") * _armour(a, t)
-	if prof.reach >= Rules.THROWN:
+	if Qi.own(prof) >= Rules.THROWN:
 		v -= t.strength("missile_shield")
-		if prof.reach == Rules.LONG and a is Hero and contact(a, t) and not a.legend("eagle_eye"):
+		if Qi.own(prof) == Rules.LONG and a is Hero and contact(a, t) and not a.legend("eagle_eye") and not Qi.steps_back(a, prof):
 			v -= Ranks.CLOSE_SHOT
 	elif "flying" in t.kinds or "flying" in t.abilities:
 		v -= 5
@@ -648,7 +665,7 @@ func penetrate_chance(a: Actor, t: Actor, prof: Dictionary, mode: String) -> int
 
 ## ``free``: the blow at a party that failed to run away. It is aimed at one of them, never a breath at all.
 func _attack(a: Actor, order: Order, friendly_fire: bool = false, free: bool = false) -> void:
-	var profiles := a.attack_profiles()
+	var profiles := Qi.profiles(a)
 	if profiles.is_empty():
 		return
 	if not a is Hero:                                       # a monster uses one of its attack forms per round
@@ -692,6 +709,11 @@ func _attack(a: Actor, order: Order, friendly_fire: bool = false, free: bool = f
 					_say("wait", a, null, "%s cannot reach anyone." % a.name)
 				break
 			struck = true
+			if ranks and distance(a, target) > Qi.own(prof) and not prof.has("qi"):
+				var tier := Qi.tier(a, Qi.skill(prof))
+				prof.qi = Qi.FORCE[tier]
+				_say("qi", a, null, "%s sends qi through the %s." % [a.name, prof.name.to_lower()], Qi.COST[tier])
+				a.spend_stamina(Qi.COST[tier])
 			for _s in range(prof.swings):
 				if not target.in_fight() or not a.can_act():
 					break
@@ -711,7 +733,7 @@ func _attack(a: Actor, order: Order, friendly_fire: bool = false, free: bool = f
 				var near := reachable(a, prof.reach).filter(func(t: Actor) -> bool: return t != target)
 				if near:
 					_extra_blow(a, rng.choice(near), prof, "cleave", "%s's blow carries on." % a.name)
-		if target != null and prof.reach >= Rules.THROWN:
+		if target != null and Qi.own(prof) >= Rules.THROWN:
 			_second_shot(a, target, prof)
 	if how.backstab:
 		var night := a.higher_dao() == "night"
@@ -726,7 +748,7 @@ func _attack(a: Actor, order: Order, friendly_fire: bool = false, free: bool = f
 func _swing(a: Actor, t: Actor, prof: Dictionary, mode: String, how: Dictionary) -> bool:
 	var had := t.hp
 	var killed := _strike(a, t, prof, mode, how)
-	if not killed and prof.reach < Rules.THROWN and t.alive() and a.in_fight() and side_of(a) != side_of(t):
+	if not killed and Qi.own(prof) < Rules.THROWN and not prof.has("qi") and t.alive() and a.in_fight() and side_of(a) != side_of(t):
 		var c := Companion.ready(t, "counter")
 		if c:
 			_bite(c, t, a)
@@ -787,9 +809,9 @@ func _strike(a: Actor, t: Actor, prof: Dictionary, mode: String, how: Dictionary
 		dmg *= Rules.rule("backstab_damage") + int(a.branch("ninjutsu") == "assassin")
 	if how.berserk:
 		dmg *= 2
-	if prof.reach >= Rules.THROWN and a.legend("eagle_eye") > 1 and rng.random() < 0.25:
+	if Qi.own(prof) >= Rules.THROWN and a.legend("eagle_eye") > 1 and rng.random() < 0.25:
 		dmg *= 2
-	dmg = maxi(1, _blow(a, t, dmg))
+	dmg = maxi(1, _blow(a, t, dmg) * int(prof.get("qi", 100)) / 100)
 	var weak := Knowing.to_crit(a, t)
 	if weak and rng.randint(1, 100) <= weak:
 		dmg *= 2
@@ -811,7 +833,7 @@ func _strike(a: Actor, t: Actor, prof: Dictionary, mode: String, how: Dictionary
 	if crit > 0 and a.branch("kirijutsu") == "headsman" and t.hp < t.max_hp / 2:
 		crit += 5
 	var claws := a.gift("claws")
-	if claws and prof.reach < Rules.THROWN:
+	if claws and Qi.own(prof) < Rules.THROWN:
 		crit = maxi(0, crit) + CLAWS[claws]
 	var sever := a.legend("kirijutsu")
 	var luck := rng.randint(1, 100) if crit > 0 and (sever or not t.crit_immune()) else 1000
@@ -1506,7 +1528,7 @@ func auto_order(a: Actor) -> Order:
 			o.command = command
 			return o
 	var spells := _spells_now(a).filter(func(s: Dictionary) -> bool: return _in_range(a, s))
-	var can_hit := a.attack_profiles().any(func(p: Dictionary) -> bool: return not reachable(a, p.reach).is_empty())
+	var can_hit := Qi.profiles(a).any(func(p: Dictionary) -> bool: return not reachable(a, p.reach).is_empty())
 	var help := _help(a, allies, spells)
 	if help:
 		return help

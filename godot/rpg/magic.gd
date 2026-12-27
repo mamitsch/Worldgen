@@ -124,6 +124,8 @@ static func cast(caster: Actor, spell: Dictionary, power: int, targets: Array, r
 				_note(ev, "skill", caster, null, "%s improves in %s magic." % [caster.name, spell.realm], 1, spell.family)
 			if caster.use_skill("oratory", rng):
 				_note(ev, "skill", caster, null, "%s improves in %s." % [caster.name, Rules.entry("skills", "oratory").name], 1, "oratory")
+	if Ranks.on and not free:
+		power = mini(maxi(power, Rules.rule("max_power")), power + Minor.power(caster, spell))
 	_note(ev, "cast", caster, null, "%s casts %s%s." % [caster.name, spell.name, " (power %d)" % power if power > 1 else ""], power, spell.key)
 	var mods := caster.spell_mods(spell)
 	var worn: float = 1 + caster.worn_mod("spell_power") / 100.0 if not free else 1.0

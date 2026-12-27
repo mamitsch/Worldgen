@@ -174,3 +174,28 @@ static func _heaviest(cls: String) -> String:
 		if cls in Rules.table("armor_users")[a]:
 			return a
 	return "cloth"
+
+
+## What this birth opens in the way of the Dao: rows of [title, text]. ``root``: the strong root, "" for a pure human.
+static func dao(race: String, blood: String, root: String, cls: String) -> Array:
+	var p := Rules.entry("peoples", race)
+	var learns: Array = Rules.entry("classes", cls).learns
+	var shut := []
+	if p.blood and not p.half:
+		shut = Rules.entry("bloods", blood if blood else p.blood).opposed
+	var open: Array = Rules.table("elements").filter(func(e: Dictionary) -> bool: return e.key not in shut)
+	var name := func(r: Dictionary) -> String: return r.name
+	var paths: Array = Rules.table("paths").filter(func(w: Dictionary) -> bool: return w.skills.any(func(s: String) -> bool: return s in learns))
+	var near := paths.filter(func(w: Dictionary) -> bool: return w.skills.any(func(s: String) -> bool: return s in Rules.entry("classes", cls).primary))
+	var out := []
+	if shut:
+		out.append(["Elements", "%s. Closed for good: %s." % [", ".join(open.map(name)), " and ".join(shut.map(func(e: String) -> String: return Rules.entry("elements", e).name))]])
+	else:
+		out.append(["Elements", "All are open, chosen at level %d.%s" % [Hero.ELEMENT_LEVEL, " %s comes easiest." % Rules.entry("elements", root).name if root else ""]])
+	out.append(["Paths of the %s" % Rules.entry("classes", cls).name, "%s, from level %d on.%s" % ["All are open" if paths.size() == Rules.table("paths").size() else ", ".join(paths.map(name)), Hero.PATH_LEVEL, " Closest: %s." % ", ".join(near.map(name)) if near else ""]])
+	var daos: Array = Rules.table("higher").filter(func(h: Dictionary) -> bool: return open.any(func(e: Dictionary) -> bool: return e.key == h.element) and paths.any(func(w: Dictionary) -> bool: return w.key == h.path))
+	var own := daos.filter(func(h: Dictionary) -> bool: return h.element == root)
+	out.append(["Higher Daos", ("%d of %d can be reached" % [daos.size(), Rules.table("higher").size()]) + (". With the strong root: %s." % "; ".join(own.map(func(h: Dictionary) -> String: return "%s (%s)" % [h.name, h.text])) if own else ".")])
+	if race == "human" and blood == "":
+		out.append(["Only for pure humans", "A minor Dao from the first day: one weapon or one spell, to be widened later. At Nascent Soul a second whole Dao."])
+	return out

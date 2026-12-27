@@ -8,6 +8,9 @@ extends RefCounted
 ## shapes, once the hero has reached the level of that shape. That takes materials, a master of that rank, a craftsman of the place or a skilled
 ## hero, and days, during which the treasure stays in the workshop. The number of its shape is the level of the soul bond, and that is what
 ## players read.
+##
+## From bond 5 on, in the realm of Nascent Soul, a treasure is independent: it hovers at the side of its hero, in no slot and in no pack. A weapon strikes
+## along once a round when its hero attacks, a pearl deflects a part of one blow. Neither ever takes a turn or an order.
 
 const ONLY_WORN := false                # true: a treasure in the pack takes nothing
 const FOUND := 0.2                      # chance that a boss slain for the first time has one
@@ -17,6 +20,9 @@ const DAYS := [0, 1, 1, 2, 3, 4, 5]     # that raising to the next shape takes, 
 const TOP := 7
 const WARDS := 50                       # percent of a blow that a treasure too strong for its fallen hero takes, once a round
 const ENERGY := 25                      # damage it can take in all, for each level of the bond
+const SIDE := "side"                    # the place of a treasure that has become independent, among ``equipment``
+const FREE := 5                         # the bond at which it does, and the realm it takes
+const DEFLECTS := 30                    # percent of one blow a round that an independent pearl takes
 const RECOVERS := 10                    # days until it has all its energy again
 
 
@@ -72,9 +78,54 @@ static func energy(h: Hero, it: Dictionary) -> int:
 	return maxi(0, ENERGY * shape(it) - int(h.spent))
 
 
+static func side(h: Hero) -> Dictionary:
+	var it: Variant = h.equipment.get(SIDE)
+	return it if it else {}
+
+
+## Lets a treasure go that has become independent. True when one did.
+static func release(h: Hero) -> bool:
+	if h.realm < FREE or side(h):
+		return false
+	var may := func(it: Variant) -> bool: return it != null and shape(it) >= FREE and it.kind != "bag" and is_bound(h, it) and not beyond(h, it)
+	for slot: String in h.equipment.keys():
+		if may.call(h.equipment[slot]):
+			h.equipment[SIDE] = h.equipment[slot]
+			h.equipment[slot] = null
+			break
+	if not side(h):
+		var at := h.inventory.find_custom(may)
+		if at < 0:
+			return false
+		h.equipment[SIDE] = h.inventory[at]
+		h.inventory.remove_at(at)
+	h.tally()
+	h.news.append("The %s of %s is independent now. It hovers at the side of its hero and takes up neither a slot nor room in the pack." % [side(h).name, h.name])
+	return true
+
+
+## The blow of an independent weapon, or {}.
+static func blow(h: Hero) -> Dictionary:
+	var it := side(h)
+	if not it or it.kind != "weapon":
+		return {}
+	var d := Rules.dice(it.damage)
+	d[2] += it.bonus
+	return {"name": it.name, "mode": it.modes[0], "skill": "", "reach": Rules.LONG, "attacks": 1, "swings": 1, "crit": 0, "condition": null, "chance": 0, "stamina": 0,
+		"offhand": false, "uses": "", "realm": null, "dice": d, "to_hit": it.to_hit + 5 * it.bonus + h.level / 2}
+
+
 ## What is left of a blow for the hero.
 static func ward(t: Actor, dmg: int, ev: Array) -> int:
-	if not Ranks.on or not t is Hero or t.broken == 0 or t.warded or dmg < 2:
+	if not Ranks.on or not t is Hero or t.warded or dmg < 2:
+		return dmg
+	if side(t) and side(t).kind != "weapon":
+		var off: int = dmg * DEFLECTS / 100
+		if off:
+			t.warded = true
+			ev.append(FightEvent.new("companion", t, t, off, "The %s of %s deflects %d." % [side(t).name, t.name, off]))
+		return dmg - off
+	if t.broken == 0:
 		return dmg
 	var it := guardian(t)
 	var part := mini(dmg * WARDS / 100, energy(t, it)) if it else 0
@@ -262,6 +313,8 @@ static func fetch(party: Party, row: Dictionary, now: int) -> Dictionary:
 		if Bags.room_for(h, it) > 0:
 			h.give(it)
 			party.raising.erase(row)
+			if own and release(h):
+				return {"ok": true, "text": "%s takes the %s. The soul bond is at level %d now, and it is independent: it hovers at the side of its hero and needs neither a slot nor room in the pack." % [h.name, it.name, shape(it)]}
 			var worn := " and puts it on" if own and it.slot and h.equipment.get(it.slot) == null and h.equip(it) == "" else ""
 			return {"ok": true, "text": "%s takes the %s%s. The soul bond is at level %d now: %s" % [h.name, it.name, worn, shape(it), it.about]}
 	return {"ok": false, "text": "%s has no room for it." % (row.owner if own else "Nobody")}

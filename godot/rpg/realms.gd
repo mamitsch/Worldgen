@@ -236,6 +236,7 @@ static func ritual(h: Hero, realm: int, it: Dictionary, party: Party, member: bo
 static func enter(h: Hero, realm: int, what: String, grade: int) -> void:
 	h.realm = maxi(h.realm, realm)
 	h.boons[str(realm)] = [what, grade]
+	Treasure.release(h)
 	if h.realm >= h.broken:
 		h.broken = 0
 		h.spent = 0
@@ -251,6 +252,8 @@ static func remember(h: Hero) -> void:
 			for k: String in h._kept():
 				if k not in STAYS:
 					was[k] = h.get(k).duplicate(true) if h.get(k) is Dictionary or h.get(k) is Array else h.get(k)
+			was.minor = h.minor.duplicate(true)
+			was.second = h.second.duplicate()
 			was.xp = h.xp_for(h.level)                       # nothing beyond the level is left
 			h.before[str(realm)] = was
 

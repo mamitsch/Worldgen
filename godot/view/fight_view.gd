@@ -384,6 +384,9 @@ func _show_verbs(h: Hero) -> void:
 	var ways := h.attack_profiles().map(func(p: Dictionary) -> String: return "%s, %s damage" % [p.name, Rules.dice_text(p.dice)])
 	var shots := h.shots_left()
 	_orders.add_child(InkTheme.label("Attack: %s%s." % ["; ".join(ways), ", %d shots left" % shots if shots >= 0 else ""], 14, InkTheme.DIM, true))
+	var qi := h.attack_profiles().map(func(p: Dictionary) -> String: return Qi.words(h, p)).filter(func(t: String) -> bool: return t != "")
+	if qi:
+		_orders.add_child(InkTheme.label(qi[0], 14, InkTheme.DIM, true))
 	_orders.add_child(InkTheme.label(battle.run_note(), 14, InkTheme.DIM, true))
 	if battle.tame_hint() and "tame" not in can:
 		_orders.add_child(InkTheme.label(battle.tame_hint(), 14, InkTheme.DIM, true))
