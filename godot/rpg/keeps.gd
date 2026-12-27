@@ -64,6 +64,7 @@ var holds := {}                             # those the party has come near
 var tile := Vector2i(-1, -1)
 var regard := func(_site: Records.Site) -> float: return 0.0
 var heard := func(_site: Records.Site, _by: float) -> void: pass
+var renown: Renown = null                   # who has done what, where every hero has a name of their own
 var _news: Array = []
 
 
@@ -119,6 +120,8 @@ func standing(site: Records.Site) -> int:
 
 
 func deeds(site: Records.Site) -> int:
+	if renown:
+		return Rules.rounded(renown.earned(renown.speaker(), "site:%d" % site.id))
 	return holds[site.id].standing if holds.has(site.id) else 0
 
 
@@ -239,9 +242,12 @@ func beaten(at: Vector2i, kind: String = "land") -> void:
 			continue
 		var h: Hold = holds[s.id]
 		h.pressure = maxf(0.0, h.pressure - BEATEN[kind])
-		if kind == "land" and h.standing < 0:
+		if kind == "land" and deeds(s) < 0:
 			var closed := standing(s) <= CLOSED
-			h.standing = mini(0, h.standing + CLEARED)
+			if renown:
+				_change(h, CLEARED)
+			else:
+				h.standing = mini(0, h.standing + CLEARED)
 			if closed and standing(s) > CLOSED:
 				_tell("%s has seen what the party does for the land. Its gates are open again." % s.name)
 
@@ -338,6 +344,9 @@ func _quest(h: Hold) -> QuestBook.Quest:
 
 
 func _change(h: Hold, by: int) -> void:
+	if renown:
+		renown.earn("site:%d" % h.site, by, renown.heroes(), by == RETAKEN)
+		return
 	var before := h.standing
 	h.standing = clampi(before + by, -100, 100)
 	heard.call(sites[h.site], h.standing - before)

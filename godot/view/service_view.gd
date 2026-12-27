@@ -7,6 +7,7 @@ extends Control
 ## button, to look at it closely.
 
 signal opened
+var names: RenownView = null            # the pages of reputation
 signal changed                       # gold, gear or life of the party
 signal told(line: String)
 signal night(room: Dictionary, until_morning: bool)      # a room is paid for
@@ -319,6 +320,15 @@ func _pair(what: String, value: String) -> void:
 	_left.add_child(line)
 
 
+func _speakers() -> void:
+	names.rep = reputation
+	names.here = town.site
+	names.choose(func() -> void:
+		service = service if service in doors() else doors()[0]
+		changed.emit()
+		_again())
+
+
 func _show_left() -> void:
 	_left.add_child(InkTheme.label(_door(service) if _is_common() and service not in ["inn", "temple", "people"] else "People in need" if service == "people" else Words.upper(town.name_of(service)), 23, InkTheme.TEXT, true))
 	var shop := town.shop(service)
@@ -329,7 +339,11 @@ func _show_left() -> void:
 	if shop:
 		_pair("Gold of the shop", str(shop.gold))
 	var s := _standing(shop)
-	_pair("The party is", "%s (%+d)" % [Towns.standing_word(s), s] if s else "neutral")
+	if reputation is Renown:
+		_pair("%s is" % reputation.speaker().name, "%s (%+d)" % [Towns.standing_word(s), s] if s else "neutral")
+		_left.add_child(InkTheme.button("Somebody else speaks", _speakers))
+	else:
+		_pair("The party is", "%s (%+d)" % [Towns.standing_word(s), s] if s else "neutral")
 	if not _is_common():
 		_left.add_child(InkTheme.label("Who %s?" % ("learns" if service == "school" else "sells" if selling else "buys"), 19))
 		for i in range(party.members.size()):
@@ -477,11 +491,18 @@ func _show_work() -> void:
 func _show_hall(key: String) -> void:
 	var f := Reputation.about(key)
 	_tell("%s %s of the %s.%s" % [f.text, Words.upper(Words.a(f.kind)), Reputation.name_of(f.people), " Rival: the %s." % Reputation.about(f.rival).name if f.rival else ""])
+	var own := reputation as Renown
+	var who := own.speaker().name if own else "The party"
+	var home := own != null and own.sects.home_of(town.site) == key
+	if home:
+		_tell("This is its home.%s" % (" " + own.barred(town.site) if own.barred(town.site) else ""))
 	var rank := reputation.rank(key)
 	if rank:
-		_head("The party is %s" % Words.a(reputation.title(key)))
-		_tell("%s.%s" % [Words.upper(reputation.benefit(key)), " There is no higher rank." if rank == Reputation.RANKS.size() else " Next rank, %s, at a standing of %d and party level %d." % [
-			Reputation.rank_name(key, rank + 1), Reputation.RANKS[rank][0], Reputation.RANKS[rank][1]]])
+		_head("%s is %s" % [who, Words.a(reputation.title(key))])
+		_tell("%s.%s" % [Words.upper(reputation.benefit(key)), " There is no higher rank." if rank == Reputation.RANKS.size() else " Next rank, %s, at a standing of %d and %slevel %d." % [
+			Reputation.rank_name(key, rank + 1), Reputation.RANKS[rank][0], "" if own else "party ", Reputation.RANKS[rank][1]]])
+		if home:
+			_teach(key, rank)
 		var wage := reputation.wage(key)
 		_choice("Collect the wage", "Once a week, for members who have done some work." if wage else "Nothing waits. It is paid once a week to members who have done some work.", "%d gold" % wage,
 			func() -> void: _faction(reputation.take_wage(key) > 0), wage > 0)
@@ -491,10 +512,38 @@ func _show_hall(key: String) -> void:
 				_faction(true)]]))
 	else:
 		var why := reputation.obstacle(key)
-		_choice("Join the %s" % f.name, "Members: %s, more with every rank, and a weekly wage. %s" % [reputation.benefit(key), why if why else "The party may join."], "join", func() -> void: _faction(reputation.join(key)), why == "")
+		_choice("Join the %s" % f.name, "Members: %s, more with every rank, and a weekly wage. %s" % [reputation.benefit(key), why if why else "%s may join." % who], "join", func() -> void: _faction(reputation.join(key)), why == "")
 	if f.kind == "sect":
-		_rituals(rank > 0)
+		_rituals(key)
 	_show_work()
+
+
+## What the masters of a sect teach a member in its home: lessons for half the price, practice once a week, and from high ranks on the trials.
+func _teach(key: String, rank: int) -> void:
+	var h: Hero = (reputation as Renown).speaker()
+	var week := reputation.week()
+	_head("The masters of the sect teach %s" % h.name)
+	_tell("Lessons cost half here. Once a week a member may practise one skill with the disciples. %s has %d skill points." % [h.name, h.skill_points])
+	var gold := Purse.total(party)
+	for k: String in Sects.TEACHES[key]:
+		var s := Rules.entry("skills", k)
+		var next := h.next_tier(k)
+		if not h.may_learn(k):
+			_rows.add_child(InkTheme.line("%s" % s.name, s.use, "not for %s" % Rules.a(h.cls().name)))
+			continue
+		if next and Sects.TRIALS.has(next.key) and h.trial_open(k):
+			var asks: Array = Sects.TRIALS[next.key]
+			_choice("%s: trial" % s.name, "The elders put %s to the test. Whoever passes can open the %s tier." % [h.name, next.name.to_lower()] if rank >= asks[0] else "The trial for the %s tier is only for %s." % [next.name.to_lower(), Words.a(Reputation.rank_name(key, asks[0]))],
+				"%d gold" % asks[1], func() -> void: _done(Sects.trial(h, k, next, party)), rank >= asks[0] and asks[1] <= gold)
+		elif Towns.lesson_obstacle(h, k) == "":
+			var cost := ceili(towns.lesson_price(town) * Sects.LESSON)
+			_choice("%s: lesson" % s.name, "%s becomes %s." % [h.name, Rules.a(next.name)], "%d gold, %d points" % [cost, h.tier_price(k)], func() -> void: _done(towns.teach(town, h, k, party, Sects.LESSON)), cost <= gold)
+		var why := Sects.practice_obstacle(h, k, week)
+		if why:
+			_rows.add_child(InkTheme.line("%s, %d" % [s.name, h.skill(k)], s.use, why))
+		else:
+			_choice("%s, %d" % [s.name, h.skill(k)], "Practice with the disciples: %d points." % mini(Sects.PRACTICE, h.skill_ceiling(k) - h.skill(k)), "%d gold" % Sects.practice_price(h),
+				func() -> void: _done(Sects.practise(h, k, week, party)), Sects.practice_price(h) <= gold)
 
 
 func _faction(ok: bool) -> void:
@@ -538,7 +587,8 @@ func _show_guards() -> void:
 		_rows.add_child(InkTheme.line("What the %s think" % Reputation.name_of(Towns.people_of(site.race)), "By birth and by what they have heard of the party.", "%+d" % roundi(reputation.regard_in(site))))
 		_rows.add_child(InkTheme.line("Deeds for this place", "Quests done, and guards who fell.", "%+d" % roundi(g.deeds(site))))
 		_rows.add_child(InkTheme.line("Prices", "They follow the reputation.", "%d %% %s" % [absi(pct), "higher" if pct > 0 else "lower"] if pct else "ordinary"))
-	_tell("The guards attack monsters that follow the party into town, one squad of %d after the other. Every guard who dies or is badly wounded lowers the reputation of the party. At %d only the mission hall, the halls of sects and the array stone are left to it. Quests for the town raise it, please its people and may annoy their foes. A bad name fades with time." % [Guards.SQUAD, Towns.CLOSED])
+	_tell("The guards attack monsters that follow the party into town, one squad of %d after the other. Every guard who dies or is badly wounded lowers the reputation of the party. At %d only the mission hall, the halls of sects and the array stone are left to it. Quests for the town raise it, please its people and may annoy their foes. %s" % [Guards.SQUAD, Towns.CLOSED,
+		"Every deed is forgotten in time, good or bad, great ones last." if reputation is Renown else "A bad name fades with time."])
 
 
 func _collect(q: QuestBook.Quest) -> void:
@@ -654,7 +704,7 @@ func _show_temple() -> void:
 	for h: Hero in party.members:
 		if h.alive() and not h is Beast and (h.path_options() or Minor.second_elements(h) or Minor.second_paths(h)):
 			_choice("The shrine: %s" % h.name, "Follows %s and %s." % [Rules.entry("elements", h.element).name, Rules.entry("paths", h.path).name] if h.path else "A path can be chosen now, to join the Dao of %s." % Rules.entry("elements", h.element).name, "look ..." if h.path else "choose ...", _shrine.bind(h))
-	_rituals(false)
+	_rituals("")
 
 
 ## Found things that this house can identify.
@@ -669,15 +719,17 @@ func _unknown(knows: Callable, temple: bool) -> void:
 
 
 ## Breakthroughs, in a temple or in the hall of a sect.
-func _rituals(member: bool) -> void:
+func _rituals(sect: String) -> void:
 	_head("Rituals")
 	_tell("A ritual opens the next realm to whoever is ready for it, and the medicine taken with it strengthens for good.")
 	for h: Hero in party.members.filter(func(m: Hero) -> bool: return m.alive() and not m is Beast):
+		var member := sect != "" and reputation.rank(sect, h) > 0
 		if Realms.obstacle(h) == "":
 			_choice("%s: %s" % [h.name, Realms.called(h.realm + 1)], "A breakthrough. First you see what each medicine would do.", "%d gold" % Realms.price(h.realm + 1, member), _ritual.bind(h, h.realm + 1, member))
 		elif h.realm < Realms.TOP:
 			_rows.add_child(InkTheme.line("%s: %s" % [h.name, Realms.called(h.realm + 1)], "Is in the realm of %s." % Realms.called(h.realm), Realms.obstacle(h)))
 	for h: Hero in party.members.filter(func(m: Hero) -> bool: return m.alive() and Realms.breakable(m).size() > 0):
+		var member := sect != "" and reputation.rank(sect, h) > 0
 		_choice("Break the foundation of %s" % h.name, "For whoever wants to climb again with better medicine. First you see what is lost.", "look ...", _foundations.bind(h, member))
 
 

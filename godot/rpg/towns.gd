@@ -304,12 +304,12 @@ static func lesson_obstacle(h: Hero, key: String) -> String:
 	return why
 
 
-func teach(t: Town, h: Hero, key: String, party: Party) -> Dictionary:
+func teach(t: Town, h: Hero, key: String, party: Party, share: float = 1.0) -> Dictionary:
 	var skill := Rules.entry("skills", key)
 	var why := lesson_obstacle(h, key)
 	if why:
 		return {"ok": false, "text": "%s, %s: %s." % [h.name, skill.name, why]}
-	var cost := lesson_price(t)
+	var cost := ceili(lesson_price(t) * share)
 	if cost > Purse.total(party):
 		return {"ok": false, "text": "The lesson costs %d gold; the party has %d." % [cost, Purse.total(party)]}
 	var shares := Purse.pay(party, cost, h)

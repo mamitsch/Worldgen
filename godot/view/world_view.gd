@@ -16,6 +16,8 @@ const SEA := Color8(96, 128, 168)
 var world: World
 var party := Vector2.ZERO            # in tiles
 var cursor := Vector2i(-1, -1)
+var sects: Sects = null              # whose land is drawn, and only that of ...
+var sect := ""                       # ... this one, if any
 var danger := false                  # the land in the colours of its danger, and the hearts of its zones
 var marks: Array = []                # [tile, whether only the reward is left] of the quests of the party
 var stones: Array = []               # tiles of the array stones the party has touched
@@ -52,6 +54,7 @@ func show_world(new_world: World) -> void:
 	cursor = Vector2i(-1, -1)
 	_closer = 1.0
 	danger = false
+	sects = null
 	var lands := Image.create(world.w, world.h, false, Image.FORMAT_R8)
 	for i in range(world.w * world.h):
 		lands.set_pixel(i % world.w, i / world.w, Color(float(_dry(i)), 0, 0))
@@ -171,6 +174,8 @@ func _draw_signs() -> void:
 				_signs.draw_string(font, at + Vector2(9, 5), v.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color8(98, 95, 102))
 	if danger:
 		_draw_hearts(s, font)
+	if sects and not choosing:
+		_draw_lands(s, font)
 	for t: Vector2i in stones if not choosing else []:
 		var at := (Vector2(t) + Vector2(0.78, 0.25)) * s
 		var r := clampf(s * 0.24, 4, 9)
@@ -205,6 +210,37 @@ func _draw_signs() -> void:
 		_signs.draw_polyline(cloth, InkMesh.SUMI, 1.5, true)
 	if cursor.x >= 0 and not choosing:
 		_signs.draw_rect(Rect2(Vector2(cursor) * s, Vector2(s, s)), InkMesh.SUMI, false, 2)
+
+
+## The border around the places of every sect, and its name at its home.
+func _draw_lands(s: float, font: Font) -> void:
+	var of := {}                                            # tile -> sect: the nearest place within a tile and a half
+	for ring: float in [0.5, 1.1, 1.5]:
+		for id: int in sects.owners:
+			var site := world.sites[id]
+			for y in range(-1, 2):
+				for x in range(-1, 2):
+					var t := Vector2i(posmod(site.x + x, world.w), site.y + y)
+					if Vector2(x, y).length() < ring and not of.has(t):
+						of[t] = sects.owners[id]
+	var all: Array = sects.homes.keys()
+	for t: Vector2i in of:
+		if sect and of[t] != sect:
+			continue
+		var c := Color.from_hsv(all.find(of[t]) / float(all.size()), 0.75, 0.6)
+		_signs.draw_rect(Rect2(Vector2(t) * s, Vector2(s, s)), Color(c, 0.22))
+		for d: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			if of.get(Vector2i(posmod(t.x + d.x, world.w), t.y + d.y), "") != of[t]:
+				var mid := (Vector2(t) + Vector2(0.5, 0.5) + Vector2(d) * 0.47) * s
+				var along := Vector2(-d.y, d.x) * s * 0.5
+				_signs.draw_line(mid - along, mid + along, c, 2.5, true)
+	for key: String in all:
+		if sect in ["", key]:
+			var home: Records.Site = sects.homes[key]
+			var at := Vector2(home.x + 0.5, home.y - 1.1) * s
+			var wide := font.get_string_size(Reputation.about(key).name, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+			_signs.draw_string_outline(font, at - Vector2(wide / 2, 0), Reputation.about(key).name, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 7, Color.WHITE)
+			_signs.draw_string(font, at - Vector2(wide / 2, 0), Reputation.about(key).name, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color.from_hsv(all.find(key) / float(all.size()), 0.8, 0.45))
 
 
 ## The peaks of danger with their tier. On a large planet only the great ones have room.

@@ -48,6 +48,7 @@ var keeps: Keeps = null                     # strongholds keep their own standin
 var watches := {}                           # site -> Watch, only where something has happened
 var regard := func(_site: Records.Site) -> float: return 0.0      # what its people adds to the standing of a place
 var heard := func(_site: Records.Site, _by: float) -> void: pass    # called with every change
+var renown: Renown = null                   # who has done what, where every hero has a name of their own
 var _grounds := {}
 
 
@@ -80,6 +81,8 @@ func standing(site: Records.Site) -> int:
 
 ## The part of the standing that the party has earned in this very place.
 func deeds(site: Records.Site) -> float:
+	if renown:
+		return renown.earned(renown.speaker(), "site:%d" % site.id)
 	if keeps and keeps.has(site):
 		return keeps.deeds(site)
 	var r := _now(site)
@@ -136,6 +139,11 @@ func _record(site: Records.Site) -> Watch:
 
 
 func change(site: Records.Site, by: float) -> void:
+	if renown:
+		renown.earn("site:%d" % site.id, by)
+		if by < 0 and renown.sects.owner(site):              # its guards are disciples
+			renown.change_faction(renown.sects.owner(site), by * Renown.OWNED)
+		return
 	if keeps and keeps.has(site):
 		return keeps.change(site, int(by))
 	var r := _record(site)

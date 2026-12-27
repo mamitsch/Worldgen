@@ -23,6 +23,10 @@ and spells of medium range, the back with bows, slings and spells of long range.
   fight it takes the turn of the hero to change it (`rpg/bonds.gd`). `tests/bonds_walk.gd`
 - The place where a journey begins has a hidden luck, good or bad, behind a rumour that fits both. Bad luck brings more work, better pay and faster
   growth until level 6 (`rpg/fortune.gd`). `tests/start_walk.gd`; `tests/luck.gd` measures how parties get on with it
+- Every hero has a name of their own, and the one who speaks counts (`rpg/renown.gd`). Deeds are kept with the hero and fade by their size
+  (`Renown.MEMORY`), some never. Heroes join sects and organizations alone. Eight sects have a home, own the places around it and teach members;
+  three let in nobody but members and the guests of an Inner Disciple (`rpg/sects.gd`, `view/renown_view.gd`). `tests/renown_walk.gd`,
+  `tests/sect_map.gd` prints the homes and lands
 - 38 skills (`rpg/skill_list.gd`) and unknown finds (`rpg/unknown.gd`). `tests/skill_walk.gd`
 - Dungeons in blocks of three floors, each harder than the one before (`Delve.hardness`). `tests/blocks.gd` measures it: a party with three companions, of the level
   at which the block begins, gets through in about one of three tries.

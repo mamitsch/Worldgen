@@ -122,6 +122,8 @@ var _guards: Guards
 var _keeps: Keeps
 var _siege: Records.Site = null          # the stronghold on whose walls the party fights right now
 var _repute: Reputation
+var _sects: Sects                    # the homes and lands of the sects of this world
+var _names := RenownView.new(_scroll)
 var _stone: Waystones.Stone = null    # the array stone the party stands at
 var _plan: Journey = null             # the way to the place picked on the map
 var _journey: Journey = null          # the one the party is on, also while it halts
@@ -263,6 +265,9 @@ func _build_hud(hud: CanvasLayer) -> void:
 			_heroes.visible = true
 			_heroes.refresh())
 	_service.told.connect(_say)
+	_names.lands.connect(_show_lands)
+	_names.way = func(s: Records.Site) -> String: return _quests.way(_tile_at(), Vector2i(s.x, s.y))
+	_service.names = _names
 	_service.changed.connect(func() -> void:                 # what was paid moves the reputation before the journey is saved
 		if _quests.news:
 			_read_news())
@@ -456,6 +461,7 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 		await get_tree().process_frame
 		stage[1].call(made)
 	world = made
+	_sects = Sects.new(world) if Ranks.on else null
 	_quests = null
 	_quest_land = Vector2i(-1, -1)
 	map.show_world(world)
@@ -552,7 +558,7 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 	_keeps.now = _guards.now
 	_guards.keeps = _keeps
 	_quests.keeps = _keeps
-	_repute = Reputation.new(world, _guards, party)
+	_repute = Renown.new(world, _guards, party) if Ranks.on else Reputation.new(world, _guards, party)
 	_repute.now = _guards.now
 	_repute.load_from(saved.get("reputation", {}))
 	_quests.reputation = _repute
@@ -1347,6 +1353,11 @@ func _show_reputation() -> void:
 	if _busy or _fight.battle:
 		return
 	_still()
+	if _repute is Renown:
+		_names.rep = _repute
+		_names.here = world.layout.site_in(_tile())
+		_names.overview()
+		return
 	var word := func(v: float) -> String: return "%+d, %s" % [roundi(v), Towns.standing_word(roundi(v))] if roundi(v) else "neutral"
 	var parts := ["Everybody judges the party by its birth and by its deeds. Work for a place pleases its people and their friends, and annoys their foes. Prices follow, and at %d nobody serves the party." % Towns.CLOSED,
 		InkTheme.label("Peoples", 19)]
@@ -3256,6 +3267,9 @@ func _story(site: Records.Site) -> String:
 			if r != realm.race:
 				others.append(_folk(r))
 		text += ", among them " + " and ".join(others) + "." if others else "."
+		var sect := _sects.owner(site) if Ranks.on and _sects else ""
+		if sect:
+			text += " It is the home of the %s." % Reputation.about(sect).name if _sects.home_of(site) else " It belongs to the %s." % Reputation.about(sect).name
 	for i in range(world.events.size() - 1, -1, -1):
 		var e := world.events[i]
 		if e.site == site.id and e.kind not in ["death", "succession", "book", "founding", "settlement", "trade_route"]:
@@ -3295,16 +3309,34 @@ func _toggle_map() -> void:
 	_heroes.visible = land.visible
 	_finger = null
 	_clear_plan()
+	map.sects = null
 	map.stones = _stones.known().map(func(s: Waystones.Stone) -> Vector2i: return s.tile)
 	if map.visible:
 		map.look_at_party(Vector2(posmod(land.party.x, world.voxels()), land.party.y) / World.TILE)
 		_say("World %d. Drag to move, + and - to zoom, tap a place to read its name and to travel there." % world.seed_value)
 
 
+## The world map with the land of a sect, or of all of them.
+func _show_lands(sect: String) -> void:
+	if _delve:
+		return _say("The map of the world is of no use down here.")
+	if not map.visible:
+		_toggle_map()
+	if not map.visible:
+		return
+	map.sects = _sects
+	map.sect = sect
+	if sect:
+		map.point_at(Vector2i(_sects.homes[sect].x, _sects.homes[sect].y))
+	map.refresh()
+	_say("The land of the %s." % Reputation.about(sect).name if sect else "The lands of the sects. Each has its name written at its home.")
+
+
 ## The world map in the colours of danger, or as it was.
 func _toggle_danger() -> void:
 	if _busy:
 		return
+	map.sects = null
 	if not map.visible:
 		_toggle_map()
 		map.show_danger(true)

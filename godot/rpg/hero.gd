@@ -53,6 +53,7 @@ var broken := 0                      # the realm it had before its foundation wa
 var spent := {}                      # stem of a treasure -> energy it has lost by warding off blows, see ``Treasure.ward``
 var warded := {}                     # stems of the treasures that have warded off a blow this round
 var place := -1                      # 0 to 5 in the order of march, see ``Ranks``
+var renown := {}                     # its deeds and memberships, see ``Renown``
 var bounds := {}                     # the treasures its soul is bound to, without the shape: {"fate_sword_fire": 3}, the level of the bond
 var news := []                       # lines for the log, not kept
 var lore := {}                       # what it knows of creatures, see ``Knowing``
@@ -1397,6 +1398,8 @@ func to_dict() -> Dictionary:
 		out.lore = lore
 	if fed:
 		out.fed = fed
+	if renown:
+		out.renown = renown
 	if bounds:
 		out.bounds = bounds
 	if settings:
@@ -1436,6 +1439,7 @@ static func from_dict(d: Dictionary) -> Hero:
 			h.set(k, d[k])
 	h.lore = knows
 	h.fed = d.get("fed", {})
+	h.renown = d.get("renown", {})
 	h.bounds = d.get("bounds", {})
 	h.settings = d.get("settings", {})
 	h.minor = d.get("minor", [])

@@ -16,7 +16,7 @@ const NEW := {                          # key: [name, use]
 	"scouting": ["Spirit Sense", "feels traps and secret doors, and guards the camp"],
 	"legerdemain": ["Legerdemain", "opens chests and locks, and disarms the traps on chests"], "skulduggery": ["Skulduggery", "clears the traps in the floor of a dungeon"],
 	"mapping": ["Mapping", "the map of a dungeon notes what was found"], "artifacts": ["Artifacts", "tells what found magic things are"],
-	"diplomacy": ["Diplomacy", "will count for the reputation of the party, but does nothing yet"],
+	"diplomacy": ["Diplomacy", "for whoever speaks: better prices, good deeds count more and bad ones less"],
 	"scribe": ["Talismans & Formations", "handles talismans of higher ranks, draws them and lays formations"], "oratory": ["Incantation", "spells fail less often"],
 	"mental_magic": ["Soul Magic", "soul spells: sleep, charm, blessing and knowledge"], "divine_magic": ["Heavenly Magic", "holy spells: healing, banishing, death and resurrection"]}
 ## What the higher tiers of the knowing skills bring, to be read on the page of skills.
@@ -27,7 +27,7 @@ const HIGHER := [
 	["Talismans & Formations", "The first rank of talismans works for everybody, higher ones from 15, 40 and 65 on, or for who knows that kind of magic. From the realm of Foundation on a formation raises a barrier in a fight; from Golden Core and 40 on one guards the camp."],
 	["Cultivation Knowledge", "Tells which medicine is best for a breakthrough. Without it the effect of the medicine at hand is still shown."],
 	["Mythology", "Tells more about a creature, and so do hides, trophies and critical hits. See Creatures above."]]
-const WAITING := ["diplomacy"]          # nobody spends points on these by itself
+const WAITING := []          # nobody spends points on these by itself
 const FIGHTERS_ONLY := ["power_strike", "eagle_eye"]
 const MAGES := ["mage", "priest", "alchemist", "psionic", "bishop"]
 const AHEAD := {"valkyrie": "pole_staff", "lord": "shield", "ranger": "bow", "samurai": "sword", "monk": "hands_feet", "ninja": "ninjutsu", "thief": "legerdemain",
@@ -35,7 +35,7 @@ const AHEAD := {"valkyrie": "pole_staff", "lord": "shield", "ranger": "bow", "sa
 const QUICK := {"artifacts": ["mage", "alchemist", "thief"], "cultivation": ["alchemist", "priest", "bishop", "psionic"]}      # who learns these at full speed
 const SLOW := 0.5
 const LEAST := 5                        # of a skill, to have any use of it
-const GROWS := ["mapping", "scribe"]              # by use, other than in the Python game
+const GROWS := ["mapping", "scribe", "diplomacy"]              # by use, other than in the Python game
 const CHESTS := ["inspect chest", "disarm chest", "pick lock", "pick door"]
 
 static var _held := {}                  # old skill -> the classes that may hold its weapons

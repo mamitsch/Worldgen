@@ -68,16 +68,19 @@ func _play() -> void:
 	v._go("hall:" + key)
 	await picture("member")
 	gold = Purse.total(game.party)
-	check("a wage", await _press("Collect the wage") and Purse.total(game.party) == gold + 20)
+	check("a wage", await _press("Collect the wage") and Purse.total(game.party) == gold + Renown.PAY)
 	print("      ", v._note.text)
 	check("only once", rep.wage(key) == 0)
 	# kept in a saved journey
 	game._save()
 	var kept: Dictionary = game._load()
-	var again := Reputation.new(game.world, Guards.new(game.world), game.party)
+	var others := Party.new()
+	for d: Dictionary in kept.party:
+		others.add(Hero.from_dict(d))
+	var again := Renown.new(game.world, Guards.new(game.world), others)
 	again.now = rep.now
 	again.load_from(kept.reputation)
-	check("kept in a saved journey", again.joined == rep.joined and absf(again.faction(key) - rep.faction(key)) < 0.01 and again.last_wage == rep.last_wage)
+	check("kept in a saved journey", again.rank(key) == rep.rank(key) and absf(again.faction(key) - rep.faction(key)) < 0.01 and again.wage(key) == rep.wage(key))
 	v._go("hall:" + key)
 	await _press("Leave the")
 	check("asked before leaving", game._scroll.visible)
@@ -116,7 +119,7 @@ func _play() -> void:
 	await picture("shut")
 	v.close()
 	var low := rep.guards.standing(home)
-	game.minutes += 60 * 1440
+	game.minutes += Renown.LONG * 1440
 	check("anger fades: %d, then %d" % [low, rep.guards.standing(home)], rep.guards.standing(home) > low + 30)
 	game._show_reputation()
 	await picture("reputation_later")
