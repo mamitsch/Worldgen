@@ -144,6 +144,10 @@ func _play() -> void:
 	await create_timer(2.0).timeout
 	await picture("wide")
 	at = game.land.party
+	for h: Hero in game.party.members:
+		var most := h.max_stamina
+		h._refresh()
+		check("the stamina of %s is up to date" % h.name, h.max_stamina == most)
 	game._save()
 	var heroes := JSON.stringify(game.party.to_list())
 	game.queue_free()
