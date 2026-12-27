@@ -52,7 +52,7 @@ shows how deep and how dangerous it is. Below, the party sees through its own ey
 right; M or a tap on the small plan opens the whole one, where a tap walks to a place. Torches burn down (`rpg/light.gd`).
 
 Knowledge of creatures is earned (`rpg/knowing.gd`, `rpg/lore.gd`, only in the Godot game): each hero gets to know families (`data/families.json`) and kinds
-by inspecting and defeating them, up to the tier of the skill Inspect. In a fight the hero whose turn it is inspects, elsewhere the one who knows the creature best, and only that one
+by inspecting and defeating them, up to the tier of the skill Mythology. In a fight the hero whose turn it is inspects, elsewhere the one who knows the creature best, and only that one
 learns from it; a victory teaches everybody. Without it there are only words, with it levels, ranges and what is special.
 
 **Different from the Python game on purpose** (`World.EDITION`): every shop, inn and temple is a house, no stairs lead to them. Dwarves settle in mountains only,
@@ -64,7 +64,12 @@ Natural caves open to the surface, mostly in mountains and hills, and one near e
 What lives there (`gen/cave_life.gd`) comes for the party along the tunnels, and what sees in the dark notices it from far away; its eyes glow. Twelve dire animals (`data/dire.json`) are
 larger, darker and much stronger than their kin, and each has an attack of its own: a party of the same level loses about one fight in three (`tests/dire_fights.gd -- 60 tune` sets their numbers). `tests/caves.gd`, `tests/dire_fights.gd` and `tests/cave_walk.gd` try all this out.
 
-**Not carried over yet:** workshops, and the paths of level 50. Ruined halls stay shut. Wounds and
+**Workbench.** J, or a door in every settlement: smithing, leatherworking, alchemy, enchanting, and taking things apart. The rules are in
+`rpg/crafts.gd`, the page in `view/craft_view.gd`. Smithing needs a settlement, where craftsmen also work for gold. A shop pays for self-made
+goods only what the materials are worth. `tests/craft_walk.gd` works through it, `tests/craft_reference.py` and `tests/craft_compare.gd` compare
+every recipe with the Python game.
+
+**Not carried over yet:** the paths of level 50. Ruined halls stay shut. Wounds and
 trails of creatures are forgotten when a saved journey is opened, the dead stay dead for three days. Creatures steeped in an element are only tinted, not
 painted with its signs.
 

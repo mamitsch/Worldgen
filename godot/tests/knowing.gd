@@ -20,22 +20,22 @@ func _init() -> void:
 	print(party.members.map(func(h: Hero) -> String: return "%s %s %s %s" % [h.name, h.cls_key, h.blood, h.element]))
 	for h: Hero in party.members:
 		h.lore = {}
-		h.skills.erase("inspect")
+		h.skills.erase("mythology")
 	var wolf := Knowing.family_of("wolf")
 	var h := party.members[0]
 	for n in range(400):
 		Knowing.teach(h, "wolf", [], Knowing.STUDIED)
 	check("the first tier ends at 25", Knowing.of_kind(h, "wolf") == 25 and Knowing.of_family(h, wolf) == 25)
-	print("      skill ", h.skill("inspect"), " after wolves only")
+	print("      skill ", h.skill("mythology"), " after wolves only")
 	Knowing.teach(h, "deer", [], Knowing.STUDIED, 1.0)
 	check("other creatures still teach", Knowing.of_kind(h, "deer") > 0)
 	check("a cousin is known by the family only", Knowing.of_kind(h, "ice_wolf") == 0 and Lore.facts(h, "ice_wolf", []).has("level_about") and not Lore.facts(h, "ice_wolf", []).has("special"))
 	check("the very kind shows what is special", Lore.facts(h, "wolf", []).has("special") and not Lore.facts(h, "wolf", []).has("life_exact"))
-	h.skills.inspect = 25
+	h.skills.mythology = 25
 	h.level = 3
 	h.highest_level = 3
 	h.skill_points = 5
-	check("the next tier opens for points", h.tier_obstacle("inspect") == "" and h.open_tier("inspect") and Knowing.ceiling(h) == 50)
+	check("the next tier opens for points", h.tier_obstacle("mythology") == "" and h.open_tier("mythology") and Knowing.ceiling(h) == 50)
 	for n in range(400):
 		Knowing.teach(h, "wolf", [], Knowing.STUDIED)
 	check("and teaches more", Knowing.of_kind(h, "wolf") == 50)
@@ -49,9 +49,9 @@ func _init() -> void:
 		who.blood = ""
 		who.element = ""
 		who.lore = {}
-		who.skills.inspect = 0
+		who.skills.mythology = 0
 		var n := 0
-		while who.skill("inspect") < 25 and n < 2000:
+		while who.skill("mythology") < 25 and n < 2000:
 			Knowing.teach(who, keys.keys()[n % 40], [], Knowing.STUDIED if n % 3 == 0 else Knowing.BEATEN, 1.0 if n % 3 == 0 else 3.0)
 			n += 1
 		print("      %s reaches 25 after %d fights with one look in three" % [who.cls_key, n])

@@ -813,7 +813,7 @@ func tier_obstacle(key: String, trainer: bool = false) -> String:
 		return "needs level %d" % t.level
 	if skill_points < tier_price(key):
 		return "needs %d points" % tier_price(key)
-	if t.trainer and not trainer and key != Knowing.SKILL:      # creatures are its only teachers
+	if t.trainer and not trainer and not (Ranks.on and key == Knowing.SKILL):      # creatures are its only teachers
 		return "needs a trainer"
 	if t.insight and not insights.has("%s:%s" % [t.key, key]):
 		return "needs a trial"

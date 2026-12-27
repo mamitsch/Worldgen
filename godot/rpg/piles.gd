@@ -51,6 +51,15 @@ func take(party: Party, at: Vector3i, now: int) -> String:
 	return " ".join(taken) + (" The rest does not fit." if _lying.has(at) else "")
 
 
+## item key -> pieces, of everything that lies anywhere.
+func counts() -> Dictionary:
+	var out := {}
+	for at: Vector3i in _lying:
+		for key: String in _lying[at]:
+			out[key] = out.get(key, 0) + _lying[at][key][0]
+	return out
+
+
 func to_list() -> Array:
 	return _lying.keys().map(func(at: Vector3i) -> Array: return [at.x, at.y, at.z, _lying[at]])
 

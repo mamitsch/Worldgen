@@ -596,7 +596,7 @@ func _knowing() -> void:
 	for h: Hero in game.party.members:
 		h.level = 18
 		h.highest_level = 18
-		h.skills.inspect = 40
+		h.skills.mythology = 40
 	check("the experienced inspect it from here", game._close(Vector2i(6, 0)) and not game._facts(elk).has("special"))
 	for k in range(4):
 		game._tell_being(elk)
@@ -614,7 +614,7 @@ func _knowing() -> void:
 	for k in range(heroes.size()):
 		game.party.members[k].level = heroes[k]
 		game.party.members[k].highest_level = heroes[k]
-		game.party.members[k].skills.inspect = 0
+		game.party.members[k].skills.mythology = 0
 	game._life.remove([elk])
 	var wolf: Life.Being = made.call("orc", 1, Vector2i(-4, 0))
 	move.position = root.get_final_transform() * Vector2(640 - 28 * 4, 400)

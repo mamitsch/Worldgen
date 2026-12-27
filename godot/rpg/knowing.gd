@@ -3,12 +3,12 @@ extends RefCounted
 ## What each hero has learnt about creatures. New in the Godot game.
 ##
 ## Two things grow, both by inspecting creatures and by defeating them: how well a hero knows a family, such as wolves and dogs, and how well it knows
-## the very kind, such as the ice wolf. The skill Inspect grows along with them. The tier of the skill is the ceiling of both: when a hero has learnt all
+## the very kind, such as the ice wolf. The skill Mythology grows along with them. The tier of the skill is the ceiling of both: when a hero has learnt all
 ## it can at its tier, the same creatures teach nothing more until the next tier is opened. Everybody can learn it, but most classes are slow. A bloodline
 ## Each hero knows only what it has learnt itself: who inspects sees by its own knowledge and is the only one to learn, a victory teaches all. A bloodline
 ## or a Dao that is related to a family makes for a head start and for quick learning. ``Lore`` tells what the knowledge reveals.
 
-const SKILL := "inspect"
+const SKILL := "mythology"                                  # to inspect is what one does, Mythology what one learns by it
 const QUICK := ["ranger", "alchemist", "bard", "bishop"]
 const SLOW := ["fighter", "valkyrie", "lord", "samurai"]
 const PACES := [1.0, 0.6, 0.35]                             # the quick, the others, the slow
@@ -24,9 +24,9 @@ const FOES := 4                                             # so many beaten one
 static var _family_of := {}
 
 
-## The skill as an entry like those of the Python game.
-static func skill_entry() -> Dictionary:
-	return {"key": SKILL, "name": "Inspect", "category": "academic", "attribute": "int", "use": "knowing creatures; grows by inspecting and defeating them", "by_use": true, "by_study": false}
+## Mythology grows by meeting creatures here, not by study as in the Python game.
+static func rewrite(skill: Dictionary) -> void:
+	skill.merge({"use": "knowing creatures; grows by inspecting and defeating them", "by_use": true, "by_study": false}, true)
 
 
 static func families() -> Array:
@@ -68,7 +68,7 @@ static func related(h: Hero, f: Dictionary) -> String:
 
 static func pace(h: Hero, f: Dictionary) -> float:
 	var p: float = PACES[0 if h.cls_key in QUICK else 2 if h.cls_key in SLOW else 1]
-	return p * {"blood": BLOOD_PACE, "dao": DAO_PACE}.get(related(h, f), 1.0) * (1 + h.skill("mythology") / 100.0)
+	return p * {"blood": BLOOD_PACE, "dao": DAO_PACE}.get(related(h, f), 1.0)
 
 
 static func of_family(h: Hero, f: Dictionary) -> float:
@@ -123,7 +123,7 @@ static func teach(h: Hero, key: String, kinds: Array, how: int, share: float = 1
 	if up <= 0:
 		return []
 	h.skills[SKILL] = h.skill(SKILL) + up
-	return ["%s improves in Inspect." % h.name] if h.skill(SKILL) < h.skill_ceiling(SKILL) else ["%s knows all that Inspect can teach at this tier. The next one can be opened on the page Growth." % h.name]
+	return ["%s improves in Mythology." % h.name] if h.skill(SKILL) < h.skill_ceiling(SKILL) else ["%s knows all that Mythology can teach at this tier. The next one can be opened on the page Growth." % h.name]
 
 
 ## Heroes of a journey saved before there was this skill have seen something of the world.

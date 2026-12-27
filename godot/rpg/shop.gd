@@ -137,12 +137,20 @@ func price(it: Dictionary, buyer: Hero, used: bool, party: Party) -> int:
 	return maxi(1, ceili(value * (1 if used else bundle(it)) * MARKUP[tier] * haggle(buyer) * terms[0] - 1e-9))
 
 
-## Gold it pays for some pieces; 0 if it does not want them.
-func offer(it: Dictionary, seller: Hero, pieces: int = 1) -> int:
+## Gold it pays for some pieces; 0 if it does not want them. What the party made itself fetches only the price of the materials, and goes first.
+func offer(it: Dictionary, seller: Hero, pieces: int = 1, party: Party = null) -> int:
 	var k := about()
 	if not _wanted(it) or (k.buys and kind_of(it) not in k.buys):
 		return 0
-	return int(minf(it.value * (k.buy_rate * (2.0 - haggle(seller)) * terms[1]), PURSE[tier]) * pieces)
+	var rate: float = k.buy_rate * (2.0 - haggle(seller)) * terms[1]
+	var each := minf(it.value * rate, PURSE[tier])
+	var own := party.made_worth(it.key).slice(0, pieces) if party else []
+	if own.is_empty():
+		return int(each * pieces)
+	var sum := 0.0
+	for w: float in own:
+		sum += minf(w * rate, each)
+	return maxi(1, int(sum + each * (pieces - own.size())))
 
 
 ## The shelf for a buyer: supplies and light first, then bags, then cheapest first within each kind.
@@ -163,12 +171,12 @@ func listing(buyer: Hero, party: Party) -> Array:
 
 
 ## What it would pay for each thing a hero carries and does not wear.
-func buying(seller: Hero) -> Array:
+func buying(seller: Hero, party: Party = null) -> Array:
 	var rows := []
 	for t: Array in Bags.carried(seller).values():
-		var each := offer(t[0], seller)
+		var each := offer(t[0], seller, 1, party)
 		if each > 0:
-			rows.append({"item": t[0], "held": t[1], "offer": each})
+			rows.append({"item": t[0], "held": t[1], "offer": each, "made": party != null and not party.made_worth(t[0].key).is_empty()})
 	return Records.ordered(rows, func(r: Dictionary) -> Array: return [r.item.kind, r.item.name])
 
 
@@ -222,7 +230,7 @@ func buy(party: Party, buyer: Hero, key: String, used: bool) -> Dictionary:
 
 
 ## A hero sells some pieces of a thing carried.
-func sell(seller: Hero, key: String, n: int = 1) -> Dictionary:
+func sell(seller: Hero, key: String, n: int = 1, party: Party = null) -> Dictionary:
 	var it := Rules.item(key)
 	if seller.count(key) < n:
 		return _no("%s does not carry %s." % [seller.name, pieces_text(it, n)])
@@ -230,11 +238,13 @@ func sell(seller: Hero, key: String, n: int = 1) -> Dictionary:
 		return _no("%s will not touch the cursed %s." % [name, it.name])
 	if it.kind == "bag" and not Bags.can_spare(seller, it):
 		return _no("%s needs the %s for what is in it." % [seller.name, it.name])
-	var sum := offer(it, seller, n)
+	var sum := offer(it, seller, n, party)
 	if sum <= 0:
 		return _no("%s does not deal in %s." % [name, it.name])
 	if sum > gold:
 		return _no("%s has only %d gold left. It takes in more every day." % [name, gold])
+	if party:
+		party.forget_made(key, n)
 	seller.take(key, n)
 	seller.gold += sum
 	gold -= sum

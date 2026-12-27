@@ -13,6 +13,7 @@ signal night(room: Dictionary, until_morning: bool)      # a room is paid for
 signal served                         # the party has used an inn, a shop, a temple or a master
 signal defend                         # it climbs the walls of a stronghold
 signal left_over(items: Array)         # a reward nobody had room for
+signal bench                          # the party goes to the workshops
 signal sheet(hero: int)              # the party wants to look at its gear
 
 const COMMON := ["inn", "temple", "board", "people", "guards", "keep"]      # no single hero deals here, nor in the halls of factions
@@ -206,6 +207,7 @@ func _input(event: InputEvent) -> void:
 			_go(all[posmod(all.find(service) + (-1 if event.shift_pressed else 1), all.size())])
 		KEY_S: _turn()
 		KEY_C: _gear()
+		KEY_J: _work_there()
 		KEY_ESCAPE, KEY_T: close()
 		KEY_UP, KEY_DOWN when _choices.is_empty():
 			_roll.scroll_vertical += 60 if event.keycode == KEY_DOWN else -60
@@ -223,6 +225,11 @@ func _pick(i: int) -> void:
 	_aside = false
 	_say("")
 	show_page()
+
+
+func _work_there() -> void:
+	close()
+	bench.emit()
 
 
 func _gear() -> void:
@@ -253,7 +260,7 @@ func show_page() -> void:
 	_roll.visible = not _side.visible or not Pages.slim
 	if Pages.slim or Pages.low:                              # one button for all houses
 		var one := InkTheme.button(_door(service) + "  ...", func() -> void:
-			scroll.menu(null, town.site.name, doors().map(func(s: String) -> Array: return [_door(s), _go.bind(s)])))
+			scroll.menu(null, town.site.name, doors().map(func(s: String) -> Array: return [_door(s), _go.bind(s)]) + [["Workshop", _work_there]]))
 		one.toggle_mode = true
 		one.button_pressed = not _aside
 		if Pages.slim and one.get_theme_font("font").get_string_size(one.text, HORIZONTAL_ALIGNMENT_LEFT, -1, one.get_theme_font_size("font_size")).x > 220:
@@ -266,6 +273,8 @@ func show_page() -> void:
 		b.toggle_mode = true
 		b.set_pressed_no_signal(s == service and not _aside)
 		_tabs.add_child(b)
+	if not (Pages.slim or Pages.low):
+		_tabs.add_child(InkTheme.button("Workshop", _work_there))
 	_show_left()
 	match service:
 		"inn": _show_inn()
@@ -587,7 +596,7 @@ func _show_selling(s: Shop) -> void:
 	var bags := party.members.any(func(h: Hero) -> bool: return h.alive() and Bags.carried(h).values().any(func(t: Array) -> bool: return t[0].kind == "trophy" and s.offer(t[0], h) > 0))
 	if bags:
 		_choice("All trophies of the party", "Hides, fangs and glands from everybody's pack, the dearest first, as long as the shop has gold.", "sell", func() -> void: _done(s.sell_trophies(party, quests.wanted() if quests else {})))
-	var rows := s.buying(_hero())
+	var rows := s.buying(_hero(), party)
 	if rows.is_empty():
 		_tell("%s carries nothing this shop wants. What is worn has to be taken off first." % _hero().name)
 	for group: Array in GROUPS:
@@ -599,11 +608,11 @@ func _show_selling(s: Shop) -> void:
 			var line := HBoxContainer.new()
 			line.add_theme_constant_override("separation", 6)
 			_rows.add_child(line)
-			var b := _choice(it.name + (" x%d" % r.held if r.held > 1 else ""), it.about, "%d gold" % r.offer, func() -> void: _done(s.sell(_hero(), it.key)), true, line)
+			var b := _choice(it.name + (" x%d" % r.held if r.held > 1 else ""), ("Your own work: only the materials are paid. " if r.made else "") + it.about, "%d gold" % r.offer, func() -> void: _done(s.sell(_hero(), it.key, 1, party)), true, line)
 			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			scroll.listen(b, func(_at: Vector2) -> void: _inspect(it, "The shop pays %d gold for one." % r.offer))
 			if r.held > 1:
-				var all := InkTheme.button("All", func() -> void: _done(s.sell(_hero(), it.key, r.held)))
+				var all := InkTheme.button("All", func() -> void: _done(s.sell(_hero(), it.key, r.held, party)))
 				line.add_child(all)
 
 

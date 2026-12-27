@@ -65,6 +65,7 @@ static func build(key: String) -> Dictionary:
 			out.rune.append(m)
 	var levels := [it.level, grade.level if up else 1, PLUS_LEVEL[p.e] if p.e > it.bonus else 1, RUNE_LEVEL[rank]]
 	out.level = mini(50, levels.max() + 2 * p.q)
+	out.magical = bool(out.bonus or out.mods or out.cursed)
 	out.value = _value(it, p, rank)
 	out.name = _name(it, p) + (" %s%s" % [rune.name, RANKS[rank]] if rune else "")
 	out.about = _about(out)
