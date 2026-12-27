@@ -2,7 +2,7 @@ extends Node
 ## A world is made, and the party walks it from town to town.
 ##
 ## Keyboard: arrows, WASD or the number pad walk (two keys at once go diagonally), M the world map, Z the danger zones on it,
-## + and - zoom, L look around, N a new world. By touch: hold a finger where the party should go, and use the buttons.
+## C or 1 to 6 the sheets of the heroes, + and - zoom, L look around, N a new world. By touch: hold a finger where the party should go, and use the buttons.
 
 const STEP_EVERY := 0.115            # seconds between steps while a key is held
 const FIRST_REPEAT := 0.17           # ... before the second one, so that a tap is one step
@@ -15,13 +15,13 @@ const KEYS := {KEY_UP: Vector2i(0, -1), KEY_DOWN: Vector2i(0, 1), KEY_LEFT: Vect
 	KEY_W: Vector2i(0, -1), KEY_S: Vector2i(0, 1), KEY_A: Vector2i(-1, 0), KEY_D: Vector2i(1, 0),
 	KEY_KP_8: Vector2i(0, -1), KEY_KP_2: Vector2i(0, 1), KEY_KP_4: Vector2i(-1, 0), KEY_KP_6: Vector2i(1, 0),
 	KEY_KP_7: Vector2i(-1, -1), KEY_KP_9: Vector2i(1, -1), KEY_KP_1: Vector2i(-1, 1), KEY_KP_3: Vector2i(1, 1)}
-const TEXT := Color8(30, 28, 36)
-const DIM := Color8(98, 95, 102)
+const TEXT := InkTheme.TEXT
 
 var world: World
 var land := LandView.new()
 var map := WorldView.new()
 var minutes := 8 * 60
+var party: Party
 var _held := {}                      # physical key -> true
 var _taps: Array[Vector2i] = []      # keys that went down: each is a step, however short it was
 var _finger: Variant = null          # where the ground is held
@@ -45,6 +45,8 @@ var _panel := PanelContainer.new()
 var _seed := LineEdit.new()
 var _buttons := HBoxContainer.new()
 var _side := 33
+var _heroes := PartyView.new()
+var _creation := CreationView.new()
 
 
 func _ready() -> void:
@@ -54,7 +56,7 @@ func _ready() -> void:
 	hud.layer = 5
 	add_child(hud)
 	map.visible = false
-	map.theme = _theme()
+	map.theme = InkTheme.make()
 	map.picked.connect(_picked)
 	hud.add_child(map)
 	_build_hud(hud)
@@ -78,44 +80,18 @@ func _ready() -> void:
 		await _make(7, _side, {})
 
 
-func _theme() -> Theme:
-	var t := Theme.new()
-	t.default_font_size = 18
-	for kind: String in ["Label", "Button", "LineEdit"]:
-		t.set_color("font_color", kind, TEXT)
-	for state: String in ["font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
-		t.set_color(state, "Button", TEXT)
-	for look: Array in [["normal", Color(1, 1, 1, 0.92)], ["hover", Color8(240, 242, 243)], ["pressed", Color8(224, 230, 236)], ["focus", Color(1, 1, 1, 0)]]:
-		t.set_stylebox(look[0], "Button", _box(look[1]))
-	t.set_stylebox("normal", "LineEdit", _box(Color8(246, 245, 243)))
-	t.set_stylebox("focus", "LineEdit", _box(Color(1, 1, 1, 0)))
-	t.set_color("caret_color", "LineEdit", TEXT)
-	t.set_stylebox("panel", "PanelContainer", _box(Color.WHITE, 22))
-	return t
-
-
-func _box(colour: Color, room: int = 12) -> StyleBoxFlat:
-	var b := StyleBoxFlat.new()
-	b.bg_color = colour
-	b.border_color = InkMesh.SUMI
-	b.set_border_width_all(2)
-	b.set_corner_radius_all(3)
-	b.set_content_margin_all(room)
-	return b
-
-
 func _build_hud(hud: CanvasLayer) -> void:
 	var frame := MarginContainer.new()
 	frame.set_anchors_preset(Control.PRESET_FULL_RECT)
 	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	frame.theme = _theme()
+	frame.theme = InkTheme.make()
 	for side: String in ["left", "right", "top", "bottom"]:
 		frame.add_theme_constant_override("margin_" + side, 22)
 	hud.add_child(frame)
 	_place.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	_words.size_flags_vertical = Control.SIZE_SHRINK_END
 	_words.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	_words.custom_minimum_size.x = 740
+	_words.custom_minimum_size.x = 610
 	_words.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	for l: Label in [_place, _words]:                       # readable on any ground: letters with a rim of paper
 		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -126,13 +102,18 @@ func _build_hud(hud: CanvasLayer) -> void:
 	_buttons.size_flags_vertical = Control.SIZE_SHRINK_END
 	_buttons.add_theme_constant_override("separation", 10)
 	frame.add_child(_buttons)
-	for b: Array in [["Look", _look], ["Map", _toggle_map], ["Danger", _toggle_danger], ["-", _zoom.bind(-1)], ["+", _zoom.bind(1)], ["New world", _ask]]:
+	for b: Array in [["Look", _look], ["Map", _toggle_map], ["Danger", _toggle_danger], ["Heroes", func() -> void: _open_sheet(_heroes.at)], ["-", _zoom.bind(-1)], ["+", _zoom.bind(1)], ["New world", _ask]]:
 		var button := Button.new()
 		button.text = b[0]
 		button.custom_minimum_size = Vector2(54, 50)
 		button.focus_mode = Control.FOCUS_NONE
 		button.pressed.connect(b[1])
 		_buttons.add_child(button)
+
+	_heroes.visible = false
+	_heroes.opened.connect(_still)
+	_heroes.changed.connect(_heroes_changed)
+	hud.add_child(_heroes)
 
 	_curtain.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_curtain.color = Color.WHITE
@@ -143,8 +124,9 @@ func _build_hud(hud: CanvasLayer) -> void:
 	_curtain_text.add_theme_color_override("font_color", TEXT)
 	_curtain.add_child(_curtain_text)
 	hud.add_child(_curtain)
+	hud.add_child(_creation)
 
-	_panel.theme = _theme()
+	_panel.theme = InkTheme.make()
 	_panel.visible = false
 	var middle := CenterContainer.new()
 	middle.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -195,6 +177,8 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 	_curtain.visible = true
 	_curtain.modulate.a = 1.0
 	map.visible = false
+	_heroes.close()
+	_heroes.visible = false
 	var made := World.new(seed_value, side)
 	for stage: Array in World.STAGES:                       # a frame between the stages, so that the words change
 		_curtain_text.text = stage[0] + " ..."
@@ -209,6 +193,14 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 		await _choose_start()
 	elif _start.x < 0 or _start.x >= world.w or _start.y < 0 or _start.y >= world.h:
 		_start = world.start_tile()
+	if saved.has("party"):
+		party = Party.from_list(saved.party)
+	elif saved.has("x"):                                    # a journey from before there were heroes
+		party = Party.ready_made(seed_value)
+	else:
+		party = await _creation.form()
+	_heroes.show_party(party)
+	land.figure = Pictures.hero(party.leader().look())
 	var at := Vector2i(int(saved.get("x", -1)), int(saved.get("y", -1)))
 	minutes = int(saved.get("minutes", 8 * 60))
 	_log.clear()
@@ -230,6 +222,7 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 	_arrive()
 	_say("The party stands in %s. Walk with the arrow keys, or hold a finger on the ground." % _in_words(_name(_tile())))
 	_busy = false
+	_heroes.visible = true
 	_save()
 	var tween := create_tween()
 	tween.tween_property(_curtain, "modulate:a", 0.0, 0.8)
@@ -290,9 +283,37 @@ func _bring_to_life() -> void:
 	_life = Life.new(world, _fauna, land.ground_of)
 	_life.time = minutes
 	_life.party_there = true
+	_measure()
 	_lived = 0
 	_tier = 0
 	land.show_life(_life)
+
+
+## What the creatures make of the party: its level and its pace.
+func _measure() -> void:
+	_life.party_level = party.level()
+	_life.party_speed = party.speed()
+
+
+func _heroes_changed() -> void:
+	land.figure = Pictures.hero(party.leader().look())
+	_measure()
+	_save()
+
+
+func _open_sheet(i: int) -> void:
+	if _busy or party == null:
+		return
+	if map.visible:
+		_toggle_map()
+	_heroes.open(i)
+
+
+## A sheet lies over the land: nobody walks on.
+func _still() -> void:
+	_held.clear()
+	_taps.clear()
+	_finger = null
 
 
 ## The cells around the party live, one more a frame; those far away wait.
@@ -405,7 +426,7 @@ func _save() -> void:
 	var file := FileAccess.open(SAVE, FileAccess.WRITE)
 	if file:
 		file.store_string(JSON.stringify({"seed": world.seed_value, "side": world.w, "x": posmod(land.party.x, world.voxels()), "y": land.party.y,
-			"start_x": _start.x, "start_y": _start.y, "minutes": minutes, "zoom": land.zoom}))
+			"start_x": _start.x, "start_y": _start.y, "minutes": minutes, "zoom": land.zoom, "party": party.to_list()}))
 
 
 func _load() -> Dictionary:
@@ -442,7 +463,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		elif char(event.unicode) in ["+", "=", "-"]:
 			_zoom(-1 if char(event.unicode) == "-" else 1)
 		return
-	if _busy or _panel.visible:
+	if _busy or _panel.visible or _heroes.is_open():
 		if event.keycode == KEY_ESCAPE:
 			_panel.visible = false
 		return
@@ -465,6 +486,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_look()
 	elif event.keycode == KEY_Z:
 		_toggle_danger()
+	elif event.keycode == KEY_C:
+		_open_sheet(_heroes.at)
+	elif event.keycode >= KEY_1 and event.keycode <= KEY_6 and event.keycode - KEY_1 < party.members.size():
+		_open_sheet(event.keycode - KEY_1)
 	elif event.keycode == KEY_N:
 		_ask()
 
@@ -499,7 +524,7 @@ func _way() -> Vector2i:
 
 
 func _process(delta: float) -> void:
-	if _busy or _panel.visible:
+	if _busy or _panel.visible or _heroes.is_open():
 		return
 	if not map.visible:
 		_live()
@@ -679,6 +704,7 @@ func _toggle_map() -> void:
 		return
 	map.visible = not map.visible
 	land.visible = not map.visible
+	_heroes.visible = land.visible
 	_finger = null
 	if map.visible:
 		map.look_at_party(Vector2(posmod(land.party.x, world.voxels()), land.party.y) / World.TILE)

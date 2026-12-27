@@ -50,10 +50,23 @@ func calm() -> void:
 	await create_timer(1.0).timeout
 
 
+## The screen on which a party is formed, once it is there.
+func forming() -> void:
+	while not game._creation.visible:
+		await process_frame
+	await create_timer(0.3).timeout
+
+
 func _play() -> void:
 	game = load("res://main.tscn").instantiate()
 	root.add_child(game)
+	await forming()
+	await picture("form")
+	await press(KEY_ENTER)
+	await picture("ready_made")
+	await press(KEY_ENTER)
 	await calm()
+	check("a ready-made party sets out with two keys", game.party.members.size() == 6 and not game._creation.visible)
 	await picture("land")
 	var at: Vector2i = game.land.party
 	await press(KEY_RIGHT)
@@ -81,6 +94,7 @@ func _play() -> void:
 	check("M closes it", not game.map.visible)
 	await press(KEY_L)
 	check("L looks around", "The ground is" in game._log[-1] or "people live here" in game._log[-1] or "Nearby" in game._log[-1])
+	await _sheets()
 	await _creatures()
 	await press(KEY_PLUS)
 	await picture("close")
@@ -90,12 +104,14 @@ func _play() -> void:
 	await picture("wide")
 	at = game.land.party
 	game._save()
+	var heroes := JSON.stringify(game.party.to_list())
 	game.queue_free()
 	await process_frame
 	game = load("res://main.tscn").instantiate()
 	root.add_child(game)
 	await calm()
 	check("the journey goes on where it ended", game.land.party == at)
+	check("with the same heroes", JSON.stringify(game.party.to_list()) == heroes)
 	var i := 0
 	for tile: Vector2i in _places():
 		var site: Records.Site = game.world.layout.site_in(tile.y * game.world.w + tile.x)
@@ -121,6 +137,7 @@ func _play() -> void:
 	await press(KEY_RIGHT)
 	await press(KEY_RIGHT)
 	await press(KEY_ENTER)
+	await _own_party()
 	await calm()
 	check("the journey begins at the chosen star", game._tile() == game.world.starts[2].y * 65 + game.world.starts[2].x)
 	await _walls()
@@ -205,3 +222,47 @@ func _creatures() -> void:
 				if kind == "hostile":
 					check("a hostile one comes", "comes at the party" in game._log[-1])
 				break
+
+
+## The sheets of the heroes: from one to the next, page by page, gear off and on again.
+func _sheets() -> void:
+	var at: Vector2i = game.land.party
+	await press(KEY_C)
+	check("C opens a sheet", game._heroes.is_open())
+	await picture("gear")
+	var h: Hero = game.party.members[0]
+	var held: Dictionary = h.equipment.weapon
+	await press(KEY_ENTER)
+	check("Enter takes the weapon off", h.equipment.weapon == null and h.inventory.has(held))
+	h.equip(held)
+	for name: String in ["skills", "spells", "body"]:
+		await press(KEY_TAB)
+		if name == "spells":
+			await press(KEY_5)
+		await picture(name)
+	check("5 is the fifth hero", game._heroes.at == 4)
+	await press(KEY_RIGHT)
+	check("right is the next one", game._heroes.at == 5)
+	game._heroes._move(-1)
+	check("one place forward", game._heroes.at == 4 and game.party.members[4].name == "Aldous")
+	await press(KEY_ESCAPE)
+	check("Escape closes it, and nobody walked", not game._heroes.is_open() and game.land.party == at)
+
+
+## A party of two, made by hand.
+func _own_party() -> void:
+	await forming()
+	var c: CreationView = game._creation
+	c._choose("race", "half_yao")
+	c._choose("blood", "fox")
+	while not c.eligible("samurai"):
+		c.reroll()
+	c._choose("cls", "samurai")
+	c._name.text = "Mei"
+	await picture("own")
+	c.join_party()
+	c._choose("race", "elf")
+	c.join_party()
+	await picture("two")
+	check("two heroes of my own", c.party.members.size() == 2 and c.party.members[0].cls_key == "samurai" and c.party.members[0].people_name() == "Fox Half-Yao")
+	c._set_out()

@@ -1,0 +1,5564 @@
+{
+ "rules": {
+  "attribute_cap": 18,
+  "skill_cap": 100,
+  "max_level": 50,
+  "party_size": 6,
+  "front_row": 3,
+  "monster_row": 1,
+  "spell_level_thresholds": [
+   0,
+   18,
+   36,
+   54,
+   72,
+   90,
+   98
+  ],
+  "max_power": 7,
+  "base_to_hit": 45,
+  "to_hit_per_miss_point": 0.7,
+  "to_hit_per_level": 2.5,
+  "to_hit_level_cap": 20,
+  "to_hit_per_ac": 1.5,
+  "penetrate_per_ac": 1.5,
+  "penetrate_min": 35,
+  "armour_full": 50,
+  "sex_modifiers": false,
+  "to_hit_min": 5,
+  "to_hit_max": 97,
+  "helpless_damage": 2,
+  "backstab_damage": 2,
+  "vanish_penalty": 30,
+  "notice_base": 20,
+  "notice_boss": 20,
+  "notice_per_level": 3,
+  "max_attacks": 2,
+  "max_secondary": 2,
+  "max_swings": 3,
+  "starting_hp_bonus": 6,
+  "swing_stamina": 1,
+  "cast_stamina": 2,
+  "xp_double_until": 11,
+  "xp_gap_free": 2,
+  "xp_gap_halves": 2.0,
+  "xp_daring": 0.1,
+  "xp_daring_max": 5,
+  "valkyrie_female_only": false,
+  "poison_tick": "1d3",
+  "wake_chance": 25,
+  "flee_let_go": 90,
+  "flee_followed": 50,
+  "flee_hunted": 30,
+  "follow_fit": 0.5,
+  "follow_low": 0.6,
+  "territory_fit": 0.4,
+  "timid_flight": [
+   20,
+   60
+  ],
+  "flee_speed": 4,
+  "flee_level": 3,
+  "flee_outnumbered": 2,
+  "flee_again": 10,
+  "flee_rearguard": 8,
+  "skill_gain_divisor": 6,
+  "study_per_point": 3,
+  "worthy_levels": 2,
+  "lessons_spell": 2,
+  "family_price": 0.5,
+  "family_lag": 2,
+  "lessons_exploring": 2,
+  "wound_damage": 3,
+  "wound_share": 0.2,
+  "wound_turns": 2
+ },
+ "human": {
+  "str": 9,
+  "int": 8,
+  "pie": 8,
+  "vit": 9,
+  "dex": 9,
+  "spd": 8,
+  "per": 8
+ },
+ "peoples": [
+  {
+   "key": "human",
+   "attributes": {},
+   "blood": "",
+   "half": false,
+   "weight": 0,
+   "start": 1,
+   "lesson": 1,
+   "name": "human"
+  },
+  {
+   "key": "dwarf",
+   "attributes": {
+    "str": 2,
+    "vit": 2,
+    "dex": -2,
+    "spd": -2
+   },
+   "blood": "stone",
+   "half": false,
+   "weight": 0,
+   "start": 1,
+   "lesson": 0,
+   "name": "dwarf"
+  },
+  {
+   "key": "elf",
+   "attributes": {
+    "int": 2,
+    "pie": 2,
+    "str": -2,
+    "vit": -2
+   },
+   "blood": "forest",
+   "half": false,
+   "weight": 0,
+   "start": 1,
+   "lesson": 0,
+   "name": "elf"
+  },
+  {
+   "key": "yao",
+   "attributes": {},
+   "blood": "any",
+   "half": false,
+   "weight": 3,
+   "start": 1,
+   "lesson": 0,
+   "name": "yao"
+  },
+  {
+   "key": "half_dwarf",
+   "attributes": {
+    "str": 1,
+    "vit": 1,
+    "dex": -1,
+    "spd": -1
+   },
+   "blood": "stone",
+   "half": true,
+   "weight": 0,
+   "start": 0,
+   "lesson": 1,
+   "name": "half-dwarf"
+  },
+  {
+   "key": "half_elf",
+   "attributes": {
+    "int": 1,
+    "pie": 1,
+    "str": -1,
+    "vit": -1
+   },
+   "blood": "forest",
+   "half": true,
+   "weight": 0,
+   "start": 0,
+   "lesson": 1,
+   "name": "half-elf"
+  },
+  {
+   "key": "half_yao",
+   "attributes": {},
+   "blood": "any",
+   "half": true,
+   "weight": 1,
+   "start": 0,
+   "lesson": 1,
+   "name": "half-yao"
+  }
+ ],
+ "bloods": [
+  {
+   "key": "dragon",
+   "name": "Dragon",
+   "elements": [
+    "lightning"
+   ],
+   "gift": "breath",
+   "texts": [
+    "breathes lightning on a whole group",
+    "breathes lightning that also slows",
+    "the first breath of a fight calls the dragon shape: a quarter more damage, blows 15 % weaker"
+   ],
+   "up": [
+    "str",
+    "vit"
+   ],
+   "down": [
+    "dex",
+    "pie"
+   ],
+   "sight": "day",
+   "mods": [
+    {
+     "resist_air": 10,
+     "resist_earth": -10
+    },
+    {
+     "resist_air": 20,
+     "resist_earth": -10
+    },
+    {
+     "resist_air": 30,
+     "resist_earth": -10
+    }
+   ],
+   "asleep": {
+    "resist_air": 5,
+    "resist_earth": -5
+   },
+   "opposed": [
+    "earth"
+   ],
+   "line": true
+  },
+  {
+   "key": "phoenix",
+   "name": "Phoenix",
+   "elements": [
+    "fire"
+   ],
+   "gift": "rebirth",
+   "texts": [
+    "once a fight survives a deadly blow with a tenth of the hit points",
+    "once a fight survives a deadly blow with a third of the hit points",
+    "once a fight survives a deadly blow with two thirds of the hit points"
+   ],
+   "up": [
+    "pie",
+    "per"
+   ],
+   "down": [
+    "str",
+    "dex"
+   ],
+   "sight": "day",
+   "mods": [
+    {
+     "resist_fire": 10,
+     "resist_water": -10
+    },
+    {
+     "resist_fire": 20,
+     "resist_water": -10
+    },
+    {
+     "resist_fire": 30,
+     "resist_water": -10
+    }
+   ],
+   "asleep": {
+    "resist_fire": 5,
+    "resist_water": -5
+   },
+   "opposed": [
+    "water"
+   ],
+   "line": true
+  },
+  {
+   "key": "tiger",
+   "name": "Tiger",
+   "elements": [
+    "metal"
+   ],
+   "gift": "claws",
+   "texts": [
+    "claws, and one blow in a hundred kills",
+    "sharper claws, one blow in fifty kills",
+    "claws like blades, three blows in a hundred kill"
+   ],
+   "up": [
+    "str",
+    "spd"
+   ],
+   "down": [
+    "int",
+    "per"
+   ],
+   "sight": "night",
+   "mods": [
+    {
+     "resist_earth": 10,
+     "resist_air": -10
+    },
+    {
+     "resist_earth": 20,
+     "resist_air": -10
+    },
+    {
+     "resist_earth": 30,
+     "resist_air": -10
+    }
+   ],
+   "asleep": {
+    "resist_earth": 5,
+    "resist_air": -5
+   },
+   "opposed": [
+    "wind"
+   ],
+   "line": true
+  },
+  {
+   "key": "tortoise",
+   "name": "Tortoise",
+   "elements": [
+    "water"
+   ],
+   "gift": "shell",
+   "texts": [
+    "every blow is 15 % weaker",
+    "every blow is 22 % weaker",
+    "every blow is 30 % weaker"
+   ],
+   "up": [
+    "vit",
+    "pie"
+   ],
+   "down": [
+    "spd",
+    "dex"
+   ],
+   "sight": "dark",
+   "mods": [
+    {
+     "physical": 15,
+     "resist_water": 10,
+     "resist_fire": -10
+    },
+    {
+     "physical": 22,
+     "resist_water": 20,
+     "resist_fire": -10
+    },
+    {
+     "physical": 30,
+     "resist_water": 30,
+     "resist_fire": -10
+    }
+   ],
+   "asleep": {
+    "resist_water": 5,
+    "resist_fire": -5
+   },
+   "opposed": [
+    "fire"
+   ],
+   "line": true
+  },
+  {
+   "key": "qilin",
+   "name": "Qilin",
+   "elements": [
+    "earth"
+   ],
+   "gift": "grace",
+   "texts": [
+    "heals 15 % better, and the worst wounded companion recovers a little every round",
+    "heals 25 % better, and the worst wounded companion recovers every round",
+    "heals 40 % better, and the worst wounded companion recovers fast"
+   ],
+   "up": [
+    "vit",
+    "per"
+   ],
+   "down": [
+    "str",
+    "spd"
+   ],
+   "sight": "day",
+   "mods": [
+    {
+     "resist_earth": 10,
+     "resist_air": -10
+    },
+    {
+     "resist_earth": 20,
+     "resist_air": -10
+    },
+    {
+     "resist_earth": 30,
+     "resist_air": -10
+    }
+   ],
+   "asleep": {
+    "resist_earth": 5,
+    "resist_air": -5
+   },
+   "opposed": [
+    "lightning"
+   ],
+   "line": true
+  },
+  {
+   "key": "peng",
+   "name": "Peng",
+   "elements": [
+    "wind"
+   ],
+   "gift": "wings",
+   "texts": [
+    "flies: harder to hit, but no mail or plate",
+    "flies faster: much harder to hit",
+    "flies like the storm: hardly to be hit"
+   ],
+   "up": [
+    "spd",
+    "dex"
+   ],
+   "down": [
+    "vit",
+    "pie"
+   ],
+   "sight": "day",
+   "mods": [
+    {
+     "resist_air": 10,
+     "resist_earth": -10
+    },
+    {
+     "ac": 2,
+     "resist_air": 20,
+     "resist_earth": -10
+    },
+    {
+     "ac": 4,
+     "resist_air": 30,
+     "resist_earth": -10
+    }
+   ],
+   "asleep": {
+    "resist_air": 5,
+    "resist_earth": -5
+   },
+   "opposed": [
+    "metal"
+   ],
+   "line": true
+  },
+  {
+   "key": "fox",
+   "name": "Fox",
+   "elements": [
+    "shadow"
+   ],
+   "gift": "mirage",
+   "texts": [
+    "one blow in ten strikes an image",
+    "three blows in twenty strike an image",
+    "one blow in five strikes an image"
+   ],
+   "up": [
+    "int",
+    "per"
+   ],
+   "down": [
+    "str",
+    "vit"
+   ],
+   "sight": "night",
+   "mods": [
+    {
+     "resist_mental": 10,
+     "resist_divine": -10
+    },
+    {
+     "resist_mental": 20,
+     "resist_divine": -10
+    },
+    {
+     "resist_mental": 30,
+     "resist_divine": -10
+    }
+   ],
+   "asleep": {
+    "resist_mental": 5,
+    "resist_divine": -5
+   },
+   "opposed": [
+    "light"
+   ],
+   "line": true
+  },
+  {
+   "key": "crow",
+   "name": "Golden Crow",
+   "elements": [
+    "light"
+   ],
+   "gift": "sunlight",
+   "texts": [
+    "its light may blind a foe each round and burns the undead",
+    "its light often blinds a foe and burns the undead",
+    "its light blinds a foe every other round and sears the undead"
+   ],
+   "up": [
+    "int",
+    "pie"
+   ],
+   "down": [
+    "vit",
+    "per"
+   ],
+   "sight": "day",
+   "mods": [
+    {
+     "resist_divine": 10,
+     "resist_mental": -10
+    },
+    {
+     "resist_divine": 20,
+     "resist_mental": -10
+    },
+    {
+     "resist_divine": 30,
+     "resist_mental": -10
+    }
+   ],
+   "asleep": {
+    "resist_divine": 5,
+    "resist_mental": -5
+   },
+   "opposed": [
+    "shadow"
+   ],
+   "line": true
+  },
+  {
+   "key": "wolf",
+   "name": "Wolf",
+   "elements": [
+    "wind"
+   ],
+   "gift": "pack",
+   "texts": [
+    "hits 5 % more often and a tenth harder where a companion has struck",
+    "hits 8 % more often and a quarter harder where a companion has struck",
+    "hits 12 % more often and two fifths harder where a companion has struck"
+   ],
+   "up": [
+    "dex",
+    "vit"
+   ],
+   "down": [
+    "int",
+    "pie"
+   ],
+   "sight": "night",
+   "mods": [
+    {
+     "resist_air": 10,
+     "resist_earth": -10
+    },
+    {
+     "resist_air": 20,
+     "resist_earth": -10
+    },
+    {
+     "resist_air": 30,
+     "resist_earth": -10
+    }
+   ],
+   "asleep": {
+    "resist_air": 5,
+    "resist_earth": -5
+   },
+   "opposed": [
+    "metal"
+   ],
+   "line": true
+  },
+  {
+   "key": "serpent",
+   "name": "Serpent",
+   "elements": [
+    "water"
+   ],
+   "gift": "fangs",
+   "texts": [
+    "three hits in ten poison",
+    "four hits in ten poison",
+    "every other hit poisons"
+   ],
+   "up": [
+    "int",
+    "dex"
+   ],
+   "down": [
+    "per",
+    "spd"
+   ],
+   "sight": "dark",
+   "mods": [
+    {
+     "poison": 100,
+     "resist_water": 10,
+     "resist_fire": -10
+    },
+    {
+     "poison": 100,
+     "resist_water": 20,
+     "resist_fire": -10
+    },
+    {
+     "poison": 100,
+     "resist_water": 30,
+     "resist_fire": -10
+    }
+   ],
+   "asleep": {
+    "resist_water": 5,
+    "resist_fire": -5
+   },
+   "opposed": [
+    "fire"
+   ],
+   "line": true
+  },
+  {
+   "key": "ape",
+   "name": "Ape",
+   "elements": [
+    "earth"
+   ],
+   "gift": "fury",
+   "texts": [
+    "one attack in ten is followed by another",
+    "one attack in five is followed by another",
+    "three attacks in ten are followed by another"
+   ],
+   "up": [
+    "str",
+    "dex"
+   ],
+   "down": [
+    "pie",
+    "per"
+   ],
+   "sight": "day",
+   "mods": [
+    {
+     "resist_earth": 10,
+     "resist_air": -10
+    },
+    {
+     "resist_earth": 20,
+     "resist_air": -10
+    },
+    {
+     "resist_earth": 30,
+     "resist_air": -10
+    }
+   ],
+   "asleep": {
+    "resist_earth": 5,
+    "resist_air": -5
+   },
+   "opposed": [
+    "lightning"
+   ],
+   "line": true
+  },
+  {
+   "key": "crane",
+   "name": "Crane",
+   "elements": [
+    "light"
+   ],
+   "gift": "breathing",
+   "texts": [
+    "mana returns in a fight and spells strike a tenth harder",
+    "mana returns faster and spells strike a fifth harder",
+    "mana returns fast and spells strike a third harder"
+   ],
+   "up": [
+    "spd",
+    "pie"
+   ],
+   "down": [
+    "str",
+    "vit"
+   ],
+   "sight": "day",
+   "mods": [
+    {
+     "resist_divine": 10,
+     "resist_mental": -10
+    },
+    {
+     "resist_divine": 20,
+     "resist_mental": -10
+    },
+    {
+     "resist_divine": 30,
+     "resist_mental": -10
+    }
+   ],
+   "asleep": {
+    "resist_divine": 5,
+    "resist_mental": -5
+   },
+   "opposed": [
+    "shadow"
+   ],
+   "line": true
+  },
+  {
+   "key": "stone",
+   "name": "Stone",
+   "elements": [
+    "metal",
+    "earth"
+   ],
+   "gift": "stone",
+   "texts": [
+    "badly hurt, once a fight: two rounds of stone, half harm",
+    "stone for three rounds",
+    "stone for four rounds"
+   ],
+   "up": [],
+   "down": [],
+   "sight": "dark",
+   "mods": [
+    {
+     "physical": 10,
+     "poison": 50
+    },
+    {
+     "physical": 14,
+     "poison": 75
+    },
+    {
+     "physical": 18,
+     "poison": 100
+    }
+   ],
+   "asleep": {
+    "physical": 5,
+    "poison": 25
+   },
+   "opposed": [
+    "wind",
+    "lightning"
+   ],
+   "line": false
+  },
+  {
+   "key": "forest",
+   "name": "Forest",
+   "elements": [
+    "wind",
+    "water"
+   ],
+   "gift": "sap",
+   "texts": [
+    "wounds close a little every round",
+    "wounds close every round",
+    "wounds close fast"
+   ],
+   "up": [],
+   "down": [],
+   "sight": "night",
+   "mods": [
+    {
+     "resist_all": 15
+    },
+    {
+     "resist_all": 20
+    },
+    {
+     "resist_all": 25
+    }
+   ],
+   "asleep": {
+    "resist_all": 8
+   },
+   "opposed": [
+    "metal",
+    "fire"
+   ],
+   "line": false
+  }
+ ],
+ "techniques": [
+  {
+   "key": "iron_skin",
+   "name": "Iron Skin",
+   "mods": [
+    {
+     "physical": 5
+    },
+    {
+     "physical": 10
+    },
+    {
+     "physical": 15
+    }
+   ],
+   "texts": [
+    "every blow 5 % weaker",
+    "every blow 10 % weaker",
+    "every blow 15 % weaker"
+   ]
+  },
+  {
+   "key": "jade_bones",
+   "name": "Jade Bones",
+   "mods": [
+    {
+     "hp": 5
+    },
+    {
+     "hp": 10
+    },
+    {
+     "hp": 15
+    }
+   ],
+   "texts": [
+    "hit points +5 %",
+    "hit points +10 %",
+    "hit points +15 %"
+   ]
+  },
+  {
+   "key": "clean_marrow",
+   "name": "Clean Marrow",
+   "mods": [
+    {
+     "poison": 25
+    },
+    {
+     "poison": 50
+    },
+    {
+     "poison": 75,
+     "health": 1
+    }
+   ],
+   "texts": [
+    "poison ends 25 % sooner",
+    "poison ends 50 % sooner",
+    "poison ends 75 % sooner"
+   ]
+  },
+  {
+   "key": "open_meridians",
+   "name": "Open Meridians",
+   "mods": [
+    {
+     "mana": 10
+    },
+    {
+     "mana": 20
+    },
+    {
+     "mana": 30
+    }
+   ],
+   "texts": [
+    "mana +10 %",
+    "mana +20 %",
+    "mana +30 %"
+   ]
+  },
+  {
+   "key": "thunder_tempering",
+   "name": "Thunder Tempering",
+   "mods": [
+    {
+     "initiative": 3
+    },
+    {
+     "initiative": 6
+    },
+    {
+     "initiative": 10
+    }
+   ],
+   "texts": [
+    "acts a little earlier",
+    "acts earlier",
+    "acts much earlier"
+   ]
+  },
+  {
+   "key": "still_heart",
+   "name": "Still Heart",
+   "mods": [
+    {
+     "resist_mental": 10
+    },
+    {
+     "resist_mental": 20
+    },
+    {
+     "resist_mental": 30
+    }
+   ],
+   "texts": [
+    "mental resistance +10 %",
+    "mental resistance +20 %",
+    "mental resistance +30 %"
+   ]
+  }
+ ],
+ "default_technique": {
+  "mage": "open_meridians",
+  "priest": "open_meridians",
+  "alchemist": "open_meridians",
+  "psionic": "open_meridians",
+  "bishop": "open_meridians",
+  "fighter": "iron_skin",
+  "valkyrie": "iron_skin",
+  "lord": "iron_skin",
+  "samurai": "iron_skin",
+  "monk": "iron_skin"
+ },
+ "essences": [
+  "bright_dust",
+  "astral_essence",
+  "runic_essence",
+  "eternal_essence",
+  "primal_essence"
+ ],
+ "steps": [
+  [
+   1,
+   0
+  ],
+  [
+   20,
+   20
+  ],
+  [
+   40,
+   30
+  ]
+ ],
+ "classes": [
+  {
+   "key": "fighter",
+   "name": "Warrior",
+   "requirements": {
+    "str": 12
+   },
+   "hp_start": "1d5+5",
+   "hp_level": "1d5+5",
+   "miss_die": "1d4+1",
+   "xp_base": 1000,
+   "xp_step": 256000,
+   "attack_rate": 4,
+   "fighting": 1.0,
+   "spellbooks": [],
+   "spell_start": 1,
+   "skills": [
+    "wand_dagger",
+    "sword",
+    "axe",
+    "mace_flail",
+    "pole_staff",
+    "throwing",
+    "sling",
+    "bow",
+    "shield",
+    "hands_feet"
+   ],
+   "primary": [
+    "str",
+    "vit",
+    "sword",
+    "shield"
+   ],
+   "abilities": [
+    "berserk"
+   ],
+   "sex": null,
+   "learns": [
+    "wand_dagger",
+    "sword",
+    "axe",
+    "mace_flail",
+    "pole_staff",
+    "throwing",
+    "sling",
+    "bow",
+    "shield",
+    "hands_feet",
+    "scouting",
+    "swimming",
+    "climbing",
+    "artifacts",
+    "mythology",
+    "mapping",
+    "scribe",
+    "diplomacy",
+    "firearms",
+    "reflexion",
+    "snake_speed",
+    "eagle_eye",
+    "power_strike",
+    "mind_control",
+    "mining",
+    "herbalism",
+    "smithing",
+    "leatherworking",
+    "brewing",
+    "enchanting"
+   ]
+  },
+  {
+   "key": "mage",
+   "name": "Talisman Master",
+   "requirements": {
+    "int": 12
+   },
+   "hp_start": "1d3+1",
+   "hp_level": "1d3+1",
+   "miss_die": "1d3",
+   "xp_base": 1250,
+   "xp_step": 375000,
+   "attack_rate": 10,
+   "fighting": 0.4,
+   "spellbooks": [
+    "thaumaturgy"
+   ],
+   "spell_start": 1,
+   "skills": [
+    "wand_dagger",
+    "pole_staff",
+    "throwing",
+    "sling",
+    "oratory",
+    "fire_magic",
+    "water_magic",
+    "air_magic",
+    "earth_magic",
+    "mental_magic",
+    "divine_magic"
+   ],
+   "primary": [
+    "int",
+    "spd",
+    "fire_magic",
+    "oratory"
+   ],
+   "abilities": [],
+   "sex": null,
+   "learns": [
+    "wand_dagger",
+    "pole_staff",
+    "throwing",
+    "sling",
+    "scouting",
+    "oratory",
+    "swimming",
+    "climbing",
+    "artifacts",
+    "mythology",
+    "mapping",
+    "scribe",
+    "diplomacy",
+    "fire_magic",
+    "water_magic",
+    "air_magic",
+    "earth_magic",
+    "mental_magic",
+    "divine_magic",
+    "firearms",
+    "reflexion",
+    "snake_speed",
+    "eagle_eye",
+    "power_strike",
+    "mind_control",
+    "mining",
+    "herbalism",
+    "smithing",
+    "leatherworking",
+    "brewing",
+    "enchanting"
+   ]
+  },
+  {
+   "key": "priest",
+   "name": "Daoist Priest",
+   "requirements": {
+    "pie": 12,
+    "per": 8
+   },
+   "hp_start": "1d4+3",
+   "hp_level": "1d4+3",
+   "miss_die": "1d4",
+   "xp_base": 1250,
+   "xp_step": 375000,
+   "attack_rate": 8,
+   "fighting": 0.6,
+   "spellbooks": [
+    "theology"
+   ],
+   "spell_start": 1,
+   "skills": [
+    "mace_flail",
+    "pole_staff",
+    "sling",
+    "shield",
+    "oratory",
+    "fire_magic",
+    "water_magic",
+    "air_magic",
+    "earth_magic",
+    "mental_magic",
+    "divine_magic"
+   ],
+   "primary": [
+    "pie",
+    "vit",
+    "divine_magic",
+    "oratory"
+   ],
+   "abilities": [
+    "dispel"
+   ],
+   "sex": null,
+   "learns": [
+    "mace_flail",
+    "pole_staff",
+    "sling",
+    "shield",
+    "scouting",
+    "oratory",
+    "swimming",
+    "climbing",
+    "artifacts",
+    "mythology",
+    "mapping",
+    "scribe",
+    "diplomacy",
+    "fire_magic",
+    "water_magic",
+    "air_magic",
+    "earth_magic",
+    "mental_magic",
+    "divine_magic",
+    "firearms",
+    "reflexion",
+    "snake_speed",
+    "eagle_eye",
+    "power_strike",
+    "mind_control",
+    "mining",
+    "herbalism",
+    "smithing",
+    "leatherworking",
+    "brewing",
+    "enchanting"
+   ]
+  },
+  {
+   "key": "thief",
+   "name": "Shadow Hand",
+   "requirements": {
+    "dex": 12,
+    "spd": 8
+   },
+   "hp_start": "1d4+2",
+   "hp_level": "1d4+2",
+   "miss_die": "1d4",
+   "xp_base": 900,
+   "xp_step": 225000,
+   "attack_rate": 7,
+   "fighting": 0.7,
+   "spellbooks": [],
+   "spell_start": 1,
+   "skills": [
+    "wand_dagger",
+    "sword",
+    "throwing",
+    "sling",
+    "bow",
+    "shield",
+    "legerdemain",
+    "skulduggery",
+    "ninjutsu"
+   ],
+   "primary": [
+    "dex",
+    "spd",
+    "skulduggery",
+    "wand_dagger"
+   ],
+   "abilities": [
+    "hide"
+   ],
+   "sex": null,
+   "learns": [
+    "wand_dagger",
+    "sword",
+    "throwing",
+    "sling",
+    "bow",
+    "shield",
+    "scouting",
+    "legerdemain",
+    "skulduggery",
+    "ninjutsu",
+    "swimming",
+    "climbing",
+    "artifacts",
+    "mythology",
+    "mapping",
+    "scribe",
+    "diplomacy",
+    "firearms",
+    "reflexion",
+    "snake_speed",
+    "eagle_eye",
+    "power_strike",
+    "mind_control",
+    "mining",
+    "herbalism",
+    "smithing",
+    "leatherworking",
+    "brewing",
+    "enchanting"
+   ]
+  },
+  {
+   "key": "ranger",
+   "name": "Hunter",
+   "requirements": {
+    "str": 10,
+    "int": 8,
+    "pie": 8,
+    "vit": 11,
+    "dex": 10,
+    "spd": 8,
+    "per": 8
+   },
+   "hp_start": "2d4+5",
+   "hp_level": "1d5+5",
+   "miss_die": "1d4+1",
+   "xp_base": 1400,
+   "xp_step": 415000,
+   "attack_rate": 5,
+   "fighting": 0.9,
+   "spellbooks": [
+    "alchemy"
+   ],
+   "spell_start": 3,
+   "skills": [
+    "wand_dagger",
+    "sword",
+    "axe",
+    "mace_flail",
+    "pole_staff",
+    "throwing",
+    "sling",
+    "bow",
+    "shield",
+    "hands_feet",
+    "oratory",
+    "fire_magic",
+    "water_magic",
+    "air_magic",
+    "earth_magic",
+    "mental_magic",
+    "divine_magic"
+   ],
+   "primary": [
+    "dex",
+    "str",
+    "bow",
+    "scouting"
+   ],
+   "abilities": [],
+   "sex": null,
+   "learns": [
+    "wand_dagger",
+    "sword",
+    "axe",
+    "mace_flail",
+    "pole_staff",
+    "throwing",
+    "sling",
+    "bow",
+    "shield",
+    "hands_feet",
+    "scouting",
+    "oratory",
+    "swimming",
+    "climbing",
+    "artifacts",
+    "mythology",
+    "mapping",
+    "scribe",
+    "diplomacy",
+    "fire_magic",
+    "water_magic",
+    "air_magic",
+    "earth_magic",
+    "mental_magic",
+    "divine_magic",
+    "firearms",
+    "reflexion",
+    "snake_speed",
+    "eagle_eye",
+    "power_strike",
+    "mind_control",
+    "mining",
+    "herbalism",
+    "smithing",
+    "leatherworking",
+    "brewing",
+    "enchanting"
+   ]
+  },
+  {
+   "key": "alchemist",
+   "name": "Pill Alchemist",
+   "requirements": {
+    "int": 13,
+    "dex": 13
+   },
+   "hp_start": "1d4+2",
+   "hp_level": "1d4+3",
+   "miss_die": "1d3",
+   "xp_base": 1100,
+   "xp_step": 312000,
+   "attack_rate": 10,
+   "fighting": 0.4,
+   "spellbooks": [
+    "alchemy"
+   ],
+   "spell_start": 1,
+   "skills": [
+    "wand_dagger",
+    "pole_staff",
+    "throwing",
+    "sling",
+    "fire_magic",
+    "water_magic",
+    "air_magic",
+    "earth_magic",
+    "mental_magic",
+    "divine_magic"
+   ],
+   "primary": [
+    "int",
+    "dex",
+    "air_magic",
+    "throwing"
+   ],
+   "abilities": [],
+   "sex": null,
+   "learns": [
+    "wand_dagger",
+    "pole_staff",
+    "throwing",
+    "sling",
+    "scouting",
+    "swimming",
+    "climbing",
+    "artifacts",
+    "mythology",
+    "mapping",
+    "scribe",
+    "diplomacy",
+    "fire_magic",
+    "water_magic",
+    "air_magic",
+    "earth_magic",
+    "mental_magic",
+    "divine_magic",
+    "firearms",
+    "reflexion",
+    "snake_speed",
+    "eagle_eye",
+    "power_strike",
+    "mind_control",
+    "mining",
+    "herbalism",
+    "smithing",
+    "leatherworking",
+    "brewing",
+    "enchanting"
+   ]
+  },
+  {
+   "key": "bard",
+   "name": "Qin Player",
+   "requirements": {
+    "int": 10,
+    "dex": 12,
+    "spd": 8,
+    "per": 12
+   },
+   "hp_start": "1d4+1",
+   "hp_level": "1d3+2",
+   "miss_die": "1d4",
+   "xp_base": 1250,
+   "xp_step": 375000,
+   "attack_rate": 7,
+   "fighting": 0.7,
+   "spellbooks": [
+    "thaumaturgy"
+   ],
+   "spell_start": 3,
+   "skills": [
+    "wand_dagger",
+    "sword",
+    "throwing",
+    "sling",
+    "bow",
+    "shield",
+    "music",
+    "oratory",
+    "legerdemain",
+    "skulduggery",
+    "fire_magic",
+    "water_magic",
+    "air_magic",
+    "earth_magic",
+    "mental_magic",
+    "divine_magic"
+   ],
+   "primary": [
+    "per",
+    "dex",
+    "music",
+    "sword"
+   ],
+   "abilities": [
+    "songs"
+   ],
+   "sex": null,
+   "learns": [
+    "wand_dagger",
+    "sword",
+    "throwing",
+    "sling",
+    "bow",
+    "shield",
+    "scouting",
+    "music",
+    "oratory",
+    "legerdemain",
+    "skulduggery",
+    "swimming",
+    "climbing",
+    "artifacts",
+    "mythology",
+    "mapping",
+    "scribe",
+    "diplomacy",
+    "fire_magic",
+    "water_magic",
+    "air_magic",
+    "earth_magic",
+    "mental_magic",
+    "divine_magic",
+    "firearms",
+    "reflexion",
+    "snake_speed",
+    "eagle_eye",
+    "power_strike",
+    "mind_control",
+    "mining",
+    "herbalism",
+    "smithing",
+    "leatherworking",
+    "brewing",
+    "enchanting"
+   ]
+  },
+  {
+   "key": "psionic",
+   "name": "Soul Cultivator",
+   "requirements": {
+    "str": 10,
+    "int": 14,
+    "vit": 14,
+    "per": 10
+   },
+   "hp_start": "1d3+2",
+   "hp_level": "1d3+2",
+   "miss_die": "1d3",
+   "xp_base": 1250,
+   "xp_step": 375000,
+   "attack_rate": 10,
+   "fighting": 0.4,
+   "spellbooks": [
+    "theosophy"
+   ],
+   "spell_start": 1,
+   "skills": [
+    "wand_dagger",
+    "pole_staff",
+    "throwing",
+    "sling",
+    "oratory",
+    "fire_magic",
+    "water_magic",
+    "air_magic",
+    "earth_magic",
+    "mental_magic",
+    "divine_magic"
+   ],
+   "primary": [
+    "int",
+    "vit",
+    "mental_magic",
+    "oratory"
+   ],
+   "abilities": [],
+   "sex": null,
+   "learns": [
+    "wand_dagger",
+    "pole_staff",
+    "throwing",
+    "sling",
+    "scouting",
+    "oratory",
+    "swimming",
+    "climbing",
+    "artifacts",
+    "mythology",
+    "mapping",
+    "scribe",
+    "diplomacy",
+    "fire_magic",
+    "water_magic",
+    "air_magic",
+    "earth_magic",
+    "mental_magic",
+    "divine_magic",
+    "firearms",
+    "reflexion",
+    "snake_speed",
+    "eagle_eye",
+    "power_strike",
+    "mind_control",
+    "mining",
+    "herbalism",
+    "smithing",
+    "leatherworking",
+    "brewing",
+    "enchanting"
+   ]
+  },
+  {
+   "key": "valkyrie",
+   "name": "Heavenly Guard",
+   "requirements": {
+    "str": 10,
+    "pie": 11,
+    "vit": 11,
+    "dex": 10,
+    "spd": 11,
+    "per": 8
+   },
+   "hp_start": "1d5+4",
+   "hp_level": "1d5+4",
+   "miss_die": "1d4+1",
+   "xp_base": 1100,
+   "xp_step": 312000,
+   "attack_rate": 5,
+   "fighting": 0.95,
+   "spellbooks": [
+    "theology"
+   ],
+   "spell_start": 3,
+   "skills": [
+    "wand_dagger",
+    "sword",
+    "axe",
+    "mace_flail",
+    "pole_staff",
+    "throwing",
+    "sling",
+    "bow",
+    "shield",
+    "hands_feet",
+    "oratory",
+    "fire_magic",
+    "water_magic",
+    "air_magic",
+    "earth_magic",
+    "mental_magic",
+    "divine_magic"
+   ],
+   "primary": [
+    "str",
+    "vit",
+    "pole_staff",
+    "divine_magic"
+   ],
+   "abilities": [
+    "cheat_death"
+   ],
+   "sex": "female",
+   "learns": [
+    "wand_dagger",
+    "sword",
+    "axe",
+    "mace_flail",
+    "pole_staff",
+    "throwing",
+    "sling",
+    "bow",
+    "shield",
+    "hands_feet",
+    "scouting",
+    "oratory",
+    "swimming",
+    "climbing",
+    "artifacts",
+    "mythology",
+    "mapping",
+    "scribe",
+    "diplomacy",
+    "fire_magic",
+    "water_magic",
+    "air_magic",
+    "earth_magic",
+    "mental_magic",
+    "divine_magic",
+    "firearms",
+    "reflexion",
+    "snake_speed",
+    "eagle_eye",
+    "power_strike",
+    "mind_control",
+    "mining",
+    "herbalism",
+    "smithing",
+    "leatherworking",
+    "brewing",
+    "enchanting"
+   ]
+  },
+  {
+   "key": "bishop",
+   "name": "Celestial Master",
+   "requirements": {
+    "int": 15,
+    "pie": 15,
+    "per": 8
+   },
+   "hp_start": "1d4+2",
+   "hp_level": "1d3+2",
+   "miss_die": "1d3",
+   "xp_base": 1500,
+   "xp_step": 445000,
+   "attack_rate": 10,
+   "fighting": 0.45,
+   "spellbooks": [
+    "thaumaturgy",
+    "theology"
+   ],
+   "spell_start": 1,
+   "skills": [
+    "mace_flail",
+    "pole_staff",
+    "sling",
+    "oratory",
+    "fire_magic",
+    "water_magic",
+    "air_magic",
+    "earth_magic",
+    "mental_magic",
+    "divine_magic"
+   ],
+   "primary": [
+    "int",
+    "pie",
+    "divine_magic",
+    "fire_magic",
+    "oratory"
+   ],
+   "abilities": [
+    "dispel"
+   ],
+   "sex": null,
+   "learns": [
+    "mace_flail",
+    "pole_staff",
+    "sling",
+    "scouting",
+    "oratory",
+    "swimming",
+    "climbing",
+    "artifacts",
+    "mythology",
+    "mapping",
+    "scribe",
+    "diplomacy",
+    "fire_magic",
+    "water_magic",
+    "air_magic",
+    "earth_magic",
+    "mental_magic",
+    "divine_magic",
+    "firearms",
+    "reflexion",
+    "snake_speed",
+    "eagle_eye",
+    "power_strike",
+    "mind_control",
+    "mining",
+    "herbalism",
+    "smithing",
+    "leatherworking",
+    "brewing",
+    "enchanting"
+   ]
+  },
+  {
+   "key": "lord",
+   "name": "Xia",
+   "requirements": {
+    "str": 12,
+    "int": 9,
+    "pie": 12,
+    "vit": 12,
+    "dex": 9,
+    "spd": 9,
+    "per": 14
+   },
+   "hp_start": "1d7+7",
+   "hp_level": "1d5+5",
+   "miss_die": "1d4+1",
+   "xp_base": 1400,
+   "xp_step": 415000,
+   "attack_rate": 5,
+   "fighting": 0.95,
+   "spellbooks": [
+    "theology"
+   ],
+   "spell_start": 3,
+   "skills": [
+    "wand_dagger",
+    "sword",
+    "axe",
+    "mace_flail",
+    "pole_staff",
+    "throwing",
+    "sling",
+    "bow",
+    "shield",
+    "hands_feet",
+    "oratory",
+    "fire_magic",
+    "water_magic",
+    "air_magic",
+    "earth_magic",
+    "mental_magic",
+    "divine_magic"
+   ],
+   "primary": [
+    "str",
+    "pie",
+    "sword",
+    "shield",
+    "divine_magic"
+   ],
+   "abilities": [
+    "dispel"
+   ],
+   "sex": null,
+   "learns": [
+    "wand_dagger",
+    "sword",
+    "axe",
+    "mace_flail",
+    "pole_staff",
+    "throwing",
+    "sling",
+    "bow",
+    "shield",
+    "hands_feet",
+    "scouting",
+    "oratory",
+    "swimming",
+    "climbing",
+    "artifacts",
+    "mythology",
+    "mapping",
+    "scribe",
+    "diplomacy",
+    "fire_magic",
+    "water_magic",
+    "air_magic",
+    "earth_magic",
+    "mental_magic",
+    "divine_magic",
+    "firearms",
+    "reflexion",
+    "snake_speed",
+    "eagle_eye",
+    "power_strike",
+    "mind_control",
+    "mining",
+    "herbalism",
+    "smithing",
+    "leatherworking",
+    "brewing",
+    "enchanting"
+   ]
+  },
+  {
+   "key": "samurai",
+   "name": "Sword Cultivator",
+   "requirements": {
+    "str": 12,
+    "int": 11,
+    "vit": 9,
+    "dex": 12,
+    "spd": 14,
+    "per": 8
+   },
+   "hp_start": "2d4+5",
+   "hp_level": "1d5+4",
+   "miss_die": "1d4+2",
+   "xp_base": 1400,
+   "xp_step": 415000,
+   "attack_rate": 4,
+   "fighting": 1.0,
+   "spellbooks": [
+    "thaumaturgy"
+   ],
+   "spell_start": 3,
+   "skills": [
+    "wand_dagger",
+    "sword",
+    "pole_staff",
+    "throwing",
+    "bow",
+    "hands_feet",
+    "oratory",
+    "kirijutsu",
+    "fire_magic",
+    "water_magic",
+    "air_magic",
+    "earth_magic",
+    "mental_magic",
+    "divine_magic"
+   ],
+   "primary": [
+    "str",
+    "spd",
+    "sword",
+    "kirijutsu"
+   ],
+   "abilities": [
+    "critical",
+    "lightning"
+   ],
+   "sex": null,
+   "learns": [
+    "wand_dagger",
+    "sword",
+    "pole_staff",
+    "throwing",
+    "bow",
+    "hands_feet",
+    "scouting",
+    "oratory",
+    "swimming",
+    "climbing",
+    "artifacts",
+    "mythology",
+    "mapping",
+    "scribe",
+    "diplomacy",
+    "fire_magic",
+    "water_magic",
+    "air_magic",
+    "earth_magic",
+    "mental_magic",
+    "divine_magic",
+    "kirijutsu",
+    "firearms",
+    "reflexion",
+    "snake_speed",
+    "eagle_eye",
+    "power_strike",
+    "mind_control",
+    "mining",
+    "herbalism",
+    "smithing",
+    "leatherworking",
+    "brewing",
+    "enchanting"
+   ]
+  },
+  {
+   "key": "monk",
+   "name": "Monk",
+   "requirements": {
+    "str": 13,
+    "int": 8,
+    "pie": 13,
+    "dex": 10,
+    "spd": 13,
+    "per": 8
+   },
+   "hp_start": "1d4+3",
+   "hp_level": "1d4+3",
+   "miss_die": "1d4+1",
+   "xp_base": 1400,
+   "xp_step": 415000,
+   "attack_rate": 4,
+   "fighting": 0.95,
+   "spellbooks": [
+    "theosophy"
+   ],
+   "spell_start": 3,
+   "skills": [
+    "wand_dagger",
+    "pole_staff",
+    "throwing",
+    "sling",
+    "hands_feet",
+    "oratory",
+    "ninjutsu",
+    "kirijutsu",
+    "fire_magic",
+    "water_magic",
+    "air_magic",
+    "earth_magic",
+    "mental_magic",
+    "divine_magic"
+   ],
+   "primary": [
+    "spd",
+    "str",
+    "hands_feet",
+    "ninjutsu",
+    "kirijutsu"
+   ],
+   "abilities": [
+    "critical",
+    "unarmed",
+    "ninja_ac",
+    "hide"
+   ],
+   "sex": null,
+   "learns": [
+    "wand_dagger",
+    "pole_staff",
+    "throwing",
+    "sling",
+    "hands_feet",
+    "scouting",
+    "oratory",
+    "ninjutsu",
+    "swimming",
+    "climbing",
+    "artifacts",
+    "mythology",
+    "mapping",
+    "scribe",
+    "diplomacy",
+    "fire_magic",
+    "water_magic",
+    "air_magic",
+    "earth_magic",
+    "mental_magic",
+    "divine_magic",
+    "kirijutsu",
+    "firearms",
+    "reflexion",
+    "snake_speed",
+    "eagle_eye",
+    "power_strike",
+    "mind_control",
+    "mining",
+    "herbalism",
+    "smithing",
+    "leatherworking",
+    "brewing",
+    "enchanting"
+   ]
+  },
+  {
+   "key": "ninja",
+   "name": "Shadow Assassin",
+   "requirements": {
+    "str": 12,
+    "int": 10,
+    "pie": 10,
+    "vit": 12,
+    "dex": 12,
+    "spd": 12
+   },
+   "hp_start": "1d5+3",
+   "hp_level": "1d5+3",
+   "miss_die": "1d4+2",
+   "xp_base": 1500,
+   "xp_step": 475000,
+   "attack_rate": 4,
+   "fighting": 0.95,
+   "spellbooks": [
+    "alchemy"
+   ],
+   "spell_start": 5,
+   "skills": [
+    "wand_dagger",
+    "sword",
+    "axe",
+    "mace_flail",
+    "pole_staff",
+    "throwing",
+    "sling",
+    "bow",
+    "shield",
+    "hands_feet",
+    "legerdemain",
+    "skulduggery",
+    "ninjutsu",
+    "kirijutsu",
+    "fire_magic",
+    "water_magic",
+    "air_magic",
+    "earth_magic",
+    "mental_magic",
+    "divine_magic"
+   ],
+   "primary": [
+    "dex",
+    "spd",
+    "hands_feet",
+    "ninjutsu",
+    "kirijutsu"
+   ],
+   "abilities": [
+    "critical",
+    "unarmed",
+    "ninja_ac",
+    "hide",
+    "ninja_crit"
+   ],
+   "sex": null,
+   "learns": [
+    "wand_dagger",
+    "sword",
+    "axe",
+    "mace_flail",
+    "pole_staff",
+    "throwing",
+    "sling",
+    "bow",
+    "shield",
+    "hands_feet",
+    "scouting",
+    "legerdemain",
+    "skulduggery",
+    "ninjutsu",
+    "swimming",
+    "climbing",
+    "artifacts",
+    "mythology",
+    "mapping",
+    "scribe",
+    "diplomacy",
+    "fire_magic",
+    "water_magic",
+    "air_magic",
+    "earth_magic",
+    "mental_magic",
+    "divine_magic",
+    "kirijutsu",
+    "firearms",
+    "reflexion",
+    "snake_speed",
+    "eagle_eye",
+    "power_strike",
+    "mind_control",
+    "mining",
+    "herbalism",
+    "smithing",
+    "leatherworking",
+    "brewing",
+    "enchanting"
+   ]
+  }
+ ],
+ "talents": {
+  "dwarf": {
+   "mining": 12,
+   "smithing": 12
+  },
+  "gnome": {
+   "mining": 8,
+   "enchanting": 8
+  },
+  "elf": {
+   "herbalism": 8,
+   "leatherworking": 8
+  },
+  "hobbit": {
+   "herbalism": 10
+  },
+  "faerie": {
+   "enchanting": 10
+  },
+  "kobold": {
+   "mining": 10
+  },
+  "trynnie": {
+   "herbalism": 8,
+   "brewing": 6
+  },
+  "lizardman": {
+   "leatherworking": 8
+  },
+  "umpani": {
+   "smithing": 8
+  },
+  "trang": {
+   "brewing": 8
+  },
+  "fighter": {
+   "smithing": 8
+  },
+  "lord": {
+   "smithing": 5
+  },
+  "samurai": {
+   "smithing": 5
+  },
+  "ranger": {
+   "herbalism": 8,
+   "leatherworking": 8
+  },
+  "thief": {
+   "leatherworking": 5
+  },
+  "alchemist": {
+   "brewing": 15,
+   "herbalism": 10
+  },
+  "mage": {
+   "enchanting": 10
+  },
+  "bishop": {
+   "enchanting": 8
+  },
+  "psionic": {
+   "enchanting": 6
+  },
+  "priest": {
+   "herbalism": 8
+  },
+  "ninja": {
+   "brewing": 5
+  }
+ },
+ "skills": [
+  {
+   "key": "wand_dagger",
+   "name": "Wand & Dagger",
+   "category": "weaponry",
+   "attribute": "dex",
+   "use": "daggers, wands and other short blades",
+   "by_use": true,
+   "by_study": false
+  },
+  {
+   "key": "sword",
+   "name": "Sword",
+   "category": "weaponry",
+   "attribute": "str",
+   "use": "all swords",
+   "by_use": true,
+   "by_study": false
+  },
+  {
+   "key": "axe",
+   "name": "Axe",
+   "category": "weaponry",
+   "attribute": "str",
+   "use": "axes",
+   "by_use": true,
+   "by_study": false
+  },
+  {
+   "key": "mace_flail",
+   "name": "Mace & Flail",
+   "category": "weaponry",
+   "attribute": "str",
+   "use": "maces, hammers and flails",
+   "by_use": true,
+   "by_study": false
+  },
+  {
+   "key": "pole_staff",
+   "name": "Pole & Staff",
+   "category": "weaponry",
+   "attribute": "str",
+   "use": "staves, spears and halberds (extended range)",
+   "by_use": true,
+   "by_study": false
+  },
+  {
+   "key": "throwing",
+   "name": "Throwing",
+   "category": "weaponry",
+   "attribute": "dex",
+   "use": "thrown weapons and flasks",
+   "by_use": true,
+   "by_study": false
+  },
+  {
+   "key": "sling",
+   "name": "Sling",
+   "category": "weaponry",
+   "attribute": "dex",
+   "use": "slings",
+   "by_use": true,
+   "by_study": false
+  },
+  {
+   "key": "bow",
+   "name": "Bow",
+   "category": "weaponry",
+   "attribute": "dex",
+   "use": "bows and crossbows",
+   "by_use": true,
+   "by_study": false
+  },
+  {
+   "key": "shield",
+   "name": "Shield",
+   "category": "weaponry",
+   "attribute": "dex",
+   "use": "blocking with a shield",
+   "by_use": true,
+   "by_study": false
+  },
+  {
+   "key": "hands_feet",
+   "name": "Hands & Feet",
+   "category": "weaponry",
+   "attribute": "dex",
+   "use": "unarmed fighting, punch and kick",
+   "by_use": true,
+   "by_study": false
+  },
+  {
+   "key": "scouting",
+   "name": "Scouting",
+   "category": "physical",
+   "attribute": "int",
+   "use": "finding hidden things, avoiding ambushes",
+   "by_use": true,
+   "by_study": true
+  },
+  {
+   "key": "music",
+   "name": "Music",
+   "category": "physical",
+   "attribute": "per",
+   "use": "playing enchanted instruments",
+   "by_use": true,
+   "by_study": true
+  },
+  {
+   "key": "oratory",
+   "name": "Oratory",
+   "category": "physical",
+   "attribute": "per",
+   "use": "speaking a spell correctly under pressure",
+   "by_use": true,
+   "by_study": false
+  },
+  {
+   "key": "legerdemain",
+   "name": "Legerdemain",
+   "category": "physical",
+   "attribute": "dex",
+   "use": "picking pockets",
+   "by_use": true,
+   "by_study": true
+  },
+  {
+   "key": "skulduggery",
+   "name": "Skulduggery",
+   "category": "physical",
+   "attribute": "dex",
+   "use": "locks and traps",
+   "by_use": true,
+   "by_study": true
+  },
+  {
+   "key": "ninjutsu",
+   "name": "Shadow Arts",
+   "category": "physical",
+   "attribute": "spd",
+   "use": "hiding in combat; armour class of monks and shadow assassins",
+   "by_use": false,
+   "by_study": true
+  },
+  {
+   "key": "swimming",
+   "name": "Swimming",
+   "category": "physical",
+   "attribute": "vit",
+   "use": "crossing water",
+   "by_use": true,
+   "by_study": true
+  },
+  {
+   "key": "climbing",
+   "name": "Climbing",
+   "category": "physical",
+   "attribute": "str",
+   "use": "cliffs and pits",
+   "by_use": true,
+   "by_study": true
+  },
+  {
+   "key": "artifacts",
+   "name": "Artifacts",
+   "category": "academic",
+   "attribute": "int",
+   "use": "identifying and invoking magic items",
+   "by_use": false,
+   "by_study": true
+  },
+  {
+   "key": "mythology",
+   "name": "Mythology",
+   "category": "academic",
+   "attribute": "int",
+   "use": "recognising monsters and their weaknesses",
+   "by_use": false,
+   "by_study": true
+  },
+  {
+   "key": "mapping",
+   "name": "Mapping",
+   "category": "academic",
+   "attribute": "int",
+   "use": "drawing maps",
+   "by_use": false,
+   "by_study": true
+  },
+  {
+   "key": "scribe",
+   "name": "Scribe",
+   "category": "academic",
+   "attribute": "int",
+   "use": "casting from scrolls",
+   "by_use": false,
+   "by_study": true
+  },
+  {
+   "key": "diplomacy",
+   "name": "Diplomacy",
+   "category": "academic",
+   "attribute": "per",
+   "use": "dealing with the factions",
+   "by_use": false,
+   "by_study": true
+  },
+  {
+   "key": "fire_magic",
+   "name": "Fire Magic",
+   "category": "academic",
+   "attribute": "int",
+   "use": "fire spells: blasts, light and lightning",
+   "by_use": true,
+   "by_study": false
+  },
+  {
+   "key": "water_magic",
+   "name": "Water Magic",
+   "category": "academic",
+   "attribute": "int",
+   "use": "water spells: cold, haste and slowness, stamina",
+   "by_use": true,
+   "by_study": false
+  },
+  {
+   "key": "air_magic",
+   "name": "Air Magic",
+   "category": "academic",
+   "attribute": "int",
+   "use": "air spells: gases, poisons, wind and silence",
+   "by_use": true,
+   "by_study": false
+  },
+  {
+   "key": "earth_magic",
+   "name": "Earth Magic",
+   "category": "academic",
+   "attribute": "int",
+   "use": "earth spells: acid, stone and armour",
+   "by_use": true,
+   "by_study": false
+  },
+  {
+   "key": "mental_magic",
+   "name": "Mental Magic",
+   "category": "academic",
+   "attribute": "int",
+   "use": "mental spells: sleep, charm, blessing and knowledge",
+   "by_use": true,
+   "by_study": false
+  },
+  {
+   "key": "divine_magic",
+   "name": "Divine Magic",
+   "category": "academic",
+   "attribute": "pie",
+   "use": "holy spells: healing, banishing, death and resurrection",
+   "by_use": true,
+   "by_study": false
+  },
+  {
+   "key": "kirijutsu",
+   "name": "Vital Strike",
+   "category": "academic",
+   "attribute": "dex",
+   "use": "the killing blow",
+   "by_use": false,
+   "by_study": true
+  },
+  {
+   "key": "firearms",
+   "name": "Firearms",
+   "category": "personal",
+   "attribute": "dex",
+   "use": "muskets and blunderbusses",
+   "by_use": false,
+   "by_study": true
+  },
+  {
+   "key": "reflexion",
+   "name": "Reflexion",
+   "category": "personal",
+   "attribute": "spd",
+   "use": "harder to hit",
+   "by_use": false,
+   "by_study": true
+  },
+  {
+   "key": "snake_speed",
+   "name": "Snake Speed",
+   "category": "personal",
+   "attribute": "spd",
+   "use": "acts earlier in the round",
+   "by_use": false,
+   "by_study": true
+  },
+  {
+   "key": "eagle_eye",
+   "name": "Eagle Eye",
+   "category": "personal",
+   "attribute": "dex",
+   "use": "ranged attacks hit more often",
+   "by_use": false,
+   "by_study": true
+  },
+  {
+   "key": "power_strike",
+   "name": "Power Strike",
+   "category": "personal",
+   "attribute": "str",
+   "use": "blows land with full force",
+   "by_use": false,
+   "by_study": true
+  },
+  {
+   "key": "mind_control",
+   "name": "Mind Control",
+   "category": "personal",
+   "attribute": "pie",
+   "use": "resists mental attacks",
+   "by_use": false,
+   "by_study": true
+  },
+  {
+   "key": "mining",
+   "name": "Mining",
+   "category": "craft",
+   "attribute": "str",
+   "use": "finding and digging ore, gems and crystals",
+   "by_use": true,
+   "by_study": true
+  },
+  {
+   "key": "herbalism",
+   "name": "Herbalism",
+   "category": "craft",
+   "attribute": "int",
+   "use": "gathering herbs, fungi and fibre",
+   "by_use": true,
+   "by_study": true
+  },
+  {
+   "key": "smithing",
+   "name": "Blacksmithing",
+   "category": "craft",
+   "attribute": "str",
+   "use": "weapons, armour and shields of metal, at a forge",
+   "by_use": true,
+   "by_study": true
+  },
+  {
+   "key": "leatherworking",
+   "name": "Leatherworking",
+   "category": "craft",
+   "attribute": "dex",
+   "use": "armour of leather and cloth, bows and staves",
+   "by_use": true,
+   "by_study": true
+  },
+  {
+   "key": "brewing",
+   "name": "Alchemy",
+   "category": "craft",
+   "attribute": "int",
+   "use": "potions and bombs, turning materials into better ones",
+   "by_use": true,
+   "by_study": true
+  },
+  {
+   "key": "enchanting",
+   "name": "Enchanting",
+   "category": "craft",
+   "attribute": "int",
+   "use": "enchanting gear, breaking magic things down",
+   "by_use": true,
+   "by_study": true
+  }
+ ],
+ "tiers": [
+  {
+   "key": "basic",
+   "name": "Basic",
+   "cap": 25,
+   "price": 0,
+   "level": 1,
+   "trainer": false,
+   "insight": false
+  },
+  {
+   "key": "expert",
+   "name": "Expert",
+   "cap": 50,
+   "price": 5,
+   "level": 3,
+   "trainer": false,
+   "insight": false
+  },
+  {
+   "key": "master",
+   "name": "Master",
+   "cap": 75,
+   "price": 10,
+   "level": 6,
+   "trainer": false,
+   "insight": false
+  },
+  {
+   "key": "grandmaster",
+   "name": "Grandmaster",
+   "cap": 100,
+   "price": 20,
+   "level": 12,
+   "trainer": true,
+   "insight": false
+  },
+  {
+   "key": "legendary",
+   "name": "Legendary",
+   "cap": 100,
+   "price": 30,
+   "level": 20,
+   "trainer": false,
+   "insight": true
+  },
+  {
+   "key": "divine",
+   "name": "Divine",
+   "cap": 100,
+   "price": 40,
+   "level": 30,
+   "trainer": false,
+   "insight": true
+  }
+ ],
+ "stealth_start": {
+  "ninja": 2,
+  "thief": 1
+ },
+ "legends": {
+  "sword": [
+   "every attack gets one more swing",
+   "blows never glance off"
+  ],
+  "axe": [
+   "every attack gets one more swing",
+   "blows never glance off"
+  ],
+  "mace_flail": [
+   "every attack gets one more swing",
+   "blows never glance off"
+  ],
+  "wand_dagger": [
+   "every attack gets one more swing",
+   "blows never glance off"
+  ],
+  "pole_staff": [
+   "every attack gets one more swing",
+   "blows never glance off"
+  ],
+  "throwing": [
+   "every attack gets one more swing",
+   "blows never glance off"
+  ],
+  "sling": [
+   "every attack gets one more swing",
+   "blows never glance off"
+  ],
+  "bow": [
+   "every attack gets one more swing",
+   "blows never glance off"
+  ],
+  "hands_feet": [
+   "every attack gets one more swing",
+   "blows never glance off"
+  ],
+  "firearms": [
+   "every attack gets one more swing",
+   "blows never glance off"
+  ],
+  "fire_magic": [
+   "its spells are 15 % harder to resist",
+   "its damage and healing are two fifths stronger"
+  ],
+  "water_magic": [
+   "its spells are 15 % harder to resist",
+   "its damage and healing are two fifths stronger"
+  ],
+  "air_magic": [
+   "its spells are 15 % harder to resist",
+   "its damage and healing are two fifths stronger"
+  ],
+  "earth_magic": [
+   "its spells are 15 % harder to resist",
+   "its damage and healing are two fifths stronger"
+  ],
+  "mental_magic": [
+   "its spells are 15 % harder to resist",
+   "its damage and healing are two fifths stronger"
+  ],
+  "divine_magic": [
+   "its spells are 15 % harder to resist",
+   "its damage and healing are two fifths stronger"
+  ],
+  "scouting": [
+   "15 % better chances in dungeons",
+   "chances in dungeons never fall below 90 %"
+  ],
+  "skulduggery": [
+   "15 % better chances in dungeons",
+   "chances in dungeons never fall below 90 %"
+  ],
+  "shield": [
+   "armour class 2 better behind a shield",
+   "armour class 4 better behind a shield"
+  ],
+  "reflexion": [
+   "armour class 2 better",
+   "armour class 4 better"
+  ],
+  "power_strike": [
+   "three blows in four land with full force",
+   "every blow lands with full force"
+  ],
+  "snake_speed": [
+   "acts far earlier in the round",
+   "acts before almost everyone"
+  ],
+  "eagle_eye": [
+   "ranged attacks hit 10 % more often",
+   "every fourth shot does double damage"
+  ],
+  "mind_control": [
+   "mental resistance 25 % higher",
+   "never sleeps, fears, or loses their mind to a foe"
+  ],
+  "ninjutsu": [
+   "leads the party into an ambush: a round before the foes can act",
+   "half of the time a strike out of hiding leaves them hidden"
+  ],
+  "kirijutsu": [
+   "killing blows work on the undead, constructs and others that are immune",
+   "a boss below a quarter of its hit points dies of a killing blow"
+  ],
+  "oratory": [
+   "never misspeaks a spell",
+   "casts even when silenced"
+  ],
+  "music": [
+   "never plays a sour note",
+   "instruments work two power levels higher"
+  ],
+  "scribe": [
+   "never misreads a scroll",
+   "scrolls work two power levels higher"
+  ],
+  "artifacts": [
+   "wands never crumble",
+   "wands work two power levels higher"
+  ]
+ },
+ "branches": [
+  {
+   "key": "duelist",
+   "name": "Duelist",
+   "skill": "sword",
+   "text": "once a round, strikes back at a foe whose blow misses",
+   "mods": {}
+  },
+  {
+   "key": "cleaver",
+   "name": "Cleaver",
+   "skill": "sword",
+   "text": "a blow that fells a foe carries on into another",
+   "mods": {}
+  },
+  {
+   "key": "assassin",
+   "name": "Assassin",
+   "skill": "ninjutsu",
+   "text": "the strike out of hiding does triple damage instead of double",
+   "mods": {}
+  },
+  {
+   "key": "ghost",
+   "name": "Ghost",
+   "skill": "ninjutsu",
+   "text": "hides an ally as well, and the party escapes more easily",
+   "mods": {}
+  },
+  {
+   "key": "headsman",
+   "name": "Headsman",
+   "skill": "kirijutsu",
+   "text": "killing blows come more often against badly hurt foes",
+   "mods": {}
+  },
+  {
+   "key": "nerve_strike",
+   "name": "Nerve Strike",
+   "skill": "kirijutsu",
+   "text": "a killing blow that just fails may paralyse the foe",
+   "mods": {}
+  },
+  {
+   "key": "blast",
+   "name": "Blast",
+   "skill": "fire_magic",
+   "text": "damage to a group spreads to the next group at half strength",
+   "mods": {
+    "splash": 0.5
+   }
+  },
+  {
+   "key": "lance",
+   "name": "Lance",
+   "skill": "fire_magic",
+   "text": "damage to a single foe is a third stronger and hard to resist",
+   "mods": {
+    "single": 1.33,
+    "pierce": 0.5
+   }
+  },
+  {
+   "key": "frost",
+   "name": "Frost",
+   "skill": "water_magic",
+   "text": "cold that wounds a foe also slows it, three times in ten",
+   "mods": {
+    "leaves": [
+     "slowed",
+     30
+    ]
+   }
+  },
+  {
+   "key": "undertow",
+   "name": "Undertow",
+   "skill": "water_magic",
+   "text": "harmful conditions are harder to resist and last a round longer",
+   "mods": {
+    "condition": 15,
+    "turns": 1
+   }
+  },
+  {
+   "key": "lingering",
+   "name": "Lingering",
+   "skill": "air_magic",
+   "text": "clouds last two rounds longer",
+   "mods": {
+    "cloud": 2
+   }
+  },
+  {
+   "key": "caustic",
+   "name": "Caustic",
+   "skill": "air_magic",
+   "text": "damage is a fifth stronger and leaves its harm more often",
+   "mods": {
+    "damage": 1.2,
+    "chance": 20
+   }
+  },
+  {
+   "key": "shatter",
+   "name": "Shatter",
+   "skill": "earth_magic",
+   "text": "damage also softens the armour of a foe, four times in ten",
+   "mods": {
+    "leaves": [
+     "armormelt",
+     40
+    ]
+   }
+  },
+  {
+   "key": "ramparts",
+   "name": "Ramparts",
+   "skill": "earth_magic",
+   "text": "armour spells are a point stronger and last three rounds longer",
+   "mods": {
+    "buff": 1,
+    "buff_turns": 3
+   }
+  },
+  {
+   "key": "dominion",
+   "name": "Dominion",
+   "skill": "mental_magic",
+   "text": "harmful conditions are harder to resist and last a round longer",
+   "mods": {
+    "condition": 15,
+    "turns": 1
+   }
+  },
+  {
+   "key": "mindblade",
+   "name": "Mindblade",
+   "skill": "mental_magic",
+   "text": "damage is a quarter stronger and hard to resist",
+   "mods": {
+    "damage": 1.25,
+    "pierce": 0.5
+   }
+  },
+  {
+   "key": "mercy",
+   "name": "Mercy",
+   "skill": "divine_magic",
+   "text": "healing is half again as strong",
+   "mods": {
+    "heal": 1.5
+   }
+  },
+  {
+   "key": "wrath",
+   "name": "Wrath",
+   "skill": "divine_magic",
+   "text": "damage is a quarter stronger, deadly prayers are harder to resist",
+   "mods": {
+    "damage": 1.25,
+    "kill": 10
+   }
+  }
+ ],
+ "elements": [
+  {
+   "key": "lightning",
+   "name": "Lightning",
+   "text": "Speed +1, Intelligence +1",
+   "wound": "slowed",
+   "opposed": "earth",
+   "mods": {
+    "spd": 1,
+    "int": 1
+   }
+  },
+  {
+   "key": "earth",
+   "name": "Earth",
+   "text": "Vitality +1, every blow does 1 damage less",
+   "wound": "weakened",
+   "opposed": "lightning",
+   "mods": {
+    "vit": 1,
+    "guard": 1
+   }
+  },
+  {
+   "key": "fire",
+   "name": "Fire",
+   "text": "Strength +1, fire resistance +10",
+   "wound": "afraid",
+   "opposed": "water",
+   "mods": {
+    "str": 1,
+    "resist_fire": 10
+   }
+  },
+  {
+   "key": "water",
+   "name": "Water",
+   "text": "Piety +1, water resistance +10",
+   "wound": "nauseated",
+   "opposed": "fire",
+   "mods": {
+    "pie": 1,
+    "resist_water": 10
+   }
+  },
+  {
+   "key": "wind",
+   "name": "Wind",
+   "text": "Dexterity +1, ranged attacks +5 % to hit",
+   "wound": "irritated",
+   "opposed": "metal",
+   "mods": {
+    "dex": 1,
+    "ranged": 5
+   }
+  },
+  {
+   "key": "metal",
+   "name": "Metal",
+   "text": "Strength +1, 5 % fewer glancing blows",
+   "wound": "weakened",
+   "opposed": "wind",
+   "mods": {
+    "str": 1,
+    "pierce": 5
+   }
+  },
+  {
+   "key": "shadow",
+   "name": "Shadow",
+   "text": "Speed +1, hiding +5 %",
+   "wound": "blinded",
+   "opposed": "light",
+   "mods": {
+    "spd": 1,
+    "hide": 5
+   }
+  },
+  {
+   "key": "light",
+   "name": "Light",
+   "text": "Personality +1, mental resistance +10",
+   "wound": "blinded",
+   "opposed": "shadow",
+   "mods": {
+    "per": 1,
+    "resist_mental": 10
+   }
+  }
+ ],
+ "paths": [
+  {
+   "key": "blade",
+   "name": "Blade",
+   "skills": [
+    "sword",
+    "axe",
+    "power_strike",
+    "shield"
+   ],
+   "compatible": [
+    "edge",
+    "body"
+   ]
+  },
+  {
+   "key": "edge",
+   "name": "Severing Edge",
+   "skills": [
+    "kirijutsu",
+    "wand_dagger",
+    "pole_staff",
+    "snake_speed"
+   ],
+   "compatible": [
+    "blade"
+   ]
+  },
+  {
+   "key": "shadow",
+   "name": "Shadow",
+   "skills": [
+    "ninjutsu",
+    "skulduggery",
+    "legerdemain",
+    "throwing"
+   ],
+   "compatible": [
+    "wind"
+   ]
+  },
+  {
+   "key": "body",
+   "name": "Iron Body",
+   "skills": [
+    "hands_feet",
+    "reflexion",
+    "mace_flail",
+    "climbing",
+    "swimming"
+   ],
+   "compatible": [
+    "blade"
+   ]
+  },
+  {
+   "key": "wind",
+   "name": "Wind",
+   "skills": [
+    "bow",
+    "sling",
+    "eagle_eye",
+    "scouting",
+    "mapping",
+    "air_magic"
+   ],
+   "compatible": [
+    "shadow",
+    "machine"
+   ]
+  },
+  {
+   "key": "flame",
+   "name": "Flame",
+   "skills": [
+    "fire_magic",
+    "scribe",
+    "mythology"
+   ],
+   "compatible": [
+    "heaven",
+    "mind",
+    "machine"
+   ]
+  },
+  {
+   "key": "heaven",
+   "name": "Heaven",
+   "skills": [
+    "divine_magic",
+    "oratory",
+    "diplomacy"
+   ],
+   "compatible": [
+    "flame",
+    "mind"
+   ]
+  },
+  {
+   "key": "mind",
+   "name": "Mind",
+   "skills": [
+    "mental_magic",
+    "water_magic",
+    "mind_control",
+    "music"
+   ],
+   "compatible": [
+    "flame",
+    "heaven"
+   ]
+  },
+  {
+   "key": "machine",
+   "name": "Machine",
+   "skills": [
+    "earth_magic",
+    "air_magic",
+    "artifacts",
+    "firearms"
+   ],
+   "compatible": [
+    "wind",
+    "flame"
+   ]
+  }
+ ],
+ "higher": [
+  {
+   "key": "sharpness",
+   "name": "Sharpness",
+   "element": "metal",
+   "path": "blade",
+   "text": "blows ignore a third of the armour",
+   "mods": {},
+   "strike": [
+    null,
+    0
+   ],
+   "families": [],
+   "spell_mods": {}
+  },
+  {
+   "key": "wildfire",
+   "name": "Wildfire",
+   "element": "fire",
+   "path": "blade",
+   "text": "weapons do a fifth more damage",
+   "mods": {
+    "damage": 20
+   },
+   "strike": [
+    null,
+    0
+   ],
+   "families": [],
+   "spell_mods": {}
+  },
+  {
+   "key": "rampart",
+   "name": "Rampart",
+   "element": "earth",
+   "path": "blade",
+   "text": "every blow taken does 4 damage less",
+   "mods": {
+    "guard": 4
+   },
+   "strike": [
+    null,
+    0
+   ],
+   "families": [],
+   "spell_mods": {}
+  },
+  {
+   "key": "silent_lightning",
+   "name": "Silent Lightning",
+   "element": "lightning",
+   "path": "edge",
+   "text": "acts first in the first round of a fight",
+   "mods": {},
+   "strike": [
+    null,
+    0
+   ],
+   "families": [],
+   "spell_mods": {}
+  },
+  {
+   "key": "severance",
+   "name": "Severance",
+   "element": "metal",
+   "path": "edge",
+   "text": "killing blows come 4 % more often",
+   "mods": {
+    "crit": 4
+   },
+   "strike": [
+    null,
+    0
+   ],
+   "families": [],
+   "spell_mods": {}
+  },
+  {
+   "key": "eclipse",
+   "name": "Eclipse",
+   "element": "shadow",
+   "path": "edge",
+   "text": "one hit in eight blinds",
+   "mods": {},
+   "strike": [
+    "blinded",
+    12
+   ],
+   "families": [],
+   "spell_mods": {}
+  },
+  {
+   "key": "night",
+   "name": "Night",
+   "element": "shadow",
+   "path": "shadow",
+   "text": "a strike out of hiding often leaves them hidden",
+   "mods": {},
+   "strike": [
+    null,
+    0
+   ],
+   "families": [],
+   "spell_mods": {}
+  },
+  {
+   "key": "mirage",
+   "name": "Mirage",
+   "element": "wind",
+   "path": "shadow",
+   "text": "armour class 4 better",
+   "mods": {
+    "ac": 4
+   },
+   "strike": [
+    null,
+    0
+   ],
+   "families": [],
+   "spell_mods": {}
+  },
+  {
+   "key": "venom",
+   "name": "Venom",
+   "element": "water",
+   "path": "shadow",
+   "text": "one hit in four poisons",
+   "mods": {},
+   "strike": [
+    "poisoned",
+    25
+   ],
+   "families": [],
+   "spell_mods": {}
+  },
+  {
+   "key": "mountain",
+   "name": "Mountain",
+   "element": "earth",
+   "path": "body",
+   "text": "cannot be paralysed or slowed",
+   "mods": {},
+   "strike": [
+    null,
+    0
+   ],
+   "families": [],
+   "spell_mods": {}
+  },
+  {
+   "key": "river",
+   "name": "Flowing River",
+   "element": "water",
+   "path": "body",
+   "text": "closes 4 hit points of wounds every round",
+   "mods": {
+    "regen": 4
+   },
+   "strike": [
+    null,
+    0
+   ],
+   "families": [],
+   "spell_mods": {}
+  },
+  {
+   "key": "whirling_leaf",
+   "name": "Whirling Leaf",
+   "element": "wind",
+   "path": "body",
+   "text": "every attack gets one more swing",
+   "mods": {
+    "swings": 1
+   },
+   "strike": [
+    null,
+    0
+   ],
+   "families": [],
+   "spell_mods": {}
+  },
+  {
+   "key": "storm",
+   "name": "Storm",
+   "element": "wind",
+   "path": "wind",
+   "text": "once a round a second shot flies at another foe",
+   "mods": {},
+   "strike": [
+    null,
+    0
+   ],
+   "families": [],
+   "spell_mods": {}
+  },
+  {
+   "key": "thunderbolt",
+   "name": "Thunderbolt",
+   "element": "lightning",
+   "path": "wind",
+   "text": "one hit in five slows",
+   "mods": {},
+   "strike": [
+    "slowed",
+    20
+   ],
+   "families": [],
+   "spell_mods": {}
+  },
+  {
+   "key": "falling_star",
+   "name": "Falling Star",
+   "element": "light",
+   "path": "wind",
+   "text": "shots hit 10 % more often, and what hits glances off 15 % less often",
+   "mods": {
+    "ranged": 10,
+    "pierce": 15
+   },
+   "strike": [
+    null,
+    0
+   ],
+   "families": [],
+   "spell_mods": {}
+  },
+  {
+   "key": "sun",
+   "name": "Sun",
+   "element": "fire",
+   "path": "flame",
+   "text": "fire spells ignore half of the resistance",
+   "mods": {},
+   "strike": [
+    null,
+    0
+   ],
+   "families": [],
+   "spell_mods": {}
+  },
+  {
+   "key": "firestorm",
+   "name": "Firestorm",
+   "element": "wind",
+   "path": "flame",
+   "text": "fire that burns a group reaches the next one at three quarters strength",
+   "mods": {},
+   "strike": [
+    null,
+    0
+   ],
+   "families": [
+    "fire_magic"
+   ],
+   "spell_mods": {
+    "splash": 0.75
+   }
+  },
+  {
+   "key": "white_flame",
+   "name": "White Flame",
+   "element": "lightning",
+   "path": "flame",
+   "text": "fire spells do a quarter more damage",
+   "mods": {},
+   "strike": [
+    null,
+    0
+   ],
+   "families": [
+    "fire_magic"
+   ],
+   "spell_mods": {
+    "damage": 1.25
+   }
+  },
+  {
+   "key": "dawn",
+   "name": "Dawn",
+   "element": "light",
+   "path": "heaven",
+   "text": "healing also lifts an ailment",
+   "mods": {},
+   "strike": [
+    null,
+    0
+   ],
+   "families": [],
+   "spell_mods": {}
+  },
+  {
+   "key": "judgement",
+   "name": "Judgement",
+   "element": "fire",
+   "path": "heaven",
+   "text": "holy spells do a third more damage",
+   "mods": {},
+   "strike": [
+    null,
+    0
+   ],
+   "families": [
+    "divine_magic"
+   ],
+   "spell_mods": {
+    "damage": 1.33
+   }
+  },
+  {
+   "key": "grace",
+   "name": "Grace",
+   "element": "water",
+   "path": "heaven",
+   "text": "healing is two fifths stronger",
+   "mods": {},
+   "strike": [
+    null,
+    0
+   ],
+   "families": [
+    "divine_magic"
+   ],
+   "spell_mods": {
+    "heal": 1.4
+   }
+  },
+  {
+   "key": "still_water",
+   "name": "Still Water",
+   "element": "water",
+   "path": "mind",
+   "text": "lesser foes cannot resist mental spells",
+   "mods": {},
+   "strike": [
+    null,
+    0
+   ],
+   "families": [],
+   "spell_mods": {}
+  },
+  {
+   "key": "clear_thought",
+   "name": "Clear Thought",
+   "element": "lightning",
+   "path": "mind",
+   "text": "harm to the mind or by water is hard to resist and lasts two rounds longer",
+   "mods": {},
+   "strike": [
+    null,
+    0
+   ],
+   "families": [
+    "mental_magic",
+    "water_magic"
+   ],
+   "spell_mods": {
+    "condition": 10,
+    "turns": 2
+   }
+  },
+  {
+   "key": "nightmare",
+   "name": "Nightmare",
+   "element": "shadow",
+   "path": "mind",
+   "text": "mental damage frightens four times in ten",
+   "mods": {},
+   "strike": [
+    null,
+    0
+   ],
+   "families": [
+    "mental_magic"
+   ],
+   "spell_mods": {
+    "leaves": [
+     "afraid",
+     40
+    ]
+   }
+  },
+  {
+   "key": "living_metal",
+   "name": "Living Metal",
+   "element": "metal",
+   "path": "machine",
+   "text": "wands never crumble and shots from firearms never glance off",
+   "mods": {},
+   "strike": [
+    null,
+    0
+   ],
+   "families": [],
+   "spell_mods": {}
+  },
+  {
+   "key": "crucible",
+   "name": "Crucible",
+   "element": "fire",
+   "path": "machine",
+   "text": "earth and air spells do a quarter more damage",
+   "mods": {},
+   "strike": [
+    null,
+    0
+   ],
+   "families": [
+    "earth_magic",
+    "air_magic"
+   ],
+   "spell_mods": {
+    "damage": 1.25
+   }
+  },
+  {
+   "key": "quicksilver",
+   "name": "Quicksilver",
+   "element": "water",
+   "path": "machine",
+   "text": "clouds last three rounds longer, gases and acids leave their harm more often",
+   "mods": {},
+   "strike": [
+    null,
+    0
+   ],
+   "families": [
+    "earth_magic",
+    "air_magic"
+   ],
+   "spell_mods": {
+    "cloud": 3,
+    "chance": 25
+   }
+  }
+ ],
+ "spells": [
+  {
+   "key": "energy_blast",
+   "name": "Flying Spark",
+   "realm": "fire",
+   "level": 1,
+   "cost": 2,
+   "books": [
+    "thaumaturgy"
+   ],
+   "target": "one",
+   "kind": "damage",
+   "params": {
+    "dice": "1d7"
+   },
+   "family": "fire_magic",
+   "about": "1d7 fire damage per power level"
+  },
+  {
+   "key": "blinding_flash",
+   "name": "Blinding Flash",
+   "realm": "fire",
+   "level": 2,
+   "cost": 3,
+   "books": [
+    "alchemy"
+   ],
+   "target": "groupN",
+   "kind": "condition",
+   "params": {
+    "condition": "blinded",
+    "turns": "2d4"
+   },
+   "family": "fire_magic",
+   "about": "leaves the targets blinded"
+  },
+  {
+   "key": "psionic_fire",
+   "name": "Soul Fire",
+   "realm": "fire",
+   "level": 2,
+   "cost": 4,
+   "books": [
+    "theosophy"
+   ],
+   "target": "groupN",
+   "kind": "damage",
+   "params": {
+    "dice": "1d5"
+   },
+   "family": "fire_magic",
+   "about": "1d5 fire damage per power level"
+  },
+  {
+   "key": "fireball",
+   "name": "Fire Crow",
+   "realm": "fire",
+   "level": 3,
+   "cost": 6,
+   "books": [
+    "thaumaturgy"
+   ],
+   "target": "groupN",
+   "kind": "damage",
+   "params": {
+    "dice": "1d6+1"
+   },
+   "family": "fire_magic",
+   "about": "1d6+1 fire damage per power level"
+  },
+  {
+   "key": "fire_shield",
+   "name": "Fire Ward",
+   "realm": "fire",
+   "level": 3,
+   "cost": 8,
+   "books": [
+    "thaumaturgy"
+   ],
+   "target": "party",
+   "kind": "ward",
+   "params": {
+    "against": "fire"
+   },
+   "family": "fire_magic",
+   "about": "shields against fire magic"
+  },
+  {
+   "key": "dazzling_lights",
+   "name": "Lantern Dance",
+   "realm": "fire",
+   "level": 3,
+   "cost": 6,
+   "books": [
+    "theosophy"
+   ],
+   "target": "groupN",
+   "kind": "condition",
+   "params": {
+    "condition": "random",
+    "turns": "1d4+1"
+   },
+   "family": "fire_magic",
+   "about": "leaves the targets random"
+  },
+  {
+   "key": "fire_bomb",
+   "name": "Fire Bomb",
+   "realm": "fire",
+   "level": 4,
+   "cost": 8,
+   "books": [
+    "alchemy"
+   ],
+   "target": "groupN",
+   "kind": "damage",
+   "params": {
+    "dice": "1d8+1"
+   },
+   "family": "fire_magic",
+   "about": "1d8+1 fire damage per power level"
+  },
+  {
+   "key": "lightning",
+   "name": "Heavenly Thunder",
+   "realm": "fire",
+   "level": 5,
+   "cost": 8,
+   "books": [
+    "theology"
+   ],
+   "target": "groupN",
+   "kind": "damage",
+   "params": {
+    "dice": "1d10"
+   },
+   "family": "fire_magic",
+   "about": "1d10 fire damage per power level"
+  },
+  {
+   "key": "prismic_missile",
+   "name": "Five Colour Arrows",
+   "realm": "fire",
+   "level": 5,
+   "cost": 9,
+   "books": [
+    "thaumaturgy"
+   ],
+   "target": "groupN",
+   "kind": "damage",
+   "params": {
+    "dice": "1d6",
+    "condition": "random",
+    "chance": 40
+   },
+   "family": "fire_magic",
+   "about": "1d6 fire damage per power level, may leave the target random"
+  },
+  {
+   "key": "firestorm",
+   "name": "Firestorm",
+   "realm": "fire",
+   "level": 6,
+   "cost": 12,
+   "books": [
+    "thaumaturgy"
+   ],
+   "target": "cloud",
+   "kind": "cloud",
+   "params": {
+    "dice": "1d8"
+   },
+   "family": "fire_magic",
+   "about": "a cloud that lingers and harms everyone in it each round"
+  },
+  {
+   "key": "nuclear_blast",
+   "name": "Nine Suns",
+   "realm": "fire",
+   "level": 7,
+   "cost": 16,
+   "books": [
+    "thaumaturgy"
+   ],
+   "target": "all",
+   "kind": "damage",
+   "params": {
+    "dice": "2d6+1"
+   },
+   "family": "fire_magic",
+   "about": "2d6+1 fire damage per power level"
+  },
+  {
+   "key": "chilling_touch",
+   "name": "Frost Palm",
+   "realm": "water",
+   "level": 1,
+   "cost": 2,
+   "books": [
+    "thaumaturgy"
+   ],
+   "target": "one",
+   "kind": "damage",
+   "params": {
+    "dice": "1d6"
+   },
+   "family": "water_magic",
+   "about": "1d6 water damage per power level"
+  },
+  {
+   "key": "stamina",
+   "name": "Circulate Qi",
+   "realm": "water",
+   "level": 1,
+   "cost": 2,
+   "books": [
+    "theology",
+    "alchemy",
+    "theosophy"
+   ],
+   "target": "ally",
+   "kind": "stamina",
+   "params": {
+    "dice": "2d6"
+   },
+   "family": "water_magic",
+   "about": "restores 2d6 stamina per power level"
+  },
+  {
+   "key": "terror",
+   "name": "Terror",
+   "realm": "water",
+   "level": 1,
+   "cost": 3,
+   "books": [
+    "thaumaturgy",
+    "theosophy"
+   ],
+   "target": "group",
+   "kind": "condition",
+   "params": {
+    "condition": "afraid",
+    "turns": "2d4"
+   },
+   "family": "water_magic",
+   "about": "leaves the targets afraid"
+  },
+  {
+   "key": "weaken",
+   "name": "Weaken",
+   "realm": "water",
+   "level": 2,
+   "cost": 4,
+   "books": [
+    "thaumaturgy",
+    "theosophy"
+   ],
+   "target": "groupN",
+   "kind": "condition",
+   "params": {
+    "condition": "weakened",
+    "turns": "2d4+2"
+   },
+   "family": "water_magic",
+   "about": "leaves the targets weakened"
+  },
+  {
+   "key": "slow",
+   "name": "Slow",
+   "realm": "water",
+   "level": 2,
+   "cost": 4,
+   "books": [
+    "theology",
+    "theosophy"
+   ],
+   "target": "groupN",
+   "kind": "condition",
+   "params": {
+    "condition": "slowed",
+    "turns": "2d4+2"
+   },
+   "family": "water_magic",
+   "about": "leaves the targets slowed"
+  },
+  {
+   "key": "haste",
+   "name": "Haste",
+   "realm": "water",
+   "level": 3,
+   "cost": 5,
+   "books": [
+    "theology",
+    "theosophy"
+   ],
+   "target": "party",
+   "kind": "buff",
+   "params": {
+    "condition": "hasted",
+    "turns": "2d4+2",
+    "per_power": 1
+   },
+   "family": "water_magic",
+   "about": "hasted for a while"
+  },
+  {
+   "key": "cure_paralysis",
+   "name": "Cure Paralysis",
+   "realm": "water",
+   "level": 3,
+   "cost": 6,
+   "books": [
+    "theology",
+    "alchemy",
+    "theosophy"
+   ],
+   "target": "ally",
+   "kind": "cure",
+   "params": {
+    "conditions": [
+     "paralyzed"
+    ]
+   },
+   "family": "water_magic",
+   "about": "cures paralyzed"
+  },
+  {
+   "key": "ice_shield",
+   "name": "Ice Ward",
+   "realm": "water",
+   "level": 3,
+   "cost": 8,
+   "books": [
+    "thaumaturgy"
+   ],
+   "target": "party",
+   "kind": "ward",
+   "params": {
+    "against": "water"
+   },
+   "family": "water_magic",
+   "about": "shields against water magic"
+  },
+  {
+   "key": "restfull",
+   "name": "Restful Breath",
+   "realm": "water",
+   "level": 3,
+   "cost": 8,
+   "books": [
+    "theology"
+   ],
+   "target": "party",
+   "kind": "stamina",
+   "params": {
+    "dice": "2d6"
+   },
+   "family": "water_magic",
+   "about": "restores 2d6 stamina per power level"
+  },
+  {
+   "key": "iceball",
+   "name": "Ice Lotus",
+   "realm": "water",
+   "level": 4,
+   "cost": 8,
+   "books": [
+    "thaumaturgy"
+   ],
+   "target": "groupN",
+   "kind": "damage",
+   "params": {
+    "dice": "1d8+1"
+   },
+   "family": "water_magic",
+   "about": "1d8+1 water damage per power level"
+  },
+  {
+   "key": "paralyze",
+   "name": "Paralyze",
+   "realm": "water",
+   "level": 4,
+   "cost": 5,
+   "books": [
+    "theology",
+    "theosophy"
+   ],
+   "target": "one",
+   "kind": "condition",
+   "params": {
+    "condition": "paralyzed",
+    "turns": "1d4+1"
+   },
+   "family": "water_magic",
+   "about": "leaves the targets paralyzed"
+  },
+  {
+   "key": "superman",
+   "name": "Vajra Body",
+   "realm": "water",
+   "level": 4,
+   "cost": 7,
+   "books": [
+    "theology"
+   ],
+   "target": "ally",
+   "kind": "buff",
+   "params": {
+    "condition": "empowered",
+    "turns": "2d4+2",
+    "per_power": 1
+   },
+   "family": "water_magic",
+   "about": "empowered for a while"
+  },
+  {
+   "key": "deepfreeze",
+   "name": "Glacial Coffin",
+   "realm": "water",
+   "level": 5,
+   "cost": 6,
+   "books": [
+    "thaumaturgy"
+   ],
+   "target": "one",
+   "kind": "damage",
+   "params": {
+    "dice": "2d8"
+   },
+   "family": "water_magic",
+   "about": "2d8 water damage per power level"
+  },
+  {
+   "key": "draining_cloud",
+   "name": "Qi-Draining Mist",
+   "realm": "water",
+   "level": 5,
+   "cost": 8,
+   "books": [
+    "alchemy"
+   ],
+   "target": "cloud",
+   "kind": "cloud",
+   "params": {
+    "dice": "1d4",
+    "stamina": "1d6"
+   },
+   "family": "water_magic",
+   "about": "a cloud that lingers and harms everyone in it each round"
+  },
+  {
+   "key": "cure_disease",
+   "name": "Cure Disease",
+   "realm": "water",
+   "level": 5,
+   "cost": 12,
+   "books": [
+    "theology",
+    "alchemy"
+   ],
+   "target": "ally",
+   "kind": "cure",
+   "params": {
+    "conditions": [
+     "diseased"
+    ]
+   },
+   "family": "water_magic",
+   "about": "cures diseased"
+  },
+  {
+   "key": "poison",
+   "name": "Poison",
+   "realm": "air",
+   "level": 1,
+   "cost": 2,
+   "books": [
+    "alchemy"
+   ],
+   "target": "one",
+   "kind": "damage",
+   "params": {
+    "dice": "1d4",
+    "condition": "poisoned",
+    "chance": 70
+   },
+   "family": "air_magic",
+   "about": "1d4 air damage per power level, may leave the target poisoned"
+  },
+  {
+   "key": "missile_shield",
+   "name": "Arrow Ward",
+   "realm": "air",
+   "level": 2,
+   "cost": 5,
+   "books": [
+    "thaumaturgy"
+   ],
+   "target": "party",
+   "kind": "buff",
+   "params": {
+    "condition": "missile_shield",
+    "turns": "3d4",
+    "per_power": 10
+   },
+   "family": "air_magic",
+   "about": "missile_shield for a while"
+  },
+  {
+   "key": "shrill_sound",
+   "name": "Crane's Cry",
+   "realm": "air",
+   "level": 2,
+   "cost": 3,
+   "books": [
+    "thaumaturgy",
+    "theosophy"
+   ],
+   "target": "group",
+   "kind": "damage",
+   "params": {
+    "dice": "1d5"
+   },
+   "family": "air_magic",
+   "about": "1d5 air damage per power level"
+  },
+  {
+   "key": "stink_bomb",
+   "name": "Stink Bomb",
+   "realm": "air",
+   "level": 3,
+   "cost": 4,
+   "books": [
+    "thaumaturgy",
+    "alchemy"
+   ],
+   "target": "group",
+   "kind": "damage",
+   "params": {
+    "dice": "1d6",
+    "condition": "nauseated",
+    "chance": 50
+   },
+   "family": "air_magic",
+   "about": "1d6 air damage per power level, may leave the target nauseated"
+  },
+  {
+   "key": "air_pocket",
+   "name": "Breath Ward",
+   "realm": "air",
+   "level": 3,
+   "cost": 8,
+   "books": [
+    "thaumaturgy",
+    "alchemy"
+   ],
+   "target": "party",
+   "kind": "ward",
+   "params": {
+    "against": "air"
+   },
+   "family": "air_magic",
+   "about": "shields against air magic"
+  },
+  {
+   "key": "silence",
+   "name": "Silence",
+   "realm": "air",
+   "level": 3,
+   "cost": 4,
+   "books": [
+    "theology",
+    "theosophy"
+   ],
+   "target": "groupN",
+   "kind": "condition",
+   "params": {
+    "condition": "silenced",
+    "turns": "2d4+2"
+   },
+   "family": "air_magic",
+   "about": "leaves the targets silenced"
+  },
+  {
+   "key": "poison_gas",
+   "name": "Poison Gas",
+   "realm": "air",
+   "level": 4,
+   "cost": 7,
+   "books": [
+    "alchemy"
+   ],
+   "target": "cloud",
+   "kind": "cloud",
+   "params": {
+    "dice": "1d3",
+    "condition": "poisoned",
+    "chance": 50
+   },
+   "family": "air_magic",
+   "about": "a cloud that lingers and harms everyone in it each round"
+  },
+  {
+   "key": "cure_poison",
+   "name": "Cure Poison",
+   "realm": "air",
+   "level": 4,
+   "cost": 8,
+   "books": [
+    "theology",
+    "alchemy"
+   ],
+   "target": "ally",
+   "kind": "cure",
+   "params": {
+    "conditions": [
+     "poisoned"
+    ]
+   },
+   "family": "air_magic",
+   "about": "cures poisoned"
+  },
+  {
+   "key": "whirlwind",
+   "name": "Whirlwind",
+   "realm": "air",
+   "level": 4,
+   "cost": 8,
+   "books": [
+    "theology"
+   ],
+   "target": "groupN",
+   "kind": "damage",
+   "params": {
+    "dice": "1d8+1"
+   },
+   "family": "air_magic",
+   "about": "1d8+1 air damage per power level"
+  },
+  {
+   "key": "purify_air",
+   "name": "Purify Air",
+   "realm": "air",
+   "level": 5,
+   "cost": 10,
+   "books": [
+    "theology",
+    "alchemy"
+   ],
+   "target": "party",
+   "kind": "purify",
+   "params": {},
+   "family": "air_magic",
+   "about": "clears clouds away"
+  },
+  {
+   "key": "deadly_poison",
+   "name": "Deadly Poison",
+   "realm": "air",
+   "level": 5,
+   "cost": 8,
+   "books": [
+    "alchemy"
+   ],
+   "target": "one",
+   "kind": "kill",
+   "params": {
+    "otherwise": "poisoned"
+   },
+   "family": "air_magic",
+   "about": "kills outright"
+  },
+  {
+   "key": "levitate",
+   "name": "Cloud Step",
+   "realm": "air",
+   "level": 5,
+   "cost": 12,
+   "books": [
+    "thaumaturgy"
+   ],
+   "target": "party",
+   "kind": "utility",
+   "params": {
+    "what": "softens falls"
+   },
+   "family": "air_magic",
+   "about": "softens falls"
+  },
+  {
+   "key": "toxic_vapors",
+   "name": "Poison Mist",
+   "realm": "air",
+   "level": 6,
+   "cost": 8,
+   "books": [
+    "alchemy"
+   ],
+   "target": "cloud",
+   "kind": "cloud",
+   "params": {
+    "dice": "1d7"
+   },
+   "family": "air_magic",
+   "about": "a cloud that lingers and harms everyone in it each round"
+  },
+  {
+   "key": "noxious_fumes",
+   "name": "Noxious Fumes",
+   "realm": "air",
+   "level": 6,
+   "cost": 10,
+   "books": [
+    "thaumaturgy",
+    "alchemy"
+   ],
+   "target": "groupN",
+   "kind": "damage",
+   "params": {
+    "dice": "1d8",
+    "condition": "nauseated",
+    "chance": 60
+   },
+   "family": "air_magic",
+   "about": "1d8 air damage per power level, may leave the target nauseated"
+  },
+  {
+   "key": "asphyxiation",
+   "name": "Stolen Breath",
+   "realm": "air",
+   "level": 6,
+   "cost": 12,
+   "books": [
+    "thaumaturgy",
+    "alchemy"
+   ],
+   "target": "all",
+   "kind": "kill",
+   "params": {
+    "penalty": 25,
+    "immune": [
+     "undead",
+     "construct",
+     "elemental"
+    ]
+   },
+   "family": "air_magic",
+   "about": "kills outright"
+  },
+  {
+   "key": "deadly_air",
+   "name": "Deadly Miasma",
+   "realm": "air",
+   "level": 7,
+   "cost": 16,
+   "books": [
+    "alchemy"
+   ],
+   "target": "all",
+   "kind": "damage",
+   "params": {
+    "dice": "2d6"
+   },
+   "family": "air_magic",
+   "about": "2d6 air damage per power level"
+  },
+  {
+   "key": "death_cloud",
+   "name": "Death Cloud",
+   "realm": "air",
+   "level": 7,
+   "cost": 20,
+   "books": [
+    "alchemy"
+   ],
+   "target": "cloud",
+   "kind": "cloud",
+   "params": {
+    "dice": "0",
+    "kill": true
+   },
+   "family": "air_magic",
+   "about": "a cloud that lingers and harms everyone in it each round"
+  },
+  {
+   "key": "acid_splash",
+   "name": "Acid Splash",
+   "realm": "earth",
+   "level": 1,
+   "cost": 2,
+   "books": [
+    "alchemy"
+   ],
+   "target": "one",
+   "kind": "damage",
+   "params": {
+    "dice": "1d7"
+   },
+   "family": "earth_magic",
+   "about": "1d7 earth damage per power level"
+  },
+  {
+   "key": "itching_skin",
+   "name": "Itching Skin",
+   "realm": "earth",
+   "level": 1,
+   "cost": 2,
+   "books": [
+    "alchemy"
+   ],
+   "target": "group",
+   "kind": "condition",
+   "params": {
+    "condition": "irritated",
+    "turns": "2d4"
+   },
+   "family": "earth_magic",
+   "about": "leaves the targets irritated"
+  },
+  {
+   "key": "armor_shield",
+   "name": "Iron Shirt",
+   "realm": "earth",
+   "level": 1,
+   "cost": 2,
+   "books": [
+    "thaumaturgy"
+   ],
+   "target": "ally",
+   "kind": "buff",
+   "params": {
+    "condition": "armored",
+    "turns": "3d4",
+    "per_power": 1
+   },
+   "family": "earth_magic",
+   "about": "armored for a while"
+  },
+  {
+   "key": "direction",
+   "name": "Find North",
+   "realm": "earth",
+   "level": 1,
+   "cost": 3,
+   "books": [
+    "thaumaturgy"
+   ],
+   "target": "self",
+   "kind": "utility",
+   "params": {
+    "what": "shows the compass direction"
+   },
+   "family": "earth_magic",
+   "about": "shows the compass direction"
+  },
+  {
+   "key": "knock_knock",
+   "name": "Open Gate",
+   "realm": "earth",
+   "level": 2,
+   "cost": 6,
+   "books": [
+    "thaumaturgy",
+    "theosophy"
+   ],
+   "target": "none",
+   "kind": "utility",
+   "params": {
+    "what": "opens a lock"
+   },
+   "family": "earth_magic",
+   "about": "opens a lock"
+  },
+  {
+   "key": "blades",
+   "name": "Rain of Swords",
+   "realm": "earth",
+   "level": 3,
+   "cost": 6,
+   "books": [
+    "theology",
+    "theosophy"
+   ],
+   "target": "groupN",
+   "kind": "damage",
+   "params": {
+    "dice": "1d7+1"
+   },
+   "family": "earth_magic",
+   "about": "1d7+1 earth damage per power level"
+  },
+  {
+   "key": "armorplate",
+   "name": "Golden Bell",
+   "realm": "earth",
+   "level": 3,
+   "cost": 6,
+   "books": [
+    "theology"
+   ],
+   "target": "party",
+   "kind": "buff",
+   "params": {
+    "condition": "armored",
+    "turns": "3d4",
+    "per_power": 1
+   },
+   "family": "earth_magic",
+   "about": "armored for a while"
+  },
+  {
+   "key": "web",
+   "name": "Spider Silk",
+   "realm": "earth",
+   "level": 3,
+   "cost": 7,
+   "books": [
+    "thaumaturgy",
+    "alchemy"
+   ],
+   "target": "one",
+   "kind": "condition",
+   "params": {
+    "condition": "paralyzed",
+    "turns": "1d4+2"
+   },
+   "family": "earth_magic",
+   "about": "leaves the targets paralyzed"
+  },
+  {
+   "key": "acid_bomb",
+   "name": "Acid Bomb",
+   "realm": "earth",
+   "level": 4,
+   "cost": 8,
+   "books": [
+    "alchemy"
+   ],
+   "target": "cloud",
+   "kind": "cloud",
+   "params": {
+    "dice": "1d6"
+   },
+   "family": "earth_magic",
+   "about": "a cloud that lingers and harms everyone in it each round"
+  },
+  {
+   "key": "armormelt",
+   "name": "Melt Armour",
+   "realm": "earth",
+   "level": 4,
+   "cost": 8,
+   "books": [
+    "thaumaturgy",
+    "theosophy"
+   ],
+   "target": "groupN",
+   "kind": "condition",
+   "params": {
+    "condition": "armormelt",
+    "turns": "2d4+2"
+   },
+   "family": "earth_magic",
+   "about": "leaves the targets armormelt"
+  },
+  {
+   "key": "whipping_rocks",
+   "name": "Flying Stones",
+   "realm": "earth",
+   "level": 3,
+   "cost": 6,
+   "books": [
+    "thaumaturgy",
+    "alchemy"
+   ],
+   "target": "groupN",
+   "kind": "damage",
+   "params": {
+    "dice": "1d8+2"
+   },
+   "family": "earth_magic",
+   "about": "1d8+2 earth damage per power level"
+  },
+  {
+   "key": "crush",
+   "name": "Mountain Press",
+   "realm": "earth",
+   "level": 4,
+   "cost": 9,
+   "books": [
+    "thaumaturgy",
+    "alchemy"
+   ],
+   "target": "one",
+   "kind": "damage",
+   "params": {
+    "dice": "2d10"
+   },
+   "family": "earth_magic",
+   "about": "2d10 earth damage per power level"
+  },
+  {
+   "key": "create_life",
+   "name": "Wake Puppet",
+   "realm": "earth",
+   "level": 5,
+   "cost": 10,
+   "books": [
+    "alchemy"
+   ],
+   "target": "self",
+   "kind": "summon",
+   "params": {
+    "level_per_power": 2,
+    "kinds": [
+     "construct"
+    ]
+   },
+   "family": "earth_magic",
+   "about": "summons a creature to fight for the caster"
+  },
+  {
+   "key": "cure_stone",
+   "name": "Cure Stone",
+   "realm": "earth",
+   "level": 6,
+   "cost": 18,
+   "books": [
+    "theology",
+    "alchemy"
+   ],
+   "target": "ally",
+   "kind": "cure",
+   "params": {
+    "conditions": [
+     "stoned"
+    ]
+   },
+   "family": "earth_magic",
+   "about": "cures stoned"
+  },
+  {
+   "key": "mental_attack",
+   "name": "Soul Needle",
+   "realm": "mental",
+   "level": 1,
+   "cost": 3,
+   "books": [
+    "theosophy"
+   ],
+   "target": "one",
+   "kind": "damage",
+   "params": {
+    "dice": "1d7",
+    "condition": "insane",
+    "chance": 20
+   },
+   "family": "mental_magic",
+   "about": "1d7 mental damage per power level, may leave the target insane"
+  },
+  {
+   "key": "sleep",
+   "name": "Sleep",
+   "realm": "mental",
+   "level": 1,
+   "cost": 3,
+   "books": [
+    "thaumaturgy",
+    "alchemy",
+    "theosophy"
+   ],
+   "target": "groupN",
+   "kind": "condition",
+   "params": {
+    "condition": "asleep",
+    "turns": "1d4+2"
+   },
+   "family": "mental_magic",
+   "about": "leaves the targets asleep"
+  },
+  {
+   "key": "bless",
+   "name": "Bless",
+   "realm": "mental",
+   "level": 1,
+   "cost": 4,
+   "books": [
+    "theology",
+    "theosophy"
+   ],
+   "target": "party",
+   "kind": "buff",
+   "params": {
+    "condition": "blessed",
+    "turns": "3d4",
+    "per_power": 1
+   },
+   "family": "mental_magic",
+   "about": "blessed for a while"
+  },
+  {
+   "key": "charm",
+   "name": "Charm",
+   "realm": "mental",
+   "level": 1,
+   "cost": 5,
+   "books": [
+    "theology",
+    "alchemy",
+    "theosophy"
+   ],
+   "target": "one",
+   "kind": "condition",
+   "params": {
+    "condition": "charmed",
+    "turns": "1d4+2"
+   },
+   "family": "mental_magic",
+   "about": "leaves the targets charmed"
+  },
+  {
+   "key": "cure_lesser_cnd",
+   "name": "Cure Minor Ills",
+   "realm": "mental",
+   "level": 2,
+   "cost": 4,
+   "books": [
+    "theology",
+    "alchemy",
+    "theosophy"
+   ],
+   "target": "ally",
+   "kind": "cure",
+   "params": {
+    "conditions": [
+     "asleep",
+     "blinded",
+     "nauseated",
+     "irritated",
+     "afraid",
+     "silenced",
+     "slowed",
+     "weakened"
+    ]
+   },
+   "family": "mental_magic",
+   "about": "cures asleep, blinded, nauseated, irritated, afraid, silenced, slowed, weakened"
+  },
+  {
+   "key": "divine_trap",
+   "name": "Sense Trap",
+   "realm": "mental",
+   "level": 2,
+   "cost": 4,
+   "books": [
+    "theology",
+    "theosophy"
+   ],
+   "target": "none",
+   "kind": "utility",
+   "params": {
+    "what": "reveals the trap on a chest"
+   },
+   "family": "mental_magic",
+   "about": "reveals the trap on a chest"
+  },
+  {
+   "key": "detect_secret",
+   "name": "Detect Secret",
+   "realm": "mental",
+   "level": 2,
+   "cost": 5,
+   "books": [
+    "thaumaturgy",
+    "theosophy"
+   ],
+   "target": "self",
+   "kind": "utility",
+   "params": {
+    "what": "senses hidden things nearby"
+   },
+   "family": "mental_magic",
+   "about": "senses hidden things nearby"
+  },
+  {
+   "key": "identify",
+   "name": "Identify",
+   "realm": "mental",
+   "level": 2,
+   "cost": 8,
+   "books": [
+    "theology",
+    "theosophy"
+   ],
+   "target": "none",
+   "kind": "utility",
+   "params": {
+    "what": "names a creature or an item"
+   },
+   "family": "mental_magic",
+   "about": "names a creature or an item"
+  },
+  {
+   "key": "confusion",
+   "name": "Confusion",
+   "realm": "mental",
+   "level": 2,
+   "cost": 6,
+   "books": [
+    "alchemy",
+    "theosophy"
+   ],
+   "target": "group",
+   "kind": "condition",
+   "params": {
+    "condition": "insane",
+    "turns": "1d4+1"
+   },
+   "family": "mental_magic",
+   "about": "leaves the targets insane"
+  },
+  {
+   "key": "watchbells",
+   "name": "Temple Bells",
+   "realm": "mental",
+   "level": 2,
+   "cost": 5,
+   "books": [
+    "thaumaturgy",
+    "theosophy"
+   ],
+   "target": "party",
+   "kind": "cure",
+   "params": {
+    "conditions": [
+     "asleep"
+    ]
+   },
+   "family": "mental_magic",
+   "about": "cures asleep"
+  },
+  {
+   "key": "hold_monsters",
+   "name": "Binding Seal",
+   "realm": "mental",
+   "level": 3,
+   "cost": 6,
+   "books": [
+    "theology",
+    "theosophy"
+   ],
+   "target": "groupN",
+   "kind": "condition",
+   "params": {
+    "condition": "paralyzed",
+    "turns": "1d4+1"
+   },
+   "family": "mental_magic",
+   "about": "leaves the targets paralyzed"
+  },
+  {
+   "key": "mindread",
+   "name": "Mindread",
+   "realm": "mental",
+   "level": 3,
+   "cost": 8,
+   "books": [
+    "theosophy"
+   ],
+   "target": "self",
+   "kind": "utility",
+   "params": {
+    "what": "reads the thoughts of someone you speak with"
+   },
+   "family": "mental_magic",
+   "about": "reads the thoughts of someone you speak with"
+  },
+  {
+   "key": "sane_mind",
+   "name": "Sane Mind",
+   "realm": "mental",
+   "level": 3,
+   "cost": 10,
+   "books": [
+    "theology",
+    "theosophy"
+   ],
+   "target": "ally",
+   "kind": "cure",
+   "params": {
+    "conditions": [
+     "insane",
+     "charmed",
+     "afraid"
+    ]
+   },
+   "family": "mental_magic",
+   "about": "cures insane, charmed, afraid"
+  },
+  {
+   "key": "psionic_blast",
+   "name": "Soul Shock",
+   "realm": "mental",
+   "level": 4,
+   "cost": 8,
+   "books": [
+    "theosophy"
+   ],
+   "target": "groupN",
+   "kind": "damage",
+   "params": {
+    "dice": "1d7+1",
+    "condition": "insane",
+    "chance": 20
+   },
+   "family": "mental_magic",
+   "about": "1d7+1 mental damage per power level, may leave the target insane"
+  },
+  {
+   "key": "illusion",
+   "name": "Illusion",
+   "realm": "mental",
+   "level": 4,
+   "cost": 10,
+   "books": [
+    "theosophy"
+   ],
+   "target": "self",
+   "kind": "summon",
+   "params": {
+    "level_per_power": 2,
+    "kinds": [
+     "illusion"
+    ]
+   },
+   "family": "mental_magic",
+   "about": "summons a creature to fight for the caster"
+  },
+  {
+   "key": "wizards_eye",
+   "name": "Crane's Eye",
+   "realm": "mental",
+   "level": 4,
+   "cost": 10,
+   "books": [
+    "thaumaturgy",
+    "theosophy"
+   ],
+   "target": "self",
+   "kind": "utility",
+   "params": {
+    "what": "shows the surroundings from above"
+   },
+   "family": "mental_magic",
+   "about": "shows the surroundings from above"
+  },
+  {
+   "key": "spooks",
+   "name": "Parade of Ghosts",
+   "realm": "mental",
+   "level": 4,
+   "cost": 7,
+   "books": [
+    "thaumaturgy",
+    "theosophy"
+   ],
+   "target": "all",
+   "kind": "condition",
+   "params": {
+    "condition": "afraid",
+    "turns": "1d4+2"
+   },
+   "family": "mental_magic",
+   "about": "leaves the targets afraid"
+  },
+  {
+   "key": "death",
+   "name": "Death",
+   "realm": "mental",
+   "level": 5,
+   "cost": 10,
+   "books": [
+    "theology",
+    "theosophy"
+   ],
+   "target": "one",
+   "kind": "kill",
+   "params": {},
+   "family": "mental_magic",
+   "about": "kills outright"
+  },
+  {
+   "key": "locate_object",
+   "name": "Locate Object",
+   "realm": "mental",
+   "level": 6,
+   "cost": 8,
+   "books": [
+    "theology",
+    "theosophy"
+   ],
+   "target": "self",
+   "kind": "utility",
+   "params": {
+    "what": "finds buried or hidden items"
+   },
+   "family": "mental_magic",
+   "about": "finds buried or hidden items"
+  },
+  {
+   "key": "mind_flay",
+   "name": "Shatter Souls",
+   "realm": "mental",
+   "level": 7,
+   "cost": 18,
+   "books": [
+    "theosophy"
+   ],
+   "target": "all",
+   "kind": "damage",
+   "params": {
+    "dice": "2d6",
+    "condition": "insane",
+    "chance": 30
+   },
+   "family": "mental_magic",
+   "about": "2d6 mental damage per power level, may leave the target insane"
+  },
+  {
+   "key": "find_person",
+   "name": "Find Person",
+   "realm": "mental",
+   "level": 7,
+   "cost": 16,
+   "books": [
+    "theology",
+    "theosophy"
+   ],
+   "target": "self",
+   "kind": "utility",
+   "params": {
+    "what": "finds a person and parties nearby"
+   },
+   "family": "mental_magic",
+   "about": "finds a person and parties nearby"
+  },
+  {
+   "key": "heal_wounds",
+   "name": "Heal Wounds",
+   "realm": "divine",
+   "level": 1,
+   "cost": 4,
+   "books": [
+    "theology",
+    "alchemy",
+    "theosophy"
+   ],
+   "target": "ally",
+   "kind": "heal",
+   "params": {
+    "dice": "1d8"
+   },
+   "family": "divine_magic",
+   "about": "heals 1d8 hit points per power level"
+  },
+  {
+   "key": "make_wounds",
+   "name": "Wounding Word",
+   "realm": "divine",
+   "level": 1,
+   "cost": 3,
+   "books": [
+    "theology"
+   ],
+   "target": "one",
+   "kind": "damage",
+   "params": {
+    "dice": "1d8"
+   },
+   "family": "divine_magic",
+   "about": "1d8 divine damage per power level"
+  },
+  {
+   "key": "magic_missile",
+   "name": "Flying Swords",
+   "realm": "divine",
+   "level": 2,
+   "cost": 4,
+   "books": [
+    "thaumaturgy"
+   ],
+   "target": "groupN",
+   "kind": "damage",
+   "params": {
+    "dice": "1d7"
+   },
+   "family": "divine_magic",
+   "about": "1d7 divine damage per power level"
+  },
+  {
+   "key": "dispel_undead",
+   "name": "Lay Ghosts",
+   "realm": "divine",
+   "level": 2,
+   "cost": 7,
+   "books": [
+    "theology"
+   ],
+   "target": "groupN",
+   "kind": "kill",
+   "params": {
+    "kinds": [
+     "undead"
+    ],
+    "bonus": 30
+   },
+   "family": "divine_magic",
+   "about": "kills outright (undead only)"
+  },
+  {
+   "key": "enchanted_blade",
+   "name": "Blessed Blade",
+   "realm": "divine",
+   "level": 2,
+   "cost": 4,
+   "books": [
+    "theology"
+   ],
+   "target": "party",
+   "kind": "buff",
+   "params": {
+    "condition": "enchanted",
+    "turns": "3d4",
+    "per_power": 1
+   },
+   "family": "divine_magic",
+   "about": "enchanted for a while"
+  },
+  {
+   "key": "blink",
+   "name": "Shadow Step",
+   "realm": "divine",
+   "level": 3,
+   "cost": 7,
+   "books": [
+    "thaumaturgy",
+    "theosophy"
+   ],
+   "target": "self",
+   "kind": "buff",
+   "params": {
+    "condition": "blinking",
+    "turns": "1d4+1",
+    "per_power": 1
+   },
+   "family": "divine_magic",
+   "about": "blinking for a while"
+  },
+  {
+   "key": "magic_screen",
+   "name": "Eight Trigrams Ward",
+   "realm": "divine",
+   "level": 4,
+   "cost": 8,
+   "books": [
+    "thaumaturgy"
+   ],
+   "target": "party",
+   "kind": "ward",
+   "params": {
+    "against": "all"
+   },
+   "family": "divine_magic",
+   "about": "shields against all magic"
+  },
+  {
+   "key": "conjuration",
+   "name": "Call Spirit",
+   "realm": "divine",
+   "level": 4,
+   "cost": 10,
+   "books": [
+    "thaumaturgy",
+    "theology"
+   ],
+   "target": "self",
+   "kind": "summon",
+   "params": {
+    "level_per_power": 3,
+    "kinds": [
+     "elemental"
+    ]
+   },
+   "family": "divine_magic",
+   "about": "summons a creature to fight for the caster"
+  },
+  {
+   "key": "anti_magic",
+   "name": "Seal Magic",
+   "realm": "divine",
+   "level": 5,
+   "cost": 7,
+   "books": [
+    "thaumaturgy"
+   ],
+   "target": "group",
+   "kind": "condition",
+   "params": {
+    "condition": "antimagic",
+    "turns": "2d4+2"
+   },
+   "family": "divine_magic",
+   "about": "leaves the targets antimagic"
+  },
+  {
+   "key": "remove_curse",
+   "name": "Remove Curse",
+   "realm": "divine",
+   "level": 5,
+   "cost": 10,
+   "books": [
+    "theology"
+   ],
+   "target": "ally",
+   "kind": "utility",
+   "params": {
+    "what": "lifts the curse from worn items"
+   },
+   "family": "divine_magic",
+   "about": "lifts the curse from worn items"
+  },
+  {
+   "key": "healfull",
+   "name": "Healing Rain",
+   "realm": "divine",
+   "level": 5,
+   "cost": 12,
+   "books": [
+    "theology"
+   ],
+   "target": "party",
+   "kind": "heal",
+   "params": {
+    "dice": "1d8"
+   },
+   "family": "divine_magic",
+   "about": "heals 1d8 hit points per power level"
+  },
+  {
+   "key": "lifesteal",
+   "name": "Drink Life",
+   "realm": "divine",
+   "level": 6,
+   "cost": 12,
+   "books": [
+    "theology",
+    "theosophy"
+   ],
+   "target": "one",
+   "kind": "drain",
+   "params": {
+    "dice": "2d8"
+   },
+   "family": "divine_magic",
+   "about": "2d8 divine damage per power level"
+  },
+  {
+   "key": "astral_gate",
+   "name": "Banish Demon",
+   "realm": "divine",
+   "level": 6,
+   "cost": 8,
+   "books": [
+    "thaumaturgy",
+    "theology"
+   ],
+   "target": "groupN",
+   "kind": "kill",
+   "params": {
+    "kinds": [
+     "demon"
+    ],
+    "bonus": 20
+   },
+   "family": "divine_magic",
+   "about": "kills outright (demon only)"
+  },
+  {
+   "key": "zap_undead",
+   "name": "Sunlight Seal",
+   "realm": "divine",
+   "level": 6,
+   "cost": 15,
+   "books": [
+    "thaumaturgy"
+   ],
+   "target": "one",
+   "kind": "damage",
+   "params": {
+    "dice": "4d8",
+    "kinds": [
+     "undead"
+    ]
+   },
+   "family": "divine_magic",
+   "about": "4d8 divine damage per power level"
+  },
+  {
+   "key": "recharge",
+   "name": "Recharge",
+   "realm": "divine",
+   "level": 6,
+   "cost": 15,
+   "books": [
+    "thaumaturgy",
+    "theology"
+   ],
+   "target": "none",
+   "kind": "utility",
+   "params": {
+    "what": "restores the charges of an item, may destroy it"
+   },
+   "family": "divine_magic",
+   "about": "restores the charges of an item, may destroy it"
+  },
+  {
+   "key": "word_of_death",
+   "name": "Word of Death",
+   "realm": "divine",
+   "level": 7,
+   "cost": 18,
+   "books": [
+    "theology"
+   ],
+   "target": "all",
+   "kind": "damage",
+   "params": {
+    "dice": "2d6+2"
+   },
+   "family": "divine_magic",
+   "about": "2d6+2 divine damage per power level"
+  },
+  {
+   "key": "resurrection",
+   "name": "Resurrection",
+   "realm": "divine",
+   "level": 7,
+   "cost": 20,
+   "books": [
+    "thaumaturgy",
+    "theology",
+    "theosophy"
+   ],
+   "target": "ally",
+   "kind": "resurrect",
+   "params": {},
+   "family": "divine_magic",
+   "about": "raises the dead"
+  },
+  {
+   "key": "death_wish",
+   "name": "Death Wish",
+   "realm": "divine",
+   "level": 7,
+   "cost": 20,
+   "books": [
+    "theology"
+   ],
+   "target": "all",
+   "kind": "kill",
+   "params": {
+    "penalty": 15
+   },
+   "family": "divine_magic",
+   "about": "kills outright"
+  }
+ ],
+ "books": [
+  "thaumaturgy",
+  "theology",
+  "alchemy",
+  "theosophy"
+ ],
+ "first_spells": {
+  "thaumaturgy": [
+   "energy_blast",
+   "sleep",
+   "armor_shield",
+   "chilling_touch"
+  ],
+  "theology": [
+   "heal_wounds",
+   "bless",
+   "make_wounds",
+   "stamina"
+  ],
+  "alchemy": [
+   "heal_wounds",
+   "acid_splash",
+   "sleep",
+   "poison"
+  ],
+  "theosophy": [
+   "mental_attack",
+   "heal_wounds",
+   "sleep",
+   "bless"
+  ]
+ },
+ "exploring_spells": [
+  "knock_knock",
+  "divine_trap",
+  "detect_secret",
+  "levitate"
+ ],
+ "kit": {
+  "fighter": [
+   "long_sword",
+   "buckler",
+   "leather_cuirass",
+   "leather_leggings",
+   "leather_helm",
+   "leather_boots"
+  ],
+  "mage": [
+   "sling",
+   "stone",
+   "quarterstaff",
+   "robes",
+   "sandals",
+   "scroll_sleep"
+  ],
+  "priest": [
+   "sling",
+   "stone",
+   "mace",
+   "buckler",
+   "robes",
+   "leather_boots",
+   "heal_potion"
+  ],
+  "thief": [
+   "dagger",
+   "leather_cuirass",
+   "cloth_pants",
+   "leather_boots",
+   "throwing_knife"
+  ],
+  "ranger": [
+   "short_bow",
+   "arrow",
+   "dagger",
+   "leather_cuirass",
+   "leather_leggings",
+   "leather_boots"
+  ],
+  "alchemist": [
+   "sling",
+   "stone",
+   "dagger",
+   "robes",
+   "sandals",
+   "stink_bomb",
+   "heal_potion"
+  ],
+  "bard": [
+   "short_sword",
+   "leather_cuirass",
+   "cloth_pants",
+   "leather_boots",
+   "lute"
+  ],
+  "psionic": [
+   "sling",
+   "stone",
+   "dagger",
+   "robes",
+   "sandals"
+  ],
+  "valkyrie": [
+   "spear",
+   "leather_cuirass",
+   "leather_leggings",
+   "leather_helm",
+   "leather_boots"
+  ],
+  "bishop": [
+   "sling",
+   "stone",
+   "quarterstaff",
+   "robes",
+   "sandals",
+   "heal_potion"
+  ],
+  "lord": [
+   "broadsword",
+   "heater_shield",
+   "chain_hauberk",
+   "leather_leggings",
+   "leather_boots"
+  ],
+  "samurai": [
+   "katana",
+   "wakizashi",
+   "robes",
+   "cloth_pants",
+   "sandals"
+  ],
+  "monk": [
+   "robes",
+   "cloth_pants",
+   "sandals"
+  ],
+  "ninja": [
+   "ninja_garb",
+   "cloth_pants",
+   "sandals",
+   "shuriken"
+  ]
+ },
+ "stacks": {
+  "arrow": 60,
+  "quarrel": 30,
+  "stone": 40,
+  "powder_shot": 20,
+  "throwing_knife": 8,
+  "shuriken": 15,
+  "poison_dart": 8,
+  "javelin": 4
+ },
+ "armor_users": {
+  "cloth": [
+   "alchemist",
+   "bard",
+   "bishop",
+   "fighter",
+   "lord",
+   "mage",
+   "monk",
+   "ninja",
+   "priest",
+   "psionic",
+   "ranger",
+   "samurai",
+   "thief",
+   "valkyrie"
+  ],
+  "leather": [
+   "alchemist",
+   "bard",
+   "bishop",
+   "fighter",
+   "lord",
+   "monk",
+   "ninja",
+   "priest",
+   "ranger",
+   "samurai",
+   "thief",
+   "valkyrie"
+  ],
+  "mail": [
+   "bard",
+   "bishop",
+   "fighter",
+   "lord",
+   "priest",
+   "ranger",
+   "samurai",
+   "valkyrie"
+  ],
+  "plate": [
+   "fighter",
+   "lord",
+   "priest",
+   "valkyrie"
+  ]
+ },
+ "shield_users": [
+  "bard",
+  "fighter",
+  "lord",
+  "priest",
+  "ranger",
+  "thief",
+  "valkyrie"
+ ],
+ "party": [
+  [
+   "Thorgrim",
+   "dwarf",
+   "fighter"
+  ],
+  [
+   "Sylwen",
+   "elf",
+   "ranger"
+  ],
+  [
+   "Skrit",
+   "half_yao:fox",
+   "thief"
+  ],
+  [
+   "Oomra",
+   "yao:crow",
+   "psionic"
+  ],
+  [
+   "Lirael",
+   "half_elf",
+   "mage"
+  ],
+  [
+   "Aldous",
+   "human",
+   "priest"
+  ]
+ ]
+}

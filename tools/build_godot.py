@@ -21,7 +21,7 @@ sys.path.insert(0, str(ROOT))
 import numpy as np  # noqa: E402
 import pygame  # noqa: E402
 
-from gameui import art, brush, folk, ink, mapview  # noqa: E402
+from gameui import art, brush, folk, ink, mapview, party  # noqa: E402
 from worldgen import language as L  # noqa: E402
 from worldgen.data import behavior as B  # noqa: E402
 from worldgen.data import fauna as A  # noqa: E402
@@ -32,8 +32,11 @@ from worldgen.data.cultures import CULTURES  # noqa: E402
 from worldgen.data.aspects import ASPECTS, STEEPED  # noqa: E402
 from worldgen.data.lore import about, called  # noqa: E402
 from worldgen.data.lore import folk as folk_name  # noqa: E402
+from worldgen.data.reagents import GRADES  # noqa: E402
 from worldgen.data.races import COURTS, RACES, REALM_FOUNDERS, RETIRED  # noqa: E402
 from worldgen.history import sim as H  # noqa: E402
+from worldgen import rpg  # noqa: E402
+from worldgen.rpg import bags, branches, character, classes, dao, items, legends, lineage, rules, skills, spells, tiers  # noqa: E402
 from worldgen.rpg.monsters import MonsterTemplate  # noqa: E402
 from worldgen.stages.settlements import PASTURES, PONDS  # noqa: E402
 
@@ -129,6 +132,51 @@ def creatures() -> None:
     print(len(species), "creatures")
 
 
+def plain(o) -> dict:
+    """A table entry as JSON takes it: dice as text, sets in order."""
+    def one(v):
+        if isinstance(v, rules.Dice):
+            return str(v)
+        if isinstance(v, (set, frozenset)):
+            return sorted(v)
+        if isinstance(v, dict):
+            return {k: one(x) for k, x in v.items()}
+        return [one(x) for x in v] if isinstance(v, (tuple, list)) else v
+    return {f: one(getattr(o, f)) for f in o.__dataclass_fields__}
+
+
+def heroes() -> None:
+    """The rules of the heroes: peoples, classes, skills, the Dao, spells and gear, and a picture for every kind of hero."""
+    rows = lambda many: [plain(o) for o in many]                 # noqa: E731
+    write("rpg.json", {
+        "rules": plain(rules.DEFAULT_RULES),
+        "human": dict(rpg.starting_attributes("human")),
+        "peoples": [plain(p) | {"name": folk_name(p.key)} for p in lineage.PEOPLE.values()],
+        "bloods": [plain(b) | {"opposed": b.opposed, "line": b.is_bloodline} for b in lineage.BLOOD_BY_KEY.values()],
+        "techniques": rows(lineage.TECHNIQUES), "default_technique": lineage.DEFAULT_TECHNIQUE,
+        "essences": [g.essence for g in GRADES[lineage.ESSENCE_GRADE - 1:]], "steps": lineage.STEPS,
+        "classes": [plain(c) | {"learns": [s.key for s in skills.SKILLS if c.may_learn(s.key)]} for c in classes.CLASSES],
+        "talents": classes.CRAFT_TALENTS,
+        "skills": rows(skills.SKILLS), "tiers": rows(tiers.TIERS), "stealth_start": tiers.STEALTH_START,
+        "legends": legends.LEGENDS, "branches": rows(branches.BRANCHES),
+        "elements": rows(dao.ELEMENTS), "paths": rows(dao.PATHS), "higher": rows(dao.HIGHER_DAOS),
+        "spells": [plain(s) | {"family": s.family, "about": s.describe()} for s in spells.SPELLS], "books": spells.SPELLBOOKS,
+        "first_spells": character._FIRST_SPELLS, "exploring_spells": character._EXPLORING_SPELLS,
+        "kit": items.STARTING_KIT, "stacks": items.STARTING_STACKS, "armor_users": {k: sorted(v) for k, v in items.ARMOR_USERS.items()},
+        "shield_users": sorted(items.SHIELD_USERS), "party": party.DEFAULT_PARTY})
+    write("items.json", [plain(i) | {"stackable": i.stackable, "about": party.describe_item(i), "sort": bags.sort_of(i), "stack": bags.stack_of(i),
+                                     "each": bags.slots_each(i)} for i in items.ITEMS])
+    looks = ["human", "dwarf", "elf", "half_dwarf", "half_elf"] + [f"{p}:{b.key}" for p in ("yao", "half_yao") for b in lineage.BLOODLINES]
+    (OUT / "art/heroes").mkdir(parents=True, exist_ok=True)
+    for who in looks:                                            # a sheet for each people: classes across, women above men
+        sheet = pygame.Surface((len(classes.CLASSES) * CELL, 2 * CELL), pygame.SRCALPHA)
+        for i, c in enumerate(classes.CLASSES):
+            for j, sex in enumerate(("female", "male")):
+                sheet.blit(art.figure((who, sex, c.key), CELL), (i * CELL, j * CELL))
+        pygame.image.save(sheet, str(OUT / "art/heroes" / f"{who.replace(':', '_')}.png"))
+    print(len(looks), "peoples of heroes")
+
+
 def main() -> None:
     peoples()
     houses()
@@ -181,10 +229,10 @@ def main() -> None:
                                      ("lair", "lair", "", False), ("stronghold", "stronghold", "stronghold", False)] + [
             (f"{what}/{rank}", kind, rank, False) for what, kind in (("capital", "capital"), ("place", "town")) for rank in ("city", "town", "village")]:
         keep(f"site/{name}", ink.site_mark(kind, rank, ruined, CELL))
-    keep("figure", folk.figure("human", False, "fighter", CELL))
 
     atlas("ink", pictures, places)
     creatures()
+    heroes()
 
     # four grains of the paper in one repeating picture: fine, wide, blotches, and the evenly spread patches of snow and pools
     grain = np.stack([brush.noise(3), brush.noise(12), brush.noise(40)], -1)
