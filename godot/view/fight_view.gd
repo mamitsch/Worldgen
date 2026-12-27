@@ -8,8 +8,8 @@ extends Control
 signal decided                      # the fight is over; whoever listens settles it and may ``tell`` more
 signal left                         # the player goes on
 
-const KEYS := {KEY_F: "fight", KEY_P: "parry", KEY_S: "spell", KEY_U: "use", KEY_R: "run", KEY_W: "switch", KEY_H: "hide", KEY_B: "berserk", KEY_A: "breathe", KEY_D: "dispel"}
-const ALWAYS := ["fight", "parry", "spell", "use", "run"]
+const KEYS := {KEY_F: "fight", KEY_P: "parry", KEY_S: "spell", KEY_U: "use", KEY_R: "run", KEY_W: "switch", KEY_H: "hide", KEY_B: "berserk", KEY_A: "breathe", KEY_D: "dispel", KEY_I: "inspect"}
+const ALWAYS := ["fight", "parry", "spell", "use", "run", "inspect"]
 const TITLES := {"won": "Victory", "lost": "Defeat", "fled": "Escaped"}
 const BLOOD := Color8(168, 32, 38)
 const PIXELS := {"tiny": 90.0, "small": 112.0, "medium": 136.0, "large": 184.0, "huge": 250.0}      # height of a picture in the front row
@@ -17,12 +17,15 @@ const RANKS := [1.0, 0.84, 0.7, 0.6]
 const HORIZON := 0.36
 const SHAKE := 0.45                 # seconds a wounded figure shows it
 
+var scroll: ScrollView
 var battle: Battle = null
 var _ground: Texture2D = null
 var _list := ""                     # what is picked from a list now: "spell", "use" or "switch"
 var _boxes := {}                    # index of a group -> where it stands
 var _stood := {}                    # ... -> [the middle of its feet, size of a picture], also when nobody is left
 var _hurt := {}                     # actor -> seconds left
+var _pressed := -1                  # the group a finger came down on
+var _sign := HintView.new()
 var _before := {}                   # actor -> hit points when the round began
 
 var _stage := Control.new()
@@ -87,6 +90,9 @@ func _init() -> void:
 	columns.add_child(_orders)
 	_strip.add_theme_constant_override("separation", 8)
 	low.add_child(_strip)
+	_sign.z_index = 1
+	_stage.add_child(_sign)
+	_stage.mouse_exited.connect(func() -> void: _sign.show_sign("", Vector2.ZERO, false))
 
 
 ## Opens the screen. ``ground``: the kind of land, "grassland"; ``where``: words for the corner.
@@ -138,12 +144,49 @@ func _do(call: Callable) -> void:
 	for a: Actor in battle.enc.heroes.actors() + battle.enc.monsters.actors():
 		_before[a] = a.hp
 	var round_ := battle.enc.round_no
+	var studied := battle.enc.studied.size()
 	var lines: Array = call.call()
 	if battle.enc.round_no > round_:
 		_tale.push_color(BLOOD)
 		_tale.add_text("Round %d\n" % battle.enc.round_no)
 		_tale.pop()
 	_after(lines)
+	if battle.enc.studied.size() > studied and battle.state() == Battle.ONGOING:
+		var i: int = battle.enc.studied.keys()[-1]
+		if battle.group(i):
+			_tell(i)
+
+
+func _tell(i: int) -> void:
+	scroll.tell(battle.group(i).name, battle.tells(i))
+
+
+## What can be done about a group.
+func _menu(at: Vector2, i: int) -> void:
+	var g := battle.group(i)
+	if g.is_empty():
+		return
+	var entries := []
+	if battle.current() >= 0 and battle.pending == null and _list == "":
+		var h := battle.party.members[battle.current()]
+		if _reaches(i):
+			entries.append(["%s fights them" % h.name, _aim.bind("fight", i)])
+		if battle.depth(i) < Lore.ALL:
+			entries.append(["%s studies them (a turn)" % h.name, _aim.bind("inspect", i)])
+	entries.append(["What we know", _tell.bind(i)])
+	scroll.menu(at, g.name, entries)
+
+
+func _reaches(i: int) -> bool:
+	var there := battle.groups()
+	return "fight" in battle.verbs() and battle.options().attack_groups.any(func(k: int) -> bool: return there[k].index == i)
+
+
+## An order for a group that was picked first.
+func _aim(verb: String, i: int) -> void:
+	_do(func() -> Array:
+		var lines := battle.choose(verb)
+		return battle.target(i) if battle.pending else lines)
 
 
 func _order(verb: String) -> void:
@@ -179,7 +222,7 @@ func _pick(n: int) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if battle == null or not event is InputEventKey or not event.pressed:
+	if battle == null or scroll.visible or not event is InputEventKey or not event.pressed:
 		return
 	var key: Key = event.keycode
 	if battle.state() != Battle.ONGOING:
@@ -204,11 +247,58 @@ func _input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 
 
+## The group under a place on the stage, the nearest first; -1 for none.
+func _group_at(at: Vector2) -> int:
+	for g: Dictionary in battle.groups():
+		if _boxes.has(g.index) and _boxes[g.index].has_point(at):
+			return g.index
+	return -1
+
+
+## What a tap on a group does now.
+func _deed(i: int) -> String:
+	if i < 0 or battle.state() != Battle.ONGOING:
+		return ""
+	if battle.pending:
+		return "" if battle.pending.ask != "group" else "no" if i not in battle.pending.groups else "inspect" if battle.pending.verb == "inspect" else "attack"
+	return "" if _list or battle.current() < 0 else "attack" if _reaches(i) else "look"
+
+
 func _touched(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and battle and battle.pending and battle.pending.ask == "group":
-		for i: int in _boxes:
-			if i in battle.pending.groups and _boxes[i].has_point(event.position):
-				return _do(battle.target.bind(i))
+	if battle == null or battle.state() != Battle.ONGOING:
+		return
+	if event is InputEventMouseMotion:
+		var by_touch: bool = event.device == InputEvent.DEVICE_ID_EMULATION
+		_sign.show_sign(_deed(_group_at(event.position)) if not by_touch or _pressed >= 0 else "", event.position, by_touch)
+		if _pressed >= 0 and scroll.moved(event.global_position):
+			_pressed = -1
+	elif event is InputEventMouseButton:
+		var i := _group_at(event.position)
+		if event.button_index == MOUSE_BUTTON_RIGHT and event.pressed and i >= 0:
+			_menu(event.global_position, i)
+		elif event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+			_pressed = i
+			if i >= 0:
+				_sign.show_sign(_deed(i), event.position, event.device == InputEvent.DEVICE_ID_EMULATION)
+				scroll.hold(event.global_position, func(at: Vector2) -> void:
+					if _pressed == i and battle:
+						_pressed = -1
+						_sign.show_sign("", at, false)
+						_menu(at, i))
+		elif event.button_index == MOUSE_BUTTON_LEFT:
+			scroll.let_go()
+			var deed := _deed(i)
+			var was := _pressed
+			_pressed = -1
+			_sign.show_sign("", event.position, false)
+			if i < 0 or was != i:
+				return
+			if battle.pending and deed in ["attack", "inspect"]:
+				_do(battle.target.bind(i))
+			elif deed == "attack":
+				_aim("fight", i)
+			elif deed == "look":
+				_tell(i)
 
 
 # ------------------------------------------------------------ showing ----
@@ -349,11 +439,12 @@ func _show_groups() -> void:
 	for k in range(there.size()):
 		var g: Dictionary = there[k]
 		var weak := ""
+		var deep := battle.depth(g.index)
 		for a: Dictionary in Rules.table("aspects"):
-			if a.key == g.aspect:
+			if a.key == g.aspect and deep >= 3:
 				for r: String in a.resist:
 					weak = ", weak to " + r if a.resist[r] < 0 else weak
-		var l := InkTheme.label("%d  %s, level %d%s" % [k + 1, g.name, g.level, weak], 17)
+		var l := InkTheme.label("%d  %s, level %d%s" % [k + 1, g.name, g.level, weak + (", studied" if deep >= Lore.ALL else "")], 17)
 		l.add_theme_color_override("font_outline_color", Color.WHITE)
 		l.add_theme_constant_override("outline_size", 8)
 		_packs.add_child(l)

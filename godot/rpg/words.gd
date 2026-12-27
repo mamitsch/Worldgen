@@ -29,6 +29,11 @@ static func title(name: String) -> String:
 	return out
 
 
+## "a wolf", "an elk".
+static func a(name: String) -> String:
+	return ("an " if name.left(1).to_lower() in ["a", "e", "i", "o", "u"] else "a ") + name
+
+
 static func upper(text: String) -> String:
 	return text.left(1).to_upper() + text.substr(1)
 

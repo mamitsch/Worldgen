@@ -5,7 +5,7 @@ extends RefCounted
 ## What is allowed and what happens is for ``Encounter`` to say. Whoever gives orders goes ``choose``, then ``power``, ``target`` and ``ally``
 ## as ``pending`` asks for them. Each returns the lines there are to tell.
 
-const VERBS := ["fight", "parry", "spell", "use", "run", "switch", "hide", "berserk", "breathe", "dispel"]
+const VERBS := ["fight", "parry", "spell", "use", "run", "switch", "hide", "berserk", "breathe", "dispel", "inspect"]
 const ONGOING := "ongoing"
 const WON := "won"
 const LOST := "lost"
@@ -107,7 +107,7 @@ func verbs() -> Array:
 		return []
 	var o := options()
 	var have := {"fight": o.attack_groups, "parry": true, "spell": o.spells, "use": o.items, "run": true, "switch": o.equip, "hide": o.hide,
-		"berserk": o.berserk and o.attack_groups, "breathe": o.breathe, "dispel": o.dispel}
+		"berserk": o.berserk and o.attack_groups, "breathe": o.breathe, "dispel": o.dispel, "inspect": true}
 	return VERBS.filter(func(v: String) -> bool: return true if have[v] else false)
 
 
@@ -128,6 +128,18 @@ func run_note() -> String:
 	sorted_.sort()
 	return "If you run, you will be %s by: %s%s." % ["hunted" if chasers[0].template.nature == "hunter" else "followed", ", ".join(sorted_.slice(0, 2)),
 		" and others" if names.size() > 2 else ""]
+
+
+## How much the party knows about a group, see ``Lore``.
+func depth(index: int) -> int:
+	var g: Array = enc.monsters.groups[index]
+	return Lore.depth(Lore.eye(party), g[0].level, true, enc.studied.has(index))
+
+
+## What it knows, for a scroll.
+func tells(index: int) -> Array:
+	var foes: Array = enc.monsters.groups[index].filter(func(m: Actor) -> bool: return m.in_fight())
+	return Lore.tells(sources[foes[0]], depth(index), party, -1, foes) if foes and sources.has(foes[0]) else ["Nothing is known about them."]
 
 
 # ------------------------------------------------------------- orders ----
@@ -224,15 +236,15 @@ func ally(member: int) -> Array:
 ## ``at``: the index of a group, a hero, or null.
 func _finish(p: Pending, at: Variant) -> Array:
 	var label := p.label
-	if p.verb != "use":                                     # nobody drinks a potion a round without being told
+	if p.verb not in ["use", "inspect"]:                                # nobody drinks a potion a round without being told
 		habits[current()] = [p.verb, p.spell.key if p.spell else "", p.power, party.members.find(at) if at is Hero else at]
 	if at is int:
 		var g := group(at)
-		label += " at " + g.one
+		label += (" " if p.verb == "inspect" else " at ") + g.one
 		at = g.members[0]                                   # an actor names its group even after others have fallen
 	elif at is Hero:
 		label += " on " + at.name
-	var o := Order.of({"berserk": Order.ATTACK, "fight": Order.ATTACK, "breathe": Order.BREATHE, "dispel": Order.DISPEL}.get(p.verb, Order.ATTACK), at)
+	var o := Order.of({"berserk": Order.ATTACK, "fight": Order.ATTACK, "breathe": Order.BREATHE, "dispel": Order.DISPEL, "inspect": Order.INSPECT}.get(p.verb, Order.ATTACK), at)
 	o.berserk = p.verb == "berserk"
 	if p.verb == "spell":
 		o = Order.cast(p.spell, p.power, at)

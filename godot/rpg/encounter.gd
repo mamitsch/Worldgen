@@ -114,6 +114,9 @@ static func against(party: Party, creatures: Array, seed_: int, with: Dictionary
 	return Encounter.new(party.members, groups.values(), seed_, with)
 
 
+var studied := {}                    # number of a group of monsters that somebody has inspected -> true
+
+
 ## ``with``: dark (1 by moonlight, 2 in total darkness), unlit (the party has no light), surprised (no moment to hide before the fight).
 func _init(of: Array, foes: Array, seed_: int, with: Dictionary = {}) -> void:
 	rng = Lattice.rng(["encounter", seed_, of.size()])
@@ -368,6 +371,17 @@ func _act(a: Actor, order: Order) -> void:
 		Order.DISPEL: _dispel(a, order)
 		Order.RALLY: _rally(a, Rules.entry("commands", order.command))
 		Order.FLEE: _flee(a)
+		Order.INSPECT: _inspect(a, order)
+
+
+## Gives up a turn to learn all about a group. Only in the Godot game, see ``Lore``.
+func _inspect(a: Actor, order: Order) -> void:
+	for i in range(monsters.groups.size()):
+		var g: Array = monsters.groups[i]
+		if order.target in g and g.any(func(m: Actor) -> bool: return m.in_fight()):
+			studied[i] = true
+			return _say("inspect", a, null, "%s studies the %s." % [a.name, Words.plural(g[0].template.name).to_lower()])
+	_say("lost", a, null, "%s finds nobody left to study." % a.name)
 
 
 # ------------------------------------------------------------ leaders ----

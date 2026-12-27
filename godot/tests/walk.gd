@@ -226,6 +226,7 @@ func _creatures() -> void:
 			check("a scroll tells about a creature", game._scroll.visible)
 			await press(KEY_ESCAPE)
 			break
+	await _knowing()
 	check("every step was a minute for them", game._life.time == game.minutes and game._lived == 0)
 	for kind: String in ["hostile", "shy"]:
 		for b: Life.Being in game._life.beings:
@@ -248,6 +249,83 @@ func _creatures() -> void:
 					check("a hostile one comes", game._fight.battle != null)
 					await _fights()
 				break
+
+
+## A creature put near the party: a mouse shows what a click does, a tap looks at or attacks it, and experience shows more.
+func _knowing() -> void:
+	game._life.remove(game._life.beings.duplicate())
+	var made := func(key: String, level: int, away: Vector2i) -> Life.Being:
+		var b := Life.Being.new()
+		for s: Dictionary in Tables.of("fauna").species:
+			if s.key == key:
+				b.species = s
+		b.level = level
+		b.aspect = "flame"
+		b.uid = 900000000 + level
+		b.x = posmod(game.land.party.x + away.x, game.world.voxels())
+		b.y = game.land.party.y + away.y
+		game._life.beings.append(b)
+		game._life.spots[Vector2i(b.x, b.y)] = b
+		return b
+	game.land.zoom = 28
+	var elk: Life.Being = made.call("elk", 8, Vector2i(6, 0))
+	check("a stranger at first sight", game._depth(elk) == 0 and Lore.called(elk, 0) == "elk")
+	var move := InputEventMouseMotion.new()
+	move.position = root.get_final_transform() * Vector2(640 + 28 * 6, 400)
+	Input.parse_input_event(move)
+	await create_timer(0.2).timeout
+	check("the pointer shows an eye", game._hint.sign_ == "look")
+	await picture("hint_look")
+	await touch(Vector2(640 + 28 * 6, 400), 0.1)
+	check("a tap looks", game._scroll.visible)
+	await picture("look")
+	await press(KEY_ESCAPE)
+	var heroes: Array = game.party.members.map(func(h: Hero) -> int: return h.level)
+	for h: Hero in game.party.members:
+		h.level = 18
+	check("the experienced inspect it from here", game._close(Vector2i(6, 0)) and game._depth(elk) == 5)
+	game._tell_being(elk)
+	await picture("inspect")
+	await press(KEY_ESCAPE)
+	for k in range(heroes.size()):
+		game.party.members[k].level = heroes[k]
+	game._life.remove([elk])
+	var wolf: Life.Being = made.call("orc", 1, Vector2i(-4, 0))
+	move.position = root.get_final_transform() * Vector2(640 - 28 * 4, 400)
+	Input.parse_input_event(move)
+	await create_timer(0.2).timeout
+	check("the pointer shows swords", game._hint.sign_ == "attack")
+	await picture("hint_attack")
+	await touch(Vector2(640 - 28 * 4, 400), 0.1)
+	for k in range(30):
+		await create_timer(0.1).timeout
+		if game._fight.battle:
+			break
+	check("a tap goes there and attacks", game._fight.battle != null)
+	var view: FightView = game._fight
+	if view.battle:
+		check("they know something of it", view.battle.depth(0) == 2)
+		var orc: Monster = view.battle.enc.monsters.groups[0][0]
+		orc.hp = 90                                            # so that it lasts a round
+		orc.max_hp = 90
+		await press(KEY_I)
+		check("I is an order to inspect", view.battle.orders.size() == 1 and "Inspect" in view.battle.orders[0][0])
+		await picture("fight_inspect")
+		await press(KEY_ENTER)
+		orc.hp = mini(orc.hp, 1)
+		if view.battle.state() == Battle.ONGOING:
+			check("then all is known", view.battle.depth(0) == Lore.ALL and game._scroll.visible)
+			await picture("studied")
+			await press(KEY_ESCAPE)
+		else:
+			print("      it did not last a round")
+		for k in range(30):
+			if view.battle.state() != Battle.ONGOING:
+				break
+			await press(KEY_ENTER)
+		await press(KEY_ENTER)
+	game._life.remove([wolf])
+	game._bring_to_life()
 
 
 ## The fight that has just begun by the keys, a new level, a large one with magic, a night, and a defeat.
