@@ -6,15 +6,15 @@ extends RefCounted
 ## the whole party lie on the table together. The chance to succeed grows with the skill above the difficulty of a recipe, and so does the
 ## quality of gear. A failure costs half of the materials, never the piece that was to be enchanted. Easy work teaches nothing.
 
-const ALL := ["smithing", "leatherworking", "brewing", "enchanting"]
+const ALL := ["smithing", "leatherworking", "brewing", "enchanting", "scribe"]
 const QUALITY_AT := [10, 25, 40]        # points above the difficulty, luck included, for fine, superior and masterwork
 const QUALITY_LUCK := 20
 const LOST := 0.5                       # share of the materials a failure costs
 const TRANSMUTE := 6                    # pieces of one grade for one of the next
 const HIRED_SKILL := {1: 20, 2: 50, 3: 85}      # of the craftsmen of a village, a town, a city
-const HIRED_FROM := {"smithing": 1, "leatherworking": 1, "brewing": 2, "enchanting": 3}
-## Only in the Godot game: every people has crafts of its own, found in all its settlements. In the others it knows less. Humans know a bit of everything.
-const CRAFTS_OF := {"dwarf": ["smithing"], "elf": ["brewing", "enchanting"], "yao": ["leatherworking"], "human": []}
+const HIRED_FROM := {"smithing": 1, "leatherworking": 1, "brewing": 2, "enchanting": 3, "scribe": 2}
+## Only in the Godot game: every people has crafts of its own, found in all its settlements. In the others it knows less. Humans know a bit of everything, and draw talismans.
+const CRAFTS_OF := {"dwarf": ["smithing"], "elf": ["brewing", "enchanting"], "yao": ["leatherworking"], "human": ["scribe"]}
 const OWN_SKILL := {1: 40, 2: 70, 3: 100}
 const FOREIGN_SKILL := {1: 20, 2: 50, 3: 75}
 const HUMAN_SKILL := {1: 30, 2: 60, 3: 75}
@@ -177,6 +177,9 @@ static func all() -> Dictionary:
 		var grade := Realms.grade_of(it)
 		var body := Realms.of(it) == Realms.BODY
 		_add(Recipe.new("brewing:" + it.key, it.name, it.level, [[of_grade("herb", grade), 3 if body else 4]] + ([] if body and grade == 1 else [[of_grade("essence", grade), 2 if body else 3]]) + ([] if body else [["precious_gem" if grade > 3 else "gemstone", 1]]), 60 * grade, it.key))
+	for r: Array in Talismans.recipes() if Ranks.on else []:
+		var it := Rules.item(r[0])
+		_add(Recipe.new("scribe:" + it.key, it.name, it.level, r[1], r[2], it.key, r[3]))
 	for key: String in SMALL_WARES:
 		var it := Rules.item(key)
 		_add(Recipe.new("%s:%s" % [SMALL_WARES[key][0], key], it.name, it.level, _needs(SMALL_WARES[key][1]), 30, key, it.bundle))
@@ -347,6 +350,8 @@ static func outlook(party: Party, who: Hero, r: Recipe, forge: bool = true) -> D
 		why = "needs the forge of a settlement"
 	elif r.level > who.level + Gather.MASTERY:
 		why = "%s must be level %d" % [who.name, r.level - Gather.MASTERY]
+	elif r.craft == "scribe" and not Talismans.handles(who, Rules.item(r.makes)):
+		why = "beyond %s: rank %d%s" % [who.name, Talismans.rank(Rules.item(r.makes)), Talismans.needs_text(Rules.item(r.makes))]
 	elif not chance:
 		why = "needs %s %d" % [Rules.entry("skills", r.craft).name, hard - Gather.ATTEMPT_BELOW - (able - who.skill(r.craft))]
 	elif lacks:

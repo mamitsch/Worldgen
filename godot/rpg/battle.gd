@@ -5,7 +5,7 @@ extends RefCounted
 ## What is allowed and what happens is for ``Encounter`` to say. Whoever gives orders goes ``choose``, then ``power``, ``target`` and ``ally``
 ## as ``pending`` asks for them. Each returns the lines there are to tell.
 
-const VERBS := ["fight", "parry", "spell", "use", "run", "switch", "hide", "berserk", "breathe", "dispel", "inspect", "swap", "tame"]
+const VERBS := ["fight", "parry", "spell", "use", "run", "switch", "hide", "berserk", "breathe", "dispel", "lay", "inspect", "swap", "tame"]
 const ONGOING := "ongoing"
 const WON := "won"
 const LOST := "lost"
@@ -118,7 +118,7 @@ func verbs() -> Array:
 	if current() < 0:
 		return []
 	var o := options()
-	var have := {"fight": o.attack_groups, "parry": true, "spell": o.spells or o.far, "use": o.items, "run": true, "switch": o.equip, "hide": o.hide,
+	var have := {"fight": o.attack_groups, "parry": true, "spell": o.spells or o.far, "use": o.items or o.barred, "lay": o.lay, "run": true, "switch": o.equip, "hide": o.hide,
 		"berserk": o.berserk and o.attack_groups, "breathe": o.breathe, "dispel": o.dispel, "inspect": true, "swap": o.swap or o.step, "tame": o.tame}
 	return VERBS.filter(func(v: String) -> bool: return true if have[v] else false)
 
@@ -237,6 +237,8 @@ func choose(verb: String, what: String = "") -> Array:
 		"parry", "hide":
 			habits[i] = [verb, "", 1, null]
 			return _accept(p.label, Order.of(Order.DEFEND if verb == "parry" else Order.HIDE))
+		"lay":
+			return _accept("Lay a formation", Order.of(Order.LAY))
 		"run":
 			return _accept("Run", Order.of(Order.FLEE))
 		"fight", "berserk":                                 # the rules number the living groups, the nearest first
@@ -259,7 +261,7 @@ func choose(verb: String, what: String = "") -> Array:
 			if p.item.is_empty():
 				return ["That cannot be used now."]
 			p.label = "Use " + p.item.name
-			p.aim = Rules.entry("spells", p.item.spell).target if p.item.spell else "ally"
+			p.aim = Rules.entry("spells", p.item.spell).target if p.item.spell else "self" if p.item.effect == "barrier" else "ally"
 			p.ask = ""
 		"tame":
 			p.groups = o.tame.map(func(k: int) -> int: return p.groups[k])

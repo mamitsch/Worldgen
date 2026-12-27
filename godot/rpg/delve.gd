@@ -1421,6 +1421,7 @@ func camp() -> Array:
 	var danger := maxf(1.0, f.tier * (0.5 if room and (here().cleared.has(room.id) or not f.packs.has(room.id)) else 1.0))
 	var night := Camp.new(party, minutes, fed)
 	night.rng = rng
+	night.fence()
 	var found := false
 	for _h in range(Camp.HOURS):
 		if minutes >= quiet and night.disturbed(danger, _night(minutes), false, false) and _prowlers(danger):
@@ -1435,7 +1436,11 @@ func camp() -> Array:
 		night.wake(minutes)
 	fed = night.fed_hours
 	var notes := night.log.map(func(line: String) -> Dictionary: return note("rest", line))
-	return notes + _wanderers(0.6) if found else notes
+	if found:
+		notes += _wanderers(0.6)
+		if fight and night.barrier:
+			fight.raise(night.barrier)
+	return notes
 
 
 ## Whether one of the wanderers of the floor is of a kind that finds a camp. The dice are those of the Python game.

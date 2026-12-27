@@ -8,7 +8,7 @@ extends Control
 signal decided                      # the fight is over; whoever listens settles it and may ``tell`` more
 signal left                         # the player goes on
 
-const KEYS := {KEY_F: "fight", KEY_P: "parry", KEY_S: "spell", KEY_U: "use", KEY_R: "run", KEY_W: "switch", KEY_H: "hide", KEY_B: "berserk", KEY_A: "breathe", KEY_D: "dispel", KEY_I: "inspect", KEY_C: "swap", KEY_T: "tame"}
+const KEYS := {KEY_F: "fight", KEY_P: "parry", KEY_S: "spell", KEY_U: "use", KEY_R: "run", KEY_W: "switch", KEY_H: "hide", KEY_B: "berserk", KEY_A: "breathe", KEY_D: "dispel", KEY_I: "inspect", KEY_C: "swap", KEY_T: "tame", KEY_L: "lay"}
 const ALWAYS := ["fight", "parry", "spell", "use", "run", "inspect"]
 const TITLES := {"won": "Victory", "lost": "Defeat", "fled": "Escaped"}
 const BLOOD := Color8(168, 32, 38)
@@ -223,7 +223,7 @@ func _order(verb: String) -> void:
 	if verb not in battle.verbs():
 		return
 	var o := battle.options()
-	if verb == "spell" or (verb == "use" and o.items.size() > 1) or (verb == "switch" and o.equip.size() > 1):
+	if verb == "spell" or (verb == "use" and (o.items.size() != 1 or o.barred)) or (verb == "switch" and o.equip.size() > 1):
 		_list = verb
 		_show()
 	else:
@@ -375,7 +375,7 @@ func _show_verbs(h: Hero) -> void:
 	var flow := _flow()
 	for v: String in Battle.VERBS:
 		if v in can or v in ALWAYS:
-			var called := "Change places" if v == "swap" else v.capitalize()
+			var called := "Change places" if v == "swap" else "Formation" if v == "lay" else v.capitalize()
 			var words: String = called if Pages.slim or Pages.low else "%s  (%s)" % [called, OS.get_keycode_string(KEYS.find_key(v))]
 			_wide(words + ("  %d %%" % battle.run_chance() if v == "run" else "  %d %%" % battle.tame_chance() if v == "tame" else ""), _order.bind(v), flow).disabled = v not in can
 	_wide("Back", _back, flow).disabled = battle.orders.is_empty()
@@ -421,6 +421,8 @@ func _show_list(h: Hero) -> void:
 		"use":
 			for it: Dictionary in o.items:
 				rows.append([it.key, it.name, it.about, "%d left" % h.count(it.key)])
+			for it: Dictionary in o.barred:
+				rows.append(["", it.name, it.about, "beyond %s" % h.name])
 		"switch":
 			for it: Dictionary in o.equip:
 				rows.append([it.key, it.name, it.about, ""])
@@ -449,6 +451,7 @@ func _show_end(state: String) -> void:
 
 func _show_groups() -> void:
 	InkTheme.clear(_packs)
+	var stands := battle.enc.barrier
 	var there := battle.groups()
 	for k in range(there.size()):
 		var g: Dictionary = there[k]
@@ -459,6 +462,11 @@ func _show_groups() -> void:
 				for r: String in a.resist:
 					weak = ", weak to " + r if a.resist[r] < 0 else weak
 		var l := InkTheme.label("%d  %s, %s%s" % [k + 1, g.name, Lore.level_words(g.level, known, battle.party.level()), weak], 14 if Pages.slim or Pages.low else 17)
+		l.add_theme_color_override("font_outline_color", Color.WHITE)
+		l.add_theme_constant_override("outline_size", 8)
+		_packs.add_child(l)
+	if stands:
+		var l := InkTheme.label("Barrier around the party: %d of %d left" % [stands.left, stands.most], 14 if Pages.slim or Pages.low else 17, Color8(140, 98, 20))
 		l.add_theme_color_override("font_outline_color", Color.WHITE)
 		l.add_theme_constant_override("outline_size", 8)
 		_packs.add_child(l)
@@ -573,12 +581,17 @@ func _draw_stage() -> void:
 		var n: float = _stood[i][1]
 		for k in range(battle.enc.monsters.groups[i].filter(func(m: Actor) -> bool: return not m.alive()).size()):
 			_blot(_stood[i][0] + Vector2((k * 0.8 - 0.4) * n * 0.7 * (1 if k % 2 else -1), k % 3 * 5), n * 0.16, i * 17 + k, 0.55)
+	var wall := battle.enc.barrier
 	for rank in range(there.size() - 1, -1, -1):            # the back rows first, the front one last and largest
 		var g: Dictionary = there[rank]
 		var deep := rank / maxf(1, there.size() - 1)
 		var base := lerpf(floor_, horizon + size_.y * 0.10, deep * (0.9 if there.size() > 2 else 0.7))
 		var side := 0.0 if there.size() == 1 else size_.x * (0.12 if rank % 2 == 0 else -0.13)
 		_draw_pack(g, rank, base, side)
+	if wall:                                                # a wall between the party and them, fainter as it is used up
+		var strong: float = 0.25 + 0.6 * wall.left / float(wall.most)
+		for k in range(3):
+			_stage.draw_arc(Vector2(size_.x / 2, size_.y - 22 + size_.x * 1.6), size_.x * 1.6 - 8 * k, PI * 1.3, PI * 1.7, 64, Color(InkTheme.GOLD, strong / (k + 1)), 5 - k, true)
 
 
 func _draw_pack(g: Dictionary, rank: int, base: float, side: float) -> void:

@@ -1,6 +1,6 @@
 class_name CraftView
 extends Control
-## The workbench: smithing, leatherworking, brewing, enchanting, and taking things apart. In a settlement there is a forge and craftsmen for hire,
+## The workbench: smithing, leatherworking, brewing, enchanting, talismans, and taking things apart. In a settlement there is a forge and craftsmen for hire,
 ## in the open everything but smithing can be done.
 ##
 ## Keys: Tab goes to the next craft, left and right to the next hero, up and down along the page, Enter looks at a piece of work, G turns to the
@@ -13,7 +13,7 @@ signal work(recipe: Crafts.Recipe, who: Hero, target: Crafts.Target, hired: bool
 
 const SALVAGE := "salvage"
 const RAISE := "treasures"
-const TABS := [["smithing", "Smithing"], ["leatherworking", "Leather"], ["brewing", "Alchemy"], ["enchanting", "Enchanting"], [SALVAGE, "Take apart"], [RAISE, "Treasures"]]
+const TABS := [["smithing", "Smithing"], ["leatherworking", "Leather"], ["brewing", "Alchemy"], ["enchanting", "Enchanting"], ["scribe", "Talismans"], [SALVAGE, "Take apart"], [RAISE, "Treasures"]]
 const GRADES := [[1, "Plain"], [2, "Silver"], [3, "Star iron"], [4, "Rune"], [5, "Adamant"], [6, "Aether"], [0, "Other"]]
 const SOURCES := "Ore comes from digging and from veins in dungeons, herbs from gathering, hides from beasts, essences from creatures of magic and from magic things taken apart. Shops sell the simpler ones."
 

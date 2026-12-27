@@ -96,6 +96,7 @@ var _fight := FightView.new()
 var _fights := 0                     # so far: no two are the same
 var _grace := 0
 var _fed := 0.0                      # hours of sleep the party has eaten for, but not slept
+var _fence := 0                      # what the formation around a camp by the road stops
 var _quiet := 0                      # no camp is disturbed before this minute
 var _creation := CreationView.new()
 var _towns: Towns
@@ -481,6 +482,7 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 		party.lit = saved.light[0]
 		party.lamp = saved.light[1]
 		party.fuel = int(saved.light[2])
+		party.fencing = saved.light.size() > 3 and saved.light[3]
 	else:                                                   # torches came with the dungeons
 		Light.outfit(party)
 	_fed = saved.get("fed", 0.0)
@@ -791,13 +793,15 @@ func _meet_den(q: QuestBook.Quest) -> void:
 		"%s comes out of its den!" % q.name if q.kind == "hunt" else "%s is there, and something has cornered it!" % q.name)
 
 
-func _begin_fight(foes: Array, intro: String, surprised: bool = false) -> void:
+func _begin_fight(foes: Array, intro: String, surprised: bool = false, barrier: int = 0) -> void:
 	_still()
 	_save()                                                 # a game that ends in the fight goes on before it
 	_fights += 1
 	var seed_ := Lattice.mix([world.seed_value, posmod(land.party.x, world.voxels()), land.party.y, _fights]) & 0x7FFFFFFF
 	var caved := land.depth > 0 and not _in_city()
 	var b := Battle.new(party, foes, seed_, 2 if caved else 0 if land.depth else _darkness(), surprised, {"unlit": not party.lit} if caved or (land.depth == 0 and _darkness()) else {})
+	if barrier:                                             # of the formation around the camp
+		b.enc.raise(barrier)
 	var who := b.groups().map(func(g: Dictionary) -> String: return g.name)
 	_heroes.close()
 	_heroes.visible = false
@@ -1564,7 +1568,7 @@ func _travel() -> void:
 	_save()
 	_lift()
 	if foes:
-		_begin_fight(foes, "Ambush in the night!" if night else "To arms! On the road:", night)
+		_begin_fight(foes, "Ambush in the night!" if night else "To arms! On the road:", night, _fence if night else 0)
 
 
 func _road_time(n: int) -> void:
@@ -1580,6 +1584,9 @@ func _night_on_road(j: Journey) -> Array:
 	var rest := j.night_left > 0                             # what a raid has left of the night: nobody comes twice
 	var hours := j.night_left if rest else Journey.sleep_until_morning(minutes)
 	var night := Camp.new(party, minutes, _fed, 1.0, rest)
+	if not rest:
+		night.fence()
+	_fence = night.barrier
 	var t := j.tile()
 	j.night_left = 0
 	var foes := []
@@ -1887,7 +1894,7 @@ func _below_deeds() -> Array:
 	return out
 
 
-func _below_do(action: String) -> void:
+func _below_do(action: String, sure: bool = false) -> void:
 	if _busy or _delve == null or action not in _delve.actions():
 		return
 	_crawl.still()
@@ -1895,6 +1902,8 @@ func _below_do(action: String) -> void:
 	if odds.size() > 1:
 		_scroll.menu(null, WHO[action], odds.map(func(r: Array) -> Array: return ["%s, %d %%" % [r[0].name, r[1]], func() -> void: _below_notes(_delve.do(action, r[0]))]))
 		return
+	if action == "camp" and not sure and Talismans.warden(party):
+		return _make_camp(_below_do.bind("camp", true))
 	if action == "camp":
 		_curtain_text.text = "The party makes camp ..."
 		_curtain.modulate.a = 1.0
@@ -1979,6 +1988,23 @@ func _below_look() -> void:
 func _camp() -> void:
 	if _busy or map.visible:
 		return
+	_make_camp(_sleep)
+
+
+## Asks whether a formation is to be laid around the camp, when somebody could.
+func _make_camp(sleep: Callable) -> void:
+	var by := Talismans.warden(party)
+	if by == null:
+		return sleep.call()
+	_still()
+	_scroll.menu(null, "Make camp", [["In a formation, 1 of %d sets of stones" % Talismans.stones(party), func() -> void:
+		party.fencing = true
+		sleep.call()], ["Without a formation", func() -> void:
+		party.fencing = false
+		sleep.call()]])
+
+
+func _sleep() -> void:
 	_still()
 	_busy = true
 	_curtain.visible = true
@@ -1996,6 +2022,7 @@ func _camp() -> void:
 		early = true
 	else:
 		night = Camp.new(party, minutes, _fed)
+		night.fence()
 	var place: float = world.f.wild_level[_tile()]
 	var settled := _in_city() if land.depth else world.layout.site_in(_tile()) != null and world.layout.site_in(_tile()).stands()
 	while foes.is_empty() and night.slept < Camp.HOURS:
@@ -2032,7 +2059,7 @@ func _camp() -> void:
 		return
 	if early:
 		_say("Nobody gets to sleep: the pack on the trail of the party finds the camp.")
-	_begin_fight(foes, "To arms!" if early else ("Ambush in the night! " if _is_night() else "Ambush! ") + " ".join(night.log.slice(-2)), not early)
+	_begin_fight(foes, "To arms!" if early else ("Ambush in the night! " if _is_night() else "Ambush! ") + " ".join(night.log.slice(-2)), not early, night.barrier if night else 0)
 
 
 ## The pack on the trail of the party that is close enough to find a camp.
@@ -2102,7 +2129,7 @@ func _save(where: String = PAUSE) -> void:
 			"start_x": _start.x, "start_y": _start.y, "minutes": minutes, "zoom": land.zoom, "party": party.to_list(), "made": party.made, "works": _works, "raising": party.raising,
 			"fed": _fed, "quiet": _quiet, "fights": _fights, "lost": _life.lost, "gathered": land.gathered_places(), "towns": _towns.to_dict(),
 			"edition": world.edition, "depth": land.depth, "dug": land.dug_places(), "mined": _mined.keys(), "piles": _piles.to_list(),
-			"light": [party.lit, party.lamp, party.fuel], "dungeons": _book.to_dict(), "below": _below.id if _below else -1, "quests": _quests.to_dict(), "knowing": true, "places": true, "stones": _stones.to_dict(), "guards": _guards.to_dict(), "keeps": _keeps.to_dict(), "reputation": _repute.to_dict(),
+			"light": [party.lit, party.lamp, party.fuel, party.fencing], "dungeons": _book.to_dict(), "below": _below.id if _below else -1, "quests": _quests.to_dict(), "knowing": true, "places": true, "stones": _stones.to_dict(), "guards": _guards.to_dict(), "keeps": _keeps.to_dict(), "reputation": _repute.to_dict(),
 			"pouch": party.pouch.map(func(b: Hero) -> Dictionary: return b.to_dict()), "waiting": party.waiting.map(func(h: Hero) -> Dictionary: return h.to_dict())}))
 
 

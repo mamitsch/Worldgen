@@ -54,6 +54,7 @@ var fed := 1.0                          # share of the supplies the sleepers nee
 var fed_hours: float                    # paid for, but not slept yet
 var slept := 0
 var _sleepers: Array = []
+var barrier := 0                        # of the formation around the camp: what it stops
 
 
 func _init(of: Party, minutes: int, paid: float, quality: float = 1.0, supplied: bool = false) -> void:
@@ -122,7 +123,16 @@ static func danger(level: float, dark: bool, near: bool, settled: bool) -> float
 
 
 func disturbed(level: float, dark: bool, near: bool, settled: bool) -> bool:
-	return rng.random() * 100 < danger(level, dark, near, settled) * calm(party)
+	return rng.random() * 100 < danger(level, dark, near, settled) * calm(party) * (Talismans.FOUND if barrier else 1.0)
+
+
+## Lays a formation around the camp, if the party wants it and somebody can.
+func fence() -> void:
+	var by := Talismans.warden(party) if Ranks.on and party.fencing else null
+	if by:
+		Crafts._spend(party, Talismans.STONES, 1)
+		barrier = Talismans.strength(by)
+		log.append("%s lays a formation around the camp, %d array stones left." % [by.name, Talismans.stones(party)])
 
 
 ## A good Spirit Sense keeps the camp out of the way of others: up to half as many come.
@@ -193,13 +203,15 @@ func wake(minutes: int) -> void:
 func ambush() -> void:
 	fed_hours += fed * maxi(0, HOURS - slept)
 	var late := []
-	var wary := Ranks.on and SkillList.party_step(party, "scouting") > 2
+	var wary := barrier > 0 or (Ranks.on and SkillList.party_step(party, "scouting") > 2)
 	for s: Sleeper in _sleepers:
 		s.who.conditions.erase("asleep")
 		if not wary and rng.randint(1, 100) > clampi(55 + 2 * s.who.attr("spd"), 20, 95) and s.who.add_condition("asleep", rng.randint(1, 3)):
 			late.append(s.who.name)
 	log.append("After %d hour%s of sleep the watch cries out." % [slept, "" if slept == 1 else "s"])
-	if wary:
+	if barrier:
+		log.append("They run into the formation, and everybody is awake.")
+	elif wary:
 		log.append("%s has felt them coming, and everybody is awake." % SkillList.best(party, "scouting").name)
 	if late:
 		log.append(", ".join(late) + " still asleep.")
