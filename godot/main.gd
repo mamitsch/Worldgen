@@ -24,6 +24,7 @@ const JOIN_FOES := 12
 const TOWN_REACH := 30               # steps from the nearest house within which one can go to the inn at once
 const SEARCH_MINUTES := 10
 const WAIT_MINUTES := 10
+const WILD_FROM := 3                 # danger that is worth a warning to those who choose where to begin
 const SEARCH_RADIUS := 10            # columns
 const GRACE := 6                     # steps after a flight during which nobody pounces
 const SAVE := "user://journey.json"         # written at array stones only; a fallen party goes back to it
@@ -472,6 +473,7 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 			party.made[key] = saved.made[key]
 		_works = int(saved.get("works", 0))
 		party.raising = Rules.whole(saved.get("raising", []))
+		party.fortune = Rules.whole(saved.get("fortune", {}))
 		party.pouch.assign(saved.get("pouch", []).map(Hero.from_dict))
 		party.waiting.assign(saved.get("waiting", []).map(Hero.from_dict))
 	elif saved.has("x"):                                    # a journey from before there were heroes
@@ -484,9 +486,9 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 		Ranks.arrange(party)
 	if not saved.has("fed"):                                # it sets out, or comes from before anybody had to eat
 		Camp.outfit(party)
-	if saved and not saved.has("knowing"):
+	if saved.has("party") and not saved.has("knowing"):
 		party.members.map(Knowing.catch_up)
-	if saved and not saved.has("places"):                   # from before there were three ranks of two
+	if saved.has("party") and not saved.has("places"):                   # from before there were three ranks of two
 		Ranks.arrange(party)
 		_ranked = true
 	if saved.has("light"):
@@ -496,6 +498,10 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 		party.fencing = saved.light.size() > 3 and saved.light[3]
 	else:                                                   # torches came with the dungeons
 		Light.outfit(party)
+	var luck := []
+	var origin := world.layout.site_in(_start.y * world.w + _start.x)
+	if saved.has("choose") and origin and party.level() < Fortune.UNTIL:
+		luck = Fortune.begin(party, world, origin)
 	_fed = saved.get("fed", 0.0)
 	_quiet = int(saved.get("quiet", 0))
 	_fights = int(saved.get("fights", 0))
@@ -529,6 +535,7 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 	if saved.has("zoom") and int(saved.zoom) in LandView.ZOOMS:
 		land.zoom = int(saved.zoom)
 	_bring_to_life()
+	_fauna.unrest = Fortune.unrest(party)
 	_book = DungeonBook.new(world, land.ground_of, _start)
 	_book.load_from(saved.get("dungeons", {}))
 	_quests = QuestBook.new(world, _fauna, _book)
@@ -580,6 +587,8 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 		_save()
 	else:                                                   # it sets out: even an early defeat has something to go back to
 		_save_at_stone()
+	if luck:
+		_scroll.tell("The journey begins in %s" % origin.name, luck, 520)
 	var tween := create_tween()
 	tween.tween_property(_curtain, "modulate:a", 0.0, 0.8)
 	tween.tween_callback(func() -> void: _curtain.visible = _busy)
@@ -593,7 +602,7 @@ func _choose_start() -> void:
 	_curtain.visible = false
 	_place.text = "World %d" % world.seed_value
 	_log.clear()
-	_say("Where does the story begin? Every starred town lies in a peaceful zone. Tap a star twice, or go from one to the next with the arrow keys and press Enter.")
+	_say("Where does the story begin? Every starred town lies in a peaceful zone. Tap a star to hear about it, or go from one to the next with the arrow keys and press Enter.")
 	_start = world.starts[0]
 	map.point_at(_start)
 	await _chosen
@@ -618,16 +627,77 @@ func _picked(tile: Vector2i) -> void:
 		_say(_describe_tile(tile))
 		return
 	var best: Vector2i = Records.smallest(near, func(s: Vector2i) -> float: return s.distance_squared_to(tile))
-	if best == _start:
-		_chosen.emit()
-	else:
-		_point_out(best)
+	_point_out(best)
+	_tell_start()
 
 
 func _point_out(start: Vector2i) -> void:
 	_start = start
 	map.point_at(start)
 	_say(_describe_tile(start))
+
+
+## What one can know of a place before the journey begins there. Its luck stays hidden behind a rumour, see ``Fortune``.
+func _tell_start() -> void:
+	var i := _start.y * world.w + _start.x
+	var site := world.layout.site_in(i)
+	if site == null:
+		_chosen.emit()
+		return
+	var town := _towns.at(site, Party.new(), 480)
+	var parts := [_story(site)]
+	var land_ := "%s, %d degrees, %d m high" % [_biome(i), roundi(world.f.temperature[i]), world.f.elevation[i]]
+	for r in world.rivers:
+		if i in r.path:
+			land_ += ", on the " + r.name
+			break
+	parts.append(["Land", Words.upper(land_) + "."])
+	var offers := ["an inn"] + town.shops.map(func(s: Shop) -> String: return Words.a(Rules.entry("shop_kinds", s.kind).name.to_lower())) + (["a temple"] if town.temple else [])
+	parts.append(["In the place", Words.upper(Words.listing(offers)) + "."])
+	if town.masters:
+		parts.append(["Masters", Words.upper(Words.listing(town.masters.map(func(k: String) -> String: return Rules.entry("skills", k).name))) + "."])
+	var people := Towns.people_of(site.race)
+	var likes := [[], []]
+	for who: String in Rules.table("people_names"):
+		var much: int = Rules.table("regard").get("%s|%s" % [people, who], 10 if who == people else 0)
+		if much:
+			likes[int(much < 0)].append(Rules.table("people_names")[who])
+	parts.append(["Its people", "Think well of %s." % Words.listing(likes[0]) + (" They have little love for %s." % Words.listing(likes[1]) if likes[1] else "")])
+	parts.append(["Around it", _around(site)])
+	parts.append(["Rumour", Fortune.rumour(world, site) + " Whether that means luck, nobody can say."])
+	_scroll.tell(site.name, parts, 620, [["Begin here", _chosen.emit]])
+
+
+## The nearest dangerous land, the nearest dungeon and the nearest city.
+func _around(site: Records.Site) -> String:
+	var here := Vector2i(site.x, site.y)
+	var off := func(to: Vector2i) -> Vector2i: return Vector2i(roundi(Grid.wrap_delta(to.x - here.x, world.w, world.wrap)), to.y - here.y)
+	var near := func(to: Array) -> Vector2i: return Records.smallest(to, func(t: Vector2i) -> int: return off.call(t).length_squared())
+	var way := func(to: Vector2i) -> String:
+		var d: Vector2i = off.call(to)
+		return "%s to the %s" % [Words.count(maxi(absi(d.x), absi(d.y)), "tile"), QuestBook.COMPASS[posmod(roundi(atan2(d.y, d.x) / (PI / 4)), 8)]]
+	var out := []
+	var wild := []
+	for y in range(maxi(0, here.y - 12), mini(world.h, here.y + 13)):
+		for x in range(here.x - 12, here.x + 13):
+			var t := Vector2i(posmod(x, world.w), y)
+			if world.f.danger[t.y * world.w + t.x] >= WILD_FROM and not world.f.ocean[t.y * world.w + t.x]:
+				wild.append(t)
+	if wild:
+		var t: Vector2i = near.call(wild)
+		out.append("%s land begins %s." % [Words.upper(Danger.WORDS[world.f.danger[t.y * world.w + t.x] - 1]), way.call(t)])
+	else:
+		out.append("The land is quiet far around.")
+	var tile := func(s: Records.Site) -> Vector2i: return Vector2i(s.x, s.y)
+	var deep := world.sites.filter(func(s: Records.Site) -> bool: return s != site and tile.call(s) != here and Dungeons.has(s) and not s.stands())
+	if deep:
+		var s: Records.Site = Records.smallest(deep, func(o: Records.Site) -> int: return off.call(tile.call(o)).length_squared())
+		out.append("The nearest ruin is %s, %s." % [s.name, way.call(tile.call(s))])
+	var big := world.sites.filter(func(s: Records.Site) -> bool: return s.stands() and s.rank == "city" and tile.call(s) != here)
+	if big:
+		var s: Records.Site = Records.smallest(big, func(o: Records.Site) -> int: return off.call(tile.call(o)).length_squared())
+		out.append("The nearest %scity is %s, %s." % ["other " if site.rank == "city" else "", s.name, way.call(tile.call(s))])
+	return " ".join(out)
 
 
 ## The creatures of this world, tamest around the place where the journey began.
@@ -880,6 +950,7 @@ func _settle() -> void:
 
 
 func _leave_fight() -> void:
+	_fauna.unrest = Fortune.unrest(party)
 	var state := _fight.battle.state()
 	_fight.close()
 	party.prune_made(_piles.counts())                         # arrows shot and potions drunk
@@ -2172,7 +2243,7 @@ func _save(where: String = PAUSE) -> void:
 	var file := FileAccess.open(where, FileAccess.WRITE)
 	if file:
 		file.store_string(JSON.stringify({"rules": RULES, "seed": world.seed_value, "side": world.w, "x": posmod(land.party.x, world.voxels()), "y": land.party.y,
-			"start_x": _start.x, "start_y": _start.y, "minutes": minutes, "zoom": land.zoom, "party": party.to_list(), "made": party.made, "works": _works, "raising": party.raising,
+			"start_x": _start.x, "start_y": _start.y, "minutes": minutes, "zoom": land.zoom, "party": party.to_list(), "made": party.made, "works": _works, "raising": party.raising, "fortune": party.fortune,
 			"fed": _fed, "quiet": _quiet, "fights": _fights, "lost": _life.lost, "marks": _outside.marks(party.members), "cave_marks": _caves.marks(party.members), "gathered": land.gathered_places(), "towns": _towns.to_dict(),
 			"edition": world.edition, "depth": land.depth, "dug": land.dug_places(), "mined": _mined.keys(), "piles": _piles.to_list(),
 			"light": [party.lit, party.lamp, party.fuel, party.fencing], "dungeons": _book.to_dict(), "below": _below.id if _below else -1, "quests": _quests.to_dict(), "knowing": true, "places": true, "stones": _stones.to_dict(), "guards": _guards.to_dict(), "keeps": _keeps.to_dict(), "reputation": _repute.to_dict(),
@@ -2234,12 +2305,12 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_held.erase(key)
 		_crawl.let_go(key)
 		return
-	if map.choosing:
+	if map.choosing and not _scroll.visible:
 		var way: Vector2i = KEYS.get(key, Vector2i.ZERO)
 		if way != Vector2i.ZERO:
 			_point_out(world.starts[posmod(world.starts.find(_start) + (1 if way.x + way.y > 0 else -1), world.starts.size())])
 		elif event.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE] and not event.echo:
-			_chosen.emit()
+			_tell_start()
 		elif _sign_of(event) in ["+", "=", "-"]:
 			_zoom(-1 if _sign_of(event) == "-" else 1)
 		return

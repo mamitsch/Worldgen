@@ -14,6 +14,7 @@ var lit := true                      # whether the light is on, see ``Light``
 var lamp := ""                       # what gives it; "" for a light nobody counts
 var fuel := 0                        # minutes the burning torch has left
 var raising: Array = []              # treasures left in a workshop, see ``Treasure``: {key, site, ready, owner}
+var fortune := {}                    # {key, site}: the luck of the place where its journey began, see ``Fortune``
 var made := {}                       # item key -> what each self-made piece is worth to a shop, the lowest first
 
 
