@@ -776,20 +776,26 @@ func _grow_spell_points(rng: PyRandom) -> void:
 
 # -------------------------------------------------------------- skills ----
 func may_learn(key: String) -> bool:
-	return key in cls().learns and (level >= PERSONAL_LEVEL or Rules.entry("skills", key).category != "personal")
+	return key in cls().learns and (Ranks.on or level >= PERSONAL_LEVEL or Rules.entry("skills", key).category != "personal")
 
 
 ## Study: spends skill points on a skill, up to the cap of its tier. Returns the points spent.
 func train(key: String, points: int = 1) -> int:
 	if not may_learn(key) or not Rules.entry("skills", key).by_study:
 		return 0
-	var each: int = Rules.rule("study_per_point")
+	var each := per_point(key)
 	var room := skill_ceiling(key) - skill(key)
 	points = mini(mini(points, skill_points), (room + each - 1) / each)
 	if points > 0:
 		skills[key] = skill(key) + mini(room, points * each)
 		skill_points -= points
 	return maxi(0, points)
+
+
+## What a point of study brings: less where the profession is slow.
+func per_point(key: String) -> int:
+	var n: int = Rules.rule("study_per_point")
+	return maxi(1, int(n * SkillList.pace(self, key))) if Ranks.on else n
 
 
 func skill_tier(key: String) -> int:
@@ -972,7 +978,7 @@ func use_skill(key: String, rng: PyRandom, lessons: int = 1) -> bool:
 	if not s.by_use or key not in cls().learns:
 		return false
 	var cap: int = Rules.rule("skill_cap")
-	var pace := (PATH_PRACTICE if on_path(key) else 1.0) * (WEAK_ROOT_PRACTICE if element and element in roots.slice(1) else 1.0)
+	var pace := (PATH_PRACTICE if on_path(key) else 1.0) * (WEAK_ROOT_PRACTICE if element and element in roots.slice(1) else 1.0) * (SkillList.pace(self, key) if Ranks.on else 1.0)
 	var talent: int = maxi(attributes.int, attributes.pie) if Rules.is_family(key) else attributes[s.attribute]
 	var improved := false
 	for _k in range(lessons):
@@ -1222,7 +1228,7 @@ func can_use(it: Dictionary) -> bool:
 		"instrument":
 			return "songs" in cls().abilities
 		"ammo":
-			return {"arrow": "bow", "bolt": "bow", "stone": "sling", "shot": "firearms"}[it.ammo] in cls().learns
+			return {"arrow": "bow", "bolt": "bow", "stone": "throwing" if Ranks.on else "sling", "shot": "firearms"}[it.ammo] in cls().learns and not (Ranks.on and it.ammo == "stone" and not SkillList.slings(self))
 	return true
 
 
@@ -1232,6 +1238,12 @@ func equip(it: Dictionary, slot: String = "") -> String:
 		return "%s cannot be worn or wielded" % it.name
 	if not can_use(it):
 		return "%s cannot use %s" % [Rules.a(cls().name), it.name]
+	if Unknown.hides(it):
+		if Treasure.shape(Unknown.real(it)):
+			return "nobody knows yet what it is, and it does not bind itself to a stranger"
+		it = Unknown.reveal(self, it)                       # now it shows what it is
+		if not can_use(it):
+			return "it is %s, and %s cannot use it" % [it.name, Rules.a(cls().name)]
 	if Ranks.on and Treasure.shape(it) and Treasure.unfit(self, it):
 		return Treasure.unfit(self, it)
 	if it.stackable and ammo.get(it.key, 0) <= 0:

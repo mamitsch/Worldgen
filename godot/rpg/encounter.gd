@@ -796,7 +796,7 @@ func _strike(a: Actor, t: Actor, prof: Dictionary, mode: String, how: Dictionary
 		Companion.hurt(helper, t, Rules.rounded(dmg * Companion.WEAR), _ev)
 	_say("hit", a, t, "%s %s %s for %d." % [a.name, _verb(mode), t.name, dmg], dmg, mode)
 	if prof.skill and is_worthy(a, t) and a.use_skill(prof.skill, rng):
-		_say("skill", a, null, "%s improves in %s." % [a.name, prof.skill.replace("_", " ")], 1, prof.skill)
+		_say("skill", a, null, "%s improves in %s." % [a.name, Rules.entry("skills", prof.skill).name], 1, prof.skill)
 	var crit: int = prof.crit + a.killing_blow(helpless, how.backstab) - t.level / 2
 	if guarded:                                             # what stands between them spoils the aim
 		crit = 0

@@ -324,7 +324,11 @@ func _draw_plan(on: Control, span: int) -> void:
 				on.draw_rect(r, ground)
 				on.draw_rect(r.grow(-t * 0.16), {Dungeon.DOOR: Color8(150, 96, 60), Dungeon.LOCKED: Color8(168, 32, 38)}.get(door, Color8(120, 92, 160)))
 				on.draw_rect(r.grow(-t * 0.16), InkMesh.SUMI, false, maxf(1, t * 0.08))
-	for f: Dictionary in delve.features():
+	for b: Rect2i in delve.outlined():
+		on.draw_rect(Rect2(s[0] + Vector2(b.position) * t, Vector2(b.size) * t), Color(InkMesh.SUMI, 0.45), false, maxf(1, t * 0.12))
+	for at: Vector2i in delve.felt():
+		on.draw_circle(s[0] + (Vector2(at) + Vector2(0.5, 0.5)) * t, t * 0.42, Color(InkTheme.RED, 0.75))
+	for f: Dictionary in delve.charted():
 		var r := Rect2(s[0] + Vector2(f.at) * t, Vector2.ONE * t)
 		if f.has("way"):
 			on.draw_rect(r, Color8(214, 158, 62) if f.kind == "stair_up" else Color8(92, 96, 124))

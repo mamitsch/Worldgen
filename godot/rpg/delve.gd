@@ -28,6 +28,9 @@ const BOSS_RETURN_DAYS := 7
 const POISON_STEPS := 40
 const POISON_BITE := 5
 const APTITUDE_PRIMARY := 25
+const NEW_GROUND := 12                  # tiles seen at once from which a mapper learns
+const NEXT_ROOM := 5                    # tiles between a room and the next one
+const FEELS := 12.0                     # tiles
 const APTITUDE_CLASS := 12
 const FUMBLE_MARGIN := 40               # a disarming that fails by more than this sets the trap off
 const FINDER_BONUS := 15
@@ -470,6 +473,8 @@ func _wear_off() -> void:
 ## [percent, skill used]. ``rating`` is the difficulty of a trap or lock, about 35 to 100.
 func _chance(m: Hero, task: String, rating: int, bonus: int = 0) -> Array:
 	var skills: Array = Dungeon.table().skills[task]
+	if Ranks.on:
+		skills = SkillList.task(task, skills)
 	var best := [-999, skills[0]]
 	for s: String in skills:
 		var learns := m.may_learn(s)
@@ -535,6 +540,8 @@ func _force_chance(m: Hero) -> int:
 func _save(m: Hero, what: Variant, tier: int, difficulty: int) -> bool:
 	if what == null:
 		return false
+	if what == "climbing" and Ranks.on:                      # quick feet are what counts
+		what = "spd"
 	if what == "climbing":
 		return m.skill_check("climbing", rng, difficulty)
 	return rng.randint(1, 100) <= clampi(25 + 3 * m.attr(what) + m.level - 3 * tier, 5, 90)
@@ -545,6 +552,7 @@ func _save(m: Hero, what: Variant, tier: int, difficulty: int) -> bool:
 func _look() -> void:
 	var f := floor_()
 	var seen := here().seen
+	var knew := seen.size()
 	var room := f.room_of(pos)
 	var light := reach()
 	if room and light > Light.GLIMMER:
@@ -564,6 +572,51 @@ func _look() -> void:
 			seen[t - side] = true
 			if f.tile(t) != Dungeon.FLOOR:
 				break
+	if Ranks.on and seen.size() > knew + NEW_GROUND:         # drawing maps is learnt by drawing them
+		var by := SkillList.best(party, "mapping")
+		if by:
+			by.use_skill("mapping", rng, Rules.rule("lessons_exploring"))
+
+
+# ------------------------------------------------ what the map tells ----
+## 0 to 4, by the best mapper of the party: 1 notes what stands around, 2 outlines the next rooms, 3 shows the stairs, 4 the whole floor.
+func mapping() -> int:
+	return SkillList.party_step(party, "mapping") if Ranks.on else 1
+
+
+## What the map shows of the things on this floor.
+func charted() -> Array:
+	var skill := mapping()
+	var out := features().filter(func(f: Dictionary) -> bool: return skill > 0 or f.has("way") or f.kind == "portal" or f.at == pos)
+	var f := floor_()
+	if skill > 2 and Ranks.on:
+		for s: Array in [["stair_up", f.up], ["stair_down", f.down]]:
+			if s[1] != null and not here().seen.has(s[1]) and (s[0] == "stair_down" or depth == 1 or depth - 1 > closed):
+				out.append({"kind": s[0], "at": s[1], "way": stair_way(f, s[1])})
+	return out
+
+
+## Rooms the party has not seen, but its mapper can draw: boxes.
+func outlined() -> Array:
+	var skill := mapping()
+	if skill < 2 or not Ranks.on:
+		return []
+	var f := floor_()
+	var seen := here().seen
+	return f.rooms.filter(func(r: Dungeon.Room) -> bool:
+		if seen.has(r.box.get_center()):
+			return false
+		return skill > 3 or f.rooms.any(func(o: Dungeon.Room) -> bool: return seen.has(o.box.get_center()) and o.box.grow(NEXT_ROOM).intersects(r.box))).map(func(r: Dungeon.Room) -> Rect2i: return r.box)
+
+
+## Where the one with the best Spirit Sense feels creatures: from the second step on those near by, from the fourth on all of the floor.
+func felt() -> Array:
+	var skill := SkillList.party_step(party, "scouting") if Ranks.on else 0
+	if skill < 2:
+		return []
+	var f := floor_()
+	return f.packs.keys().filter(func(id: int) -> bool: return not here().cleared.has(id)).map(func(id: int) -> Vector2i: return f.rooms[id].box.get_center()).filter(func(at: Vector2i) -> bool:
+		return skill > 3 or (at - pos).length() <= FEELS)
 
 
 ## Sees again from the same spot, when the light has changed.
@@ -776,8 +829,9 @@ func _treasure() -> Array:
 	if it.is_empty():
 		return []
 	var whose: Hero = alive().filter(func(h: Hero) -> bool: return Treasure.unfit(h, it) == "")[0]
+	it = Unknown.veil(it)
 	whose.give(it)
-	return [note("treasure", "Among the bones lies a treasure of fate: %s. %s picks it up. It belongs to nobody yet and will bind itself to one soul for good." % [it.name, whose.name])]
+	return [note("treasure", "Among the bones lies something with a soul of its own: %s. %s picks it up. Somebody has to find out what it is before it can bind itself to a hero." % [Rules.a(it.name), whose.name])]
 
 
 # -------------------------------------------------------------- trials ----

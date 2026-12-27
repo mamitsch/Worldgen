@@ -155,7 +155,7 @@ func masters() -> Dictionary:
 		return {}
 	var rng := Lattice.rng([Lattice.mix([w.seed_value, "trainers"])])
 	var load_ := {}
-	var keys: Array = Rules.table("skills").map(func(s: Dictionary) -> String: return s.key).filter(func(k: String) -> bool: return not (Ranks.on and k == Knowing.SKILL))
+	var keys: Array = Rules.table("skills").map(func(s: Dictionary) -> String: return s.key).filter(func(k: String) -> bool: return not (Ranks.on and (k == Knowing.SKILL or k in SkillList.WAITING)))
 	rng.shuffle(keys)
 	var copies := mini(homes.size(), maxi(TEACHERS, Rules.rounded(homes.size() * SKILLS_PER_CITY / keys.size())))
 	for key: String in keys:

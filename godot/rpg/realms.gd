@@ -13,7 +13,7 @@ extends RefCounted
 ## What a medicine at hand will do is always told. Which one would be best is knowledge that has to be gathered: by the skill of cultivation, or by
 ## asking those who hold the ritual.
 ##
-## What belongs to a hero may be one realm ahead: the first skill of its profession, and with pure blood the magic of its element.
+## What belongs to a hero may be one realm ahead: the one skill its profession is known for, and with pure blood the magic of its element.
 
 const TABLE := [
 	["Body Tempering", 1, 0, 0], ["Qi Gathering", 3, 50, 1], ["Foundation", 6, 150, 1], ["Golden Core", 12, 600, 2], ["Nascent Soul", 20, 2500, 3],
@@ -29,7 +29,8 @@ const PILL := "rise_"
 const BODY := "body"
 const MAGIC := {"fire": "fire_magic", "water": "water_magic", "wind": "air_magic", "lightning": "air_magic", "earth": "earth_magic", "metal": "earth_magic",
 	"shadow": "mental_magic", "light": "divine_magic"}
-const SKILL := "cultivation"            # not in the list of skills yet; until then everybody has 0 of it
+const SKILL := "cultivation"
+const SEES := [5.0, 2.0]                 # what a breakthrough teaches of it: whoever breaks through, and everybody present
 const KNOWS := [0, 10, 15, 25, 40, 55, 75]      # of it to know the best medicine for a realm
 const BOSS_PILL := 0.35                 # chance that a boss slain for the first time leaves a medicine for somebody
 
@@ -226,6 +227,9 @@ static func ritual(h: Hero, realm: int, it: Dictionary, party: Party, member: bo
 	Purse.pay(party, cost, h)
 	var does := effect(h, realm, it)
 	enter(h, realm, does[0], does[1])
+	for m: Hero in party.members:
+		if m.alive() and m.may_learn(SKILL):
+			m.skills[SKILL] = mini(m.skill_ceiling(SKILL), m.skill(SKILL) + int(SEES[int(m != h)] * SkillList.pace(m, SKILL)))
 	return "%s breaks through to %s: %s." % [h.name, called(realm), effect_text(does[0], does[1])]
 
 
@@ -319,8 +323,7 @@ static func climb(h: Hero) -> void:
 # ------------------------------------------------------------- skills ----
 ## How many realms ahead a hero may be in a skill: 1 in what belongs to it.
 static func ahead(h: Hero, skill: String) -> int:
-	var mine: Array = h.cls().primary.filter(func(s: String) -> bool: return s not in Rules.ATTRIBUTES)
-	return int(mine[0] == skill or (h.blood != "" and h.blood_stage >= 2 and Rules.entry("bloods", h.blood).elements.any(func(e: String) -> bool: return MAGIC[e] == skill)))
+	return int(SkillList.ahead(h) == skill or (h.blood != "" and h.blood_stage >= 2 and Rules.entry("bloods", h.blood).elements.any(func(e: String) -> bool: return MAGIC[e] == skill)))
 
 
 ## Why a tier (0 for the first) of a skill is shut by the realm, or "".
@@ -349,5 +352,5 @@ static func words() -> Array:
 	out.append("The temple has the simplest medicine itself, so nobody is held up. A better one has to be bought, brewed or found.")
 	out.append("Which medicine is best for whom has to be learnt. Priests and the masters of sects tell it for gold.")
 	out.append("A ritual cannot be repeated. For a better medicine the foundation has to be broken: the hero falls back to the level at which that realm began, loses all experience beyond it and climbs again. A treasure or a companion that is too strong by then still wards off blows, but recovers very slowly.")
-	out.append("What belongs to you may be one realm ahead: the first skill of your profession, and with pure blood the magic of its element.")
+	out.append("What belongs to you may be one realm ahead: the one skill your profession is known for, a weapon of their choice for warriors, and with pure blood the magic of its element.")
 	return out

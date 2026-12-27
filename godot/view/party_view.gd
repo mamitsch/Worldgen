@@ -380,6 +380,9 @@ func _show_gear(h: Hero) -> void:
 						else:
 							_tell(why, ""))
 					continue
+				if Unknown.hides(it):
+					_choice(it.name, it.about, "look ...", _look_at.bind(h, it))
+					continue
 				if Realms.is_pill(it):
 					_choice(it.name + _times(t[1]), it.about, "pass on ...", _pass_on.bind(h, it))
 					continue
@@ -405,6 +408,45 @@ func _put_on(h: Hero, it: Dictionary) -> void:
 	_tell(h.equip(it), "%s: %s." % [h.name, it.name])
 
 
+## A found thing nobody knows. The best expert of the party has a look; other ways to find out are named.
+func _look_at(h: Hero, it: Dictionary) -> void:
+	var said := Unknown.study(party, it)
+	var parts := [it.about, said[0]]
+	if said[1]:
+		it = Unknown.reveal(h, it)
+		changed.emit()
+		refresh()
+		return scroll.tell(it.name, [said[0], it.about] + ([["It suits", _suited(it)]] if Treasure.shape(it) else []))
+	var by := Unknown.caster(party)
+	if by:
+		parts.append(InkTheme.choice("Identify", "%s casts the spell." % by.name, "cast", func() -> void:
+			scroll.close()
+			var s := Rules.entry("spells", "identify")
+			var told := Magic.cast_in_camp(by, s, 1, by, party)
+			if told.any(func(e: FightEvent) -> bool: return e.kind == "utility"):
+				var now := Unknown.reveal(h, it)
+				_done([])
+				scroll.tell(now.name, [now.about] + ([["It suits", _suited(now)]] if Treasure.shape(now) else []))
+			else:
+				_done(told)))
+	parts.append("Temples can tell what it is, and so can shops that deal in such things.")
+	var does := []
+	if not Treasure.shape(Unknown.real(it)):
+		parts.append("Whoever puts it on finds out, but what is cursed does not come off again.")
+		if h.alive() and h.can_use(it):
+			does.append(["%s puts it on" % h.name, func() -> void:
+				var no := h.equip(it)
+				var now := Unknown.real(it)
+				_tell(no, "It is %s. %s" % [now.name, now.about])])
+	does.append(["Pass it on ...", _pass_on.bind(h, it)])
+	scroll.tell(it.name, parts, 500, does)
+
+
+func _suited(it: Dictionary) -> String:
+	var fits := party.members.filter(func(m: Hero) -> bool: return m.alive() and Treasure.unfit(m, it) == "").map(func(m: Hero) -> String: return m.name)
+	return Words.listing(fits) if fits else "nobody in the party"
+
+
 ## A treasure that belongs to nobody yet: what it would mean to bind it, and to whom it could go instead.
 func _bond(h: Hero, it: Dictionary) -> void:
 	var why := Treasure.unfit(h, it)
@@ -419,7 +461,7 @@ func _bond(h: Hero, it: Dictionary) -> void:
 		does.append(["Pass it on ...", _pass_on.bind(h, it)])
 	scroll.tell(it.name, [it.about, ["Bond", "A treasure binds itself to one soul, once and for good. It can never be sold or passed on after that, and nobody has a second one. Bound, it takes a tenth of the hero's experience until it is sated, and can then be raised."],
 		[h.name, CreationView._upper(why) + "." if why else "It suits %s." % h.name],
-		["It suits", ", ".join(party.members.filter(func(m: Hero) -> bool: return m.alive() and Treasure.unfit(m, it) == "").map(func(m: Hero) -> String: return m.name)) if party.members.any(func(m: Hero) -> bool: return m.alive() and Treasure.unfit(m, it) == "") else "nobody in the party"]], 540, does)
+		["It suits", _suited(it)]], 540, does)
 
 
 ## Hands a thing from the pack to somebody else.
@@ -640,7 +682,7 @@ func _show_growth(h: Hero) -> void:
 			_choice("%s, %d" % [s.name, h.skill(s.key)], "Full. The next tier is %s." % t.name, "open for %d" % h.tier_price(s.key),
 				_grow.bind(h, func() -> bool: return h.open_tier(s.key), "%s is now %s in %s." % [h.name, t.name, s.name]))
 		elif h.skill_points > 0 and _can_study(h, s):
-			_choice("%s, %d of %d" % [s.name, h.skill(s.key), h.skill_ceiling(s.key)], s.use, "+%d" % mini(Rules.rule("study_per_point"), h.skill_ceiling(s.key) - h.skill(s.key)),
+			_choice("%s, %d of %d" % [s.name, h.skill(s.key), h.skill_ceiling(s.key)], s.use, "+%d" % mini(h.per_point(s.key), h.skill_ceiling(s.key) - h.skill(s.key)),
 				_grow.bind(h, func() -> bool: return h.train(s.key) > 0, ""))
 		elif h.may_learn(s.key) and h.skill(s.key) and h.skill(s.key) >= h.skill_ceiling(s.key) and t:
 			_rows.add_child(InkTheme.line("%s, %d" % [s.name, h.skill(s.key)], "Full. The next tier, %s, %s." % [t.name, h.tier_obstacle(s.key)]))

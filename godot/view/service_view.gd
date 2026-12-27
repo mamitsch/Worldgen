@@ -575,6 +575,7 @@ func _show_shop(s: Shop) -> void:
 		for h: Hero in party.members:
 			if h.alive() and h.equipment.values().any(func(it: Variant) -> bool: return it != null and it.cursed):
 				_choice("Free %s of a curse" % h.name, "What is cursed crumbles to dust.", "%d gold" % s.uncurse_price(h), func() -> void: _done(s.uncurse(party, h)), s.uncurse_price(h) <= Purse.total(party))
+	_unknown(func(it: Dictionary) -> bool: return Unknown.trade(s.kind, it), false)
 	if selling:
 		return _show_selling(s)
 	var rows := s.listing(_hero(), party)
@@ -649,7 +650,19 @@ func _show_temple() -> void:
 		var r := towns.raising(town, h, party, now.call())
 		_choice("Raise %s" % h.name, "Level %d. " % h.level + ("The party cannot pay the full %d gold, and the priests take pity." % r.full if r.alms else ""), "%d gold" % r.price if r.price else "for nothing",
 			func() -> void: _done(towns.raise_dead(town, h, party, now.call())), r.affordable)
+	_unknown(func(_it: Dictionary) -> bool: return true, true)
 	_rituals(false)
+
+
+## Found things that this house can identify.
+func _unknown(knows: Callable, temple: bool) -> void:
+	var rows := Unknown.carried(party).filter(func(r: Array) -> bool: return knows.call(r[1]))
+	if rows and temple:
+		_head("Unknown things")
+	for r: Array in rows:
+		var cost := Unknown.price(r[1], temple)
+		_choice(r[1].name, "%s carries it. %s" % [r[0].name, "The priests see what it is." if temple else "They know such things here."], "identify, %d gold" % cost,
+			func() -> void: _done(Unknown.pay(party, r[0], r[1], temple)), cost <= Purse.total(party))
 
 
 ## Breakthroughs, in a temple or in the hall of a sect.
