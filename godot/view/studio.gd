@@ -97,7 +97,7 @@ func report() -> String:
 	if _blind:
 		return "This device does not paint."
 	var kept := "%d kept from before" % loaded
-	return kept if count == 0 else "%d painted, each held the game up for %.1f ms, at most %.0f ms at once, the first for %.0f ms; %s" % [count, spent / count, worst, first, kept]
+	return kept if count == 0 else "%d painted, each held the game up for %.1f ms, at most %.0f ms at once, the first for %.0f ms; %s" % [count, spent / maxi(1, count - 1), worst, first, kept]
 
 
 func _find(name_: String, pixels_: float) -> Texture2D:
