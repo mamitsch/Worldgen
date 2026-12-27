@@ -384,7 +384,7 @@ func _share_out() -> void:
 		var sum := 0.0
 		for f: Monster in fallen:
 			sum += f.template.xp * Rules.xp_share(m.level, f.level)
-		shares[m] = int(sum / up.size() + 1e-6)
+		shares[m] = int(sum / up.size() * Fortune.learns(home) + 1e-6)
 		total += shares[m]
 	xp_each = Rules.rounded(total / float(maxi(1, up.size())))
 	var alike := shares.values().all(func(n: int) -> bool: return n == shares.values()[0])

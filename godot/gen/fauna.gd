@@ -51,6 +51,7 @@ class Haven:
 var w: World
 var home := Vector2i(-1, -1)            # the cell the journey began in
 var haven: Haven
+var unrest := 0.0                    # levels the creatures around the haven have more, see ``Fortune``
 var _ground: Callable                   # chunk -> Ground
 var _lie: Relief
 var _shares := {}                       # [tile, stream, level] -> [species, share] of its creatures
@@ -128,6 +129,8 @@ func level_at(gx: int, gy: int, cell: Vector2i) -> float:
 		var t := clampf(1.0 - (d - EDGE) / maxf(1.0, EDGE_BAND * (World.CELL / 2.0 - EDGE)), 0.0, 1.0)
 		level = own + (level - own) * (t * t * (3 - 2 * t))
 	var dx := Grid.wrap_delta(gx - haven.x, w.voxels(), w.wrap)
+	if unrest:
+		level += unrest * clampf(1.5 - 1.5 * sqrt(dx * dx + (gy - haven.y) * (gy - haven.y)) / (Fortune.NEAR * World.TILE), 0.0, 1.0)
 	var u := clampf((sqrt(dx * dx + (gy - haven.y) * (gy - haven.y)) - haven.radius) / haven.fade, 0.0, 1.0)
 	return minf(level, HOME_LEVEL + (level - HOME_LEVEL) * (u * u * (3 - 2 * u)))
 

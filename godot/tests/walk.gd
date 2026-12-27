@@ -189,8 +189,13 @@ func _play() -> void:
 	await press(KEY_RIGHT)
 	await press(KEY_RIGHT)
 	await press(KEY_ENTER)
+	await picture("start_told")
+	var begin: Array = game._scroll.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.text == "Begin here")
+	check("a place tells about itself before one begins there", game._scroll.visible and begin.size() == 1)
+	begin[0].pressed.emit()
 	await _own_party()
 	await calm()
+	game._scroll.close()                                     # it tells of the luck of the place
 	check("the journey begins at the chosen star", game._tile() == game.world.starts[2].y * 65 + game.world.starts[2].x)
 	await _walls()
 	await _mountain()

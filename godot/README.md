@@ -21,6 +21,8 @@ and spells of medium range, the back with bows, slings and spells of long range.
 - Spirit beasts and familiars at the side of a hero (`rpg/companion.gd`, `rpg/familiar.gd`). `tests/beast_walk.gd`
 - Up to three bonds for each soul, in any mix: one at first, a second from Golden Core, a third from Dao Union (`Bonds.OPENS`). Each has a setting; in a
   fight it takes the turn of the hero to change it (`rpg/bonds.gd`). `tests/bonds_walk.gd`
+- The place where a journey begins has a hidden luck, good or bad, behind a rumour that fits both. Bad luck brings more work, better pay and faster
+  growth until level 6 (`rpg/fortune.gd`). `tests/start_walk.gd`; `tests/luck.gd` measures how parties get on with it
 - 38 skills (`rpg/skill_list.gd`) and unknown finds (`rpg/unknown.gd`). `tests/skill_walk.gd`
 - Dungeons in blocks of three floors, each harder than the one before (`Delve.hardness`). `tests/blocks.gd` measures it: a party with three companions, of the level
   at which the block begins, gets through in about one of three tries.

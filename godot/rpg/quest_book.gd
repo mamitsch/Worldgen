@@ -228,7 +228,7 @@ func board(site: Records.Site, party: Party) -> Array:
 		var first: String = rng.choice(["hunt", "cull"])        # something to fight close by comes first
 		var rest := BOARD.filter(func(k: String) -> bool: return k != first)
 		rng.shuffle(rest)
-		boards[key][1] = _write(site, party, rng, [first] + rest, NOTICES[maxi(0, Towns.tier_of(site))])
+		boards[key][1] = _write(site, party, rng, [first] + rest, NOTICES[maxi(0, Towns.tier_of(site))] + Fortune.work(party, site))
 	return boards[key][1]
 
 
@@ -376,7 +376,7 @@ func _quest(kind: String, site: Records.Site, level: int, party: Party, rng: PyR
 	if rng.random() < URGENT[kind]:
 		q.days = days if days else URGENT_DAYS + ceili(2 * _far(offset(Vector2i(site.x, site.y), q.tile)))
 		q.text += " It cannot wait longer than %s." % Words.count(q.days, "day")
-	q.gold = Rules.rounded((GOLD[kind][0] + GOLD[kind][1] * level + gold) * rng.uniform(0.9, 1.1) * (URGENT_GOLD if q.days else 1.0) / 10) * 10
+	q.gold = Rules.rounded((GOLD[kind][0] + GOLD[kind][1] * level + gold) * rng.uniform(0.9, 1.1) * (URGENT_GOLD if q.days else 1.0) * Fortune.pays(party, site) / 10) * 10
 	if rng.random() < ITEM_CHANCE.get(kind, 0.0):
 		for _k in range(6):                                 # better something that somebody in the party can use
 			var t := Loot.random_item(level + 1, rng, ["weapon", "armor", "shield", "accessory", "wand"], false)
@@ -901,7 +901,7 @@ static func shares(q: Quest, party: Party) -> Dictionary:
 	var up := party.members.filter(func(m: Hero) -> bool: return m.alive())
 	var out := {}
 	for m: Hero in up:
-		out[m] = int(minf(q.xp * Rules.xp_share(m.level, q.level) / up.size(), LEVEL_SHARE * (m.xp_for(m.level + 1) - m.xp_for(m.level))))
+		out[m] = int(Fortune.learns(party) * minf(q.xp * Rules.xp_share(m.level, q.level) / up.size(), LEVEL_SHARE * (m.xp_for(m.level + 1) - m.xp_for(m.level))))
 	return out
 
 
