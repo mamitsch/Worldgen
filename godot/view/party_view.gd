@@ -429,7 +429,7 @@ func _show_skills(h: Hero) -> void:
 
 ## The families and kinds a hero knows.
 func _creatures(h: Hero) -> void:
-	var parts := ["Inspect %d, %s. At this tier a family or a kind can be known up to %d." % [h.skill(Knowing.SKILL), Rules.table("tiers")[h.skill_tier(Knowing.SKILL)].name, Knowing.ceiling(h)]]
+	var parts := ["Mythology %d, %s. At this tier a family or a kind can be known up to %d." % [h.skill(Knowing.SKILL), Rules.table("tiers")[h.skill_tier(Knowing.SKILL)].name, Knowing.ceiling(h)]]
 	for row: Array in Knowing.book(h):
 		var why: String = {"blood": "The blood knows them. ", "dao": "The Dao is close to them. "}.get(row[2], "")
 		parts.append(["%s, %d" % [Words.upper(row[0]), row[1]], why + (", ".join(row[3].map(func(k: Array) -> String: return "%s %d" % k)) + "." if row[3] else "No kind of them in particular.")])

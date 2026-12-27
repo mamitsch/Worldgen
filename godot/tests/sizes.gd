@@ -155,6 +155,36 @@ func _play() -> void:
 				game._service.show_page()
 				await shot("town_aside")
 		game._service.close()
+	for t: Array in [["iron_ore", 12], ["coal", 10], ["healing_herb", 6], ["arcane_dust", 12], ["gemstone", 3]]:
+		game.party.members[0].give(Rules.item(t[0]), t[1])
+	for d: String in which:
+		await _device(d)
+		game._craft.open(game.party, {"name": home.site.name, "tier": 3})
+		for t: Array in CraftView.TABS:
+			game._craft.turn(t[0])
+			await shot("craft_" + t[0])
+			if t[0] == "enchanting":
+				for piece: Crafts.Target in Crafts.targets(game.party):
+					if Crafts.changes(piece.item):
+						game._craft._enchant(piece)
+						await shot("craft_enchant")
+						game._scroll.close()
+						game._craft._look(Crafts.changes(piece.item)[-1], piece)
+						await shot("craft_look")
+						game._scroll.close()
+						break
+		game._craft.turn("smithing")
+		var long: Crafts.Recipe = Crafts.recipes("smithing", 6)[-1]
+		game._craft._show(6)
+		await shot("craft_aether")
+		game._craft._for_whom(long, null, false)
+		await shot("craft_whom")
+		game._scroll.close()
+		if Pages.slim:
+			game._craft._aside = true
+			game._craft.show_page()
+			await shot("craft_aside")
+		game._craft.close()
 	await _by_hand(home)
 	game._go_below(game._book.dungeons.nearest(game._on_map(game.land.party)))
 	await create_timer(0.6).timeout

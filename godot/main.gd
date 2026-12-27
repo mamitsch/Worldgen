@@ -5,11 +5,11 @@ extends Node
 ## click the right button, for a menu.
 
 const PACES := {"Slow": [0.32, 0.35], "Calm": [0.21, 0.5], "Brisk": [0.115, 1.0]}      # seconds between steps, and how much creatures move about for themselves
-const HELP := [["Walking", [["Arrows, W A S D", "walk, two keys at once go diagonally"], ["L", "look around"], ["F", "attack a creature next to you"], ["G", "gather herbs, food or wood"], ["T", "inn, mission hall, shops and temple"], ["Q", "the quests of the party"], ["K", "spirit beasts, at your side and in the beast pouch"], ["O", "what others think of the party"], ["F5", "save the journey, at an array stone"], ["E", "search the ground"], ["B", "dig for ore, or into rock"], ["P", "pick up what lies near"], ["R", "camp for the night"], ["0", "put the light out or kindle it"], ["Enter", "stairs, caves and array stones"], ["M, then T", "travel to a place on the map"],
+const HELP := [["Walking", [["Arrows, W A S D", "walk, two keys at once go diagonally"], ["L", "look around"], ["F", "attack a creature next to you"], ["G", "gather herbs, food or wood"], ["T", "inn, mission hall, shops and temple"], ["J", "workbench: forge, brew, enchant, take apart"], ["Q", "the quests of the party"], ["K", "spirit beasts, at your side and in the beast pouch"], ["O", "what others think of the party"], ["F5", "save the journey, at an array stone"], ["E", "search the ground"], ["B", "dig for ore, or into rock"], ["P", "pick up what lies near"], ["R", "camp for the night"], ["0", "put the light out or kindle it"], ["Enter", "stairs, caves and array stones"], ["M, then T", "travel to a place on the map"],
 	["X", "menu for where you stand"], ["+  -", "closer, farther"]]],
 	["Heroes", [["C or 1 to 6", "sheet of a hero; hold or right click one to change places"], ["V", "take a new level, spend points"], ["left, right", "on a sheet: next hero"], ["Tab", "on a sheet: next page"], ["I", "making a hero: about a choice"], ["Enter", "put on, take off, use, choose"]]],
 	["World", [["M", "map of the world"], ["Z", "danger zones on the map"], ["N", "a new world"], ["H", "this page, and the size of the text"], ["Page up, Page down", "scroll a long page"], ["Escape", "close what is open"]]],
-	["In a shop or an inn", [["Tab", "next door"], ["left, right", "next hero"], ["S", "buy or sell"], ["Hold, right click", "look at a thing closely"]]],
+	["In a shop or an inn", [["Tab", "next door"], ["left, right", "next hero"], ["S", "buy or sell"], ["J", "to the workshops"], ["Hold, right click", "look at a thing closely"]]],
 	["In a fight", [["Enter", "everybody as before"], ["F  P  S  U", "fight, parry, spell, use a thing"], ["R", "run, with Shift: all run"], ["W  H", "switch weapon, hide"], ["B  A  D", "berserk, breath, dispel"],
 		["1 to 9", "pick a target or a power"], ["I", "study a group for a turn, to know them better"], ["C", "change places with another hero"], ["T", "tame a beast that is worn down to half its life"], ["Backspace", "take the last order back"]]],
 	["By touch or mouse", [["Drag a page", "scroll it; a small arrow shows that there is more"], ["Tap", "walk there, attack what is hostile, look at what is not, gather a herb or food nearby, dig where ore shows, take what lies there, enter a door or gate"], ["Drag", "lead the party"], ["Hold, or right click", "menu; the world waits meanwhile"]]],
@@ -98,6 +98,8 @@ var _quiet := 0                      # no camp is disturbed before this minute
 var _creation := CreationView.new()
 var _towns: Towns
 var _service := ServiceView.new()
+var _craft := CraftView.new()
+var _works := 0                       # pieces of work begun so far: no two go the same
 var _mined := {}                     # ids of the seams that are dug out
 var _seams := {}                     # known signs of ore: id of the seam -> the column to dig at
 var _piles := Piles.new()
@@ -192,19 +194,19 @@ func _build_hud(hud: CanvasLayer) -> void:
 	_buttons.alignment = FlowContainer.ALIGNMENT_END
 	_buttons.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_buttons.size_flags_vertical = Control.SIZE_SHRINK_END
-	for b: Array in [["Look", _look], ["Map", _toggle_map], ["Danger", _toggle_danger], ["Heroes", func() -> void: _open_sheet(_heroes.at)], ["Quests", _show_quests], ["Town", _visit], ["Camp", _camp], ["-", _zoom.bind(-1)], ["+", _zoom.bind(1)], ["New world", _ask], ["Help", _help]]:
+	for b: Array in [["Look", _look], ["Map", _toggle_map], ["Danger", _toggle_danger], ["Heroes", func() -> void: _open_sheet(_heroes.at)], ["Quests", _show_quests], ["Town", _visit], ["Craft", _open_bench], ["Camp", _camp], ["-", _zoom.bind(-1)], ["+", _zoom.bind(1)], ["New world", _ask], ["Help", _help]]:
 		var button := Button.new()
 		button.text = b[0]
 		button.custom_minimum_size = Vector2(54, 50)
 		button.focus_mode = Control.FOCUS_NONE
 		button.pressed.connect(b[1])
 		_buttons.add_child(button)
-		if b[0] in ["Danger", "New world", "Help"]:
+		if b[0] in ["Craft", "Danger", "New world", "Help"]:
 			_extra.append(button)
 		elif b[0] == "Quests":
 			_quest_button = button
 	_more = InkTheme.button("More", func() -> void:
-		_scroll.menu(null, "More", [["Quests", _show_quests], ["Reputation", _show_reputation], ["Spirit beasts", _show_beasts], ["Danger zones on the map", _toggle_danger], ["A new world", _ask], ["Size of the text", _choose_size], ["Help", _help]]))
+		_scroll.menu(null, "More", [["Quests", _show_quests], ["Workbench", _open_bench], ["Reputation", _show_reputation], ["Spirit beasts", _show_beasts], ["Danger zones on the map", _toggle_danger], ["A new world", _ask], ["Size of the text", _choose_size], ["Help", _help]]))
 	_buttons.add_child(_more)
 	_descend = InkTheme.button("Go down", func() -> void:
 		if _stair_site:
@@ -262,6 +264,17 @@ func _build_hud(hud: CanvasLayer) -> void:
 	_service.left_over.connect(_lay_down)
 	_heroes.beast.connect(_show_beast)
 	hud.add_child(_service)
+	_craft.scroll = _scroll
+	_craft.opened.connect(func() -> void:
+		_still()
+		_heroes.visible = false)
+	_craft.visibility_changed.connect(func() -> void:
+		if not _craft.visible and not _busy:
+			_heroes.visible = true
+			_heroes.refresh())
+	_craft.work.connect(_make_piece)
+	_service.bench.connect(_open_bench)
+	hud.add_child(_craft)
 	_fight.scroll = _scroll
 	_fight.decided.connect(_settle)
 	_fight.left.connect(_leave_fight)
@@ -353,7 +366,7 @@ func _fold() -> void:
 	_deeds.custom_minimum_size.x = room.x - (16 if Pages.slim or Pages.low else 44) if _low.vertical else room.x * 0.62
 	_words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_end.vertical = Pages.slim
-	for view: Control in [_heroes, _service, _fight, _creation]:
+	for view: Control in [_heroes, _service, _craft, _fight, _creation]:
 		view.fold.call_deferred()
 	_set_place.call_deferred()
 	if _scroll.visible:
@@ -412,6 +425,7 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 	map.visible = false
 	_heroes.close()
 	_service.close()
+	_craft.close()
 	_heroes.visible = false
 	_fight.close()
 	_surface()
@@ -435,6 +449,9 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 		_start = world.start_tile()
 	if saved.has("party"):
 		party = Party.from_list(saved.party)
+		for key: String in saved.get("made", {}):
+			party.made[key] = saved.made[key]
+		_works = int(saved.get("works", 0))
 		party.pouch.assign(saved.get("pouch", []).map(Hero.from_dict))
 		party.waiting.assign(saved.get("waiting", []).map(Hero.from_dict))
 	elif saved.has("x"):                                    # a journey from before there were heroes
@@ -835,6 +852,7 @@ func _settle() -> void:
 func _leave_fight() -> void:
 	var state := _fight.battle.state()
 	_fight.close()
+	party.prune_made(_piles.counts())                         # arrows shot and potions drunk
 	if state == Battle.LOST:
 		return _fall()
 	if _delve:
@@ -1051,6 +1069,62 @@ func _open_town(site: Records.Site, service: String) -> void:
 		_service.open(town, _towns, party, "keep" if _keeps.has(site) and shut else "board" if shut else service)
 		if not shut:
 			_look_at_board(site)
+
+
+# ---------------------------------------------------------- workshop ----
+## The settlement whose forge and craftsmen are at hand: {"name", "tier"}, tier 0 for none.
+func _workplace() -> Dictionary:
+	var none := {"name": "", "tier": 0}
+	var site := world.layout.site_in(_tile())
+	if site == null or not site.stands() or Towns.tier_of(site) == Towns.NONE or (Halls.has(world, site) and land.depth == 0) or (land.depth and not _in_city()):
+		return none
+	var way: Variant = world.layout.way_to(site, land.party)
+	if (way != null and maxi(absi(way.x), absi(way.y)) > TOWN_REACH) or world.layout.gate_ahead(site, land.party) != null or _repute.refusal(site, null):
+		return none
+	return {"name": site.name, "tier": Towns.tier_of(site)}
+
+
+func _open_bench() -> void:
+	if _busy or map.visible or _fight.battle or _delve or _journey_runs() or not party.members.any(func(h: Hero) -> bool: return h.alive()):
+		return
+	_craft.open(party, _workplace())
+
+
+## A piece of work is begun; its hours go by behind the curtain.
+func _make_piece(r: Crafts.Recipe, who: Hero, target: Crafts.Target, hired: bool, to: Hero) -> void:
+	if _craft.busy:
+		return
+	if _craft.place.tier == 0 and _hunters():
+		return _craft.say("Not now: the party is being hunted.")
+	_works += 1
+	var rng := world.rng(["craft", minutes, _works, r.key if r else target.item.key])
+	var price: int = Crafts.hire(r, _craft.place.tier).price if hired else 0
+	var done := Crafts.craft(party, who, r, rng, target, _craft.place.tier > 0, hired, to) if r else Crafts.salvage(party, who, target, rng)
+	if done.minutes == 0:
+		return _craft.say(done.text)
+	if hired:
+		Purse.pay(party, price, who)
+		done.text += " It costs %d gold." % price
+	if done.over:
+		_lay_down([[Rules.item(done.over[0]), done.over[1], null]])
+	_busy = true
+	_craft.busy = true
+	_curtain.visible = true
+	_curtain.modulate.a = 0.0
+	_curtain_text.text = "%s at work, %s ..." % ["The craftsman is" if hired else who.name + " is", CraftView.hours(done.minutes)]
+	await create_tween().tween_property(_curtain, "modulate:a", 1.0, 0.25).finished
+	_pass(done.minutes)
+	while _lived or _life.busy():
+		if _live_on(12000):
+			await get_tree().process_frame
+	_curtain.visible = false
+	_craft.busy = false
+	_busy = false
+	_say(done.text)
+	_heroes_changed()
+	_heroes.visible = false
+	_craft.say(done.text)
+	_craft.again()
 
 
 ## A paid night under a roof: nobody comes, and the world goes on outside.
@@ -2044,7 +2118,7 @@ func _save(where: String = PAUSE) -> void:
 	var file := FileAccess.open(where, FileAccess.WRITE)
 	if file:
 		file.store_string(JSON.stringify({"seed": world.seed_value, "side": world.w, "x": posmod(land.party.x, world.voxels()), "y": land.party.y,
-			"start_x": _start.x, "start_y": _start.y, "minutes": minutes, "zoom": land.zoom, "party": party.to_list(),
+			"start_x": _start.x, "start_y": _start.y, "minutes": minutes, "zoom": land.zoom, "party": party.to_list(), "made": party.made, "works": _works,
 			"fed": _fed, "quiet": _quiet, "fights": _fights, "lost": _life.lost, "gathered": land.gathered_places(), "towns": _towns.to_dict(),
 			"edition": world.edition, "depth": land.depth, "dug": land.dug_places(), "mined": _mined.keys(), "piles": _piles.to_list(),
 			"light": [party.lit, party.lamp, party.fuel], "dungeons": _book.to_dict(), "below": _below.id if _below else -1, "quests": _quests.to_dict(), "knowing": true, "places": true, "stones": _stones.to_dict(), "guards": _guards.to_dict(), "keeps": _keeps.to_dict(), "reputation": _repute.to_dict(),
@@ -2108,7 +2182,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		elif _sign_of(event) in ["+", "=", "-"]:
 			_zoom(-1 if _sign_of(event) == "-" else 1)
 		return
-	if _busy or _panel.visible or _heroes.is_open() or _service.visible or _fight.battle or _scroll.visible:
+	if _busy or _panel.visible or _heroes.is_open() or _service.visible or _craft.visible or _fight.battle or _scroll.visible:
 		if event.keycode == KEY_ESCAPE:
 			_stop = true
 			_panel.visible = false
@@ -2161,6 +2235,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_ask_journey()
 	elif event.keycode == KEY_T:
 		_visit()
+	elif event.keycode == KEY_J and not map.visible:
+		_open_bench()
 	elif event.keycode == KEY_Q:
 		_show_quests()
 	elif event.keycode == KEY_F5:
@@ -2186,7 +2262,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _busy or map.visible or _heroes.is_open() or _service.visible or _fight.battle or _scroll.visible or _delve:
+	if _busy or map.visible or _heroes.is_open() or _service.visible or _craft.visible or _fight.battle or _scroll.visible or _delve:
 		return
 	if event is InputEventMouseButton:                      # touches arrive as mouse events too
 		if event.button_index == MOUSE_BUTTON_LEFT:
@@ -2630,7 +2706,7 @@ func _menu(at: Vector2) -> void:
 	if st:
 		entries.append(["About %s" % st.site.name, func() -> void: _scroll.tell(st.site.name, [_about(st), _story(st.site)])])
 	if here:
-		entries += [["Gather nearby", _gather_near], ["Search the ground", _search], ["Dig for ore", _mine_here], ["Look around", _look], ["Go to the inn and shops", _visit], ["Quests", _show_quests], ["Reputation", _show_reputation], ["Spirit beasts", _show_beasts], ["Camp for the night", _camp], ["Heroes", func() -> void: _open_sheet(_heroes.at)]]
+		entries += [["Gather nearby", _gather_near], ["Search the ground", _search], ["Dig for ore", _mine_here], ["Look around", _look], ["Go to the inn and shops", _visit], ["Workbench", _open_bench], ["Quests", _show_quests], ["Reputation", _show_reputation], ["Spirit beasts", _show_beasts], ["Camp for the night", _camp], ["Heroes", func() -> void: _open_sheet(_heroes.at)]]
 	entries += [["Map", _toggle_map], ["Help", _help]]
 	_scroll.menu(at, title, entries)
 
@@ -2829,10 +2905,10 @@ func _process(delta: float) -> void:
 			_show_marks()
 		if Time.get_ticks_usec() - began > 6000:             # a long frame now and then, but never two in a row
 			_rest = 10
-	_hint.visible = not (_delve or _busy or _panel.visible or _heroes.is_open() or _service.visible or _fight.battle or _scroll.visible or map.visible)
+	_hint.visible = not (_delve or _busy or _panel.visible or _heroes.is_open() or _service.visible or _craft.visible or _fight.battle or _scroll.visible or map.visible)
 	if _hint.visible:
 		_point()
-	if _busy or _panel.visible or _heroes.is_open() or _service.visible or _fight.battle or _scroll.visible:
+	if _busy or _panel.visible or _heroes.is_open() or _service.visible or _craft.visible or _fight.battle or _scroll.visible:
 		return
 	if _delve:
 		if not _crawl.whole_plan().visible:
