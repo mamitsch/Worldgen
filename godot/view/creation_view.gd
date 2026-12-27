@@ -39,6 +39,7 @@ var _about := VBoxContainer.new()
 var _ways := {}                      # false: chosen, true: by fate -> Button
 var _made: Array[Control] = []       # what is only there for a hero made by hand
 var _fate := FateView.new()
+var _opens := VBoxContainer.new()    # which elements, paths and Daos the choice opens
 var _told := {}                      # button -> what to tell about it
 var _with_beast := {}                # hero -> its spirit beast, and the other way around
 var _fill := Button.new()
@@ -209,6 +210,8 @@ func _build_choices(into: Control) -> void:
 			_choices[row[0]][o.key] = b
 			_explained(b, row[0], o.key)
 			flow.add_child(b)
+	_opens.add_theme_constant_override("separation", 2)
+	middle.add_child(_opens)
 
 
 func _build_hero(into: Control) -> void:
@@ -488,6 +491,10 @@ func _show() -> void:
 	for a: String in BUYABLE:
 		_values[a].text = str(_value(a))
 	InkTheme.clear(_about)
+	InkTheme.clear(_opens)
+	for row: Array in Guide.dao(race, blood, element, cls):
+		_opens.add_child(InkTheme.label(row[0], 14, InkTheme.DIM))
+		_opens.add_child(InkTheme.label(row[1], 15, InkTheme.TEXT, true))
 	for row: Array in _explain():
 		_about.add_child(InkTheme.label(row[0], 15, InkTheme.DIM))
 		_about.add_child(InkTheme.label(row[1], 15, InkTheme.TEXT, true))

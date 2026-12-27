@@ -118,6 +118,8 @@ static func against(party: Party, creatures: Array, seed_: int, with: Dictionary
 
 
 var ranks := false                   # three ranks of two, see ``Ranks``
+var barrier := {}                    # what stands around the party: {"left", "most"}, see ``Talismans``
+var laying := []                     # [who, how strong] of a formation that is being laid this round
 var home: Party = null               # where a tamed beast goes
 var tamed := []                      # [who tamed it, the wild beast]
 var joined := []                     # the beasts that have come along
@@ -233,7 +235,7 @@ func free_ranks(h: Actor) -> Array:
 
 ## Are these two at arm's length?
 func contact(a: Actor, b: Actor) -> bool:
-	return ranks and side_of(a) != side_of(b) and heroes.row_of(a if side_of(a) == heroes else b) == 0 and monsters.row_of(b if side_of(a) == heroes else a) == 0
+	return ranks and not barrier and side_of(a) != side_of(b) and heroes.row_of(a if side_of(a) == heroes else b) == 0 and monsters.row_of(b if side_of(a) == heroes else a) == 0
 
 
 ## The numbers of the living groups of foes that a spell of this one reaches, the nearest first.
@@ -268,7 +270,7 @@ static func _fighting(group: Array) -> Array:
 ## What a hero can do this round: {attack_groups, spells: [spell, most power], items, equip, hide, breathe, dispel, berserk}. Groups are numbers in ``live_groups``.
 func options(h: Hero) -> Dictionary:
 	var reach := 0
-	for p: Dictionary in h.attack_profiles():
+	for p: Dictionary in Qi.profiles(h):
 		reach = maxi(reach, p.reach)
 	var groups := foes_of(h).live_groups()
 	var spells := []
@@ -276,11 +278,12 @@ func options(h: Hero) -> Dictionary:
 	for s: Dictionary in _spells_now(h):
 		(spells if _in_range(h, s) else far).append([s, h.max_power(s)])
 	var items := {}
+	var barred := {}                                        # talismans beyond its skill
 	for it: Dictionary in h.inventory:
 		if usable(it):
-			items[it.key] = it
+			(items if Talismans.handles(h, it) else barred)[it.key] = it
 	return {"attack_groups": range(groups.size()).filter(func(i: int) -> bool: return _fighting(groups[i]).any(func(t: Actor) -> bool: return distance(h, t) <= reach)),
-		"spells": spells, "far": far, "items": items.values(), "equip": _spare_weapons(h), "hide": h.stealth() >= (HIDE_AND_STRIKE if h.has("hidden") else IN_COMBAT),
+		"spells": spells, "far": far, "items": items.values(), "barred": barred.values(), "lay": Talismans.can_lay(h, home) and laying.is_empty() and barrier.get("left", 0) < Talismans.strength(h), "equip": _spare_weapons(h), "hide": h.stealth() >= (HIDE_AND_STRIKE if h.has("hidden") else IN_COMBAT),
 		"breathe": _can_breathe(h), "dispel": "dispel" in h.abilities, "berserk": "berserk" in h.abilities,
 		"tame": range(groups.size()).filter(func(i: int) -> bool: return not tameable(h, groups[i]).is_empty()),
 		"swap": heroes.actors().filter(func(m: Actor) -> bool: return ranks and m is Hero and m.in_fight() and rank_of(m) != rank_of(h)), "step": free_ranks(h)}
@@ -429,8 +432,13 @@ func _act(a: Actor, order: Order) -> void:
 			if mates:
 				return _attack(a, Order.of(Order.ATTACK, rng.choice(mates)), true)
 	match order.kind:
-		Order.ATTACK: _attack(a, order)
-		Order.CAST: _cast(a, order)
+		Order.ATTACK:
+			_attack(a, order)
+			_along(a, order.target)
+		Order.CAST:
+			_cast(a, order)
+			if Magic.hostile(order.spell):
+				_along(a, order.target)
 		Order.USE: _use(a, order)
 		Order.EQUIP: _equip(a, order)
 		Order.DEFEND: _say("defend", a, null, "%s parries." % a.name)
@@ -443,6 +451,19 @@ func _act(a: Actor, order: Order) -> void:
 		Order.SWAP: _swap(a, order.target)
 		Order.TAME: _tame(a, order)
 		Order.STEP: _step(a, order.target)
+		Order.LAY: _lay(a)
+
+
+## An independent weapon strikes along with its hero.
+func _along(a: Actor, wanted: Variant) -> void:
+	if not ranks or not a is Hero or not a.in_fight() or a.has("charmed"):
+		return
+	var prof := Treasure.blow(a)
+	var t := _pick_target(a, wanted, Rules.LONG) if prof else null
+	if t == null and prof:
+		t = _pick_target(a, null, Rules.LONG)
+	if t:
+		_extra_blow(a, t, prof, "along", "The %s of %s strikes along." % [prof.name, a.name])
 
 
 ## Two heroes change places, for the turn of the first.
@@ -613,9 +634,9 @@ func to_hit_chance(a: Actor, t: Actor, prof: Dictionary, mode: String) -> int:
 	if gloom and a is Hero:
 		v -= BLINDNESS[a.sight()][gloom]
 	v -= Rules.rule("to_hit_per_ac") * _armour(a, t)
-	if prof.reach >= Rules.THROWN:
+	if Qi.own(prof) >= Rules.THROWN:
 		v -= t.strength("missile_shield")
-		if prof.reach == Rules.LONG and a is Hero and contact(a, t) and not a.legend("eagle_eye"):
+		if Qi.own(prof) == Rules.LONG and a is Hero and contact(a, t) and not a.legend("eagle_eye") and not Qi.steps_back(a, prof):
 			v -= Ranks.CLOSE_SHOT
 	elif "flying" in t.kinds or "flying" in t.abilities:
 		v -= 5
@@ -644,7 +665,7 @@ func penetrate_chance(a: Actor, t: Actor, prof: Dictionary, mode: String) -> int
 
 ## ``free``: the blow at a party that failed to run away. It is aimed at one of them, never a breath at all.
 func _attack(a: Actor, order: Order, friendly_fire: bool = false, free: bool = false) -> void:
-	var profiles := a.attack_profiles()
+	var profiles := Qi.profiles(a)
 	if profiles.is_empty():
 		return
 	if not a is Hero:                                       # a monster uses one of its attack forms per round
@@ -688,6 +709,11 @@ func _attack(a: Actor, order: Order, friendly_fire: bool = false, free: bool = f
 					_say("wait", a, null, "%s cannot reach anyone." % a.name)
 				break
 			struck = true
+			if ranks and distance(a, target) > Qi.own(prof) and not prof.has("qi"):
+				var tier := Qi.tier(a, Qi.skill(prof))
+				prof.qi = Qi.FORCE[tier]
+				_say("qi", a, null, "%s sends qi through the %s." % [a.name, prof.name.to_lower()], Qi.COST[tier])
+				a.spend_stamina(Qi.COST[tier])
 			for _s in range(prof.swings):
 				if not target.in_fight() or not a.can_act():
 					break
@@ -707,7 +733,7 @@ func _attack(a: Actor, order: Order, friendly_fire: bool = false, free: bool = f
 				var near := reachable(a, prof.reach).filter(func(t: Actor) -> bool: return t != target)
 				if near:
 					_extra_blow(a, rng.choice(near), prof, "cleave", "%s's blow carries on." % a.name)
-		if target != null and prof.reach >= Rules.THROWN:
+		if target != null and Qi.own(prof) >= Rules.THROWN:
 			_second_shot(a, target, prof)
 	if how.backstab:
 		var night := a.higher_dao() == "night"
@@ -722,7 +748,7 @@ func _attack(a: Actor, order: Order, friendly_fire: bool = false, free: bool = f
 func _swing(a: Actor, t: Actor, prof: Dictionary, mode: String, how: Dictionary) -> bool:
 	var had := t.hp
 	var killed := _strike(a, t, prof, mode, how)
-	if not killed and prof.reach < Rules.THROWN and t.alive() and a.in_fight() and side_of(a) != side_of(t):
+	if not killed and Qi.own(prof) < Rules.THROWN and not prof.has("qi") and t.alive() and a.in_fight() and side_of(a) != side_of(t):
 		var c := Companion.ready(t, "counter")
 		if c:
 			_bite(c, t, a)
@@ -783,13 +809,17 @@ func _strike(a: Actor, t: Actor, prof: Dictionary, mode: String, how: Dictionary
 		dmg *= Rules.rule("backstab_damage") + int(a.branch("ninjutsu") == "assassin")
 	if how.berserk:
 		dmg *= 2
-	if prof.reach >= Rules.THROWN and a.legend("eagle_eye") > 1 and rng.random() < 0.25:
+	if Qi.own(prof) >= Rules.THROWN and a.legend("eagle_eye") > 1 and rng.random() < 0.25:
 		dmg *= 2
-	dmg = maxi(1, _blow(a, t, dmg))
+	dmg = maxi(1, _blow(a, t, dmg) * int(prof.get("qi", 100)) / 100)
 	var weak := Knowing.to_crit(a, t)
 	if weak and rng.randint(1, 100) <= weak:
 		dmg *= 2
 		_say("weak_spot", a, t, "A critical hit: %s knows where %s is weak." % [a.name, t.name])
+	var through := _stop(a, t, dmg)
+	if through == 0:
+		return false
+	dmg = through
 	var guarded: bool = Companion.of(t) != null and t.companion.task == "guard" and t.companion.left > 0
 	dmg = Treasure.ward(t, Companion.share(t, dmg, "guard", _ev), _ev)
 	if helper:
@@ -803,7 +833,7 @@ func _strike(a: Actor, t: Actor, prof: Dictionary, mode: String, how: Dictionary
 	if crit > 0 and a.branch("kirijutsu") == "headsman" and t.hp < t.max_hp / 2:
 		crit += 5
 	var claws := a.gift("claws")
-	if claws and prof.reach < Rules.THROWN:
+	if claws and Qi.own(prof) < Rules.THROWN:
 		crit = maxi(0, crit) + CLAWS[claws]
 	var sever := a.legend("kirijutsu")
 	var luck := rng.randint(1, 100) if crit > 0 and (sever or not t.crit_immune()) else 1000
@@ -954,6 +984,9 @@ func _area_attack(a: Actor, prof: Dictionary, wanted: Variant) -> void:
 		r = clampi(r, 0, 90)
 		if rng.randint(1, 100) <= r:
 			dmg = (dmg + 1) / 2
+		dmg = _stop(a, t, dmg)
+		if dmg == 0:
+			continue
 		dmg = Companion.share(t, dmg, "ward", _ev)
 		_say("hit", a, t, "%s takes %d." % [t.name, dmg], dmg, "breath")
 		Magic.apply_damage(t, dmg, a, _ev, rng)
@@ -1104,6 +1137,14 @@ func _use(a: Actor, order: Order) -> void:
 	var it := order.item
 	if not a is Hero or not it or not a.count(it.key) or not usable(it):
 		return _say("lost", a, null, "%s fumbles with the pack." % a.name)
+	if not Talismans.handles(a, it):
+		return _say("lost", a, null, "%s cannot handle the %s." % [a.name, it.name])
+	if ranks and it.kind == "scroll" and is_worthy_fight(a) and a.use_skill(Talismans.SKILL, rng):
+		_say("skill", a, null, "%s improves in %s." % [a.name, Rules.entry("skills", Talismans.SKILL).name], 1, Talismans.SKILL)
+	if it.effect == "barrier":
+		_say("use", a, null, "%s uses %s." % [a.name, it.name], 0, it.key)
+		Magic.wear_out(a, it, rng, _ev)
+		return raise(it.power)
 	if not it.spell:
 		var on: Actor = order.target if order.target is Actor else a
 		_say("use", a, on, "%s uses %s." % [a.name, it.name], 0, it.key)
@@ -1153,6 +1194,51 @@ func _equip(a: Hero, order: Order) -> void:
 		_say("lost", a, null, why)
 	else:
 		_say("equip", a, null, "%s readies the %s." % [a.name, it.name], 0, it.key)
+
+
+# --------------------------------------------------------- barriers ----
+## Lays the stones for a barrier, which stands once the round is over.
+func _lay(a: Actor) -> void:
+	if not a is Hero or not Talismans.can_lay(a, home) or laying:
+		return _say("lost", a, null, "%s has no stones to lay a formation." % a.name)
+	Crafts._spend(home, Talismans.STONES, 1)
+	laying = [a, Talismans.strength(a)]
+	_say("lay", a, null, "%s lays the array stones." % a.name)
+	if a.spend_stamina(Talismans.price(a)):
+		_say("exhausted", a, null, "%s collapses from exhaustion." % a.name)
+	if is_worthy_fight(a) and a.use_skill(Talismans.SKILL, rng, 2):
+		_say("skill", a, null, "%s improves in %s." % [a.name, Rules.entry("skills", Talismans.SKILL).name], 1, Talismans.SKILL)
+
+
+## A barrier around the party. A stronger one takes the place of a weaker, they do not add up.
+func raise(strength: int) -> void:
+	if strength > barrier.get("left", 0):
+		barrier = {"left": strength, "most": strength}
+		_say("barrier", null, null, "A barrier closes around the party. It stops %d damage." % strength, strength)
+	else:
+		_say("barrier", null, null, "The barrier that stands is stronger.", 0)
+
+
+func _formation() -> void:
+	if laying:
+		if laying[0].can_act():
+			raise(laying[1])
+		else:
+			_say("lost", laying[0], null, "Nobody closes the formation of %s." % laying[0].name)
+		laying = []
+
+
+## What the barrier lets through of damage from outside.
+func _stop(a: Actor, t: Actor, dmg: int) -> int:
+	if not barrier or side_of(t) != heroes or side_of(a) == heroes:
+		return dmg
+	var held := mini(dmg, barrier.left)
+	barrier.left -= held
+	_say("barrier", a, t, "The barrier stops %s of %s at %s." % ["the blow" if held == dmg else "%d" % held, a.name, t.name], held)
+	if barrier.left <= 0:
+		barrier = {}
+		_say("barrier", null, null, "The barrier is used up.")
+	return dmg - held
 
 
 # ------------------------------------------------------ other actions ----
@@ -1376,6 +1462,7 @@ func _end_of_round() -> void:
 				_say("recover", a, null, "%s is no longer %s." % [a.name, cond], 0, cond)
 	_notice()
 	if ranks:
+		_formation()
 		_mind_the_gap()
 
 
@@ -1441,7 +1528,7 @@ func auto_order(a: Actor) -> Order:
 			o.command = command
 			return o
 	var spells := _spells_now(a).filter(func(s: Dictionary) -> bool: return _in_range(a, s))
-	var can_hit := a.attack_profiles().any(func(p: Dictionary) -> bool: return not reachable(a, p.reach).is_empty())
+	var can_hit := Qi.profiles(a).any(func(p: Dictionary) -> bool: return not reachable(a, p.reach).is_empty())
 	var help := _help(a, allies, spells)
 	if help:
 		return help

@@ -124,6 +124,8 @@ static func cast(caster: Actor, spell: Dictionary, power: int, targets: Array, r
 				_note(ev, "skill", caster, null, "%s improves in %s magic." % [caster.name, spell.realm], 1, spell.family)
 			if caster.use_skill("oratory", rng):
 				_note(ev, "skill", caster, null, "%s improves in %s." % [caster.name, Rules.entry("skills", "oratory").name], 1, "oratory")
+	if Ranks.on and not free:
+		power = mini(maxi(power, Rules.rule("max_power")), power + Minor.power(caster, spell))
 	_note(ev, "cast", caster, null, "%s casts %s%s." % [caster.name, spell.name, " (power %d)" % power if power > 1 else ""], power, spell.key)
 	var mods := caster.spell_mods(spell)
 	var worn: float = 1 + caster.worn_mod("spell_power") / 100.0 if not free else 1.0
@@ -265,7 +267,7 @@ static func play_chance(user: Actor) -> int:
 
 
 static func read_chance(user: Actor, spell: Dictionary) -> int:
-	return 100 if user.legend("scribe") else clampi(50 + user.skill("scribe") + user.level * 3 - spell.level * 5, 5, 97)
+	return 100 if Ranks.on or user.legend("scribe") else clampi(50 + user.skill("scribe") + user.level * 3 - spell.level * 5, 5, 97)
 
 
 ## The power of an item's spell. A Divine reader, player or invoker draws more from it.
@@ -304,6 +306,9 @@ static func use_in_camp(user: Hero, it: Dictionary, target: Hero, party: Party, 
 	var spell := Rules.entry("spells", it.spell) if it.spell else {}
 	if it.kind == "instrument" and rng.randint(1, 100) > play_chance(user):
 		_note(ev, "fizzle", user, null, "%s plays a sour note." % user.name)
+		return ev
+	if user is Hero and not Talismans.handles(user, it):
+		_note(ev, "lost", user, null, "%s cannot handle the %s." % [user.name, it.name])
 		return ev
 	if it.kind == "scroll" and spell and rng.randint(1, 100) > read_chance(user, spell):
 		user.take(it.key)

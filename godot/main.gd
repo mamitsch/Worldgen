@@ -11,7 +11,7 @@ const HELP := [["Walking", [["Arrows, W A S D", "walk, two keys at once go diago
 	["World", [["M", "map of the world"], ["Z", "danger zones on the map"], ["N", "a new world"], ["H", "this page, and the size of the text"], ["Page up, Page down", "scroll a long page"], ["Escape", "close what is open"]]],
 	["In a shop or an inn", [["Tab", "next door"], ["left, right", "next hero"], ["S", "buy or sell"], ["J", "to the workshops"], ["Hold, right click", "look at a thing closely"]]],
 	["In a fight", [["Enter", "everybody as before"], ["F  P  S  U", "fight, parry, spell, use a thing"], ["R", "run, with Shift: all run"], ["W  H", "switch weapon, hide"], ["B  A  D", "berserk, breath, dispel"],
-		["1 to 9", "pick a target or a power"], ["I", "study a group for a turn, to know them better"], ["C", "change places with another hero"], ["T", "tame a beast that is worn down to half its life"], ["Backspace", "take the last order back"]]],
+		["1 to 9", "pick a target or a power"], ["I", "study a group for a turn, to know them better"], ["C", "change places with another hero"], ["T", "tame a beast that is worn down to half its life"], ["L", "lay a formation of array stones, which stops blows until it is used up"], ["Backspace", "take the last order back"]]],
 	["By touch or mouse", [["Drag a page", "scroll it; a small arrow shows that there is more"], ["Tap", "walk there, attack what is hostile, look at what is not, gather a herb or food nearby, dig where ore shows, take what lies there, enter a door or gate"], ["Drag", "lead the party"], ["Hold, or right click", "menu; the world waits meanwhile"]]],
 	["In a dungeon", [["Enter", "go down where a stair or a cave is, and up again"], ["Up, down", "walk ahead or back"], ["Left, right", "turn"], ["M", "plan of the floor; tap a place on it to walk there"], ["F", "search for secret doors and traps"], ["0", "put out or kindle the light, also in a cave"],
 		["L", "what is around"], ["Tap", "the middle goes ahead, the sides turn, the lower edge goes back"]]]]
@@ -26,6 +26,7 @@ const SEARCH_MINUTES := 10
 const SEARCH_RADIUS := 10            # columns
 const GRACE := 6                     # steps after a flight during which nobody pounces
 const SAVE := "user://journey.json"         # written at array stones only; a fallen party goes back to it
+const RULES := 2                      # raised when older saves cannot be opened any more
 const PAUSE := "user://pause.json"          # where the party is right now, to go on from there after leaving the game; gone when it falls
 const PAUSES := 20.0                        # seconds between two of them, because a browser or a phone may end the game without a word
 const SETTINGS := "user://settings.json"
@@ -96,6 +97,7 @@ var _fight := FightView.new()
 var _fights := 0                     # so far: no two are the same
 var _grace := 0
 var _fed := 0.0                      # hours of sleep the party has eaten for, but not slept
+var _fence := 0                      # what the formation around a camp by the road stops
 var _quiet := 0                      # no camp is disturbed before this minute
 var _creation := CreationView.new()
 var _towns: Towns
@@ -468,6 +470,9 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 	elif saved.has("x"):                                    # a journey from before there were heroes
 		party = Party.ready_made(seed_value)
 	else:
+		if _outdated:
+			_outdated = false
+			_scroll.tell.call_deferred("A new journey", ["The rules of the game have changed so much that the last journey cannot be opened any more. Its save is kept, but this version cannot read it. A new party has to set out."], 520)
 		party = await _creation.form()
 		Ranks.arrange(party)
 	if not saved.has("fed"):                                # it sets out, or comes from before anybody had to eat
@@ -481,6 +486,7 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 		party.lit = saved.light[0]
 		party.lamp = saved.light[1]
 		party.fuel = int(saved.light[2])
+		party.fencing = saved.light.size() > 3 and saved.light[3]
 	else:                                                   # torches came with the dungeons
 		Light.outfit(party)
 	_fed = saved.get("fed", 0.0)
@@ -791,13 +797,15 @@ func _meet_den(q: QuestBook.Quest) -> void:
 		"%s comes out of its den!" % q.name if q.kind == "hunt" else "%s is there, and something has cornered it!" % q.name)
 
 
-func _begin_fight(foes: Array, intro: String, surprised: bool = false) -> void:
+func _begin_fight(foes: Array, intro: String, surprised: bool = false, barrier: int = 0) -> void:
 	_still()
 	_save()                                                 # a game that ends in the fight goes on before it
 	_fights += 1
 	var seed_ := Lattice.mix([world.seed_value, posmod(land.party.x, world.voxels()), land.party.y, _fights]) & 0x7FFFFFFF
 	var caved := land.depth > 0 and not _in_city()
 	var b := Battle.new(party, foes, seed_, 2 if caved else 0 if land.depth else _darkness(), surprised, {"unlit": not party.lit} if caved or (land.depth == 0 and _darkness()) else {})
+	if barrier:                                             # of the formation around the camp
+		b.enc.raise(barrier)
 	var who := b.groups().map(func(g: Dictionary) -> String: return g.name)
 	_heroes.close()
 	_heroes.visible = false
@@ -1564,7 +1572,7 @@ func _travel() -> void:
 	_save()
 	_lift()
 	if foes:
-		_begin_fight(foes, "Ambush in the night!" if night else "To arms! On the road:", night)
+		_begin_fight(foes, "Ambush in the night!" if night else "To arms! On the road:", night, _fence if night else 0)
 
 
 func _road_time(n: int) -> void:
@@ -1580,6 +1588,9 @@ func _night_on_road(j: Journey) -> Array:
 	var rest := j.night_left > 0                             # what a raid has left of the night: nobody comes twice
 	var hours := j.night_left if rest else Journey.sleep_until_morning(minutes)
 	var night := Camp.new(party, minutes, _fed, 1.0, rest)
+	if not rest:
+		night.fence()
+	_fence = night.barrier
 	var t := j.tile()
 	j.night_left = 0
 	var foes := []
@@ -1887,7 +1898,7 @@ func _below_deeds() -> Array:
 	return out
 
 
-func _below_do(action: String) -> void:
+func _below_do(action: String, sure: bool = false) -> void:
 	if _busy or _delve == null or action not in _delve.actions():
 		return
 	_crawl.still()
@@ -1895,6 +1906,8 @@ func _below_do(action: String) -> void:
 	if odds.size() > 1:
 		_scroll.menu(null, WHO[action], odds.map(func(r: Array) -> Array: return ["%s, %d %%" % [r[0].name, r[1]], func() -> void: _below_notes(_delve.do(action, r[0]))]))
 		return
+	if action == "camp" and not sure and Talismans.warden(party):
+		return _make_camp(_below_do.bind("camp", true))
 	if action == "camp":
 		_curtain_text.text = "The party makes camp ..."
 		_curtain.modulate.a = 1.0
@@ -1979,6 +1992,23 @@ func _below_look() -> void:
 func _camp() -> void:
 	if _busy or map.visible:
 		return
+	_make_camp(_sleep)
+
+
+## Asks whether a formation is to be laid around the camp, when somebody could.
+func _make_camp(sleep: Callable) -> void:
+	var by := Talismans.warden(party)
+	if by == null:
+		return sleep.call()
+	_still()
+	_scroll.menu(null, "Make camp", [["In a formation, 1 of %d sets of stones" % Talismans.stones(party), func() -> void:
+		party.fencing = true
+		sleep.call()], ["Without a formation", func() -> void:
+		party.fencing = false
+		sleep.call()]])
+
+
+func _sleep() -> void:
 	_still()
 	_busy = true
 	_curtain.visible = true
@@ -1996,6 +2026,7 @@ func _camp() -> void:
 		early = true
 	else:
 		night = Camp.new(party, minutes, _fed)
+		night.fence()
 	var place: float = world.f.wild_level[_tile()]
 	var settled := _in_city() if land.depth else world.layout.site_in(_tile()) != null and world.layout.site_in(_tile()).stands()
 	while foes.is_empty() and night.slept < Camp.HOURS:
@@ -2032,7 +2063,7 @@ func _camp() -> void:
 		return
 	if early:
 		_say("Nobody gets to sleep: the pack on the trail of the party finds the camp.")
-	_begin_fight(foes, "To arms!" if early else ("Ambush in the night! " if _is_night() else "Ambush! ") + " ".join(night.log.slice(-2)), not early)
+	_begin_fight(foes, "To arms!" if early else ("Ambush in the night! " if _is_night() else "Ambush! ") + " ".join(night.log.slice(-2)), not early, night.barrier if night else 0)
 
 
 ## The pack on the trail of the party that is close enough to find a camp.
@@ -2098,11 +2129,11 @@ func _save(where: String = PAUSE) -> void:
 	_paused = 0.0
 	var file := FileAccess.open(where, FileAccess.WRITE)
 	if file:
-		file.store_string(JSON.stringify({"seed": world.seed_value, "side": world.w, "x": posmod(land.party.x, world.voxels()), "y": land.party.y,
+		file.store_string(JSON.stringify({"rules": RULES, "seed": world.seed_value, "side": world.w, "x": posmod(land.party.x, world.voxels()), "y": land.party.y,
 			"start_x": _start.x, "start_y": _start.y, "minutes": minutes, "zoom": land.zoom, "party": party.to_list(), "made": party.made, "works": _works, "raising": party.raising,
 			"fed": _fed, "quiet": _quiet, "fights": _fights, "lost": _life.lost, "gathered": land.gathered_places(), "towns": _towns.to_dict(),
 			"edition": world.edition, "depth": land.depth, "dug": land.dug_places(), "mined": _mined.keys(), "piles": _piles.to_list(),
-			"light": [party.lit, party.lamp, party.fuel], "dungeons": _book.to_dict(), "below": _below.id if _below else -1, "quests": _quests.to_dict(), "knowing": true, "places": true, "stones": _stones.to_dict(), "guards": _guards.to_dict(), "keeps": _keeps.to_dict(), "reputation": _repute.to_dict(),
+			"light": [party.lit, party.lamp, party.fuel, party.fencing], "dungeons": _book.to_dict(), "below": _below.id if _below else -1, "quests": _quests.to_dict(), "knowing": true, "places": true, "stones": _stones.to_dict(), "guards": _guards.to_dict(), "keeps": _keeps.to_dict(), "reputation": _repute.to_dict(),
 			"pouch": party.pouch.map(func(b: Hero) -> Dictionary: return b.to_dict()), "waiting": party.waiting.map(func(h: Hero) -> Dictionary: return h.to_dict())}))
 
 
@@ -2117,6 +2148,9 @@ func _drop_pause() -> void:
 		DirAccess.remove_absolute(PAUSE)
 
 
+var _outdated := false               # a save was found that this version cannot open
+
+
 ## What the game goes on with: the place where it was left, else the last save at an array stone.
 func _load() -> Dictionary:
 	var left := _read(PAUSE)
@@ -2128,6 +2162,10 @@ func _read(path: String) -> Dictionary:
 		return {}
 	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 	if not d is Dictionary or not d.has_all(["seed", "side", "x", "y"]):
+		return {}
+	if int(d.get("rules", 1)) < RULES:                     # kept, but no longer read
+		DirAccess.rename_absolute(path, path.replace(".json", "_old.json"))
+		_outdated = true
 		return {}
 	d.seed = int(d.seed)
 	d.side = clampi(int(d.side), 17, 129)
@@ -3207,7 +3245,7 @@ func _tracks() -> String:
 	var told: Array = near.map(func(name: String) -> String:
 		var gap: Vector2i = found[name][0]
 		var b: Life.Being = found[name][1]
-		return "%s (%s), %d steps %s" % [Words.a(name), Lore.level_words(b.level, _facts(b), party.level()), maxi(absi(gap.x), absi(gap.y)), _direction(gap)])
+		return "%s (%s), %d steps %s" % [Words.a(name), Lore.level_words(b.level, _facts(b), party.level(), Lore.beyond(b.species)), maxi(absi(gap.x), absi(gap.y)), _direction(gap)])
 	var text := "Nearby: %s." % "; ".join(told)
 	for name: String in near:
 		if found[name][1].species.about:

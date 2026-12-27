@@ -9,6 +9,7 @@ const FRONT := 3                     # by the rules of the Python game
 var members: Array[Hero] = []
 var pouch: Array[Hero] = []          # spirit beasts that rest: they neither fight nor learn
 var waiting: Array[Hero] = []        # heroes who stay behind, to be found at any inn
+var fencing := false                 # lays a formation around its camps when it can, see ``Talismans``
 var lit := true                      # whether the light is on, see ``Light``
 var lamp := ""                       # what gives it; "" for a light nobody counts
 var fuel := 0                        # minutes the burning torch has left

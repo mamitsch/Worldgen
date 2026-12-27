@@ -59,6 +59,8 @@ static func entry(name: String, key: String) -> Dictionary:
 		for row: Dictionary in map.values() if name == "fated" and Ranks.on else []:
 			Treasure.reword(row)
 		if Ranks.on and name in ["items", "fated"]:
+			if name == "items":
+				Talismans.add_items(map)
 			SkillList.rewrite_items(map)
 	return _maps[name][key]
 

@@ -182,7 +182,7 @@ func close() -> void:
 func owes(h: Hero) -> bool:
 	if h is Beast:
 		return h.alive() and (h.open_arts() or h.meal(party.members) > 0)
-	return h.alive() and (h.can_level_up() or (h.spell_picks > 0 and not h.learnable_spells().is_empty()) or (h.element == "" and not h.element_options().is_empty())
+	return h.alive() and (h.can_level_up() or (h.spell_picks > 0 and not h.learnable_spells().is_empty()) or (h.element == "" and not h.element_options().is_empty()) or not Minor.options(h).is_empty()
 		or h.body_obstacle(party.members) == "" or h.skills.keys().any(func(k: String) -> bool: return not h.branch_options(k).is_empty())
 		or (h.skill_points > 0 and Rules.table("skills").any(func(s: Dictionary) -> bool: return _can_study(h, s) or h.tier_obstacle(s.key) == "")))
 
@@ -344,7 +344,9 @@ func _show_gear(h: Hero) -> void:
 	_head("In a fight")
 	for p: Dictionary in h.attack_profiles():
 		var often: int = p.attacks * p.swings
-		_rows.add_child(InkTheme.line(p.name, "%s damage, %d %% to hit%s" % [Rules.dice_text(p.dice), roundi(h.to_hit_base() + p.to_hit), ", up to %d times a round" % often if often > 1 else ""]))
+		_rows.add_child(InkTheme.line(p.name, "%s damage, %d %% to hit%s" % [Rules.dice_text(p.dice), roundi(h.to_hit_base() + p.to_hit), ", up to %d times a round" % often if often > 1 else ""] + (". " + Qi.words(h, p)).trim_suffix(". ")))
+	if Treasure.blow(h):
+		_rows.add_child(InkTheme.line(Treasure.side(h).name, "%s damage, strikes along once a round" % Rules.dice_text(Treasure.blow(h).dice)))
 	if h is Beast:
 		_rows.add_child(InkTheme.label("A beast wears nothing and carries nothing. Its arts are on the page Growth.", 15, InkTheme.DIM, true))
 		return
@@ -356,6 +358,8 @@ func _show_gear(h: Hero) -> void:
 			bare.append(slot.replace("accessory2", "second accessory"))
 			continue
 		_choice(slot.replace("2", "").capitalize() + ": " + it.name + _times(h.ammo.get(it.key, 1)), it.about + Treasure.fed_text(h, it), "take off", _take_off.bind(h, slot))
+	if Treasure.side(h):
+		_choice("At its side: " + Treasure.side(h).name, Treasure.side(h).about + Treasure.fed_text(h, Treasure.side(h)), "", Callable())
 	if bare:
 		_rows.add_child(InkTheme.label("Nothing on: %s." % ", ".join(bare), 14, InkTheme.DIM, true))
 	var things := Bags.carried(h)
@@ -572,7 +576,11 @@ func _show_body(h: Hero) -> void:
 	if h.roots[0]:
 		_rows.add_child(InkTheme.line("Roots", "Strong in %s; %s %s." % [called.call(h.roots[0]), " and ".join(h.roots.slice(1).map(called)), "closed" if h.closed_elements() else "half as easy to learn"]))
 	_rows.add_child(InkTheme.line("Element", "%s: %s." % [called.call(h.element), Rules.entry("elements", h.element).text] if h.element else "To be chosen at level %d." % Hero.ELEMENT_LEVEL))
-	_rows.add_child(InkTheme.line("Path", Rules.entry("paths", h.path).name + "." if h.path else "To be chosen at level %d." % Hero.PATH_LEVEL))
+	_rows.add_child(InkTheme.line("Path", Rules.entry("paths", h.path).name + "." if h.path else "To be chosen in a temple, from level %d on." % Hero.PATH_LEVEL))
+	if Minor.pure(h) or h.minor:
+		_rows.add_child(InkTheme.line("Minor Dao", Minor.words(h)))
+	if h.second:
+		_rows.add_child(InkTheme.line("Second Dao", "%s%s." % [called.call(h.second[0]), ", path of " + Rules.entry("paths", h.second[1]).name if h.second.size() > 1 else ""]))
 
 
 # ------------------------------------------------- spells and potions ----
@@ -663,6 +671,15 @@ func _show_growth(h: Hero) -> void:
 		_head("The Dao: which element?")
 		for e: Dictionary in h.element_options():
 			_choice(e.name, CreationView._upper(e.text) + ".", "follow", _grow.bind(h, func() -> bool: return h.choose_element(e.key), "%s follows the Dao of %s." % [h.name, e.name]))
+	if h.path == "" and h.path_options():
+		_rows.add_child(InkTheme.label("%s can choose a path for the Dao now, at the shrine of any temple." % h.name, 15, InkTheme.TEXT, true))
+	if Minor.options(h):
+		_head("The minor Dao of humans")
+		_rows.add_child(InkTheme.label("One weapon or one spell to be better with than others." if h.minor.is_empty() else "Widen it, or begin another.", 15, InkTheme.DIM, true))
+		for o: Dictionary in Minor.options(h):
+			_choice(o.name, CreationView._upper(o.text) + ".", "follow", _grow.bind(h, func() -> bool: return Minor.choose(h, o.key), "%s follows a minor Dao: %s." % [h.name, o.name.trim_prefix("Widen: ")]))
+	if Minor.second_elements(h) or Minor.second_paths(h):
+		_rows.add_child(InkTheme.label("%s can follow a second Dao now, at the shrine of any temple." % h.name, 15, InkTheme.TEXT, true))
 	for k: String in h.skills:
 		for b: Dictionary in h.branch_options(k):
 			if b == h.branch_options(k)[0]:
@@ -726,6 +743,7 @@ func _decide(h: Hero) -> void:
 	for key: String in h._pick_spells(h.learnable_spells(), mini(h.spell_picks, h.learnable_spells().size()), rng) if h.spell_picks else []:
 		h.learn_spell(key)
 	h.auto_train(rng)
+	Minor.decide(h)
 	h.open_tier(Knowing.SKILL)
 	changed.emit()
 	_again("%s has decided." % h.name)
