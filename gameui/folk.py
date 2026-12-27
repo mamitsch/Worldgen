@@ -43,6 +43,10 @@ def _weapon(b: Beast, kind: str | None, x: float, y: float) -> None:
         bend = -0.05 if kind == "katana" else 0.0
         _inlay(b, [(x - 0.03, y - 0.05), (x - 0.14 + bend * 0.4, y - 0.34), (x - 0.27 - bend, y - 0.62)], 0.045, 0.014, (236, 240, 244))
         b.line([(x + 0.03, y + 0.09), (x - 0.02, y - 0.05)], 0.050, 0.045), b.line([(x - 0.09, y - 0.03), (x + 0.05, y - 0.08)], 0.040, 0.034, OCHRE)
+    elif kind == "jian":                                   # long, straight and two-edged, with a tassel
+        _inlay(b, [(x - 0.03, y - 0.05), (x - 0.17, y - 0.42), (x - 0.29, y - 0.78)], 0.040, 0.012, (240, 244, 246)), b.line([(x - 0.07, y - 0.14), (x - 0.25, y - 0.66)], 0.010, 0.006, alpha=120)
+        b.line([(x + 0.04, y + 0.12), (x - 0.02, y - 0.05)], 0.044, 0.040), b.line([(x - 0.10, y - 0.02), (x + 0.05, y - 0.08)], 0.036, 0.030, OCHRE)
+        b.line([(x + 0.04, y + 0.13), (x + 0.09, y + 0.24), (x + 0.06, y + 0.38)], 0.014, 0.034, (176, 112, 96))
     elif kind == "dagger":
         _inlay(b, [(x - 0.03, y - 0.02), (x - 0.18, y - 0.16)], 0.045, 0.012, (236, 240, 244)), b.line([(x + 0.04, y + 0.05), (x - 0.02, y - 0.02)], 0.05, 0.045)
     elif kind == "club":
@@ -272,6 +276,15 @@ def _hat(b: Beast, kind: str | None, x: float, y: float, r: float, colour: tuple
         b.line([(x - r * 0.95, y - r * 0.42), (x, y - r * 0.62), (x + r * 1.0, y - r * 0.40)], 0.052, 0.052, OCHRE)
         for k in range(3):
             _inlay(b, [(x + r * 0.95, y - r * 0.45), (x + r * (1.55 + 0.15 * k), y - r * (1.5 - 0.42 * k))], 0.040, 0.012, IVORY)
+    elif kind == "guan":                                   # the small crown of a cultivator around the topknot, held by a pin
+        _inlay(b, [(x - r * 0.10, y - r * 1.02), (x + r * 0.34, y - r * 1.02)], r * 0.20, r * 0.20, OCHRE), b.line([(x - r * 0.62, y - r * 1.42), (x + r * 0.92, y - r * 1.18)], r * 0.10, r * 0.07)
+        for q in (0.0, 0.35):
+            b.line([(x + r * 0.35, y - r * 1.0), (x + r * (1.25 + q), y - r * (0.85 - q)), (x + r * (1.55 + q), y + r * (0.1 + q))], r * 0.24, r * 0.06, _dark(colour, 0.62))
+    elif kind == "veil":                                   # a wide dark hat, cloth hangs from its brim
+        b.part(_dark(colour, 0.9)), b.limb([(x + r * 0.92, y - r * 0.2), (x + r * 1.05, y + r * 1.1)], r * 0.36, r * 0.42), b.mark([(x + r * 0.75, y - r * 0.1), (x + r * 0.95, y + r * 1.1)], 0.014, 0.008, alpha=150)
+        b.part(colour), b.limb([(x - r * 0.58, y + r * 0.62), (x + r * 0.45, y + r * 0.66)], r * 0.24, r * 0.28)
+        b.part(_dark(colour, 0.75), None, 0.01, 0.01), b.limb([(x - r * 1.9, top + r * 0.18), (x, top - r * 0.85), (x + r * 2.0, top + r * 0.18)], 0.02, r * 0.28, 0.02)
+        b.limb([(x - r * 1.3, top + r * 0.02), (x + r * 1.4, top + r * 0.02)], r * 0.15, r * 0.15)
     elif kind == "hood":
         b.part(colour), b.limb([(x + r * 0.12, y - r * 0.55), (x + r * 0.35, y + r * 0.2)], r * 0.86, r * 0.74), b.part(colour), b.limb([(x - r * 0.62, y + r * 0.50), (x + r * 0.45, y + r * 0.52)], r * 0.36, r * 0.40)
     elif kind == "band":
@@ -445,6 +458,8 @@ def person(b: Beast, skin=(238, 212, 186), coat=(120, 132, 156), trim=(226, 214,
         _inlay(b, [(right[0] - 0.05, right[1] - 0.06), (right[0] - 0.02, right[1] + 0.12)], 0.15, 0.15, IVORY), b.line([(right[0] - 0.09, right[1]), (right[0] + 0.02, right[1] + 0.02)], 0.012, 0.010)
     elif other == "sword":
         _inlay(b, [(0.24 * g, hip - 0.12), (0.50 * g, hip + 0.22)], 0.034, 0.030, (120, 92, 76))
+    elif other == "dagger":
+        _inlay(b, [(right[0] + 0.02, right[1] + 0.02), (right[0] + 0.15, right[1] + 0.17)], 0.045, 0.012, (236, 240, 244)), b.line([(right[0] - 0.05, right[1] - 0.05), (right[0] + 0.01, right[1] + 0.01)], 0.05, 0.045)
     elif other == "qin":
         _inlay(b, [(0.42, sh - 0.28), (0.24, sh + 0.52)], 0.11, 0.13, (176, 136, 100)), b.line([(0.40, sh - 0.24), (0.23, sh + 0.46)], 0.010, 0.010)
     elif other == "gourd":
@@ -520,8 +535,8 @@ TRADES: dict[str, dict] = {
     "ranger": dict(dress="coat", coat=(146, 166, 124), trim=(206, 190, 150), weapon="bow", hat="straw"), "alchemist": dict(dress="robe", coat=(214, 180, 124), trim=(120, 96, 84), weapon="gourd"),
     "bard": dict(dress="robe", coat=(178, 196, 176), trim=(236, 228, 206), weapon="flute", other="qin"), "psionic": dict(dress="robe", coat=(186, 170, 204), trim=(236, 226, 240), weapon="orb"),
     "valkyrie": dict(dress="armour", coat=(222, 206, 160), trim=(236, 236, 236), pauldrons=(230, 214, 168), weapon="spear", hat="winged"), "bishop": dict(dress="robe", coat=(238, 232, 214), trim=(214, 172, 96), weapon="rings", hat="tall", cape=(206, 176, 128)),
-    "lord": dict(dress="armour", coat=(198, 178, 140), trim=(110, 104, 122), pauldrons=(206, 184, 142), weapon="sword", cape=(110, 124, 156), hat="crown"), "samurai": dict(dress="armour", coat=(140, 104, 98), trim=(224, 196, 140), pauldrons=(150, 110, 102), weapon="katana", hat="kabuto", other="sword"),
-    "monk": dict(dress="coat", coat=(226, 178, 116), trim=(176, 124, 84), weapon="staff", beads=(112, 82, 70)), "ninja": dict(dress="short", coat=(84, 86, 104), trim=(60, 60, 74), weapon="katana", hat="hood", other="sword"),
+    "lord": dict(dress="armour", coat=(198, 178, 140), trim=(110, 104, 122), pauldrons=(206, 184, 142), weapon="sword", cape=(110, 124, 156), hat="crown"), "samurai": dict(dress="robe", coat=(206, 220, 230), trim=(92, 112, 140), weapon="jian", hat="guan", style="bun"),
+    "monk": dict(dress="coat", coat=(226, 178, 116), trim=(176, 124, 84), weapon="staff", beads=(112, 82, 70)), "ninja": dict(dress="short", coat=(92, 94, 112), trim=(150, 84, 80), weapon="dagger", hat="veil", other="dagger"),
 }
 
 
