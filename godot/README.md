@@ -14,8 +14,8 @@ The party fights in three ranks of two (`rpg/ranks.gd`, unlike the Python game w
 and spells of medium range, the back with bows, slings and spells of long range. Bows and bursting spells are bad at arm's length. `tests/ranks.gd` tries it out.
 
 Villages, towns and cities have a mission hall with quests, and now and then somebody there needs help (`rpg/quest_book.gd`, the rules of `worldgen/quests.py`; `gen/roads.gd` finds the
-way of letters). Q shows what the party has taken; red flags mark the places on the map and in the land, golden ones where a reward waits. The work of sects and organizations is still
-missing, so are strongholds, workshops, town guards and the paths of level 50. `tests/quest_walk.gd` does one quest of each kind, `tests/quest_reference.py` and `tests/quest_compare.gd` compare the boards with the Python game.
+way of letters). Q shows what the party has taken; red flags mark the places on the map and in the land, golden ones where a reward waits. Strongholds, workshops and the paths of
+level 50 are still missing. `tests/quest_walk.gd` does one quest of each kind, `tests/quest_reference.py` and `tests/quest_compare.gd` compare the boards with the Python game.
 
 Wild wolves, big cats, foxes, snakes, birds, apes, tortoises and dragons can be tamed in a fight once they are worn down to half their life (`Beast.chance`), dire ones with more trouble.
 A tamed beast takes a free place in the party or rests in the beast pouch (K); heroes can stay at an inn to make room. `tests/beast_walk.gd` does all of it, and
@@ -25,6 +25,11 @@ A tap on the map shows the way to a place, T sets out (`rpg/journey.gd`): hours 
 Array stones (`gen/waystones.gd`) near every inn, at the dungeons of dangerous zones and here and there in the wild lead back to every other one the party
 has touched, for a toll. Nights are dark away from the houses, and lights burn down there. `tests/road_walk.gd` does all of it,
 `tests/roads_reference.py` and `tests/roads_compare.gd` compare stones, tolls and ways with the Python game.
+
+Peoples, towns, sects and organizations judge the party by its birth and its deeds (`rpg/reputation.gd`, key O). Prices follow, and at -50 nobody
+serves it. Sects and organizations keep halls in towns, with work, ranks, a benefit and a weekly wage. Town guards (`rpg/guards.gd`) attack the packs
+that follow the party into a place; the fight is played out at once (`rpg/skirmish.gd`), and every guard who falls costs the party its good name there.
+`tests/repute_walk.gd` does all of it, `tests/reputation_reference.py` and `tests/reputation_compare.gd` compare it with the Python game.
 
 Fights in rounds with everything the Python game knows: rows and ranges, spells, breath, hiding, leaders and their commands, running
 away and being followed; experience, loot with made and enchanted pieces, choosing what a new level brings, spells and potions outside
@@ -51,8 +56,7 @@ Natural caves open to the surface, mostly in mountains and hills, and one near e
 What lives there (`gen/cave_life.gd`) comes for the party along the tunnels, and what sees in the dark notices it from far away; its eyes glow. Twelve dire animals (`data/dire.json`) are
 larger, darker and much stronger than their kin, and each has an attack of its own: a party of the same level loses about one fight in three (`tests/dire_fights.gd -- 60 tune` sets their numbers). `tests/caves.gd`, `tests/dire_fights.gd` and `tests/cave_walk.gd` try all this out.
 
-**Not carried over yet:** lights on the surface at night, long journeys over the world map, waystones, what the party's deeds do
-to its name (with town guards, sects and organizations), sieges of strongholds, workshops, and the paths of level 50. Ruined halls stay shut. Wounds and
+**Not carried over yet:** strongholds and their sieges, workshops, and the paths of level 50. Ruined halls stay shut. Wounds and
 trails of creatures are forgotten when a saved journey is opened, the dead stay dead for three days. Creatures steeped in an element are only tinted, not
 painted with its signs.
 

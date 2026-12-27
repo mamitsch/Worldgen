@@ -20,6 +20,7 @@ const COMPASS := ["east", "south-east", "south", "south-west", "west", "north-we
 const WEEK := 7 * 1440
 
 const NOTICES := [0, 3, 4, 6]            # on the board of a hamlet (none), village, town, city
+const WORK := 2                          # pieces of work in the hall of a sect or an organization
 const CALLERS := [0.0, 0.6, 1.0, 1.6]    # people who need help in a week, on average, in the same places
 const MAX_OPEN := 8                      # quests a party can carry at once
 const LEVEL_SHARE := 0.4                 # most of a level that one quest pays a member
@@ -77,6 +78,11 @@ class Quest:
 	var days := 0                        # urgent: days the party has once it takes the quest
 	var deadline := -1
 	var people := ""                     # the half people of who asks, where it is one
+	var faction := ""                    # the sect or organization whose hall gave it out
+
+	## The page of the town where it is paid.
+	func desk() -> String:
+		return "hall:" + faction if faction and kind != "letter" else "people" if person else "board"
 
 	## The deed is done. Letters and goods are never done before they are handed over.
 	func done() -> bool:
@@ -103,6 +109,7 @@ class Quest:
 var w: World
 var fauna: Fauna
 var dungeons: DungeonBook
+var reputation: Reputation = null        # who keeps halls where; may be missing
 var minutes := 0                         # the clock; whoever owns it sets it before a call
 var news: Array = []                     # [quest, "taken", "found", "done", "paid", "failed" or "dropped"] nobody has read yet
 var open: Array[Quest] = []              # taken and not paid yet, oldest first
@@ -163,14 +170,19 @@ func prepare(site: Records.Site, tile: Vector2i, party: Party, budget: int) -> A
 				q.den = at
 				return [q]
 			return []
-	if site and has_board(site) and not _tried.has([site.id, week()]) and not (boards.has("board %d" % site.id) and boards["board %d" % site.id][0] == week()):
+	for hall: String in [""] + (reputation.halls(site) if reputation else []) if site and has_board(site) else []:
+		var key := "hall %d:%s" % [site.id, hall] if hall else "board %d" % site.id
+		var mark := [key, week()] if hall else [site.id, week()]
+		if _tried.has(mark) or (boards.has(key) and boards[key][0] == week()):
+			continue
 		var next := _next
-		_rehearse(func() -> Variant: return board(site, party))
+		_rehearse(func() -> Variant: return work(site, hall, party) if hall else board(site, party))
 		_next = next
-		boards.erase("board %d" % site.id)
+		boards.erase(key)
 		if _missing.is_empty():
-			_tried[[site.id, week()]] = true
-	elif _grounds.size() > 60:
+			_tried[mark] = true
+		return []
+	if _grounds.size() > 60:
 		_grounds.clear()
 	return []
 
@@ -245,6 +257,17 @@ func people(site: Records.Site, party: Party) -> Array:
 			q.text += " " + rng.choice(["It killed my brother.", "It took my child's father. I want to hear that it is dead.",
 				"The watch does nothing. I pay out of my own pocket."])
 	return notices
+
+
+## What the hall of a sect or an organization in a settlement wants done this week.
+func work(site: Records.Site, faction: String, party: Party) -> Array:
+	var key := "hall %d:%s" % [site.id, faction]
+	if not boards.has(key) or boards[key][0] != week():
+		boards[key] = [week(), []]
+		boards[key][1] = _write(site, party, w.rng(["quest-hall", site.id, faction, week()]), Reputation.about(faction).work + ["cull"], WORK)
+		for q: Quest in boards[key][1]:
+			q.faction = faction
+	return boards[key][1]
 
 
 func _write(site: Records.Site, party: Party, rng: PyRandom, order: Array, wanted: int) -> Array:
@@ -765,7 +788,7 @@ func beaten(q: Quest) -> void:
 # --------------------------------------------------------------- telling ----
 func payer_name(q: Quest) -> String:
 	var where: String = w.sites[q.payer].name
-	return "%s in %s" % [q.person.get_slice(",", 0), where] if q.person else "the mission hall of " + where
+	return "%s in %s" % [q.person.get_slice(",", 0), where] if q.person else "the hall of the %s in %s" % [Reputation.about(q.faction).name, where] if q.desk().begins_with("hall") else "the mission hall of " + where
 
 
 ## Where a quest stands and where to go next. ``at``: the column of the party; ``below``: it is in a dungeon.
@@ -775,7 +798,7 @@ func state(q: Quest, party: Party, at: Vector2i, below: bool) -> String:
 	if q.kind != "letter" and ready(q, party):
 		var home := way(tile, Vector2i(payer.x, payer.y))
 		return "%sCollect the reward %s %s, %s." % ["Done. " if q.done() else "The party has all %d. " % q.count,
-			"from %s in" % q.person.get_slice(",", 0) if q.person else "at the mission hall of", payer.name, home if home else "right here"]
+			"from %s in" % q.person.get_slice(",", 0) if q.person else "at the hall of the %s in" % Reputation.about(q.faction).name if q.faction else "at the mission hall of", payer.name, home if home else "right here"]
 	var text := ""
 	if q.kind in GOODS:
 		text = "%d of %d %s. " % [carried(q, party), q.count, "gathered" if CRAFT.has(q.kind) else "in the packs"]

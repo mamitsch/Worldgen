@@ -13,7 +13,7 @@ signal night(room: Dictionary, until_morning: bool)      # a room is paid for
 signal left_over(items: Array)         # a reward nobody had room for
 signal sheet(hero: int)              # the party wants to look at its gear
 
-const COMMON := ["inn", "temple", "board", "people"]      # no single hero deals here
+const COMMON := ["inn", "temple", "board", "people", "guards"]      # no single hero deals here, nor in the halls of factions
 const GROUPS := [["Supplies and light", ["supply", "light"]], ["Pouches", ["bag"]], ["Weapons", ["weapon"]], ["Ammunition", ["ammo"]], ["Armour", ["armor", "shield"]], ["Jewellery", ["accessory"]],
 	["Pills, talismans and tools", ["potion", "bomb", "scroll", "wand", "instrument", "treasure"]], ["Trophies and materials", ["trophy", "material"]]]
 
@@ -22,6 +22,7 @@ var town: Towns.Town = null
 var towns: Towns
 var party: Party
 var quests: QuestBook = null
+var reputation: Reputation = null
 var service := "inn"                 # one of ``doors()``
 var at := 0                          # the hero who trades
 var selling := false
@@ -126,6 +127,11 @@ func say(text: String) -> void:
 	_say(text)
 
 
+## One more line under what was said last.
+func say_more(text: String) -> void:
+	_note.text += ("\n" if _note.text else "") + text
+
+
 func _say(text: String, bought: Dictionary = {}) -> void:
 	_note.text = text
 	_bought = bought
@@ -136,14 +142,26 @@ func _say(text: String, bought: Dictionary = {}) -> void:
 
 ## What there is in this place: its services, and where work is to be had. Who is not served any more still finds work.
 func doors() -> Array:
-	var all := town.services()
+	var all := town.services().filter(func(s: String) -> bool: return refusal(s) == "")
 	if quests and QuestBook.has_board(town.site):
-		if Towns.standing(town.site, party) <= Towns.CLOSED:
-			return ["board"]
-		all.insert(1, "board")
+		all.insert(mini(1, all.size()), "board")
 		if quests.people(town.site, party) or quests.due(town.site, party).any(func(q: QuestBook.Quest) -> bool: return q.person != ""):
-			all.insert(2, "people")
+			all.insert(all.find("board") + 1, "people")
+	if reputation:
+		all += reputation.halls(town.site).map(func(k: String) -> String: return "hall:" + k)
+		if Guards.full(town.site):
+			all.append("guards")
 	return all
+
+
+## Why a house is closed to the party, or "".
+func refusal(which: String) -> String:
+	return reputation.refusal(town.site, town.shop(which)) if reputation else "closed" if Towns.standing(town.site, party) <= Towns.CLOSED else ""
+
+
+## No single hero deals here.
+func _is_common() -> bool:
+	return service in COMMON or service.begins_with("hall:")
 
 
 func _go(which: String) -> void:
@@ -204,12 +222,13 @@ func _gear() -> void:
 
 # -------------------------------------------------------------- page ----
 func show_page() -> void:
+	town = towns.at(town.site, party, now.call())              # its prices follow what the party has done
 	InkTheme.clear(_tabs)
 	InkTheme.clear(_left)
 	InkTheme.clear(_rows)
 	_choices.clear()
 	if Pages.slim:
-		var b := InkTheme.button("Party" if service in COMMON else _hero().name, func() -> void:
+		var b := InkTheme.button("Party" if _is_common() else _hero().name, func() -> void:
 			_aside = not _aside
 			show_page())
 		b.toggle_mode = true
@@ -222,6 +241,10 @@ func show_page() -> void:
 			scroll.menu(null, town.site.name, doors().map(func(s: String) -> Array: return [_door(s), _go.bind(s)])))
 		one.toggle_mode = true
 		one.button_pressed = not _aside
+		if Pages.slim and one.get_theme_font("font").get_string_size(one.text, HORIZONTAL_ALIGNMENT_LEFT, -1, one.get_theme_font_size("font_size")).x > 220:
+			one.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS      # the names of some sects are too long for a phone
+			one.text = _door(service)
+			one.custom_minimum_size.x = 240
 		_tabs.add_child(one)
 	for s: String in doors() if not (Pages.slim or Pages.low) else []:
 		var b := InkTheme.button(_door(s), _go.bind(s))
@@ -233,7 +256,9 @@ func show_page() -> void:
 		"inn": _show_inn()
 		"temple": _show_temple()
 		"school": _show_masters()
-		"board", "people": _show_work(service == "people")
+		"board", "people": _show_work()
+		"guards": _show_guards()
+		var hall when hall.begins_with("hall:"): _show_hall(hall.trim_prefix("hall:"))
 		_: _show_shop(town.shop(service))
 	if _choices:
 		_choices[0].grab_focus.call_deferred()
@@ -242,8 +267,10 @@ func show_page() -> void:
 
 ## What stands over the door of a house.
 func _door(s: String) -> String:
+	if s.begins_with("hall:"):
+		return Reputation.about(s.trim_prefix("hall:")).name
 	var shop := town.shop(s)
-	return {"inn": "Inn", "temple": "Temple", "school": "Masters", "board": "Mission hall", "people": "People"}.get(s, "") if shop == null else "Corner market" if shop.quarter else shop.about().name
+	return {"guards": "Town guard", "inn": "Inn", "temple": "Temple", "school": "Masters", "board": "Mission hall", "people": "People"}.get(s, "") if shop == null else "Corner market" if shop.quarter else shop.about().name
 
 
 ## The page once more after a deed, with the keys where they were.
@@ -268,7 +295,7 @@ func _pair(what: String, value: String) -> void:
 
 
 func _show_left() -> void:
-	_left.add_child(InkTheme.label("Mission hall" if service == "board" else "People in need" if service == "people" else Words.upper(town.name_of(service)), 23, InkTheme.TEXT, true))
+	_left.add_child(InkTheme.label(_door(service) if _is_common() and service not in ["inn", "temple", "people"] else "People in need" if service == "people" else Words.upper(town.name_of(service)), 23, InkTheme.TEXT, true))
 	var shop := town.shop(service)
 	var keeper: String = shop.keeper if shop else town.inn_keeper if service == "inn" else town.priest if service == "temple" else ""
 	_left.add_child(InkTheme.label("%s%s" % [town.site.name, ", " + {"inn": "kept by %s", "temple": "led by %s"}.get(service, "%s behind the counter") % keeper if keeper else ""], 15, InkTheme.DIM, true))
@@ -276,8 +303,9 @@ func _show_left() -> void:
 	_pair("Supplies", Camp.supplies_text(party).get_slice(",", 0))
 	if shop:
 		_pair("Gold of the shop", str(shop.gold))
-	_pair("The party is", Towns.standing_word(Towns.standing(town.site, party)))
-	if service not in COMMON:
+	var s := _standing(shop)
+	_pair("The party is", "%s (%+d)" % [Towns.standing_word(s), s] if s else "neutral")
+	if not _is_common():
 		_left.add_child(InkTheme.label("Who %s?" % ("learns" if service == "school" else "sells" if selling else "buys"), 19))
 		for i in range(party.members.size()):
 			var h := party.members[i]
@@ -310,6 +338,13 @@ func _show_left() -> void:
 			_pair(h.name, "%d of %d" % [h.hp, h.max_hp] if h.alive() else "dead")
 			_left.add_child(InkTheme.bar(h.hp / float(h.max_hp), InkTheme.RED, 6))
 	_left.add_child(InkTheme.button("Heroes and their gear", _gear))
+
+
+## What whoever serves here thinks of the party.
+func _standing(shop: Shop) -> int:
+	if reputation == null:
+		return Towns.standing(town.site, party)
+	return roundi(reputation.faction(service.trim_prefix("hall:")) if service.begins_with("hall:") else reputation.with_service(town.site, shop))
 
 
 func _head(text: String) -> void:
@@ -391,26 +426,78 @@ func _companion(does: Callable, words: String) -> void:
 
 # -------------------------------------------------------------- work ----
 ## The board, or the people who need help: first what is to be collected, then the notices.
-func _show_work(people: bool) -> void:
+func _show_work() -> void:
 	var site := town.site
-	var due := quests.due(site, party).filter(func(q: QuestBook.Quest) -> bool: return (q.person != "") == people)
+	var people := service == "people"
+	var hall := service.trim_prefix("hall:") if service.begins_with("hall:") else ""
+	var due := quests.due(site, party).filter(func(q: QuestBook.Quest) -> bool: return q.desk() == service)
 	if due:
 		_head("A reward is waiting")
 	for q: QuestBook.Quest in due:
 		_choice(q.title, QuestBook.reward(q, party), "collect", _collect.bind(q))
-	_head("Who needs help" if people else "Notices")
-	var rows := quests.people(site, party) if people else quests.board(site, party)
+	_head("Who needs help" if people else "Work" if hall else "Notices")
+	var rows := quests.people(site, party) if people else quests.work(site, hall, party) if hall else quests.board(site, party)
 	if rows.is_empty():
 		_tell("Nobody needs help just now." if people else "Nothing hangs here any more.")
 	for q: QuestBook.Quest in rows:
 		_choice(q.title, "%s\n%s" % ["%s: %s" % [q.person, q.text] if people else q.text, "Reward: %s." % QuestBook.reward(q, party)],
 			"level %d%s" % [q.level, ", hard" if q.level > party.level() + 2 else ""], func() -> void: _done(quests.take(q.id, party)))
-	_tell("%s%s" % ["The party has %d of at most %d quests." % [quests.open.size(), QuestBook.MAX_OPEN], "" if people else " New notices in %s." % Words.count(quests.days_left(), "day")])
+	_tell("%s%s" % ["The party has %d of at most %d quests." % [quests.open.size(), QuestBook.MAX_OPEN], "" if people else " New %s in %s." % ["work" if hall else "notices", Words.count(quests.days_left(), "day")]])
+
+
+## The hall of a sect or an organization: what it gives its members, and its work.
+func _show_hall(key: String) -> void:
+	var f := Reputation.about(key)
+	_tell("%s %s of the %s.%s" % [f.text, Words.upper(Words.a(f.kind)), Reputation.name_of(f.people), " Rival: the %s." % Reputation.about(f.rival).name if f.rival else ""])
+	var rank := reputation.rank(key)
+	if rank:
+		_head("The party is %s" % Words.a(reputation.title(key)))
+		_tell("%s.%s" % [Words.upper(reputation.benefit(key)), " There is no higher rank." if rank == Reputation.RANKS.size() else " Next rank, %s, at a standing of %d and party level %d." % [
+			Reputation.rank_name(key, rank + 1), Reputation.RANKS[rank][0], Reputation.RANKS[rank][1]]])
+		var wage := reputation.wage(key)
+		_choice("Collect the wage", "Once a week, for members who have done some work." if wage else "Nothing waits. It is paid once a week to members who have done some work.", "%d gold" % wage,
+			func() -> void: _faction(reputation.take_wage(key) > 0), wage > 0)
+		_choice("Leave the %s" % f.name, "The benefits end, and the standing there falls by %d." % -Reputation.LEFT, "leave", func() -> void:
+			scroll.tell("Leave the %s?" % f.name, ["The benefits end, and the standing there falls by %d." % -Reputation.LEFT], 420, [["Leave", func() -> void:
+				reputation.leave(key)
+				_faction(true)]]))
+	else:
+		var why := reputation.obstacle(key)
+		_choice("Join the %s" % f.name, "Members: %s, more with every rank, and a weekly wage. %s" % [reputation.benefit(key), why if why else "The party may join."], "join", func() -> void: _faction(reputation.join(key)), why == "")
+	_show_work()
+
+
+func _faction(ok: bool) -> void:
+	if ok:
+		_done({"ok": true, "text": " ".join(reputation.read_news())})
+
+
+## Who keeps watch over the place, and what it thinks of the party.
+func _show_guards() -> void:
+	var site := town.site
+	var g := reputation.guards
+	_head(g.text(site))
+	var gone := Guards.full(site) - g.ready(site)
+	if gone:
+		_tell("%d of %d have fallen and are still to be replaced." % [gone, Guards.full(site)])
+	for why: String in [reputation.refusal(site)] + town.shops.filter(func(s: Shop) -> bool: return Reputation.in_quarter(site, s)).map(func(s: Shop) -> String: return reputation.refusal(site, s)):
+		if why:
+			_rows.add_child(InkTheme.label(why, 17, InkTheme.RED, true))
+	if site.race:
+		var pct := roundi((Towns.factors(g.standing(site))[0] - 1) * 100)
+		_rows.add_child(InkTheme.line("What the %s think" % Reputation.name_of(Towns.people_of(site.race)), "By birth and by what they have heard of the party.", "%+d" % roundi(reputation.regard_in(site))))
+		_rows.add_child(InkTheme.line("Deeds for this place", "Quests done, and guards who fell.", "%+d" % roundi(g.deeds(site))))
+		_rows.add_child(InkTheme.line("Prices", "They follow the reputation.", "%d %% %s" % [absi(pct), "higher" if pct > 0 else "lower"] if pct else "ordinary"))
+	_tell("The guards attack monsters that follow the party into town, one squad of %d after the other. Every guard who dies or is badly wounded lowers the reputation of the party. At %d only the mission hall, the halls of sects and the array stone are left to it. Quests for the town raise it, please its people and may annoy their foes. A bad name fades with time." % [Guards.SQUAD, Towns.CLOSED])
 
 
 func _collect(q: QuestBook.Quest) -> void:
+	var more := reputation.bounty(q) if reputation else 0
 	var r := quests.claim(q, town.site, party)
 	if r.ok:
+		if more:
+			Purse.give(party, more)
+			r.text += " As a member the party gets %d gold on top." % more
 		left_over.emit(r.items)
 		var up := party.members.filter(func(h: Hero) -> bool: return h.alive() and h.can_level_up()).map(func(h: Hero) -> String: return h.name)
 		if up:

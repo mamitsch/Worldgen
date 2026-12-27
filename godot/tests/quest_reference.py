@@ -12,6 +12,7 @@ from worldgen import WorldConfig, generate_world, rpg  # noqa: E402
 from gameui.party import default_party  # noqa: E402
 from worldgen.dungeon.book import DungeonBook  # noqa: E402
 from worldgen.play.clock import GameClock  # noqa: E402
+from worldgen.play.reputation import halls  # noqa: E402
 from worldgen.play.services import settlement_tier  # noqa: E402
 from worldgen.quests import QuestBook  # noqa: E402
 from worldgen.rpg import items  # noqa: E402
@@ -39,6 +40,7 @@ for i, site in enumerate(dice.sample(sites, min(14, len(sites)))):
     book = QuestBook(world, DungeonBook(world), clock)
     rows = [plain(q, book, party) for q in book.board(site, party)]
     calls = [plain(q, book, party) for q in book.people(site, party)]
+    work = {f: [plain(q, book, party) for q in book.work(site, f, party)] for f in halls(world).get(site.id, ())}
     dens = []
     for q in book.board(site, party)[:] + book.people(site, party)[:]:
         if q.kind in ("hunt", "stray"):
@@ -50,6 +52,6 @@ for i, site in enumerate(dice.sample(sites, min(14, len(sites)))):
         paid.append([q.id, book.claim(q.id, q.payer, party), [m.xp for m in party.members], [m.gold for m in party.members]])
     near = dice.choice(sites)
     more = [plain(q, book, party) for q in book.board(near, party)]
-    runs.append({"site": site.id, "level": level, "minutes": int(clock.minutes), "board": rows, "people": calls, "dens": dens, "paid": paid, "near": near.id, "more": more})
+    runs.append({"site": site.id, "level": level, "minutes": int(clock.minutes), "board": rows, "people": calls, "work": work, "dens": dens, "paid": paid, "near": near.id, "more": more})
 out.write_text(json.dumps({"seed": seed, "side": world.config.width, "runs": runs}))
 print(len(runs), "places")

@@ -47,6 +47,8 @@ func _world(r: Dictionary) -> void:
 		_same_board("%d board" % i, book.board(world.sites[run.site], party), run.board, party)
 		t = Time.get_ticks_msec() - t
 		_same_board("%d people" % i, book.people(world.sites[run.site], party), run.people, party)
+		for f: String in run.work:
+			_same_board("%d work for %s" % [i, f], book.work(world.sites[run.site], f, party), run.work[f], party)
 		print("      place %d, level %d: written in %d ms" % [i, run.level, t])
 		for d: Array in run.dens:
 			book.take(d[0], party)

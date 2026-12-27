@@ -28,6 +28,7 @@ from worldgen.data import fauna as A  # noqa: E402
 from worldgen.data import flora as F  # noqa: E402
 from worldgen.data import materials as M  # noqa: E402
 from worldgen.data import relations as R  # noqa: E402
+from worldgen.data import factions  # noqa: E402
 from worldgen.data.cultures import CULTURES  # noqa: E402
 from worldgen.data.aspects import ASPECTS, STEEPED  # noqa: E402
 from worldgen.data.lore import about, called  # noqa: E402
@@ -185,7 +186,9 @@ def towns() -> None:
         "shop_kinds": [plain(k) for k in shops.SHOP_KINDS.values()], "shops_by_tier": services.SHOPS_BY_TIER, "rooms_by_tier": services.ROOMS_BY_TIER,
         "ranks": services._RANK_TIER, "rooms": [plain(r) for r in services.ROOMS.values()], "inn_adjectives": services._ADJ, "inn_nouns": services._NOUN,
         "masters": _SPHERES, "spheres": {c.race: c.spheres for c in CULTURES}, "people_of": {r.key: reputation.people_of(r.key) for r in RACES},
-        "regard": {f"{a}|{b}": n for (a, b), n in sorted(reputation.BLOOD.items())}})
+        "regard": {f"{a}|{b}": n for (a, b), n in sorted(reputation.BLOOD.items())},
+        "echo": {p: [[b, n] for (a, b), n in reputation.ECHO.items() if a == p] for p in reputation.PEOPLES}, "people_names": reputation.PEOPLES,
+        "factions": [plain(f) for f in factions.FACTIONS], "faction_ranks": factions.RANKS})
 
 
 def heroes() -> None:

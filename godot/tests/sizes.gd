@@ -103,6 +103,9 @@ func _play() -> void:
 			for q: QuestBook.Quest in game._quests.board(home.site, game.party).slice(0, 2):
 				game._quests.take(q.id, game.party)
 		game._service.close()
+		game._show_reputation()
+		await shot("reputation")
+		game._scroll.close()
 		game._show_quests()
 		await shot("quests")
 		game._scroll.close()
@@ -133,7 +136,7 @@ func _play() -> void:
 		game._toggle_map()
 		for s: String in doors:
 			game._service.open(home, game._towns, game.party, s)
-			await shot("town_" + s)
+			await shot("town_" + s.replace(":", "_"))
 			if s == doors[-1] and Pages.slim:
 				game._service._aside = true
 				game._service.show_page()

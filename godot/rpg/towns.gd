@@ -37,7 +37,7 @@ class Town:
 	var temple := ""
 	var priest := ""
 	var masters: Array = []             # skills that are taught here
-	var terms := [1.0, 1.0]
+	var terms := {}                     # "inn", "temple", "school" -> [factor on prices, ...]
 
 	## What there is, in order: "inn", the ids of the shops, "temple", "school".
 	func services() -> Array:
@@ -59,6 +59,7 @@ class Town:
 
 var w: World
 var alms_after := 0                     # from this minute on a temple helps a party that cannot pay
+var reputation: Reputation = null       # what the deeds of the party add; without it only birth counts
 var _towns := {}
 var _masters := {}
 var _saved := {}                        # shops of a saved journey that nobody has entered since
@@ -86,10 +87,12 @@ func at(site: Records.Site, party: Party, minutes: int) -> Town:
 	if not _towns.has(site.id):
 		_towns[site.id] = _found(site, today)
 	var t: Town = _towns[site.id]
-	t.terms = factors(standing(site, party))
+	var plain := factors(standing(site, party))
+	for kind: String in ["inn", "temple", "school"]:
+		t.terms[kind] = reputation.terms(site, kind) if reputation else plain
 	for s in t.shops:
 		s.open(today)
-		s.terms = t.terms if s.quarter == "" or people_of(site.race) == HALF else factors(clampf(born(HALF, party), -100, 100))
+		s.terms = reputation.terms(site, s.kind, s) if reputation else plain if s.quarter == "" or people_of(site.race) == HALF else factors(clampf(born(HALF, party), -100, 100))
 	return t
 
 
@@ -218,7 +221,7 @@ func rooms(t: Town) -> Array:
 
 ## Gold for the whole party for one night.
 func room_price(t: Town, room: Dictionary, party: Party) -> int:
-	return ceili(room.price * INN_MARKUP[t.tier] * t.terms[0] - 1e-9) * party.members.size()
+	return ceili(room.price * INN_MARKUP[t.tier] * t.terms.inn[0] - 1e-9) * party.members.size()
 
 
 static func minutes_until(hour: int, minutes: int) -> int:
@@ -252,7 +255,7 @@ func take_room(t: Town, room: Dictionary, party: Party) -> Dictionary:
 # ------------------------------------------------------------ temple ----
 func raise_price(t: Town, h: Hero) -> int:
 	var above := maxi(0, h.level - NOVICE)
-	return ceili(((maxi(1, h.level) - above) * RAISE_NOVICE + above * RAISE) * t.terms[0] - 1e-9)
+	return ceili(((maxi(1, h.level) - above) * RAISE_NOVICE + above * RAISE) * t.terms.temple[0] - 1e-9)
 
 
 ## What raising a hero would cost now: {"price", "full", "affordable", "alms"}.
@@ -279,7 +282,7 @@ func raise_dead(t: Town, h: Hero, party: Party, minutes: int) -> Dictionary:
 
 # ----------------------------------------------------------- masters ----
 func lesson_price(t: Town) -> int:
-	return ceili(LESSON * t.terms[0] - 1e-9)
+	return ceili(LESSON * t.terms.school[0] - 1e-9)
 
 
 ## What a hero still lacks for a lesson, "" when it can begin.

@@ -5,7 +5,7 @@ extends Node
 ## click the right button, for a menu.
 
 const PACES := {"Slow": [0.32, 0.35], "Calm": [0.21, 0.5], "Brisk": [0.115, 1.0]}      # seconds between steps, and how much creatures move about for themselves
-const HELP := [["Walking", [["Arrows, W A S D", "walk, two keys at once go diagonally"], ["L", "look around"], ["F", "attack a creature next to you"], ["G", "gather herbs, food or wood"], ["T", "inn, mission hall, shops and temple"], ["Q", "the quests of the party"], ["K", "spirit beasts, at your side and in the beast pouch"], ["E", "search the ground"], ["B", "dig for ore, or into rock"], ["P", "pick up what lies near"], ["R", "camp for the night"], ["0", "put the light out or kindle it"], ["Enter", "stairs, caves and array stones"], ["M, then T", "travel to a place on the map"],
+const HELP := [["Walking", [["Arrows, W A S D", "walk, two keys at once go diagonally"], ["L", "look around"], ["F", "attack a creature next to you"], ["G", "gather herbs, food or wood"], ["T", "inn, mission hall, shops and temple"], ["Q", "the quests of the party"], ["K", "spirit beasts, at your side and in the beast pouch"], ["O", "what others think of the party"], ["E", "search the ground"], ["B", "dig for ore, or into rock"], ["P", "pick up what lies near"], ["R", "camp for the night"], ["0", "put the light out or kindle it"], ["Enter", "stairs, caves and array stones"], ["M, then T", "travel to a place on the map"],
 	["X", "menu for where you stand"], ["+  -", "closer, farther"]]],
 	["Heroes", [["C or 1 to 6", "sheet of a hero; hold or right click one to change places"], ["V", "take a new level, spend points"], ["left, right", "on a sheet: next hero"], ["Tab", "on a sheet: next page"], ["I", "making a hero: about a choice"], ["Enter", "put on, take off, use, choose"]]],
 	["World", [["M", "map of the world"], ["Z", "danger zones on the map"], ["N", "a new world"], ["H", "this page, and the size of the text"], ["Page up, Page down", "scroll a long page"], ["Escape", "close what is open"]]],
@@ -107,6 +107,8 @@ var _deeds := HFlowContainer.new()   # what can be done in a dungeon, in place o
 var _stair_site: Records.Site = null # the place whose stair the party stands on
 var _descend: Button
 var _stones: Waystones
+var _guards: Guards
+var _repute: Reputation
 var _stone: Waystones.Stone = null    # the array stone the party stands at
 var _plan: Journey = null             # the way to the place picked on the map
 var _journey: Journey = null          # the one the party is on, also while it halts
@@ -197,7 +199,7 @@ func _build_hud(hud: CanvasLayer) -> void:
 		elif b[0] == "Quests":
 			_quest_button = button
 	_more = InkTheme.button("More", func() -> void:
-		_scroll.menu(null, "More", [["Quests", _show_quests], ["Spirit beasts", _show_beasts], ["Danger zones on the map", _toggle_danger], ["A new world", _ask], ["Size of the text", _choose_size], ["Help", _help]]))
+		_scroll.menu(null, "More", [["Quests", _show_quests], ["Reputation", _show_reputation], ["Spirit beasts", _show_beasts], ["Danger zones on the map", _toggle_danger], ["A new world", _ask], ["Size of the text", _choose_size], ["Help", _help]]))
 	_buttons.add_child(_more)
 	_descend = InkTheme.button("Go down", func() -> void:
 		if _stair_site:
@@ -242,6 +244,9 @@ func _build_hud(hud: CanvasLayer) -> void:
 			_heroes.visible = true
 			_heroes.refresh())
 	_service.told.connect(_say)
+	_service.changed.connect(func() -> void:                 # what was paid moves the reputation before the journey is saved
+		if _quests.news:
+			_read_news())
 	_service.changed.connect(_heroes_changed)
 	_service.night.connect(_night_at_inn)
 	_service.sheet.connect(_open_sheet)
@@ -481,9 +486,19 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 	_stone = null
 	_journey = null
 	_clear_plan()
+	_guards = Guards.new(world)
+	_guards.now = func() -> int: return minutes
+	_guards.load_from(saved.get("guards", {}))
+	_repute = Reputation.new(world, _guards, party)
+	_repute.now = _guards.now
+	_repute.load_from(saved.get("reputation", {}))
+	_quests.reputation = _repute
+	_towns.reputation = _repute
+	_stones.discount = _repute.toll
 	_quests.load_from(saved.get("quests", {}))
 	_quests.minutes = minutes
 	_service.quests = _quests
+	_service.reputation = _repute
 	_hunted = null
 	for uid: String in saved.get("lost", {}):
 		_life.lost[int(uid)] = float(saved.lost[uid])
@@ -839,8 +854,36 @@ func _pass(n: int) -> void:
 			for line: String in Light.burn(party, n):
 				_say(line)
 		_see()
+		_call_guards()
 	if cured:
 		_say("The poison has left %s." % ", ".join(cured))
+
+
+## The guards of the place the party stands in attack every pack that has followed it there.
+func _call_guards() -> void:
+	if _delve or _journey_runs() or _fight.battle:
+		return
+	var site := world.layout.site_in(_tile())
+	var at := _on_map(land.party)
+	if site == null or Guards.full(site) == 0 or not _guards.on_ground(site, at, land.depth):
+		return
+	_life.party = at
+	for pack: Array in _life.followers():
+		if pack[0] > Guards.SEES and not pack[1].any(func(b: Life.Being) -> bool: return _guards.on_ground(site, Vector2i(b.x, b.y), land.depth, Guards.WALL_WATCH)):
+			continue
+		var clash := _guards.meet(site, pack[1], _darkness() > 0)
+		if clash == null:
+			return                                              # nobody is left to stand up to them
+		_life.remove(clash.slain)
+		_life.forget(clash.fled)
+		if _prey and _prey.dead:
+			_prey = null
+		for line: String in [" ".join(clash.log)] + _repute.read_news():
+			_say(line)
+
+
+func _journey_runs() -> bool:
+	return _journey != null and map.visible
 
 
 func _attack() -> void:
@@ -963,12 +1006,13 @@ func _open_town(site: Records.Site, service: String) -> void:
 	_still()
 	if not party.members.any(func(h: Hero) -> bool: return h.alive()):
 		return
-	var shut := Towns.standing(site, party) <= Towns.CLOSED
+	var town := _towns.at(site, party, minutes)
+	var why := _repute.refusal(site, town.shop(service)) if town else ""
+	var shut := why != ""
 	if shut:
-		_say("%s does not serve the party: its people think too badly of it.%s" % [site.name, " Only the mission hall lets it in." if QuestBook.has_board(site) else ""])
+		_say(why)
 		if not QuestBook.has_board(site):
 			return
-	var town := _towns.at(site, party, minutes)
 	if shut or service in town.services():
 		_service.open(town, _towns, party, "board" if shut else service)
 		if not shut:
@@ -1007,6 +1051,7 @@ func _hour(what: String) -> void:
 	minutes += 60
 	_on_time()
 	_lived += 60
+	_call_guards()
 	_curtain_text.text = "%s, %02d:%02d ..." % [what, minutes / 60 % 24, minutes % 60]
 	await get_tree().process_frame
 	while _lived or _life.busy():
@@ -1033,11 +1078,53 @@ func _read_news() -> Array:
 			"found": lines.append("The party finds %s and three friends, starved but alive. Now lead them out." % q.name)
 			"failed": lines.append("%s: too late. The quest is lost." % q.title)
 			"dropped": lines.append("The party gives up a quest: %s." % q.title)
+		if n[1] == "paid":
+			_repute.paid(q)
+		elif n[1] in ["failed", "dropped"]:
+			_repute.lost(q)
+	for line: String in _repute.read_news():
+		lines.append(line)
+		if _service.visible:
+			_service.say_more(line)
 	_quests.news.clear()
 	for line: String in lines:
 		_say(line)
 	_show_marks()
 	return lines
+
+
+## What peoples, sects, organizations and towns think of the party.
+func _show_reputation() -> void:
+	if _busy or _fight.battle:
+		return
+	_still()
+	var word := func(v: float) -> String: return "%+d, %s" % [roundi(v), Towns.standing_word(roundi(v))] if roundi(v) else "neutral"
+	var parts := ["Everybody judges the party by its birth and by its deeds. Work for a place pleases its people and their friends, and annoys their foes. Prices follow, and at %d nobody serves the party." % Towns.CLOSED,
+		InkTheme.label("Peoples", 19)]
+	for p: String in _repute.known_peoples():
+		var birth := roundi(_repute.blood(p))
+		parts.append(InkTheme.line(Words.upper(Reputation.name_of(p)), "Birth %+d, deeds %+d." % [birth, roundi(_repute.people(p) - _repute.blood(p))], word.call(_repute.people(p))))
+	for kind: String in ["sect", "organization"]:
+		parts.append(InkTheme.label("Sects" if kind == "sect" else "Organizations", 19))
+		var all := Reputation.all_factions().filter(func(f: Dictionary) -> bool: return f.kind == kind)
+		for f: Dictionary in Records.ordered(all, func(f: Dictionary) -> Array: return [int(_repute.rank(f.key) == 0), -_repute.faction(f.key), f.name]):
+			var halls := _repute.halls_of(f.key)
+			var near: Records.Site = Records.smallest(halls, func(s: Records.Site) -> int: return _quests.offset(_tile_at(), Vector2i(s.x, s.y)).length_squared()) if halls else null
+			var way := _quests.way(_tile_at(), Vector2i(near.x, near.y)) if near else ""
+			parts.append(InkTheme.line(f.name + (" (%s)" % _repute.title(f.key) if _repute.rank(f.key) else ""), "%s. %s" % [Words.upper(Reputation.name_of(f.people)),
+				"Hall in %s, %s." % [near.name, way if way else "right here"] if near else "No hall in this world."], word.call(_repute.faction(f.key))))
+	var towns := {}
+	for id: int in _guards.watches:
+		if absf(_guards.deeds(world.sites[id])) >= 0.5:
+			towns[id] = true
+	for s: Waystones.Stone in _stones.known():
+		if s.site:
+			towns[s.site.id] = true
+	if towns:
+		parts.append(InkTheme.label("Places", 19))
+	for site: Records.Site in Records.ordered(towns.keys().map(func(id: int) -> Records.Site: return world.sites[id]), func(s: Records.Site) -> Array: return [-_guards.standing(s), s.name]):
+		parts.append(InkTheme.line(site.name, "Their people %+d, deeds there %+d." % [roundi(_repute.regard_in(site)), roundi(_guards.deeds(site))], word.call(_guards.standing(site))))
+	_scroll.tell("Reputation", parts, 720)
 
 
 func _show_marks() -> void:
@@ -1886,7 +1973,7 @@ func _save() -> void:
 			"start_x": _start.x, "start_y": _start.y, "minutes": minutes, "zoom": land.zoom, "party": party.to_list(),
 			"fed": _fed, "quiet": _quiet, "fights": _fights, "lost": _life.lost, "gathered": land.gathered_places(), "towns": _towns.to_dict(),
 			"edition": world.edition, "depth": land.depth, "dug": land.dug_places(), "mined": _mined.keys(), "piles": _piles.to_list(),
-			"light": [party.lit, party.lamp, party.fuel], "dungeons": _book.to_dict(), "below": _below.id if _below else -1, "quests": _quests.to_dict(), "knowing": true, "places": true, "stones": _stones.to_dict(),
+			"light": [party.lit, party.lamp, party.fuel], "dungeons": _book.to_dict(), "below": _below.id if _below else -1, "quests": _quests.to_dict(), "knowing": true, "places": true, "stones": _stones.to_dict(), "guards": _guards.to_dict(), "reputation": _repute.to_dict(),
 			"pouch": party.pouch.map(func(b: Hero) -> Dictionary: return b.to_dict()), "waiting": party.waiting.map(func(h: Hero) -> Dictionary: return h.to_dict())}))
 
 
@@ -1985,6 +2072,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_visit()
 	elif event.keycode == KEY_Q:
 		_show_quests()
+	elif event.keycode == KEY_O:
+		_show_reputation()
 	elif event.keycode == KEY_K:
 		_show_beasts()
 	elif event.keycode in [KEY_ENTER, KEY_KP_ENTER] and _stair_site and not map.visible:
@@ -2448,7 +2537,7 @@ func _menu(at: Vector2) -> void:
 	if st:
 		entries.append(["About %s" % st.site.name, func() -> void: _scroll.tell(st.site.name, [_about(st), _story(st.site)])])
 	if here:
-		entries += [["Gather nearby", _gather_near], ["Search the ground", _search], ["Dig for ore", _mine_here], ["Look around", _look], ["Go to the inn and shops", _visit], ["Quests", _show_quests], ["Spirit beasts", _show_beasts], ["Camp for the night", _camp], ["Heroes", func() -> void: _open_sheet(_heroes.at)]]
+		entries += [["Gather nearby", _gather_near], ["Search the ground", _search], ["Dig for ore", _mine_here], ["Look around", _look], ["Go to the inn and shops", _visit], ["Quests", _show_quests], ["Reputation", _show_reputation], ["Spirit beasts", _show_beasts], ["Camp for the night", _camp], ["Heroes", func() -> void: _open_sheet(_heroes.at)]]
 	entries += [["Map", _toggle_map], ["Help", _help]]
 	_scroll.menu(at, title, entries)
 
