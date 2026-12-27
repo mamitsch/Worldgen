@@ -111,10 +111,15 @@ static func against(party: Party, creatures: Array, seed_: int, with: Dictionary
 	for g: Array in groups.values():
 		for i in range(g.size() if g.size() > 1 else 0):
 			g[i].name += " %d" % (i + 1)
-	return Encounter.new(party.members, groups.values(), seed_, with)
+	var e := Encounter.new(party.members, groups.values(), seed_, with)
+	e.home = party
+	return e
 
 
 var ranks := false                   # three ranks of two, see ``Ranks``
+var home: Party = null               # where a tamed beast goes
+var tamed := []                      # [who tamed it, the wild beast]
+var joined := []                     # the beasts that have come along
 var swaps := []                      # [a, b] of all that have changed places in this fight
 var studied := {}                    # number of a group of monsters that somebody has inspected -> {who: how often}
 
@@ -256,6 +261,7 @@ func options(h: Hero) -> Dictionary:
 	return {"attack_groups": range(groups.size()).filter(func(i: int) -> bool: return _fighting(groups[i]).any(func(t: Actor) -> bool: return distance(h, t) <= reach)),
 		"spells": spells, "far": far, "items": items.values(), "equip": _spare_weapons(h), "hide": h.stealth() >= (HIDE_AND_STRIKE if h.has("hidden") else IN_COMBAT),
 		"breathe": _can_breathe(h), "dispel": "dispel" in h.abilities, "berserk": "berserk" in h.abilities,
+		"tame": range(groups.size()).filter(func(i: int) -> bool: return not tameable(h, groups[i]).is_empty()),
 		"swap": heroes.actors().filter(func(m: Actor) -> bool: return ranks and m is Hero and m.in_fight() and heroes.row_of(m) != heroes.row_of(h))}
 
 
@@ -333,12 +339,17 @@ func _finish() -> void:
 			m.conditions.erase(c)
 	if winner == "monsters":
 		_say("defeat", null, null, "The party has fallen.")
-	if winner != "party":
-		return
+	if winner == "party":
+		_share_out()
+	_lead_home()
+
+
+## Experience, gold and what the fallen leave.
+func _share_out() -> void:
 	for m: Actor in monsters.actors():
 		if m is Monster and m.alive() and m.has("stoned"):
 			m.die()                                         # what has turned to stone is beaten like the others
-	var fallen := monsters.actors().filter(func(m: Actor) -> bool: return m is Monster and not m.alive() and not m.summoned)
+	var fallen := monsters.actors().filter(func(m: Actor) -> bool: return m is Monster and (not m.alive() or was_tamed(m)) and not m.summoned)
 	var up := members.filter(func(m: Hero) -> bool: return m.alive())
 	var total := 0
 	for m: Hero in up:
@@ -350,7 +361,7 @@ func _finish() -> void:
 	xp_each = Rules.rounded(total / float(maxi(1, up.size())))
 	var alike := shares.values().all(func(n: int) -> bool: return n == shares.values()[0])
 	_say("victory", null, null, "The party is victorious and gains %s%d experience each." % ["" if alike else "about ", xp_each] if fallen else "The foes are gone.", xp_each)
-	var drop := Loot.of_fallen(fallen, rng)
+	var drop := Loot.of_fallen(fallen.filter(func(m: Monster) -> bool: return not was_tamed(m)), rng)
 	gold = drop.gold
 	if gold and up:
 		var purses := Party.handy(up)
@@ -406,6 +417,7 @@ func _act(a: Actor, order: Order) -> void:
 		Order.FLEE: _flee(a)
 		Order.INSPECT: _inspect(a, order)
 		Order.SWAP: _swap(a, order.target)
+		Order.TAME: _tame(a, order)
 
 
 ## Two heroes change places, for the turn of the first.
@@ -1114,6 +1126,46 @@ func _dispel(a: Actor, order: Order) -> void:
 			Magic.kill(t, a, _ev, "crumbles to dust", rng)
 		else:
 			_say("resist", a, t, "%s resists." % t.name)
+
+
+# ------------------------------------------------------------- taming ----
+## The foes of a group that a hero could win over now, the most willing first.
+func tameable(a: Actor, group: Array) -> Array:
+	if home == null or not a is Hero or a is Beast or a.has("charmed") or home.beast_room() <= tamed.size():
+		return []
+	return Records.ordered(group.filter(func(t: Actor) -> bool: return Beast.chance(a, t) > 0), func(t: Actor) -> int: return -Beast.chance(a, t))
+
+
+func _tame(a: Actor, order: Order) -> void:
+	var group := []
+	if order.target is Actor:
+		for g: Array in monsters.groups:
+			if order.target in g:
+				group = g
+	else:
+		group = _group(a, order.target)
+	var willing := tameable(a, group)
+	if willing.is_empty():
+		return _say("lost", a, null, "%s finds no beast that would listen." % a.name)
+	var foe: Actor = willing[0]
+	if rng.randint(1, 100) > Beast.chance(a, foe):
+		return _say("lost", a, foe, "%s speaks to %s, but it bares its teeth." % [a.name, foe.name], 0, "tame")
+	foe.fled = true
+	tamed.append([a, foe])
+	_say("tame", a, foe, "%s lowers its head before %s. It is tamed!" % [foe.name, a.name])
+
+
+func was_tamed(foe: Actor) -> bool:
+	return tamed.any(func(t: Array) -> bool: return t[1] == foe)
+
+
+## The tamed beasts join the party, unless it has fallen.
+func _lead_home() -> void:
+	for t: Array in tamed if winner != "monsters" else []:
+		var b := Beast.make(Beast.tame_kind(t[1]).key, t[0].name, rng._word(), mini(t[0].level, t[1].level))
+		if home.welcome(b):
+			joined.append(b)
+			_say("tamed", t[0], null, "%s, %s." % [b.words(), "walks with the party from now on" if b in home.members else "rests in the beast pouch"])
 
 
 # ------------------------------------------------------------- flight ----

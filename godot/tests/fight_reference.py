@@ -19,11 +19,12 @@ from worldgen.data.aspects import ASPECTS, STEEPED  # noqa: E402
 from worldgen.data.lore import called  # noqa: E402
 from worldgen.play import rest, supplies  # noqa: E402
 from worldgen.play.clock import GameClock  # noqa: E402
-from worldgen.rpg import combat, items, lineage, loot  # noqa: E402
+from worldgen.rpg import beasts, combat, items, lineage, loot  # noqa: E402
 from worldgen.rpg.monsters import MonsterTemplate, varied  # noqa: E402
 from worldgen.words import plural  # noqa: E402
 
 LOOKS = ["human", "dwarf", "elf", "half_dwarf", "half_elf"] + [f"{p}:{b.key}" for p in ("yao", "half_yao") for b in lineage.BLOODLINES]
+TAMING = "tame" in sys.argv         # only beasts that can be tamed
 BOSS = {"deathless": True, "actions": 2, "resolve": 40, "rally": ("fury", "haste", "shelter", "mend", "brood")}
 
 
@@ -37,7 +38,7 @@ def order_for(enc, m, rng):
     """One of the things a player could do now, by the same dice as in ``fight_compare.gd``."""
     o = enc.options(m)
     can = [("fight", i) for i in o["attack_groups"]] + [("spell", i) for i in range(len(o["spells"]))] * 2 + [("item", i) for i in range(len(set(o["items"])))] \
-        + [("equip", 0)] * bool(o["equip"]) + [(k, 0) for k in ("hide", "breathe", "dispel", "berserk") if o[k]] + [("parry", 0)]
+        + [("equip", 0)] * bool(o["equip"]) + [(k, 0) for k in ("hide", "breathe", "dispel", "berserk") if o[k]] + [("tame", i) for i in o["tame"]] * 3 + [("parry", 0)]
     if rng.random() < 0.04:
         return combat.Flee()
     kind, i = rng.choice(can)
@@ -48,7 +49,7 @@ def order_for(enc, m, rng):
     if kind == "item":
         return combat.UseItem(list(dict.fromkeys(o["items"]))[i], group)
     return {"fight": lambda: combat.Attack(i), "berserk": lambda: combat.Attack(group, berserk=True), "equip": lambda: combat.Equip(o["equip"][0]),
-            "hide": combat.Hide, "breathe": lambda: combat.Breathe(group), "dispel": lambda: combat.Dispel(group), "parry": combat.Defend}[kind]()
+            "hide": combat.Hide, "breathe": lambda: combat.Breathe(group), "dispel": lambda: combat.Dispel(group), "tame": lambda: combat.Tame(i), "parry": combat.Defend}[kind]()
 
 
 def fight(i: int, seed: int, species: list) -> dict:
@@ -68,7 +69,7 @@ def fight(i: int, seed: int, species: list) -> dict:
                     except ValueError:
                         pass
     foes = []
-    near = [c for c in species if abs(c.level - level) <= 4 + level // 4] or species
+    near = [c for c in species if abs(c.level - level) <= 4 + level // 4 and (not TAMING or c.key in beasts.KIND_OF)] or species
     for _ in range(dice.choice((1, 1, 2, 3, 4))):
         c = dice.choice(near)
         lv = max(1, level + dice.randint(-2, 2))
@@ -91,6 +92,7 @@ def fight(i: int, seed: int, species: list) -> dict:
         enc.round({m: order_for(enc, m, rng) for m in enc.members if m.can_act} if row["orders"] else None)
     r = enc.result
     row["log"] = [[e.kind, e.actor.name if e.actor else "", e.target.name if e.target else "", int(e.amount), e.text] for e in enc.events]
+    row["tamed"] = [[b.name, b.blood, b.level, b.hp, b.sex, b.master, b in party.members] for b in r.tamed] if r else []
     row |= {"winner": enc.winner or "", "rounds": enc.round_no, "each": r.xp_each if r else 0, "gold": r.gold if r else 0,
             "loot": [[it.key, n, w.name if w else ""] for it, n, w in r.loot] if r else [], "after": json.loads(json.dumps([hero_state(m) for m in heroes])),
             "flee": [enc.would_follow(t) for t in enc.monsters.actors]}

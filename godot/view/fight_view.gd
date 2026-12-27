@@ -8,7 +8,7 @@ extends Control
 signal decided                      # the fight is over; whoever listens settles it and may ``tell`` more
 signal left                         # the player goes on
 
-const KEYS := {KEY_F: "fight", KEY_P: "parry", KEY_S: "spell", KEY_U: "use", KEY_R: "run", KEY_W: "switch", KEY_H: "hide", KEY_B: "berserk", KEY_A: "breathe", KEY_D: "dispel", KEY_I: "inspect", KEY_C: "swap"}
+const KEYS := {KEY_F: "fight", KEY_P: "parry", KEY_S: "spell", KEY_U: "use", KEY_R: "run", KEY_W: "switch", KEY_H: "hide", KEY_B: "berserk", KEY_A: "breathe", KEY_D: "dispel", KEY_I: "inspect", KEY_C: "swap", KEY_T: "tame"}
 const ALWAYS := ["fight", "parry", "spell", "use", "run", "inspect"]
 const TITLES := {"won": "Victory", "lost": "Defeat", "fled": "Escaped"}
 const BLOOD := Color8(168, 32, 38)
@@ -346,7 +346,7 @@ func _show() -> void:
 		var p := battle.pending
 		var said: String = {"spell": "which spell?", "use": "use what?", "switch": "which weapon?"}.get(_list, "what now?")
 		if p:
-			said = "%s: %s" % [p.label, {"power": "how much power?", "group": "at which group?", "ally": "with whom?" if p.verb == "swap" else "for whom?"}[p.ask]]
+			said = "%s: %s" % [p.label, {"power": "how much power?", "group": "which one?" if p.verb == "tame" else "at which group?", "ally": "with whom?" if p.verb == "swap" else "for whom?"}[p.ask]]
 		_orders.add_child(InkTheme.label("%s, %s" % [h.name, said], 18 if Pages.slim or Pages.low else 20, InkTheme.TEXT, true))
 		if _list:
 			_show_list(h)
@@ -377,7 +377,7 @@ func _show_verbs(h: Hero) -> void:
 		if v in can or v in ALWAYS:
 			var called := "Change places" if v == "swap" else v.capitalize()
 			var words: String = called if Pages.slim or Pages.low else "%s  (%s)" % [called, OS.get_keycode_string(KEYS.find_key(v))]
-			_wide(words + ("  %d %%" % battle.run_chance() if v == "run" else ""), _order.bind(v), flow).disabled = v not in can
+			_wide(words + ("  %d %%" % battle.run_chance() if v == "run" else "  %d %%" % battle.tame_chance() if v == "tame" else ""), _order.bind(v), flow).disabled = v not in can
 	_wide("Back", _back, flow).disabled = battle.orders.is_empty()
 	_wide(("All as before" if battle.habits else "All fight") + ("" if Pages.slim or Pages.low else "  (Enter)"), func() -> void: _do(battle.repeat), flow)
 	_wide("All run", func() -> void: _do(battle.run_all), flow)
@@ -385,6 +385,8 @@ func _show_verbs(h: Hero) -> void:
 	var shots := h.shots_left()
 	_orders.add_child(InkTheme.label("Attack: %s%s." % ["; ".join(ways), ", %d shots left" % shots if shots >= 0 else ""], 14, InkTheme.DIM, true))
 	_orders.add_child(InkTheme.label(battle.run_note(), 14, InkTheme.DIM, true))
+	if battle.tame_hint() and "tame" not in can:
+		_orders.add_child(InkTheme.label(battle.tame_hint(), 14, InkTheme.DIM, true))
 
 
 func _show_pending(p: Battle.Pending) -> void:
@@ -397,7 +399,7 @@ func _show_pending(p: Battle.Pending) -> void:
 			var there := battle.groups()
 			for k in range(there.size()):
 				if there[k].index in p.groups:
-					_wide("%d  %s" % [k + 1, there[k].name], _pick.bind(k + 1), flow)
+					_wide("%d  %s%s" % [k + 1, there[k].name, "  %d %%" % battle.tame_chance(there[k].index) if p.verb == "tame" else ""], _pick.bind(k + 1), flow)
 		"ally":
 			for k in range(battle.party.members.size()):
 				if p.allies.is_empty() or battle.party.members[k] in p.allies:

@@ -363,6 +363,30 @@ func _show_inn() -> void:
 			b.focus_mode = Control.FOCUS_ALL
 	if wakes >= 20 or wakes < 5:
 		_tell("It will still be dark then.")
+	_show_companions()
+
+
+## Who stays at the inn, and who comes along again.
+func _show_companions() -> void:
+	_head("Companions")
+	_tell("Who stays here keeps all they carry, learns nothing meanwhile, and is found again at any inn. A beast needs the place of a hero.")
+	var full := party.members.size() >= Party.SIZE
+	for h: Hero in party.waiting:
+		_choice("Fetch %s" % h.name, "%s, level %d.%s" % [h.cls().name, h.level, " The party is full." if full else ""], "fetch", _companion.bind(party.fetch.bind(h), "%s comes along again." % h.name), not full)
+	for h: Hero in party.members:
+		if h is Beast:
+			_choice("Let %s rest" % h.name, "In the beast pouch, which holds %d." % Party.POUCH, "rest", _companion.bind(party.rest.bind(h), "%s rests in the beast pouch." % h.name), party.pouch.size() < Party.POUCH)
+		else:
+			_choice("Leave %s here" % h.name, "%s, level %d." % [h.cls().name, h.level], "stay", _companion.bind(func() -> bool:
+				party.leave(h)
+				return true, "%s stays behind and will be found at any inn." % h.name), party.can_leave(h))
+
+
+func _companion(does: Callable, words: String) -> void:
+	var r := {"ok": does.call(), "text": words}
+	at = _able(clampi(at, 0, party.members.size() - 1), 0)
+	if r.ok:
+		_done(r)
 
 
 # -------------------------------------------------------------- work ----

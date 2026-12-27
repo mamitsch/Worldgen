@@ -5,7 +5,7 @@ extends RefCounted
 ## What is allowed and what happens is for ``Encounter`` to say. Whoever gives orders goes ``choose``, then ``power``, ``target`` and ``ally``
 ## as ``pending`` asks for them. Each returns the lines there are to tell.
 
-const VERBS := ["fight", "parry", "spell", "use", "run", "switch", "hide", "berserk", "breathe", "dispel", "inspect", "swap"]
+const VERBS := ["fight", "parry", "spell", "use", "run", "switch", "hide", "berserk", "breathe", "dispel", "inspect", "swap", "tame"]
 const ONGOING := "ongoing"
 const WON := "won"
 const LOST := "lost"
@@ -67,6 +67,7 @@ func _init(of: Party, creatures: Array, seed_: int, dark: int = 0, surprised: bo
 static func of(party_: Party, enc_: Encounter) -> Battle:
 	var b := Battle.new(party_, [], 0)
 	b.enc = enc_
+	enc_.home = party_
 	enc_.award_xp = false
 	return b
 
@@ -117,8 +118,27 @@ func verbs() -> Array:
 		return []
 	var o := options()
 	var have := {"fight": o.attack_groups, "parry": true, "spell": o.spells or o.far, "use": o.items, "run": true, "switch": o.equip, "hide": o.hide,
-		"berserk": o.berserk and o.attack_groups, "breathe": o.breathe, "dispel": o.dispel, "inspect": true, "swap": o.swap}
+		"berserk": o.berserk and o.attack_groups, "breathe": o.breathe, "dispel": o.dispel, "inspect": true, "swap": o.swap, "tame": o.tame}
 	return VERBS.filter(func(v: String) -> bool: return true if have[v] else false)
+
+
+## Percent chance of the member whose turn it is to win over the most willing beast, of one group or of all.
+func tame_chance(index: int = -1) -> int:
+	var best := 0
+	if current() >= 0:
+		for g: Dictionary in groups():
+			if index < 0 or g.index == index:
+				for m: Actor in g.members:
+					best = maxi(best, Beast.chance(party.members[current()], m))
+	return best
+
+
+## A beast in this fight that could follow somebody once it is worn down, for a hint; "" if there is none.
+func tame_hint() -> String:
+	for g: Dictionary in groups():
+		if not Beast.tame_kind(g.members[0]).is_empty() and enc.tameable(party.members[0], g.members).is_empty():
+			return "Worn down to half its life, %s can be tamed." % Words.a(g.one.to_lower()) if enc.home.beast_room() > enc.tamed.size() else "%s could be tamed, but there is no room for one more beast." % Words.upper(Words.a(g.one.to_lower()))
+	return ""
 
 
 ## Percent chance to get away this round if everyone still to be asked runs too.
@@ -182,7 +202,7 @@ class Shape:
 
 ## The templates of all that have fallen.
 func fallen() -> Array:
-	return enc.monsters.actors().filter(func(m: Actor) -> bool: return not m.alive()).map(func(m: Actor) -> Dictionary: return m.template)
+	return enc.monsters.actors().filter(func(m: Actor) -> bool: return not m.alive() or enc.was_tamed(m)).map(func(m: Actor) -> Dictionary: return m.template)
 
 
 ## Who studied a group in this round learns from it.
@@ -240,6 +260,8 @@ func choose(verb: String, what: String = "") -> Array:
 			p.label = "Use " + p.item.name
 			p.aim = p.item.use_target if p.item.use_target else "self"
 			p.ask = ""
+		"tame":
+			p.groups = o.tame.map(func(k: int) -> int: return p.groups[k])
 		"swap":
 			p.label = "Change places"
 			p.ask = "ally"
@@ -302,7 +324,7 @@ func ally(member: int) -> Array:
 ## ``at``: the index of a group, a hero, or null.
 func _finish(p: Pending, at: Variant) -> Array:
 	var label := p.label
-	if p.verb not in ["use", "inspect", "swap"]:                                # nobody drinks a potion a round without being told
+	if p.verb not in ["use", "inspect", "swap", "tame"]:                                # nobody drinks a potion a round without being told
 		habits[current()] = [p.verb, p.spell.key if p.spell else "", p.power, party.members.find(at) if at is Hero else at]
 	if at is int:
 		var g := group(at)
@@ -310,7 +332,7 @@ func _finish(p: Pending, at: Variant) -> Array:
 		at = g.members[0]                                   # an actor names its group even after others have fallen
 	elif at is Hero:
 		label += (" with " if p.verb == "swap" else " on ") + at.name
-	var o := Order.of({"berserk": Order.ATTACK, "fight": Order.ATTACK, "breathe": Order.BREATHE, "dispel": Order.DISPEL, "inspect": Order.INSPECT, "swap": Order.SWAP}.get(p.verb, Order.ATTACK), at)
+	var o := Order.of({"berserk": Order.ATTACK, "fight": Order.ATTACK, "breathe": Order.BREATHE, "dispel": Order.DISPEL, "inspect": Order.INSPECT, "swap": Order.SWAP, "tame": Order.TAME}.get(p.verb, Order.ATTACK), at)
 	o.berserk = p.verb == "berserk"
 	if p.verb == "spell":
 		o = Order.cast(p.spell, p.power, at)
@@ -422,6 +444,8 @@ func spoils() -> Array:
 	if state() != WON:
 		return []
 	var lines := ["%d experience each%s." % [enc.xp_each, ", %d gold" % enc.gold if enc.gold else ""]]
+	for b: Beast in enc.joined:
+		lines.append("Tamed: %s." % b.words())
 	for l: Array in enc.loot:
 		lines.append("%s: %s%s" % [l[2].name if l[2] else "No room for", l[0].name, " x%d" % l[1] if l[1] > 1 else ""])
 	return lines
@@ -429,10 +453,10 @@ func spoils() -> Array:
 
 ## The creatures of the land that are no more.
 func slain() -> Array:
-	return sources.keys().filter(func(m: Monster) -> bool: return not m.alive()).map(func(m: Monster) -> Variant: return sources[m])
+	return sources.keys().filter(func(m: Monster) -> bool: return not m.alive() or enc.was_tamed(m)).map(func(m: Monster) -> Variant: return sources[m])
 
 
 ## [creature, how badly it is hurt from 0 to 1, whether it goes after the party] of those that live.
 func survivors() -> Array:
-	return sources.keys().filter(func(m: Monster) -> bool: return m.alive()).map(func(m: Monster) -> Array:
+	return sources.keys().filter(func(m: Monster) -> bool: return m.alive() and not enc.was_tamed(m)).map(func(m: Monster) -> Array:
 		return [sources[m], 1 - m.hp / float(m.max_hp), state() == FLED and enc.would_follow(m)])

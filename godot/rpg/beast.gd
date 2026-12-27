@@ -3,9 +3,13 @@ extends Hero
 ## A spirit beast: a companion that takes the place of a hero, without hands, pack or purse. See ``worldgen/rpg/beasts.py``.
 ##
 ## It carries one of the twelve bloodlines and grows by itself. The player raises it in two ways: arts, a point at birth and one every
-## fourth level, and essence of a higher grade that refines its core. Taming wild beasts is not carried over yet.
+## fourth level, and essence of a higher grade that refines its core.
+## Wild ones can be won over in a fight, see ``chance``.
 
 const KIND := "spirit_beast"
+const TAME_BELOW := 0.5              # share of its hit points down to which a beast must be worn
+const KINDRED := 20                  # percent more for whoever carries the same blood
+const DIRE := 20                     # percent less with dire animals
 
 var arts := {}                       # art -> depth 1 to 3
 var core := 0                        # grade of the essence it last fed on
@@ -32,6 +36,36 @@ static func make(kind: String, owner: String, seed_: int, to: int = 1) -> Beast:
 	b.stamina = b.max_stamina
 	b.rise_to(to, rng)
 	return b
+
+
+## What a wild creature becomes when it is tamed, an entry of the table of beasts; {} for all that never follow anyone.
+static func tame_kind(foe: Actor) -> Dictionary:
+	if not foe is Monster or foe.summoned or foe.deathless():
+		return {}
+	var key: String = foe.template.key
+	if foe.template.has("art"):                             # a dire animal is of the blood of its kin
+		key = Dungeon.species(key).looks
+	for k: Dictionary in Rules.table("beasts"):
+		if key in k.species:
+			return k
+	return {}
+
+
+## Percent chance that a wild beast gives in to a hero; 0 while it is too strong or if it is no such beast. Wounds, experience and
+## personality count, karma a little, and kindred blood a lot. The great beasts and dire ones are shy.
+static func chance(tamer: Hero, foe: Actor) -> int:
+	if tamer is Beast or not foe.in_fight() or foe.hp > foe.max_hp * TAME_BELOW:
+		return 0
+	var kind := tame_kind(foe)
+	if kind.is_empty():
+		return 0
+	var v: float = 20 + 50 * (1 - foe.hp / float(foe.max_hp)) + 4 * (tamer.level - foe.level) + 2 * (tamer.attr("per") - 10) + (tamer.attr("kar") - 10)
+	return Rules.rounded(clampf(v + (KINDRED if tamer.blood == kind.key else 0) - kind.shy - (DIRE if foe.template.has("art") else 0), 5, 90))
+
+
+## "Bramble, a young Spirit Wolf of level 3".
+func words() -> String:
+	return "%s, %s of level %d" % [name, Words.a("%s %s" % [age(), nature().name]), level]
 
 
 func _be(kind: String, sex_: String) -> void:
