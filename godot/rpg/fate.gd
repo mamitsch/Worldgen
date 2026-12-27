@@ -67,7 +67,7 @@ func _roll_gift(rng: PyRandom) -> Dictionary:
 		"beast":
 			var b: Dictionary = rng.weighted(Rules.table("beasts"), Rules.table("beasts").map(func(k: Dictionary) -> int:
 				return k.weight * (4 if k.key == blood else 2 if element and k.element == element else 1)))
-			return {"kind": kind, "key": b.key, "name": b.name, "text": b.text + "; takes a place in the party"}
+			return {"kind": kind, "key": b.key, "name": b.name, "text": b.text + ("; stands by its hero" if Ranks.on else "; takes a place in the party")}
 	var key := "fate_ring_1"
 	if kind != "ring":                                       # mostly of the own root, never of an element the blood is closed to
 		var shut: Array = Rules.entry("bloods", line()).opposed if line() else []
@@ -272,7 +272,11 @@ func _bestow(h: Hero, seed_: int) -> Beast:
 	if gift.is_empty():
 		return null
 	if gift.kind == "beast":
-		return Beast.make(gift.key, h.name, seed_)
+		var b := Beast.make(gift.key, h.name, seed_)
+		if not Ranks.on:
+			return b
+		Companion.give(h, b)
+		return null
 	if gift.key:
 		var it := Rules.item(gift.key)
 		h.give(it)

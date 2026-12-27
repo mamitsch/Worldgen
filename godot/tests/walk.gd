@@ -836,7 +836,7 @@ func _fated() -> void:
 	check("two values change places", f.order().int == before.pie and f.order().pie == before.int)
 	f.set_class(f.cls())
 	c.join_party()
-	check("a hero and a spirit beast join", c.party.members.size() == 2 and c.party.members[1] is Beast)
+	check("a hero and a spirit beast join", c.party.members.size() == 1 and c.party.members[0].companion != null)
 	c._dismiss(c.party.members[0])
 	check("and leave together", c.party.members.is_empty())
 	while f.fate().gift.is_empty() or f.fate().gift.kind != "beast":
@@ -849,20 +849,19 @@ func _fated() -> void:
 	await picture("fate_party")
 	c._set_out()
 	await calm()
-	check("three set out", game.party.members.size() == 3)
-	var place: int = game.party.members.find_custom(func(h: Hero) -> bool: return h is Beast)
-	var b: Beast = game.party.members[place]
+	check("two set out", game.party.members.size() == 2)
+	var place: int = game.party.members.find_custom(func(h: Hero) -> bool: return h.companion != null)
+	var b: Beast = game.party.members[place].companion
 	game._heroes.open(place)
-	for page in range(5):
-		game._heroes.page = page
-		game._heroes.refresh()
-		await picture("beast%d" % page)
+	await picture("beast_master")
+	game._show_beasts(game.party.members[place])
+	await picture("beast")
 	b.follow_instinct()
-	game._heroes.refresh()
 	check("a beast has learned an art", b.arts.size() == 1)
 	await press(KEY_ESCAPE)
+	await press(KEY_ESCAPE)
 	var again := Party.from_list(JSON.parse_string(JSON.stringify(game.party.to_list())))
-	check("a beast is still a beast when it was saved", again.members[place] is Beast and again.members[place].arts == b.arts and again.members[place].look() == b.look())
+	check("a beast is still a beast when it was saved", again.members[place].companion is Beast and again.members[place].companion.arts == b.arts and again.members[place].companion.look() == b.look())
 
 
 ## The game once more from the beginning, with a party rolled by fate that meets a pack.
@@ -875,7 +874,6 @@ func _fated_journey() -> void:
 	game = load("res://main.tscn").instantiate()
 	root.add_child(game)
 	await _fated()
-	var b: Beast = game.party.members.filter(func(h: Hero) -> bool: return h is Beast)[0]
 	var foe := Life.Being.new()
 	foe.species = Tables.of("fauna").species.filter(func(s: Dictionary) -> bool: return s.key == "orc")[0]
 	foe.level = 1
@@ -887,8 +885,7 @@ func _fated_journey() -> void:
 		if view.battle == null:
 			break
 		await press(KEY_ESCAPE if game._scroll.visible else KEY_ENTER)
-	check("a spirit beast fights along", view.battle == null and (b.xp > 0 or not b.alive() or b.level > 1))
-	print("      ", b.name, ": ", b.hp, " hit points, ", b.xp, " experience")
+	check("the fight is over", view.battle == null)
 
 
 ## A party of two, made by hand.

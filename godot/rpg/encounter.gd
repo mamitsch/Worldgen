@@ -287,7 +287,7 @@ func options(h: Hero) -> Dictionary:
 
 
 static func usable(it: Dictionary) -> bool:
-	return (it.spell or it.effect) and it.kind != "treasure" and Realms.realm_of(it) == 0
+	return (it.spell or it.effect) and it.kind != "treasure" and not Realms.is_pill(it)
 
 
 func _spells_now(a: Actor) -> Array:
@@ -305,6 +305,9 @@ func play(orders: Dictionary = {}) -> Array:
 	_ev = []
 	for d: Dictionary in [_riposted, _volleyed, _struck]:
 		d.clear()
+	for m: Actor in members:
+		if m is Hero:                                       # a squad of guards fights here, too
+			Companion.new_round(m)
 	var plan := []
 	for a: Actor in heroes.actors() + monsters.actors():
 		if not a.in_fight() or (ambushed and round_no == 1 and a not in members):
@@ -715,8 +718,36 @@ func _attack(a: Actor, order: Order, friendly_fire: bool = false, free: bool = f
 			a.cure("hidden")
 
 
-## One swing at a target. True when it was a killing blow.
+## One swing at a target, and what a spirit beast at its side has to say to it. True when it was a killing blow.
 func _swing(a: Actor, t: Actor, prof: Dictionary, mode: String, how: Dictionary) -> bool:
+	var had := t.hp
+	var killed := _strike(a, t, prof, mode, how)
+	if not killed and prof.reach < Rules.THROWN and t.alive() and a.in_fight() and side_of(a) != side_of(t):
+		var c := Companion.ready(t, "counter")
+		if c:
+			_bite(c, t, a)
+			if t.hp < had:
+				Companion.hurt(c, t, Rules.rounded((had - t.hp) * Companion.WEAR), _ev)
+	return killed
+
+
+## A spirit beast strikes back for its hero.
+func _bite(c: Beast, h: Hero, foe: Actor) -> void:
+	var prof: Dictionary = c.attack_profiles()[0]
+	if rng.randint(1, 100) > to_hit_chance(c, foe, prof, prof.mode) or rng.randint(1, 100) > penetrate_chance(c, foe, prof, prof.mode):
+		return _say("miss", h, foe, "%s leaps at %s and misses." % [c.name, foe.name], 0, prof.mode)
+	var dmg := maxi(1, _blow(c, foe, Rules.rounded(Rules.roll(prof.dice, rng) * Companion._of(c, Companion.BITE) / 100.0)))
+	_say("hit", h, foe, "%s strikes back at %s for %d." % [c.name, foe.name, dmg], dmg, prof.mode)
+	Magic.apply_damage(foe, dmg, h, _ev, rng)
+	var fangs := c.gift("fangs")
+	if fangs and foe.alive() and rng.randint(1, 100) <= FANGS[fangs]:
+		Magic.inflict(foe, "poisoned", 4, 1 + c.level / 3, h, _ev)
+	var left := c.dao_strike()
+	if left[0] and foe.alive() and rng.randint(1, 100) <= left[1]:
+		Magic.inflict(foe, left[0], 3, 1 + c.level / 5, h, _ev)
+
+
+func _strike(a: Actor, t: Actor, prof: Dictionary, mode: String, how: Dictionary) -> bool:
 	var chance := to_hit_chance(a, t, prof, mode)
 	var helpless := t.helpless()
 	var mirage := t.gift("mirage")
@@ -731,6 +762,11 @@ func _swing(a: Actor, t: Actor, prof: Dictionary, mode: String, how: Dictionary)
 		_say("glance", a, t, "%s's blow glances off %s." % [a.name, t.name], 0, mode)
 		_parried(t, a)
 		return false
+	var helper := Companion.ready(t, "dodge")
+	if helper:
+		if rng.randint(1, 100) <= Companion.leap(helper):
+			_say("miss", a, t, "%s pulls %s out of the way of %s." % [helper.name, t.name, a.name], 0, "pulled")
+			return false
 	var more := _mode(mode, 2)
 	if mode in ["bash", "kick"] and a is Hero:
 		more += maxi(0, a.damage_bonus())                   # strength counts twice
@@ -754,10 +790,16 @@ func _swing(a: Actor, t: Actor, prof: Dictionary, mode: String, how: Dictionary)
 	if weak and rng.randint(1, 100) <= weak:
 		dmg *= 2
 		_say("weak_spot", a, t, "A critical hit: %s knows where %s is weak." % [a.name, t.name])
+	var guarded: bool = Companion.of(t) != null and t.companion.task == "guard" and t.companion.left > 0
+	dmg = Treasure.ward(t, Companion.share(t, dmg, "guard", _ev), _ev)
+	if helper:
+		Companion.hurt(helper, t, Rules.rounded(dmg * Companion.WEAR), _ev)
 	_say("hit", a, t, "%s %s %s for %d." % [a.name, _verb(mode), t.name, dmg], dmg, mode)
 	if prof.skill and is_worthy(a, t) and a.use_skill(prof.skill, rng):
 		_say("skill", a, null, "%s improves in %s." % [a.name, prof.skill.replace("_", " ")], 1, prof.skill)
 	var crit: int = prof.crit + a.killing_blow(helpless, how.backstab) - t.level / 2
+	if guarded:                                             # what stands between them spoils the aim
+		crit = 0
 	if crit > 0 and a.branch("kirijutsu") == "headsman" and t.hp < t.max_hp / 2:
 		crit += 5
 	var claws := a.gift("claws")
@@ -802,6 +844,8 @@ func _companion_struck(a: Actor, t: Actor) -> bool:
 func _blow(a: Actor, t: Actor, dmg: int) -> int:
 	dmg = dmg * (100 + a.dao_mod("damage")) / 100 - t.dao_mod("guard")
 	var more := SHAPE_DAMAGE * int(a.has("beast_shape"))
+	if a is Hero:
+		more += Realms.boon(a, "might")
 	var pack := a.gift("pack")
 	if pack and _companion_struck(a, t):
 		more += PACK_DAMAGE[pack]
@@ -910,6 +954,7 @@ func _area_attack(a: Actor, prof: Dictionary, wanted: Variant) -> void:
 		r = clampi(r, 0, 90)
 		if rng.randint(1, 100) <= r:
 			dmg = (dmg + 1) / 2
+		dmg = Companion.share(t, dmg, "ward", _ev)
 		_say("hit", a, t, "%s takes %d." % [t.name, dmg], dmg, "breath")
 		Magic.apply_damage(t, dmg, a, _ev, rng)
 		if prof.condition and a is Hero and t.alive() and rng.randint(1, 100) <= prof.chance and rng.randint(1, 100) > r:
@@ -1045,6 +1090,7 @@ func _cloud_tick(cloud: Dictionary, ev: Array) -> void:
 			continue
 		if rng.randint(1, 100) <= clampi(r, 0, 90):
 			dmg = (dmg + 1) / 2
+		dmg = Companion.share(t, dmg, "ward", ev)
 		if dmg:
 			ev.append(FightEvent.new("spell_damage", cloud.caster, t, dmg, "%s takes %d from the %s." % [t.name, dmg, s.name], s.key))
 			Magic.apply_damage(t, dmg, cloud.caster, ev, rng)
@@ -1083,7 +1129,7 @@ func _use(a: Actor, order: Order) -> void:
 func _spare_weapons(h: Hero) -> Array:
 	var pool := {}
 	for it: Dictionary in h.inventory:
-		if it.kind == "weapon" and h.can_use(it) and (not it.ammo or h.shots_left(it)) and not (Ranks.on and Treasure.loose(h, it)):
+		if it.kind == "weapon" and h.can_use(it) and (not it.ammo or h.shots_left(it)) and not (Ranks.on and (Treasure.loose(h, it) or Treasure.beyond(h, it))):
 			pool[it.key] = it
 	for k: String in h.ammo:
 		var it := Rules.item(k)
@@ -1204,9 +1250,9 @@ func was_tamed(foe: Actor) -> bool:
 func _lead_home() -> void:
 	for t: Array in tamed if winner != "monsters" else []:
 		var b := Beast.make(Beast.tame_kind(t[1]).key, t[0].name, rng._word(), mini(t[0].level, t[1].level))
-		if home.welcome(b):
+		if home.welcome(b, t[0]):
 			joined.append(b)
-			_say("tamed", t[0], null, "%s, %s." % [b.words(), "walks with the party from now on" if b in home.members else "rests in the beast pouch"])
+			_say("tamed", t[0], null, "%s, %s." % [b.words(), ("is bound to the soul of %s from now on" % b.master) if Ranks.on and b not in home.pouch else "walks with the party from now on" if b in home.members else "rests in the beast pouch"])
 
 
 # ------------------------------------------------------------- flight ----

@@ -2,26 +2,36 @@ class_name Realms
 extends RefCounted
 ## The seven realms a cultivator climbs through. Only in the Godot game.
 ##
-## A hero steps up when its level is high enough AND it takes a pill or rests in a temple: levels alone open nothing. A realm opens the next tier of
-## every skill. From the fourth on the way in matters: only a pill of the hero's own nature (its Dao, its root or its blood) keeps the foundation
-## sound. Any other pill, or a temple, works too, but leaves a flaw: what is the hero's very own grows no further then, that is the skills of its
-## path and of its element, its blood and body, and its treasure. A flaw can be mended, at a price that hurts.
+## A hero steps up when its level is high enough, by a ritual in a temple or in the hall of a sect, and with a medicine. Levels alone open nothing. A
+## realm opens the next tier of every skill.
+##
+## A medicine strengthens the body, a root or a bloodline, and for good. One for the body suits everybody, the others only who has that root or blood.
+## Its grade decides how much. The temple has the simplest one, so nobody is ever held up: with a poor medicine a hero only misses the best effect.
+## A ritual cannot be repeated. Who wants a better medicine has to have the foundation broken, falls back to the level at which that realm began and
+## climbs again, see ``fall``.
+##
+## What a medicine at hand will do is always told. Which one would be best is knowledge that has to be gathered: by the skill of cultivation, or by
+## asking those who hold the ritual.
 ##
 ## What belongs to a hero may be one realm ahead: the first skill of its profession, and with pure blood the magic of its element.
 
 const TABLE := [
-	["Body Tempering", 1, 0], ["Qi Gathering", 3, 50], ["Foundation", 6, 250], ["Golden Core", 12, 1000], ["Nascent Soul", 20, 4000],
-	["Soul Formation", 30, 15000], ["Dao Union", 40, 50000]]      # name, level, gold for a plain pill or a night in a temple
+	["Body Tempering", 1, 0, 0], ["Qi Gathering", 3, 50, 1], ["Foundation", 6, 150, 1], ["Golden Core", 12, 600, 2], ["Nascent Soul", 20, 2500, 3],
+	["Soul Formation", 30, 8000, 4], ["Dao Union", 40, 25000, 6]]      # name, level, gold for the ritual, best grade a hero can take in
 const TOP := 7
-const NATURE := 4                       # from this realm on the pill has to be of the hero's nature
-const OWN_PRICE := {4: 2000, 5: 10000, 6: 40000, 7: 150000}
-const NOT_SOLD := 7                     # the pills of nature of this realm are in no shop
-const SOLD := {1: 6, 2: 12, 3: 30}      # the highest level of the pills in a village, a town, a city
-const MEND := 10                        # times the price of the right pill
+const MEMBER := 0.5                     # of the price, in the hall of a sect the party belongs to
+const BREAK := 3                        # times the price of a ritual, to have the foundation of that realm broken
+const STAYS := ["name", "race", "sex", "hp", "stamina", "conditions", "ammo", "loaded", "gold"]      # what a broken foundation does not touch
+const GRADES := ["Lesser", "Greater", "Superior", "Supreme", "Heavenly", "Immortal"]
+const PRICES := [40, 800, 4000, 15000, 50000, 150000]      # of a medicine for a root or a blood; one for the body costs half
+const SOLD := {1: 1, 2: 2, 3: 4}        # the highest grade in a village, a town, a city; the last two are never sold
 const PILL := "rise_"
+const BODY := "body"
 const MAGIC := {"fire": "fire_magic", "water": "water_magic", "wind": "air_magic", "lightning": "air_magic", "earth": "earth_magic", "metal": "earth_magic",
 	"shadow": "mental_magic", "light": "divine_magic"}
-const BOSS_PILL := 0.35                 # chance that a boss slain for the first time leaves a pill somebody needs next
+const SKILL := "cultivation"            # not in the list of skills yet; until then everybody has 0 of it
+const KNOWS := [0, 10, 15, 25, 40, 55, 75]      # of it to know the best medicine for a realm
+const BOSS_PILL := 0.35                 # chance that a boss slain for the first time leaves a medicine for somebody
 
 static var _pills := {}
 
@@ -34,129 +44,276 @@ static func level(realm: int) -> int:
 	return TABLE[realm - 1][1]
 
 
+static func top_grade(realm: int) -> int:
+	return TABLE[realm - 1][3]
+
+
 ## The realm somebody of this level could be in.
 static func at(level_: int) -> int:
 	return TABLE.filter(func(r: Array) -> bool: return level_ >= r[1]).size()
 
 
-# -------------------------------------------------------------- pills ----
-## "rise_4_fire", or "rise_4" for the plain one.
-static func key(realm: int, element: String = "") -> String:
-	return PILL + str(realm) + ("_" + element if element else "")
+# ---------------------------------------------------------- medicines ----
+## "rise_body_1", "rise_fire_3" for a root, "rise_dragon_3" for a blood
+static func key(of: String, grade: int) -> String:
+	return "%s%s_%d" % [PILL, of, grade]
+
+
+static func grade_of(it: Dictionary) -> int:
+	return int(it.key.get_slice("_", 2)) if is_pill(it) else 0
+
+
+static func of(it: Dictionary) -> String:
+	return it.key.get_slice("_", 1)
+
+
+static func is_pill(it: Dictionary) -> bool:
+	return it.key.begins_with(PILL)
+
+
+static func is_root(what: String) -> bool:
+	return MAGIC.has(what)
 
 
 static func pill(key_: String) -> Dictionary:
 	if not _pills.has(key_):
-		var realm := int(key_.get_slice("_", 1))
-		var of := key_.get_slice("_", 2) if key_.count("_") > 1 else ""
+		var what := key_.get_slice("_", 1)
+		var grade := int(key_.get_slice("_", 2))
 		var it: Dictionary = Rules.entry("items", "heal_potion").duplicate(true)
 		it.key = key_
-		it.name = "%s Pill%s" % [called(realm), " of " + Rules.entry("elements", of).name if of else ""]
-		it.level = level(realm)
-		it.value = OWN_PRICE[realm] if of else TABLE[realm - 1][2]
+		it.name = GRADES[grade - 1] + (" Marrow Pill" if what == BODY else " %s Root Pill" % Rules.entry("elements", what).name if is_root(what) else " %s Blood Pill" % Rules.entry("bloods", what).name)
+		it.level = maxi(1, int(Rules.table("grades")[grade - 1].level))
+		it.value = PRICES[grade - 1] / (2 if what == BODY else 1)
 		it.spell = null
 		it.power = 0
-		it.effect = "realm:%d" % realm
-		it.dao = ""
+		it.effect = "realm"
 		it.weight = 0.1
-		it.description = "opens the realm of %s from level %d on%s" % [called(realm), level(realm), "" if realm < NATURE else ", without a flaw for whoever has %s as Dao, root or blood" % Rules.entry("elements", of).name if of else ", but leaves a flaw: it is of nobody's nature"]
+		it.description = "for a breakthrough: %s, for good" % effect_text(what, grade)
 		it.about = "%s%s, worth %d gold." % [it.description.left(1).to_upper(), it.description.substr(1), it.value]
 		_pills[key_] = it
 	return _pills[key_]
 
 
-static func realm_of(it: Dictionary) -> int:
-	return int(it.effect.get_slice(":", 1)) if it.effect and it.effect.begins_with("realm:") else 0
-
-
-## Every pill there is, for shops and recipes.
 static func pills() -> Array:
 	var out := []
-	for realm in range(2, TOP + 1):
-		out.append(pill(key(realm)))
-		if realm >= NATURE:
-			for e: Dictionary in Rules.table("elements"):
-				out.append(pill(key(realm, e.key)))
+	for grade in range(1, GRADES.size() + 1):
+		for what: String in [BODY] + MAGIC.keys() + Rules.table("bloods").map(func(b: Dictionary) -> String: return b.key):
+			out.append(pill(key(what, grade)))
 	return out
 
 
-# ----------------------------------------------------------- stepping ----
-## The elements of a hero: its Dao, its strong root and those of its blood.
+## What a medicine does, by its grade.
+static func effect_text(what: String, grade: int) -> String:
+	if what == BODY:
+		return "life +%d %%, blows at the hero %s %% weaker" % [2 * grade, String.num(grade / 2.0, 1)]
+	if is_root(what):
+		return "blows and spells +%d %%, resistance to %s magic +%d %%" % [grade, MAGIC[what].trim_suffix("_magic"), 2 * grade]
+	return "life +%d %%, resistance to all magic +%d %%, blows and spells +%s %%" % [grade, grade, String.num(grade / 2.0, 1)]
+
+
+## "the body", "the root of Fire", "the blood of the Dragon"
+static func named(what: String) -> String:
+	return "the body" if what == BODY else "the root of " + Rules.entry("elements", what).name if is_root(what) else "the blood of the " + Rules.entry("bloods", what).name
+
+
+# ------------------------------------------------------------ effects ----
+## Grades a hero has taken in, by what they strengthen.
+static func taken(h: Hero) -> Dictionary:
+	var out := {}
+	for realm: String in h.boons:
+		out[h.boons[realm][0]] = out.get(h.boons[realm][0], 0) + int(h.boons[realm][1])
+	return out
+
+
+## In percent: "hp", "physical", "resist_all", "resist_fire", "might".
+static func boon(h: Hero, what: String) -> int:
+	if h.boons.is_empty() or not Ranks.on:
+		return 0
+	var v := 0.0
+	var all := taken(h)
+	for k: String in all:
+		var n: int = all[k]
+		if k == BODY:
+			v += {"hp": 2.0, "physical": 0.5}.get(what, 0.0) * n
+		elif is_root(k):
+			v += {"might": 1.0, "resist_" + MAGIC[k].trim_suffix("_magic"): 2.0}.get(what, 0.0) * n
+		else:
+			v += {"hp": 1.0, "resist_all": 1.0, "might": 0.5}.get(what, 0.0) * n
+	return int(v)
+
+
+## "Body 3, Fire root 4" for a page
+static func taken_text(h: Hero) -> String:
+	var all := taken(h)
+	return ", ".join(all.keys().map(func(k: String) -> String: return effect_text(k, all[k])))
+
+
+# ------------------------------------------------------------- ritual ----
+## What a medicine may strengthen in a hero: its body, its strong root or Dao, and its blood once it is awake.
 static func nature(h: Hero) -> Array:
-	var out := []
-	for e: String in [h.element, h.roots[0]] + (Rules.entry("bloods", h.blood).elements if h.blood else []):
+	var out := [BODY]
+	for e: String in [h.element, h.roots[0]]:
 		if e and e not in out:
 			out.append(e)
+	if h.blood and h.blood_stage:
+		out.append(h.blood)
 	return out
 
 
-## Does this pill, or {} for a night in a temple, open the realm without a flaw?
-static func suits(h: Hero, realm: int, it: Dictionary = {}) -> bool:
-	return realm < NATURE or (it and it.key.count("_") > 1 and it.key.get_slice("_", 2) in nature(h))
+## What a medicine will do for this hero in the end: [what it strengthens, grade]. One made for somebody else does as much as the simplest one, and of
+## one that is too strong a part is lost.
+static func effect(h: Hero, realm: int, it: Dictionary) -> Array:
+	return [of(it), mini(grade_of(it), top_grade(realm))] if it and of(it) in nature(h) else [BODY, 1]
 
 
-## What keeps a hero from the next realm, whatever it takes; "" when it can step up.
+## Does the party know the best medicine for a hero and a realm?
+static func knows(h: Hero, realm: int, party: Party) -> bool:
+	if h.advised >= realm:
+		return true
+	var most: int = party.members.filter(func(m: Hero) -> bool: return m.alive()).map(func(m: Hero) -> int: return m.skill(SKILL)).max()
+	return most >= KNOWS[realm - 1]
+
+
+static func advice_price(realm: int) -> int:
+	return maxi(20, TABLE[realm - 1][2] / 2)
+
+
+static func advise(h: Hero, realm: int, party: Party) -> String:
+	if Purse.total(party) < advice_price(realm):
+		return ""
+	Purse.pay(party, advice_price(realm), h)
+	h.advised = maxi(h.advised, realm)
+	return "%s now knows which medicine is best for %s." % [h.name, called(realm)]
+
+
+## What keeps a hero from the next realm; "" when the ritual can be held.
 static func obstacle(h: Hero) -> String:
 	if h is Beast or h.realm >= TOP:
 		return "there is no realm above"
 	return "needs level %d" % level(h.realm + 1) if h.highest_level < level(h.realm + 1) else ""
 
 
-## The pills in the packs of the party that open the next realm for a hero, those of its nature first.
-static func at_hand(h: Hero, party: Party) -> Array:
+## The medicines in the packs of the party, whomever they suit. The temple has the simplest one itself.
+static func at_hand(party: Party) -> Array:
 	var seen := {}
 	for m: Hero in party.members:
 		for it: Dictionary in m.inventory:
-			if realm_of(it) == h.realm + 1:
+			if is_pill(it):
 				seen[it.key] = it
-	return Records.ordered(seen.values(), func(it: Dictionary) -> Array: return [int(not suits(h, h.realm + 1, it)), it.value])
+	return Records.ordered(seen.values(), func(it: Dictionary) -> Array: return [-grade_of(it), it.name])
 
 
-static func step(h: Hero, it: Dictionary = {}) -> String:
-	h.realm += 1
-	if not suits(h, h.realm, it):
-		h.flaws.append(h.realm)
-		return "%s breaks through to %s, but the foundation has a flaw." % [h.name, called(h.realm)]
-	return "%s breaks through to %s. The foundation is sound." % [h.name, called(h.realm)]
+static func price(realm: int, member: bool = false) -> int:
+	return ceili(TABLE[realm - 1][2] * (MEMBER if member else 1.0))
 
 
-static func take(h: Hero, it: Dictionary, party: Party) -> String:
-	for m: Hero in [h] + party.members.filter(func(o: Hero) -> bool: return o != h):
-		if m.take(it.key):
-			return step(h, it)
-	return ""
+## The lowest realm the hero entered with less than the best grade, 0 if there is none.
+static func missed(h: Hero) -> int:
+	for realm in range(2, h.realm + 1):
+		if h.boons.get(str(realm), ["", 0])[1] < top_grade(realm):
+			return realm
+	return 0
 
 
-# -------------------------------------------------------------- flaws ----
-## The lowest realm with a flaw, 0 when all is sound.
-static func flaw(h: Hero) -> int:
-	return h.flaws.min() if h.flaws else 0
-
-
-static func mend_price(realm: int) -> int:
-	return OWN_PRICE[realm] * MEND
-
-
-## The pill of a hero's nature that is needed to mend a flaw; {} when nobody has one.
-static func mending(h: Hero, party: Party) -> Dictionary:
-	for m: Hero in party.members:
-		for it: Dictionary in m.inventory:
-			if realm_of(it) == flaw(h) and suits(h, flaw(h), it):
-				return it
-	return {}
-
-
-static func mend(h: Hero, party: Party) -> String:
-	var it := mending(h, party)
-	var realm := flaw(h)
-	if it.is_empty() or Purse.total(party) < mend_price(realm):
+## Holds the ritual. ``it``: {} for the simple medicine of the house. Returns the line for the log, "" if it cannot be.
+static func ritual(h: Hero, realm: int, it: Dictionary, party: Party, member: bool = false) -> String:
+	var cost := price(realm, member)
+	if Purse.total(party) < cost or realm != h.realm + 1 or obstacle(h):
 		return ""
-	Purse.pay(party, mend_price(realm), h)
-	for m: Hero in party.members:
-		if m.take(it.key):
-			break
-	h.flaws.erase(realm)
-	return "The flaw of %s in %s is mended." % [h.name, called(realm)]
+	if it:
+		if not ([h] + party.members).any(func(m: Hero) -> bool: return m.take(it.key) > 0):
+			return ""
+	Purse.pay(party, cost, h)
+	var does := effect(h, realm, it)
+	enter(h, realm, does[0], does[1])
+	return "%s breaks through to %s: %s." % [h.name, called(realm), effect_text(does[0], does[1])]
+
+
+static func enter(h: Hero, realm: int, what: String, grade: int) -> void:
+	h.realm = maxi(h.realm, realm)
+	h.boons[str(realm)] = [what, grade]
+	if h.realm >= h.broken:
+		h.broken = 0
+		h.spent = 0
+	h._settle_body()
+
+
+# -------------------------------------------------- breaking the foundation ----
+## Keeps what a hero is at the level at which a realm begins, in case it has to start again from there.
+static func remember(h: Hero) -> void:
+	for realm in range(2, TOP + 1):
+		if h.level == level(realm) and h.highest_level == h.level and not h.before.has(str(realm)) and not h is Beast:
+			var was := {}
+			for k: String in h._kept():
+				if k not in STAYS:
+					was[k] = h.get(k).duplicate(true) if h.get(k) is Dictionary or h.get(k) is Array else h.get(k)
+			was.xp = h.xp_for(h.level)                       # nothing beyond the level is left
+			h.before[str(realm)] = was
+
+
+## The realms whose foundation can be broken.
+static func breakable(h: Hero) -> Array:
+	return range(2, h.realm + 1).filter(func(r: int) -> bool: return h.before.has(str(r)))
+
+
+static func break_price(realm: int, member: bool = false) -> int:
+	return BREAK * price(realm, member)
+
+
+## What a hero would lose and keep: rows for a scroll.
+static func losses(h: Hero, realm: int) -> Array:
+	var was: Dictionary = h.before[str(realm)]
+	var out := [["Level", "%d falls to %d, in the realm of %s" % [h.level, was.level, called(realm - 1)]], ["Experience", "%d of %d are lost" % [h.xp - was.xp, h.xp]]]
+	if was.cls_key != h.cls_key:
+		out.append(["Profession", "%s again" % Rules.entry("classes", was.cls_key).name])
+	out.append(["Life", "%d falls to about %d" % [h.max_hp, was.max_hp]])
+	var skills := h.skills.keys().filter(func(k: String) -> bool: return h.skill(k) > was.skills.get(k, 0) or h.skill_tier(k) > was.tiers.get(k, 0))
+	if skills:
+		out.append(["Skills", "%s, back to what they were" % Words.count(skills.size(), "skill")])
+	var spells: int = h.spells.size() - was.spells.size()
+	if spells > 0:
+		out.append(["Spells", "%s forgotten" % Words.count(spells, "spell")])
+	for r in range(realm, h.realm + 1):
+		if h.boons.has(str(r)):
+			out.append([called(r), "its medicine is lost: %s" % effect_text(h.boons[str(r)][0], h.boons[str(r)][1])])
+	return out
+
+
+## Breaks the foundation of a realm: the hero falls to the level at which that realm began. Things, gold, a treasure, a companion and what is known of
+## creatures stay. Returns the line for the log, "" if it cannot be.
+static func fall(h: Hero, realm: int, party: Party, member: bool = false) -> String:
+	var cost := break_price(realm, member)
+	if realm not in breakable(h) or Purse.total(party) < cost:
+		return ""
+	Purse.pay(party, cost, h)
+	var was: Dictionary = h.before[str(realm)]
+	h.broken = maxi(h.broken, h.realm)
+	h.realm = realm - 1
+	for k: String in was:
+		h.set(k, was[k].duplicate(true) if was[k] is Dictionary or was[k] is Array else was[k])
+	for r in range(realm, TOP + 1):
+		h.boons.erase(str(r))
+		if r > realm:
+			h.before.erase(str(r))
+	h.hp = mini(h.hp, h.max_hp)
+	h._refresh()
+	for slot: String in h.equipment:
+		var it: Variant = h.equipment[slot]
+		if it and (not h.can_use(it) or Treasure.beyond(h, it)):
+			h.unequip(slot)
+	h._settle_body()
+	h.tally()
+	if h.companion and Companion.beyond(h.companion, h):
+		h.companion.task = Companion.tasks(h.companion)[0]
+	return "The foundation of %s breaks. %s is of level %d again, in the realm of %s." % [h.name, h.name, h.level, called(h.realm)]
+
+
+## For heroes whose life nobody played: they took what one can buy on the way.
+static func climb(h: Hero) -> void:
+	while h.realm < at(h.highest_level):
+		var to := h.realm + 1
+		var could := nature(h)
+		enter(h, to, could[to % could.size()], maxi(1, mini(4, top_grade(to)) - int(to > 4)))
 
 
 # ------------------------------------------------------------- skills ----
@@ -166,43 +323,31 @@ static func ahead(h: Hero, skill: String) -> int:
 	return int(mine[0] == skill or (h.blood != "" and h.blood_stage >= 2 and Rules.entry("bloods", h.blood).elements.any(func(e: String) -> bool: return MAGIC[e] == skill)))
 
 
-## Is it one of those that a flaw stops?
-static func own(h: Hero, skill: String) -> bool:
-	return h.on_path(skill) or nature(h).any(func(e: String) -> bool: return MAGIC[e] == skill)
-
-
 ## Why a tier (0 for the first) of a skill is shut by the realm, or "".
 static func shut(h: Hero, skill: String, tier: int) -> String:
 	var needs := tier + 1 - ahead(h, skill)
-	if h.realm < needs:
-		return "needs the realm of %s" % called(needs)
-	if flaw(h) and tier + 1 >= flaw(h) and own(h, skill):
-		return "stopped by the flaw in %s" % called(flaw(h))
-	return ""
+	return "needs the realm of %s" % called(needs) if h.realm < needs else ""
 
 
-## A pill for a party to find: one that somebody needs for the next realm or soon will; {} when there is none.
+## A medicine for a party to find: the best one for the next realm of somebody; {} when nobody is near one.
 static func found(party: Party, level_: int, rng: PyRandom) -> Dictionary:
 	var wants := party.members.filter(func(h: Hero) -> bool: return h.alive() and h.realm < TOP and level(h.realm + 1) <= maxi(level_, h.level) + 3)
 	if wants.is_empty():
 		return {}
 	var h: Hero = rng.choice(wants)
-	var of := nature(h)
-	return pill(key(h.realm + 1, rng.choice(of) if of and h.realm + 1 >= NATURE else ""))
+	var could := nature(h)
+	return pill(key(rng.choice(could.slice(1) if could.size() > 1 else could), top_grade(h.realm + 1)))
 
 
 ## The table for a scroll.
 static func words() -> Array:
 	var tiers: Array = Rules.table("tiers")
-	var opens := ["", "", "", "", "blood and body: the second step", "", "blood and body: the last step"]
-	var out := ["A realm needs a level, and then a pill or a night in a temple. From %s on only a pill of your own nature, your Dao, root or blood, keeps the foundation sound." % called(NATURE)]
+	var more := ["", "", "", "", ", the second step of blood and body", "", "the last step of blood and body"]
+	var out := ["A realm needs a level and then a ritual, in a temple or in the hall of a sect. The ritual takes a medicine that strengthens your body, your root or your blood for good."]
 	for k in range(TOP):
-		var parts := []
-		if k < tiers.size():
-			parts.append("skills up to " + tiers[k].name)
-		if opens[k]:
-			parts.append(opens[k])
-		out.append([TABLE[k][0], "level %d. Opens %s." % [TABLE[k][1], ", ".join(parts)]])
-	out.append("With a flaw the skills of your path and element, your blood and body and your treasure grow no further from that realm on. A temple mends it for ten times the price of the right pill, and the pill.")
+		out.append([TABLE[k][0], "level %d. Opens %s%s." % [TABLE[k][1], "skills up to " + tiers[k].name if k < tiers.size() else "", more[k]]])
+	out.append("The temple has the simplest medicine itself, so nobody is held up. A better one has to be bought, brewed or found.")
+	out.append("Which medicine is best for whom has to be learnt. Priests and the masters of sects tell it for gold.")
+	out.append("A ritual cannot be repeated. For a better medicine the foundation has to be broken: the hero falls back to the level at which that realm began, loses all experience beyond it and climbs again. A treasure or a companion that is too strong by then still wards off blows, but recovers very slowly.")
 	out.append("What belongs to you may be one realm ahead: the first skill of your profession, and with pure blood the magic of its element.")
 	return out

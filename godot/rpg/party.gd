@@ -67,12 +67,20 @@ func remove(h: Hero) -> void:
 # ------------------------------------------------ beasts and changing places ----
 ## How many more spirit beasts can come along, at the side of the party or in the pouch.
 func beast_room() -> int:
+	if Ranks.on:
+		return members.filter(func(m: Hero) -> bool: return m.alive() and m.companion == null).size() + POUCH - pouch.size()
 	return SIZE - members.size() + POUCH - pouch.size()
 
 
 ## A new spirit beast takes a free place, else it rests in the pouch. False when there is no room at all.
-func welcome(b: Beast) -> bool:
-	if add(b):
+## ``by``: who has tamed it. By the rules of the Godot game it is bound to one of the heroes, and only what nobody has room for goes to the pouch.
+func welcome(b: Beast, by: Hero = null) -> bool:
+	if Ranks.on:
+		for h: Hero in [by] + members if by else members:
+			if h.companion == null and (h == by or not Familiar.is_mage(h)):
+				Companion.give(h, b)
+				return true
+	elif add(b):
 		return true
 	if pouch.size() >= POUCH:
 		return false
@@ -102,9 +110,29 @@ func rest(b: Beast) -> bool:
 	return true
 
 
+## A beast from the pouch is bound to a hero; the one it had goes into the pouch, a familiar back to its plane.
+func bind(b: Beast, h: Hero) -> void:
+	var was := h.companion
+	pouch.erase(b)
+	Companion.give(h, b)
+	if was and not was is Familiar:
+		pouch.append(was)
+
+
+func unbind(h: Hero) -> bool:
+	if h.companion == null or h.companion is Familiar or h.companion.rests or pouch.size() >= POUCH:
+		return false
+	pouch.append(h.companion)
+	h.companion = null
+	return true
+
+
 ## The beast goes its own way, for good.
 func set_free(b: Beast) -> void:
 	pouch.erase(b)
+	for h in members:
+		if h.companion == b:
+			h.companion = null
 	remove(b)
 
 

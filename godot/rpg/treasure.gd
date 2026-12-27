@@ -15,6 +15,9 @@ const SHARE := 0.1                      # of the experience of its bearer
 const SATED := 0.9                      # it is sated a little before its bearer reaches the level of the next shape
 const DAYS := [0, 1, 1, 2, 3, 4, 5]     # that raising to the next shape takes, by the shape it has
 const TOP := 7
+const WARDS := 50                       # percent of a blow that a treasure too strong for its fallen hero takes, once a round
+const ENERGY := 25                      # damage it can take in all, for each level of the bond
+const RECOVERS := 10                    # days until it has all its energy again
 
 
 ## "fate_sword_fire_3" -> 3; 0 for what is no treasure or has no shapes.
@@ -54,6 +57,41 @@ static func is_bound(h: Hero, it: Dictionary) -> bool:
 	return h.bound != "" and shape(it) > 0 and stem(it) == h.bound
 
 
+## Too strong for a hero whose foundation was broken. It cannot be used until the hero is back in that realm, but hovers at its side and wards off blows.
+static func beyond(h: Hero, it: Dictionary) -> bool:
+	return h.broken > 0 and is_bound(h, it) and it.kind != "bag" and Realms.at(Rules.table("growth")[shape(it) - 1]) > h.realm
+
+
+## The treasure that hovers at the side of a fallen hero, or {}.
+static func guardian(h: Hero) -> Dictionary:
+	var there := h.inventory.filter(func(it: Dictionary) -> bool: return beyond(h, it)) if h.broken else []
+	return there[0] if there else {}
+
+
+static func energy(h: Hero, it: Dictionary) -> int:
+	return maxi(0, ENERGY * shape(it) - int(h.spent))
+
+
+## What is left of a blow for the hero.
+static func ward(t: Actor, dmg: int, ev: Array) -> int:
+	if not Ranks.on or not t is Hero or t.broken == 0 or t.warded or dmg < 2:
+		return dmg
+	var it := guardian(t)
+	var part := mini(dmg * WARDS / 100, energy(t, it)) if it else 0
+	if part < 1:
+		return dmg
+	t.warded = true
+	t.spent += part
+	ev.append(FightEvent.new("companion", t, t, part, "The %s of %s wards off %d. %d of its energy left." % [it.name, t.name, part, energy(t, it)]))
+	return dmg - part
+
+
+static func recover(h: Hero, minutes: int) -> void:
+	var it := guardian(h) if h.spent > 0 else {}
+	if it:
+		h.spent = maxf(0, h.spent - minutes * ENERGY * shape(it) / (RECOVERS * 1440.0))
+
+
 ## A treasure this hero carries and is not bound to.
 static func loose(h: Hero, it: Dictionary) -> bool:
 	return shape(it) > 0 and not is_bound(h, it)
@@ -62,7 +100,7 @@ static func loose(h: Hero, it: Dictionary) -> bool:
 ## Why a treasure does not bind itself to a hero, or "".
 static func unfit(h: Hero, it: Dictionary) -> String:
 	if is_bound(h, it):
-		return ""
+		return "too strong for the realm of %s" % Realms.called(h.realm) if beyond(h, it) else ""
 	if h is Beast:
 		return "it binds itself to people only"
 	if h.bound:
@@ -103,7 +141,7 @@ static func found(party: Party, rng: PyRandom) -> Dictionary:
 static func hungry(h: Hero) -> Array:
 	var out := h.equipment.values().filter(func(i: Variant) -> bool: return i != null)
 	out += Bags.worn(h) if ONLY_WORN else h.inventory
-	return out.filter(func(i: Dictionary) -> bool: return is_bound(h, i) and shape(i) in range(1, TOP) and not sated(h, i))
+	return out.filter(func(i: Dictionary) -> bool: return is_bound(h, i) and shape(i) in range(1, TOP) and not sated(h, i) and not beyond(h, i))
 
 
 ## Lets the treasures of a hero feed on experience. Returns what is left for the hero.
@@ -120,6 +158,8 @@ static func feed(h: Hero, xp: int) -> int:
 
 ## " Fed 40 %." for a sheet, or "".
 static func fed_text(h: Hero, it: Dictionary) -> String:
+	if beyond(h, it):
+		return " Too strong for %s since the foundation broke. It only wards off blows: %d of %d energy, all of it back after %d days." % [h.name, energy(h, it), ENERGY * shape(it), RECOVERS]
 	if shape(it) not in range(1, TOP):
 		return ""
 	if loose(h, it):
@@ -163,10 +203,10 @@ static func obstacle(party: Party, h: Hero, it: Dictionary) -> String:
 		return "it is fully grown"
 	if loose(h, it):
 		return "it is bound to nobody yet"
+	if beyond(h, it):
+		return "it is too strong for %s now" % h.name
 	if not sated(h, it):
 		return "it is still hungry: %d of %d experience" % [fed(h, it), need(h, it)]
-	if Realms.flaw(h):
-		return "stopped by the flaw of %s in %s" % [h.name, Realms.called(Realms.flaw(h))]
 	if h.level < level(it):
 		return "%s must be level %d" % [h.name, level(it)]
 	var lacks := needs(it).filter(func(n: Array) -> bool: return Crafts.held(party, n[0]) < n[1])

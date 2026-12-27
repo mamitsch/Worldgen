@@ -10,7 +10,7 @@ extends Control
 signal changed                       # somebody put something on, or the order of the party is another one
 signal opened
 signal spent(lines: Array)            # a spell or a potion took a minute, and this came of it
-signal beast(which: Beast)            # its name, and the beast pouch
+signal companion(whose: Hero)        # its page
 signal told(line: String)            # somebody has grown
 
 const PAGES := ["Gear", "Skills", "Spells", "Body", "Growth"]
@@ -136,7 +136,7 @@ func refresh() -> void:
 		name_.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		name_.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		name_.clip_text = true
-		if owes(h):
+		if owes(h) or BondView.owes(h, party):
 			name_.text = "Level!" if h.can_level_up() else "Grow!"
 			name_.add_theme_color_override("font_color", InkTheme.RED)
 		box.add_child(name_)
@@ -153,6 +153,8 @@ func _menu(spot: Vector2, i: int) -> void:
 	var entries := range(PAGES.size()).map(func(k: int) -> Array: return [PAGES[k] + (" (something to choose)" if k == GROWTH and owes(h) else ""), func() -> void:
 		page = k
 		open(i)])
+	if h.companion or Familiar.is_mage(h):
+		entries.append(["Companion" + (" (something to choose)" if BondView.owes(h, party) else ""), companion.emit.bind(h)])
 	entries.append(["Change places ...", _places.bind(spot, i)])
 	scroll.menu(spot, "%s, level %d %s" % [h.name, h.level, h.cls().name], entries)
 
@@ -180,7 +182,7 @@ func close() -> void:
 func owes(h: Hero) -> bool:
 	if h is Beast:
 		return h.alive() and (h.open_arts() or h.meal(party.members) > 0)
-	return h.alive() and (h.can_level_up() or (Realms.obstacle(h) == "" and Realms.at_hand(h, party).any(func(it: Dictionary) -> bool: return Realms.suits(h, h.realm + 1, it))) or (h.spell_picks > 0 and not h.learnable_spells().is_empty()) or (h.element == "" and not h.element_options().is_empty())
+	return h.alive() and (h.can_level_up() or (h.spell_picks > 0 and not h.learnable_spells().is_empty()) or (h.element == "" and not h.element_options().is_empty())
 		or h.body_obstacle(party.members) == "" or h.skills.keys().any(func(k: String) -> bool: return not h.branch_options(k).is_empty())
 		or (h.skill_points > 0 and Rules.table("skills").any(func(s: Dictionary) -> bool: return _can_study(h, s) or h.tier_obstacle(s.key) == "")))
 
@@ -288,7 +290,7 @@ func _show_hero(h: Hero) -> void:
 		_pair(_left, "Load", "%.0f of %.0f" % [h.load_felt(), h.carrying_capacity()], InkTheme.RED if h.encumbrance() else InkTheme.TEXT)
 		_pair(_left, "Pack", "%d of %d slots" % [space.used, space.slots])
 	if not h is Beast:
-		_pair(_left, "Realm", Realms.called(h.realm) + (", flawed" if Realms.flaw(h) else ""))
+		_pair(_left, "Realm", Realms.called(h.realm))
 	_pair(_left, "Place", "%d, %s" % [h.place + 1, Ranks.NAMES[Ranks.of(h.place)]])
 	var order := HBoxContainer.new()
 	order.add_theme_constant_override("separation", 6)
@@ -297,6 +299,11 @@ func _show_hero(h: Hero) -> void:
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		order.add_child(button)
 	_left.add_child(order)
+	if h.companion or Familiar.is_mage(h):
+		var c := h.companion
+		if c:
+			_pair(_left, "Companion", "%s, %s" % [c.name, "resting" if c.rests else Companion.TASKS[c.task][0].to_lower()], InkTheme.RED if BondView.owes(h, party) else InkTheme.TEXT)
+		_left.add_child(_button(c.people_name() if c else "Call a familiar", companion.emit.bind(h)))
 
 
 ## Who may stand elsewhere: outside a fight it costs nothing.
@@ -373,9 +380,8 @@ func _show_gear(h: Hero) -> void:
 						else:
 							_tell(why, ""))
 					continue
-				if Realms.realm_of(it):
-					var next := h.realm + 1 == Realms.realm_of(it)
-					_choice(it.name + _times(t[1]), it.about, "take ..." if next and Realms.obstacle(h) == "" else "pass on ...", _breakthrough.bind(h, it) if next and Realms.obstacle(h) == "" else _pass_on.bind(h, it))
+				if Realms.is_pill(it):
+					_choice(it.name + _times(t[1]), it.about, "pass on ...", _pass_on.bind(h, it))
 					continue
 				if Treasure.loose(h, it):
 					_choice(it.name, it.about + Treasure.fed_text(h, it), "bind ...", _bond.bind(h, it))
@@ -397,22 +403,6 @@ func _choice(called: String, about: String, does: String, on_press: Callable) ->
 
 func _put_on(h: Hero, it: Dictionary) -> void:
 	_tell(h.equip(it), "%s: %s." % [h.name, it.name])
-
-
-## What a pill would do to this hero, before it is swallowed.
-func _breakthrough(h: Hero, it: Dictionary) -> void:
-	var to := h.realm + 1
-	var fits := Realms.suits(h, to, it)
-	var of := Realms.nature(h).map(func(e: String) -> String: return Rules.entry("elements", e).name)
-	var parts := [it.about, ["Next realm", Realms.called(to)]]
-	if to >= Realms.NATURE:
-		parts.append(["Your nature", ", ".join(of) if of else "none yet: choose a Dao first"])
-	parts.append(["Foundation", "It stays sound." if fits else "It gets a FLAW. From this realm on the skills of your path and element, your blood and body and your treasure grow no further. To mend that costs %d gold and the right pill." % Realms.mend_price(to)])
-	scroll.tell("%s: a breakthrough" % h.name, parts, 540, [["Take it" if fits else "Take it all the same", func() -> void:
-		var line := Realms.take(h, it, party)
-		told.emit(line)
-		changed.emit()
-		_again(line)]])
 
 
 ## A treasure that belongs to nobody yet: what it would mean to bind it, and to whom it could go instead.
@@ -614,15 +604,13 @@ func _show_growth(h: Hero) -> void:
 	if owes(h) and not h.can_level_up():
 		_choice("Decide for me", "%s spends points and picks spells as an experienced player would." % h.name, "do it", _decide.bind(h))
 	_head("Realm: %s, %d of %d" % [Realms.called(h.realm), h.realm, Realms.TOP])
-	if Realms.flaw(h):
-		_rows.add_child(InkTheme.label("The foundation has a flaw in %s. Only a temple can mend it, for %d gold and the right pill." % [Realms.called(Realms.flaw(h)), Realms.mend_price(Realms.flaw(h))], 15, InkTheme.RED, true))
+	if h.boons:
+		_rows.add_child(InkTheme.label("Medicine has given: %s." % Realms.taken_text(h), 15, InkTheme.DIM, true))
 	if h.realm < Realms.TOP:
 		var why := Realms.obstacle(h)
-		var pills := Realms.at_hand(h, party)
-		for it: Dictionary in pills if why == "" else []:
-			_choice("Break through to " + Realms.called(h.realm + 1), "With the %s. " % it.name + ("The foundation stays sound." if Realms.suits(h, h.realm + 1, it) else "It is not of your nature and leaves a flaw."), "take ...", _breakthrough.bind(h, it))
-		if why or pills.is_empty():
-			_rows.add_child(InkTheme.line("Next: " + Realms.called(h.realm + 1), "Takes a pill or a night in a temple." if h.realm + 1 < Realms.NATURE else "Takes a pill of your own nature%s. Another one or a temple leaves a flaw." % (" (%s)" % ", ".join(Realms.nature(h).map(func(e: String) -> String: return Rules.entry("elements", e).name)) if Realms.nature(h) else ""), why if why else "no pill at hand"))
+		var known := Realms.knows(h, h.realm + 1, party)
+		_rows.add_child(InkTheme.line("Next: " + Realms.called(h.realm + 1), "A ritual in a temple or the hall of a sect, with a medicine." + (" Best: grade %d, %s, for %s." % [
+			Realms.top_grade(h.realm + 1), Realms.GRADES[Realms.top_grade(h.realm + 1) - 1], " or ".join(Realms.nature(h).map(Realms.named))] if known else ""), why if why else "ready"))
 	_choice("The seven realms", "What each of them needs and opens.", "read", func() -> void: scroll.tell("The seven realms", Realms.words(), 600))
 	if h.spell_picks > 0 and h.learnable_spells():
 		_head("New spells: %d to learn" % h.spell_picks)
@@ -661,7 +649,6 @@ func _show_growth(h: Hero) -> void:
 ## The arts of a spirit beast and what its core asks for.
 func _show_beast(b: Beast) -> void:
 	_rows.add_child(InkTheme.label("%s, %s. It grows by itself; you choose its arts and feed its core." % [b.people_name(), b.nature().text], 15, InkTheme.DIM, true))
-	_choice("Name and beast pouch", "Let it rest, give it another name, or set it free.", "open", func() -> void: beast.emit(b))
 	_head("Arts: %d point%s to spend" % [b.art_points(), "" if b.art_points() == 1 else "s"])
 	for a: Dictionary in b.art_choices():
 		var deep: int = b.arts.get(a.key, 0)

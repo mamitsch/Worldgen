@@ -108,6 +108,7 @@ static func cast(caster: Actor, spell: Dictionary, power: int, targets: Array, r
 	var evil := hostile(spell)
 	if not free:
 		caster.pay(spell, power)
+		Companion.refund(caster, spell.realm, spell.cost * power, ev)
 		caster.spend_stamina(Rules.rule("cast_stamina"))
 		var fail := maxi(fizzle_chance(caster, spell, power) if fight else 0, 12 * caster.strength("antimagic"))
 		if rng.randint(1, 100) <= fail:
@@ -127,6 +128,8 @@ static func cast(caster: Actor, spell: Dictionary, power: int, targets: Array, r
 	var mods := caster.spell_mods(spell)
 	var worn: float = 1 + caster.worn_mod("spell_power") / 100.0 if not free else 1.0
 	var divine: bool = not free and caster.legend(spell.family) > 1
+	if not free and spell.kind in ["damage", "drain", "heal"]:
+		worn *= Companion.focus(caster, ev)
 	match spell.kind:
 		"damage", "drain":
 			_harm(caster, spell, power, targets, splash, mods, (worn * BOOK_POWER if divine else 1.0) * (Ranks.PALM if fight and fight.ranks and caster is Hero and not free and Ranks.TOUCH.has(spell.key) else 1.0), rng, ev)
@@ -240,6 +243,7 @@ static func _harm(caster: Actor, spell: Dictionary, power: int, targets: Array, 
 			dmg = dmg * (100 - r) / 100
 		elif rng.randint(1, 100) <= resist_chance(t, caster, spell, power) * pierce:
 			dmg = (dmg + 1) / 2
+		dmg = Companion.share(t, dmg, "ward", ev)
 		_note(ev, "spell_damage", caster, t, "%s takes %d %s damage." % [t.name, dmg, spell.realm], dmg, spell.key)
 		apply_damage(t, dmg, caster, ev, rng)
 		if spell.kind == "drain":

@@ -62,8 +62,8 @@ static func kind_of(it: Dictionary) -> String:
 
 ## Staples are always there and are refilled every day.
 static func is_staple(it: Dictionary) -> bool:
-	if Realms.realm_of(it) and it.key.count("_") > 1:
-		return false
+	if Realms.is_pill(it):
+		return it.key == Realms.key(Realms.BODY, 1)
 	return it.kind in ["potion", "ammo", "bag", "light"] or it.stackable or it.level <= BASICS_LEVEL
 
 
@@ -82,12 +82,12 @@ func carries(it: Dictionary) -> bool:
 func _shelf(week: int) -> Dictionary:
 	var rng := Lattice.rng(["shop", seed_value, id, week])
 	var out := {}
-	for it: Dictionary in Realms.pills() if Ranks.on and kind == "alchemist" else []:      # plain ones are common, those of a nature are not
-		if it.level <= Realms.SOLD[tier] and Realms.realm_of(it) < Realms.NOT_SOLD:
-			var own: bool = it.key.count("_") > 1
-			if not own:
+	for it: Dictionary in Realms.pills() if Ranks.on and kind == "alchemist" else []:      # for the body often, for a root or a blood only now and then
+		var grade := Realms.grade_of(it)
+		if grade <= Realms.SOLD[tier]:
+			if is_staple(it):
 				out[it.key] = 3
-			elif Lattice.rng(["pills", seed_value, id, week, it.key]).random() < PRESENCE[tier] / (Realms.realm_of(it) - 2):
+			elif Lattice.rng(["pills", seed_value, id, week, it.key]).random() < PRESENCE[tier] * (0.8 if Realms.of(it) == Realms.BODY else 0.4) / grade:
 				out[it.key] = 1
 	for it: Dictionary in Rules.items():
 		if not carries(it):

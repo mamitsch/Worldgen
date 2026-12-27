@@ -510,6 +510,8 @@ func _show_heroes() -> void:
 			words.add_child(l)
 		words.add_child(InkTheme.bar(h.hp / float(h.max_hp), InkTheme.RED, 7))
 		words.add_child(InkTheme.bar(h.stamina / float(maxi(1, h.max_stamina)), Color8(110, 140, 96), 5))
+		if Companion.of(h):                                     # what stands at its side
+			words.add_child(InkTheme.bar(h.companion.hp / float(h.companion.max_hp), InkTheme.GOLD, 4))
 		cell.add_child(line)
 		_strip.add_child(cell)
 

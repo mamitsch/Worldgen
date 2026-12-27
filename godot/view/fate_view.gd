@@ -149,7 +149,7 @@ func _tell_gift() -> void:
 	if g.kind == "beast":
 		var b := Rules.entry("beasts", g.key)
 		parts += [["Its blood", Words.upper(Rules.entry("bloods", g.key).texts[0]) + "."],
-			["Its spells", ", ".join(b.spells.map(func(s: Array) -> String: return "%s from level %d" % [Rules.entry("spells", s[0]).name, s[1]])) + "."] if b.spells else ["Its way", "It fights with tooth and claw."]]
+			["Best at", Companion.TASKS[Companion.BEST[g.key]][0] + "."]]
 	elif g.kind == "weapon":
 		var it := Rules.item(g.key)
 		parts.append(["Who uses it", Guide._names("classes", func(c: Dictionary) -> bool: return it.skill in c.learns) + "."])
