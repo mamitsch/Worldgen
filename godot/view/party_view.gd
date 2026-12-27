@@ -387,6 +387,7 @@ func _show_skills(h: Hero) -> void:
 		return
 	if h.skill_points:
 		_rows.add_child(InkTheme.label("%d skill points to spend." % h.skill_points, 16))
+	_choice("Creatures", "What %s has learnt about them by inspecting and defeating." % h.name, "read", _creatures.bind(h))
 	var groups := {}
 	for s: Dictionary in Rules.table("skills"):
 		if h.skill(s.key) or h.may_learn(s.key):
@@ -405,6 +406,17 @@ func _show_skills(h: Hero) -> void:
 				InkTheme.head(line).add_child(part)
 				InkTheme.head(line).move_child(part, 1)
 			_rows.add_child(line)
+
+
+## The families and kinds a hero knows.
+func _creatures(h: Hero) -> void:
+	var parts := ["Inspect %d, %s. At this tier a family or a kind can be known up to %d." % [h.skill(Knowing.SKILL), Rules.table("tiers")[h.skill_tier(Knowing.SKILL)].name, Knowing.ceiling(h)]]
+	for row: Array in Knowing.book(h):
+		var why: String = {"blood": "The blood knows them. ", "dao": "The Dao is close to them. "}.get(row[2], "")
+		parts.append(["%s, %d" % [Words.upper(row[0]), row[1]], why + (", ".join(row[3].map(func(k: Array) -> String: return "%s %d" % k)) + "." if row[3] else "No kind of them in particular.")])
+	if parts.size() == 1:
+		parts.append("Nothing yet. Inspect creatures from near by, study them in a fight, and defeat them.")
+	scroll.tell("%s and the creatures" % h.name, parts)
 
 
 func _show_spells(h: Hero) -> void:
@@ -593,6 +605,7 @@ func _decide(h: Hero) -> void:
 	for key: String in h._pick_spells(h.learnable_spells(), mini(h.spell_picks, h.learnable_spells().size()), rng) if h.spell_picks else []:
 		h.learn_spell(key)
 	h.auto_train(rng)
+	h.open_tier(Knowing.SKILL)
 	changed.emit()
 	_again("%s has decided." % h.name)
 

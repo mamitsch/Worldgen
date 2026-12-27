@@ -11,7 +11,7 @@ const HELP := [["Walking", [["Arrows, W A S D", "walk, two keys at once go diago
 	["World", [["M", "map of the world"], ["Z", "danger zones on the map"], ["N", "a new world"], ["H", "this page, and the size of the text"], ["Page up, Page down", "scroll a long page"], ["Escape", "close what is open"]]],
 	["In a shop or an inn", [["Tab", "next door"], ["left, right", "next hero"], ["S", "buy or sell"], ["Hold, right click", "look at a thing closely"]]],
 	["In a fight", [["Enter", "everybody as before"], ["F  P  S  U", "fight, parry, spell, use a thing"], ["R", "run, with Shift: all run"], ["W  H", "switch weapon, hide"], ["B  A  D", "berserk, breath, dispel"],
-		["1 to 9", "pick a target or a power"], ["I", "study a group: all about it, for a turn"], ["Backspace", "take the last order back"]]],
+		["1 to 9", "pick a target or a power"], ["I", "study a group for a turn, to know them better"], ["Backspace", "take the last order back"]]],
 	["By touch or mouse", [["Drag a page", "scroll it; a small arrow shows that there is more"], ["Tap", "walk there, attack what is hostile, look at what is not, gather a herb or food nearby, dig where ore shows, take what lies there, enter a door or gate"], ["Drag", "lead the party"], ["Hold, or right click", "menu; the world waits meanwhile"]]],
 	["In a dungeon", [["Enter", "go down where a stair is"], ["Up, down", "walk ahead or back"], ["Left, right", "turn"], ["M", "plan of the floor; tap a place on it to walk there"], ["F", "search for secret doors and traps"], ["0", "put out or kindle the light"],
 		["L", "what is around"], ["Tap", "the middle goes ahead, the sides turn, the lower edge goes back"]]]]
@@ -392,6 +392,8 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 		party = await _creation.form()
 	if not saved.has("fed"):                                # it sets out, or comes from before anybody had to eat
 		Camp.outfit(party)
+	if saved and not saved.has("knowing"):
+		party.members.map(Knowing.catch_up)
 	if saved.has("light"):
 		party.lit = saved.light[0]
 		party.lamp = saved.light[1]
@@ -653,6 +655,8 @@ func _settle() -> void:
 		s[0].hurt = clampf(s[1], 0, 1)
 		(chase if s[2] else rest).append(s[0])
 	var state := b.state()
+	var learnt := Knowing.beaten(party, b.fallen()) if state != Battle.LOST else []
+	_fight.tell(learnt)
 	if state == Battle.FLED:
 		_life.forget(rest)
 		_life.follow(chase)
@@ -1284,7 +1288,7 @@ func _save() -> void:
 			"start_x": _start.x, "start_y": _start.y, "minutes": minutes, "zoom": land.zoom, "party": party.to_list(),
 			"fed": _fed, "quiet": _quiet, "fights": _fights, "lost": _life.lost, "gathered": land.gathered_places(), "towns": _towns.to_dict(),
 			"edition": world.edition, "depth": land.depth, "dug": land.dug_places(), "mined": _mined.keys(), "piles": _piles.to_list(),
-			"light": [party.lit, party.lamp, party.fuel], "dungeons": _book.to_dict(), "below": _below.id if _below else -1}))
+			"light": [party.lit, party.lamp, party.fuel], "dungeons": _book.to_dict(), "below": _below.id if _below else -1, "knowing": true}))
 
 
 func _load() -> Dictionary:
@@ -1427,11 +1431,11 @@ func _gap(b: Life.Being) -> Vector2i:
 
 ## Near enough to inspect?
 func _close(gap: Vector2i) -> bool:
-	return maxi(absi(gap.x), absi(gap.y)) <= Lore.reach(Lore.eye(party))
+	return maxi(absi(gap.x), absi(gap.y)) <= Lore.reach(party)
 
 
-func _depth(b: Life.Being) -> int:
-	return Lore.depth(Lore.eye(party), b.level, _close(_gap(b)))
+func _facts(b: Life.Being) -> Dictionary:
+	return Lore.facts(party, b.species.key, [b.species.kind], _close(_gap(b)))
 
 
 ## What a tap on a column does: a sign of ``HintView``.
@@ -1782,7 +1786,7 @@ func _menu(at: Vector2) -> void:
 	var entries := []
 	var title := "The party"
 	if b:
-		title = Words.upper(Lore.called(b, _depth(b)))
+		title = Words.upper(Lore.called(b))
 		entries.append(["Inspect" if _close(_gap(b)) else "Look", _tell_being.bind(b)])
 		entries.append(["Attack", func() -> void: _prey = b])
 	elif not here:
@@ -1864,10 +1868,16 @@ func _tell_ground(at: Vector2i, close: bool) -> Array:
 ## Close by the party inspects a creature, from afar it only looks.
 func _tell_being(b: Life.Being) -> void:
 	var gap := _gap(b)
-	var deep := _depth(b)
+	if _close(gap) and b.lessons < Knowing.LESSONS:
+		for h: Hero in party.members:
+			for line: String in Knowing.teach(h, b.species.key, [b.species.kind], Knowing.SEEN, Knowing.share(b.lessons)):
+				_say(line)
+		b.lessons += 1
+		_heroes_changed()
+	var deep := _facts(b)
 	var parts := Lore.tells(b, deep, party, b.mood)
 	parts.push_front(InkTheme.label("%s, %d steps %s" % ["Inspected" if _close(gap) else "Seen from afar", maxi(absi(gap.x), absi(gap.y)), _direction(gap)], 15, InkTheme.DIM))
-	_scroll.tell(Words.upper(Lore.called(b, deep)), parts)
+	_scroll.tell(Words.upper(Lore.called(b)), parts)
 
 
 ## All keys, and how fast the world goes.
@@ -2260,7 +2270,7 @@ func _tracks() -> String:
 		return ""
 	for b in _life.beings:
 		var gap := _gap(b)
-		var name := Lore.called(b, _depth(b))
+		var name := Lore.called(b)
 		if gap.length() <= 30 and (not found.has(name) or gap.length() < found[name][0].length()):
 			found[name] = [gap, b]
 	var near := Records.ordered(found.keys(), func(name: String) -> float: return found[name][0].length()).slice(0, 4)
@@ -2269,7 +2279,7 @@ func _tracks() -> String:
 	var told: Array = near.map(func(name: String) -> String:
 		var gap: Vector2i = found[name][0]
 		var b: Life.Being = found[name][1]
-		return "%s (%s), %d steps %s" % [Words.a(name), "level %d" % b.level if _depth(b) >= 1 else Lore.strength(b.level, party.level()).get_slice(" ", 0), maxi(absi(gap.x), absi(gap.y)), _direction(gap)])
+		return "%s (%s), %d steps %s" % [Words.a(name), Lore.level_words(b.level, _facts(b), party.level()), maxi(absi(gap.x), absi(gap.y)), _direction(gap)])
 	var text := "Nearby: %s." % "; ".join(told)
 	for name: String in near:
 		if found[name][1].species.about:

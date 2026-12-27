@@ -173,17 +173,17 @@ func _do(call: Callable) -> void:
 	for a: Actor in battle.enc.heroes.actors() + battle.enc.monsters.actors():
 		_before[a] = a.hp
 	var round_ := battle.enc.round_no
-	var studied := battle.enc.studied.size()
+	var studied: Dictionary = battle.enc.studied.duplicate()
 	var lines: Array = call.call()
 	if battle.enc.round_no > round_:
 		_tale.push_color(BLOOD)
 		_tale.add_text("Round %d\n" % battle.enc.round_no)
 		_tale.pop()
 	_after(lines)
-	if battle.enc.studied.size() > studied and battle.state() == Battle.ONGOING:
-		var i: int = battle.enc.studied.keys()[-1]
-		if battle.group(i):
-			_tell(i)
+	if battle.state() == Battle.ONGOING:
+		for i: int in battle.enc.studied:
+			if battle.enc.studied[i] != studied.get(i, 0) and battle.group(i):
+				_tell(i)
 
 
 func _tell(i: int) -> void:
@@ -200,7 +200,7 @@ func _menu(at: Vector2, i: int) -> void:
 		var h := battle.party.members[battle.current()]
 		if _reaches(i):
 			entries.append(["%s fights them" % h.name, _aim.bind("fight", i)])
-		if battle.depth(i) < Lore.ALL:
+		if battle.enc.studied.get(i, 0) < Knowing.LESSONS:
 			entries.append(["%s studies them (a turn)" % h.name, _aim.bind("inspect", i)])
 	entries.append(["What we know", _tell.bind(i)])
 	scroll.menu(at, g.name, entries)
@@ -443,12 +443,12 @@ func _show_groups() -> void:
 	for k in range(there.size()):
 		var g: Dictionary = there[k]
 		var weak := ""
-		var deep := battle.depth(g.index)
+		var known := battle.facts(g.index)
 		for a: Dictionary in Rules.table("aspects"):
-			if a.key == g.aspect and deep >= 3:
+			if a.key == g.aspect and known.has("magic"):
 				for r: String in a.resist:
 					weak = ", weak to " + r if a.resist[r] < 0 else weak
-		var l := InkTheme.label("%d  %s, level %d%s" % [k + 1, g.name, g.level, weak + (", studied" if deep >= Lore.ALL else "")], 14 if Pages.slim or Pages.low else 17)
+		var l := InkTheme.label("%d  %s, %s%s" % [k + 1, g.name, Lore.level_words(g.level, known, battle.party.level()), weak], 14 if Pages.slim or Pages.low else 17)
 		l.add_theme_color_override("font_outline_color", Color.WHITE)
 		l.add_theme_constant_override("outline_size", 8)
 		_packs.add_child(l)

@@ -41,6 +41,9 @@ static func table(name: String) -> Variant:
 		_maps["="].merge(whole(Tables.of("fight")))
 		_maps["="].merge(whole(Tables.of("fate")))
 		_maps["="].merge(whole(Tables.of("town")))
+		_maps["="].skills.append(Knowing.skill_entry())      # the one skill the Python game does not have
+		for c: Dictionary in _maps["="].classes:
+			c.learns.append(Knowing.SKILL)
 	return _maps["="][name]
 
 

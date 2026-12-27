@@ -568,7 +568,7 @@ func _knowing() -> void:
 		return b
 	game.land.zoom = 28
 	var elk: Life.Being = made.call("elk", 8, Vector2i(6, 0))
-	check("a stranger at first sight", game._depth(elk) == 0 and Lore.called(elk, 0) == "elk")
+	check("a stranger at first sight", game._facts(elk).is_empty() and Lore.called(elk) == "flame elk")
 	var move := InputEventMouseMotion.new()
 	move.position = root.get_final_transform() * Vector2(640 + 28 * 6, 400)
 	Input.parse_input_event(move)
@@ -582,12 +582,23 @@ func _knowing() -> void:
 	var heroes: Array = game.party.members.map(func(h: Hero) -> int: return h.level)
 	for h: Hero in game.party.members:
 		h.level = 18
-	check("the experienced inspect it from here", game._close(Vector2i(6, 0)) and game._depth(elk) == 5)
-	game._tell_being(elk)
-	await picture("inspect")
+		h.highest_level = 18
+		h.skills.inspect = 40
+	check("the experienced inspect it from here", game._close(Vector2i(6, 0)) and not game._facts(elk).has("special"))
+	for k in range(4):
+		game._tell_being(elk)
+		await picture("inspect%d" % k)
+		await press(KEY_ESCAPE)
+	var after: Array = Knowing.of_party(game.party, "elk")
+	check("they know it better now: %s" % [after], after[0] > 1 and after[1] > 3 and elk.lessons == Knowing.LESSONS)
+	game._heroes.page = 1
+	game._heroes._creatures(after[2])
+	await picture("creatures")
 	await press(KEY_ESCAPE)
 	for k in range(heroes.size()):
 		game.party.members[k].level = heroes[k]
+		game.party.members[k].highest_level = heroes[k]
+		game.party.members[k].skills.inspect = 0
 	game._life.remove([elk])
 	var wolf: Life.Being = made.call("orc", 1, Vector2i(-4, 0))
 	move.position = root.get_final_transform() * Vector2(640 - 28 * 4, 400)
@@ -603,7 +614,7 @@ func _knowing() -> void:
 	check("a tap goes there and attacks", game._fight.battle != null)
 	var view: FightView = game._fight
 	if view.battle:
-		check("they know something of it", view.battle.depth(0) == 2)
+		check("they know nothing special of it", not view.battle.facts(0).has("special"))
 		var orc: Monster = view.battle.enc.monsters.groups[0][0]
 		orc.hp = 90                                            # so that it lasts a round
 		orc.max_hp = 90
@@ -613,7 +624,7 @@ func _knowing() -> void:
 		await press(KEY_ENTER)
 		orc.hp = mini(orc.hp, 1)
 		if view.battle.state() == Battle.ONGOING:
-			check("then all is known", view.battle.depth(0) == Lore.ALL and game._scroll.visible)
+			check("then somebody knows more", Knowing.of_party(game.party, "orc")[1] > 3 and game._scroll.visible)
 			await picture("studied")
 			await press(KEY_ESCAPE)
 		else:

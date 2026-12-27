@@ -21,7 +21,7 @@ func digest(h: Hero) -> Dictionary:
 		if h.equipment[k]:
 			worn[k] = h.equipment[k].key
 	var obstacles := {}
-	for k: Dictionary in Rules.table("skills"):
+	for k: Dictionary in Rules.table("skills").filter(func(s: Dictionary) -> bool: return s.key != Knowing.SKILL):
 		obstacles[k.key] = h.tier_obstacle(k.key)
 	var mods := {}
 	for k: String in known:
