@@ -422,8 +422,6 @@ func join_party() -> void:
 func _join_fated(called: String) -> void:
 	var why := _fate.obstacle()
 	var g := _fate.fate().gift
-	if why == "" and g and g.kind == "beast" and party.members.size() + 2 > Party.SIZE:
-		why = "A spirit beast takes a place of its own. Send somebody away first."
 	if why:
 		_message.text = why
 		return
@@ -435,7 +433,7 @@ func _join_fated(called: String) -> void:
 		_with_beast[made[1]] = made[0]
 	_fate.used()
 	_new_hero()
-	_message.text = "%s joins the party%s. %s" % [called, ", and %s with them" % made[1].name if made[1] else "", _advice()]
+	_message.text = "%s joins the party%s. %s" % [called, ", and %s with them" % made[0].companion.name if made[0].companion else "", _advice()]
 
 
 ## Completes the party with ready-made companions.

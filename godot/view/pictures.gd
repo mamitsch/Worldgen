@@ -4,6 +4,8 @@ extends RefCounted
 
 const ATLAS := preload("res://art/ink.png")
 const GRAIN := preload("res://art/grain.png")
+const FAMILIARS := {"salamander": ["fire_elemental", Color.WHITE], "undine": ["frost_elemental", Color.WHITE], "sylph": ["pixie", Color.WHITE], "earth_sprite": ["golem", Color.WHITE],
+	"dream_cat": ["lynx", Color8(190, 160, 220)], "star_spark": ["will_o_wisp", Color8(255, 240, 200)]}      # borrowed from creatures
 const PAPER := preload("res://art/paper.jpg")
 
 
@@ -27,6 +29,10 @@ static func brush() -> ShaderMaterial:
 static func hero(look: String) -> AtlasTexture:
 	var who := look.split("/")
 	var t := AtlasTexture.new()
+	if who[0].begins_with("familiar:"):
+		t.atlas = BeastView.ATLAS
+		t.region = BeastView.place(FAMILIARS[who[0].get_slice(":", 1)][0])
+		return t
 	if who[0].begins_with("beast:"):
 		t.atlas = BeastView.ATLAS
 		t.region = BeastView.place(Rules.entry("beasts", who[0].get_slice(":", 1)).looks[int(who[1])][0])
@@ -44,4 +50,6 @@ static func hero(look: String) -> AtlasTexture:
 
 ## The colour that lies over such a picture: of a beast steeped in an element.
 static func tint(look: String) -> Color:
+	if look.begins_with("familiar:"):
+		return FAMILIARS[look.get_slice(":", 1)][1]
 	return BeastView.tint(Rules.entry("beasts", look.get_slice("/", 0).get_slice(":", 1)).looks[int(look.get_slice("/", 1))][1]) if look.begins_with("beast:") else Color.WHITE

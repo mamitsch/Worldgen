@@ -5,7 +5,7 @@ extends Node
 ## click the right button, for a menu.
 
 const PACES := {"Slow": [0.32, 0.35], "Calm": [0.21, 0.5], "Brisk": [0.115, 1.0]}      # seconds between steps, and how much creatures move about for themselves
-const HELP := [["Walking", [["Arrows, W A S D", "walk, two keys at once go diagonally"], ["L", "look around"], ["F", "attack a creature next to you"], ["G", "gather herbs, food or wood"], ["T", "inn, mission hall, shops and temple"], ["J", "workbench: forge, brew, enchant, take apart"], ["Q", "the quests of the party"], ["K", "spirit beasts, at your side and in the beast pouch"], ["O", "what others think of the party"], ["F5", "save the journey, at an array stone"], ["E", "search the ground"], ["B", "dig for ore, or into rock"], ["P", "pick up what lies near"], ["R", "camp for the night"], ["0", "put the light out or kindle it"], ["Enter", "stairs, caves and array stones"], ["M, then T", "travel to a place on the map"],
+const HELP := [["Walking", [["Arrows, W A S D", "walk, two keys at once go diagonally"], ["L", "look around"], ["F", "attack a creature next to you"], ["G", "gather herbs, food or wood"], ["T", "inn, mission hall, shops and temple"], ["J", "workbench: forge, brew, enchant, take apart"], ["Q", "the quests of the party"], ["K", "spirit beasts and familiars, and what they do for their heroes"], ["O", "what others think of the party"], ["F5", "save the journey, at an array stone"], ["E", "search the ground"], ["B", "dig for ore, or into rock"], ["P", "pick up what lies near"], ["R", "camp for the night"], ["0", "put the light out or kindle it"], ["Enter", "stairs, caves and array stones"], ["M, then T", "travel to a place on the map"],
 	["X", "menu for where you stand"], ["+  -", "closer, farther"]]],
 	["Heroes", [["C or 1 to 6", "sheet of a hero; hold or right click one to change places"], ["V", "take a new level, spend points"], ["left, right", "on a sheet: next hero"], ["Tab", "on a sheet: next page"], ["I", "making a hero: about a choice"], ["Enter", "put on, take off, use, choose"]]],
 	["World", [["M", "map of the world"], ["Z", "danger zones on the map"], ["N", "a new world"], ["H", "this page, and the size of the text"], ["Page up, Page down", "scroll a long page"], ["Escape", "close what is open"]]],
@@ -90,6 +90,8 @@ var _pages := Pages.new()
 var _side := 33
 var _end := BoxContainer.new()      # what is left to do once the party has fallen
 var _heroes := PartyView.new()
+var _bonds: BondView
+var _companions_at := 8 * 60           # minute up to which the companions have rested
 var _fight := FightView.new()
 var _fights := 0                     # so far: no two are the same
 var _grace := 0
@@ -206,7 +208,7 @@ func _build_hud(hud: CanvasLayer) -> void:
 		elif b[0] == "Quests":
 			_quest_button = button
 	_more = InkTheme.button("More", func() -> void:
-		_scroll.menu(null, "More", [["Quests", _show_quests], ["Workbench", _open_bench], ["Reputation", _show_reputation], ["Spirit beasts", _show_beasts], ["Danger zones on the map", _toggle_danger], ["A new world", _ask], ["Size of the text", _choose_size], ["Help", _help]]))
+		_scroll.menu(null, "More", [["Quests", _show_quests], ["Workbench", _open_bench], ["Reputation", _show_reputation], ["Companions", _show_beasts], ["Danger zones on the map", _toggle_danger], ["A new world", _ask], ["Size of the text", _choose_size], ["Help", _help]]))
 	_buttons.add_child(_more)
 	_descend = InkTheme.button("Go down", func() -> void:
 		if _stair_site:
@@ -262,7 +264,12 @@ func _build_hud(hud: CanvasLayer) -> void:
 		_on_time())
 	_service.sheet.connect(_open_sheet)
 	_service.left_over.connect(_lay_down)
-	_heroes.beast.connect(_show_beast)
+	_heroes.companion.connect(_show_beasts)
+	_bonds = BondView.new(_scroll)
+	_bonds.told.connect(_say)
+	_bonds.changed.connect(func() -> void:
+		_heroes.refresh()
+		_heroes_changed())
 	hud.add_child(_service)
 	_craft.scroll = _scroll
 	_craft.opened.connect(func() -> void:
@@ -485,6 +492,7 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 	land.figure = Pictures.hero(party.leader().look())
 	var at := Vector2i(int(saved.get("x", -1)), int(saved.get("y", -1)))
 	minutes = int(saved.get("minutes", 8 * 60))
+	_companions_at = minutes
 	_log.clear()
 	_region = ""
 	_house = null
@@ -817,9 +825,8 @@ func _settle() -> void:
 			_quests.beaten(_hunted)
 		_hunted = null
 	_fight.tell(_read_news())
-	for beast: Beast in b.enc.joined:
-		if beast in party.members and beast.place >= Ranks.WIDE and not beast.nature().gentle:
-			_fight.tell(["%s stands at the back and reaches nobody from there. Hold or right-click a hero to change places." % beast.name])
+	if b.enc.joined:
+		_fight.tell(["Press K to choose what a companion does for its hero."])
 	_pass(b.enc.round_no)
 	if _siege and state != Battle.LOST:
 		_keeps.after_wave(_siege, party, state == Battle.WON)
@@ -1184,6 +1191,9 @@ func _hour(what: String) -> void:
 # ---------------------------------------------------------- quests ----
 ## The clock has moved: what cannot wait any longer is lost.
 func _on_time() -> void:
+	for line: String in Companion.pass_time(party, minutes - _companions_at) if minutes > _companions_at else []:
+		_say(line)
+	_companions_at = minutes
 	_quests.minutes = minutes
 	_keeps.arrive(_tile_at())
 	_keeps.tick()
@@ -1608,62 +1618,16 @@ func _halt() -> void:
 
 
 # --------------------------------------------------- spirit beasts ----
-## The spirit beasts of the party: at its side and in the pouch.
-func _show_beasts() -> void:
+func _show_beasts(h: Hero = null) -> void:
 	if _busy or _fight.battle:
 		return
 	_still()
-	var all := party.members.filter(func(h: Hero) -> bool: return h is Beast) + party.pouch
-	if all.is_empty():
-		_scroll.tell("Spirit beasts", ["No spirit beast follows the party.",
-			"Many wild animals can be tamed in a fight: wolves, big cats, foxes, snakes, birds of prey, apes and tortoises, even dragons. Wear one down to half its life, then speak to it (T). The weaker it is, and the more experienced, personable and lucky the hero, the sooner it listens. Kindred blood helps most.",
-			"A beast takes the place of a hero. The beast pouch holds %d more, who rest and learn nothing." % Party.POUCH])
-		return
-	_scroll.tell("Spirit beasts", ["A beast takes the place of a hero. The pouch holds %d more, who rest and learn nothing." % Party.POUCH] + all.map(func(b: Beast) -> Button:
-		var row := InkTheme.choice(b.words(), "%s, %s." % ["Rests in the pouch" if b in party.pouch else "Walks with the party", "%d of %d hit points" % [b.hp, b.max_hp] if b.alive() else "fallen"], "", _show_beast.bind(b))
-		return row), 560)
-
-
-func _show_beast(b: Beast) -> void:
-	var resting := b in party.pouch
-	var out := party.members.filter(func(h: Hero) -> bool: return h is Beast)
-	var full := party.members.size() >= Party.SIZE
-	var parts := [Words.upper(b.nature().text) + "."]
-	var does := []
-	if _delve:                                               # it is taught and fed on its own page
-		parts.append("The beast pouch stays shut down here.")
-	elif resting:
-		if not full:
-			does.append(["Let it out", _change_beast.bind(func() -> bool: return party.call_out(b), "%s leaps out of the beast pouch." % b.name)])
-		for o: Beast in out:
-			does.append(["Let it out instead of %s" % o.name, _change_beast.bind(func() -> bool: return party.call_out(b, o), "%s leaps out of the beast pouch, %s goes in to rest." % [b.name, o.name])])
-		if does.is_empty():
-			parts.append("The party is full. A hero can stay at an inn to make room.")
-	elif party.pouch.size() < Party.POUCH and party.members.size() > 1:
-		does.append(["Let it rest in the pouch", _change_beast.bind(func() -> bool: return party.rest(b), "%s rests in the beast pouch." % b.name)])
-	if not resting:
-		does.append(["Its arts and its core", func() -> void:
-			_heroes.page = PartyView.GROWTH
-			_open_sheet(party.members.find(b))])
-	does.append(["Give it another name", func() -> void:
-		var old := b.name
-		b.name = Names.make(Lattice.rng([b.name, minutes, _fights]), 1, 2)
-		_change_beast(func() -> bool: return true, "%s answers to %s from now on." % [old, b.name])
-		_show_beast(b)])
-	if not _delve and party.members.size() > 1:
-		does.append(["Set it free", func() -> void: _scroll.menu(null, "Set %s free? It goes back into the wild and does not return." % b.name, [["Keep it", _show_beast.bind(b)],
-			["Set it free", _change_beast.bind(func() -> bool:
-				party.set_free(b)
-				return true, "%s looks back once, and is gone." % b.name)]])])
-	_scroll.tell(b.words(), parts, 460, does)
-
-
-func _change_beast(does: Callable, words: String) -> void:
-	if does.call():
-		_heroes.at = clampi(_heroes.at, 0, party.members.size() - 1)
-		_say(words)
-		_heroes.refresh()
-		_heroes_changed()
+	_bonds.party = party
+	_bonds.below = _delve != null
+	if h:
+		_bonds.show_one(h)
+	else:
+		_bonds.overview()
 
 
 # -------------------------------------------------------- dungeons ----
@@ -2723,7 +2687,7 @@ func _menu(at: Vector2) -> void:
 	if st:
 		entries.append(["About %s" % st.site.name, func() -> void: _scroll.tell(st.site.name, [_about(st), _story(st.site)])])
 	if here:
-		entries += [["Gather nearby", _gather_near], ["Search the ground", _search], ["Dig for ore", _mine_here], ["Look around", _look], ["Go to the inn and shops", _visit], ["Workbench", _open_bench], ["Quests", _show_quests], ["Reputation", _show_reputation], ["Spirit beasts", _show_beasts], ["Camp for the night", _camp], ["Heroes", func() -> void: _open_sheet(_heroes.at)]]
+		entries += [["Gather nearby", _gather_near], ["Search the ground", _search], ["Dig for ore", _mine_here], ["Look around", _look], ["Go to the inn and shops", _visit], ["Workbench", _open_bench], ["Quests", _show_quests], ["Reputation", _show_reputation], ["Companions", _show_beasts], ["Camp for the night", _camp], ["Heroes", func() -> void: _open_sheet(_heroes.at)]]
 	entries += [["Map", _toggle_map], ["Help", _help]]
 	_scroll.menu(at, title, entries)
 

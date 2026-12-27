@@ -14,6 +14,14 @@ const DIRE := 20                     # percent less with dire animals
 var arts := {}                       # art -> depth 1 to 3
 var core := 0                        # grade of the essence it last fed on
 var master := ""
+const BOND := ["task", "soul", "rests", "healing", "taken"]
+var task := ""                       # what it does for its hero, see ``Companion``, and all that follows
+var soul := 1                        # level of the bond, 1 to 7
+var rests := 0                       # minutes it still lies in the soul after a defeat
+var healing := false                 # it needs medicine before it can return
+var taken := 0                       # experience it has fed on since the last level of the bond
+var mended := 0.0
+var left := 0                        # how often it can still help this round
 
 
 ## ``owner``: the name of its master.
@@ -132,7 +140,7 @@ func art_points() -> int:
 
 
 func art_choices() -> Array:
-	return Rules.table("arts").filter(func(a: Dictionary) -> bool: return nature().spells or not a.casts)
+	return Rules.table("arts").filter(func(a: Dictionary) -> bool: return (nature().spells and not Ranks.on) or not a.casts)
 
 
 ## Why the next depth of an art cannot be learned now, "" when it can.
@@ -334,4 +342,4 @@ func _wake_spells() -> Array:
 
 
 func _kept() -> Array:
-	return KEPT + ["arts", "core", "master"]
+	return KEPT + ["arts", "core", "master"] + (BOND if Ranks.on else [])

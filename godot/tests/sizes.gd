@@ -122,12 +122,12 @@ func _play() -> void:
 		game._show_quests()
 		await shot("quests")
 		game._scroll.close()
-		if game.party.pouch.is_empty():
+		if game.party.members[0].companion == null:
 			game.party.welcome(Beast.make("wolf", "Thorgrim", 5, 3))
 			game.party.welcome(Beast.make("crow", "Thorgrim", 6, 3))
 		game._show_beasts()
 		await shot("beasts")
-		game._show_beast(game.party.pouch[0])
+		game._show_beasts(game.party.members[0])
 		await shot("beast")
 		game._scroll.close()
 		var stone: Waystones.Stone = game._stones.of(home.site)

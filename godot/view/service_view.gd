@@ -432,7 +432,7 @@ func _show_inn() -> void:
 ## Who stays at the inn, and who comes along again.
 func _show_companions() -> void:
 	_head("Companions")
-	_tell("Who stays here keeps all they carry, learns nothing meanwhile, and is found again at any inn. A beast needs the place of a hero.")
+	_tell("Who stays here keeps all they carry, learns nothing meanwhile, and is found again at any inn.")
 	var full := party.members.size() >= Party.SIZE
 	for h: Hero in party.waiting:
 		_choice("Fetch %s" % h.name, "%s, level %d.%s" % [h.cls().name, h.level, " The party is full." if full else ""], "fetch", _companion.bind(party.fetch.bind(h), "%s comes along again." % h.name), not full)
@@ -492,6 +492,8 @@ func _show_hall(key: String) -> void:
 	else:
 		var why := reputation.obstacle(key)
 		_choice("Join the %s" % f.name, "Members: %s, more with every rank, and a weekly wage. %s" % [reputation.benefit(key), why if why else "The party may join."], "join", func() -> void: _faction(reputation.join(key)), why == "")
+	if f.kind == "sect":
+		_rituals(rank > 0)
 	_show_work()
 
 
@@ -647,26 +649,78 @@ func _show_temple() -> void:
 		var r := towns.raising(town, h, party, now.call())
 		_choice("Raise %s" % h.name, "Level %d. " % h.level + ("The party cannot pay the full %d gold, and the priests take pity." % r.full if r.alms else ""), "%d gold" % r.price if r.price else "for nothing",
 			func() -> void: _done(towns.raise_dead(town, h, party, now.call())), r.affordable)
-	_tell("A night of incense and silence also opens the next realm to whoever is ready for it.")
+	_rituals(false)
+
+
+## Breakthroughs, in a temple or in the hall of a sect.
+func _rituals(member: bool) -> void:
+	_head("Rituals")
+	_tell("A ritual opens the next realm to whoever is ready for it, and the medicine taken with it strengthens for good.")
 	for h: Hero in party.members.filter(func(m: Hero) -> bool: return m.alive() and not m is Beast):
-		var to := h.realm + 1
 		if Realms.obstacle(h) == "":
-			var cost: int = Realms.TABLE[to - 1][2]
-			_choice("%s: %s" % [h.name, Realms.called(to)], "A breakthrough in the temple." if to < Realms.NATURE else "A breakthrough in the temple. It leaves a flaw: only a pill of the hero's own nature would not.", "%d gold" % cost, func() -> void:
-				if to < Realms.NATURE:
-					return _rest_in_temple(h, cost)
-				scroll.tell("%s: a flaw" % h.name, ["The priests can open %s, but not in the nature of %s. The foundation gets a flaw: from this realm on the skills of path and element, blood and body and the treasure grow no further. To mend it costs %d gold and the right pill." % [Realms.called(to), h.name, Realms.mend_price(to)]], 500,
-					[["Do it all the same, %d gold" % cost, _rest_in_temple.bind(h, cost)]]), cost <= Purse.total(party))
-		if Realms.flaw(h):
-			var price := Realms.mend_price(Realms.flaw(h))
-			var it := Realms.mending(h, party)
-			_choice("Mend the flaw of " + h.name, "In %s. " % Realms.called(Realms.flaw(h)) + ("With the %s." % it.name if it else "The party lacks a pill of this realm of %s." % (" or ".join(Realms.nature(h).map(func(e: String) -> String: return Rules.entry("elements", e).name)) if Realms.nature(h) else "the hero's nature")), "%d gold" % price,
-				func() -> void: _done({"ok": true, "text": Realms.mend(h, party)}), not it.is_empty() and price <= Purse.total(party))
+			_choice("%s: %s" % [h.name, Realms.called(h.realm + 1)], "A breakthrough. First you see what each medicine would do.", "%d gold" % Realms.price(h.realm + 1, member), _ritual.bind(h, h.realm + 1, member))
+		elif h.realm < Realms.TOP:
+			_rows.add_child(InkTheme.line("%s: %s" % [h.name, Realms.called(h.realm + 1)], "Is in the realm of %s." % Realms.called(h.realm), Realms.obstacle(h)))
+	for h: Hero in party.members.filter(func(m: Hero) -> bool: return m.alive() and Realms.breakable(m).size() > 0):
+		_choice("Break the foundation of %s" % h.name, "For whoever wants to climb again with better medicine. First you see what is lost.", "look ...", _foundations.bind(h, member))
 
 
-func _rest_in_temple(h: Hero, cost: int) -> void:
-	Purse.pay(party, cost, h)
-	_done({"ok": true, "text": Realms.step(h)})
+## Which medicine? The best one is only named when the party knows it, see ``Realms.knows``.
+func _ritual(h: Hero, realm: int, member: bool) -> void:
+	var cost := Realms.price(realm, member)
+	var known := Realms.knows(h, realm, party)
+	var had := Purse.total(party)
+	var rich := cost <= had
+	var parts := ["Which medicine does %s take? The ritual costs %d gold; the party has %d. Every medicine opens the realm. They differ in what else they give, for good." % [h.name, cost, had]]
+	var hold := func(it: Dictionary) -> void:
+		scroll.close()
+		_done({"ok": true, "text": Realms.ritual(h, realm, it, party, member)})
+	for it: Dictionary in Realms.at_hand(party) + [{}]:
+		var what: Dictionary = it if it else Realms.pill(Realms.key(Realms.BODY, 1))
+		var does := Realms.effect(h, realm, it)
+		var text := Words.upper(Realms.effect_text(does[0], does[1])) + "."
+		if it.is_empty():
+			text = "The house has this one, for everybody. " + text
+		elif Realms.of(it) != does[0]:
+			text = "It was made for somebody else. " + text
+		elif Realms.grade_of(it) > does[1]:
+			text = "Too strong for this realm, part of it is lost. " + text
+		parts.append(InkTheme.choice(what.name, text, "take", hold.bind(it)) if rich else InkTheme.line(what.name, text, "too little gold"))
+	if known:
+		parts.append("The best for this realm:")
+		for what: String in Realms.nature(h):
+			parts.append([Realms.pill(Realms.key(what, Realms.top_grade(realm))).name, Words.upper(Realms.effect_text(what, Realms.top_grade(realm))) + "."])
+	else:
+		parts.append("There may be a better one.")
+		var fee := Realms.advice_price(realm)
+		if fee <= had:
+			parts.append(InkTheme.choice("Ask for advice", "Those who hold the ritual know which medicine is best for %s." % h.name, "%d gold" % fee, func() -> void:
+				var line := Realms.advise(h, realm, party)
+				_done({"ok": true, "text": line})
+				_ritual(h, realm, member)))
+	parts.append("A ritual cannot be repeated. For a better medicine later, the foundation would have to be broken and the way climbed again.")
+	scroll.tell("%s: %s" % [h.name, Realms.called(realm)], parts, 600)
+
+
+## Which realm shall fall?
+func _foundations(h: Hero, member: bool) -> void:
+	var parts := ["Whoever has the foundation of a realm broken falls back to the level at which it began, and all later realms fall with it. The way up is the same as before, with new rituals and new medicines."]
+	for realm: int in Realms.breakable(h):
+		var had: Array = h.boons.get(str(realm), [Realms.BODY, 1])
+		var more := " Something better was possible." if Realms.knows(h, realm, party) and had[1] < Realms.top_grade(realm) else ""
+		parts.append(InkTheme.choice(Realms.called(realm), "Back to level %d. It gave: %s.%s" % [Realms.level(realm), Realms.effect_text(had[0], had[1]), more], "%d gold ..." % Realms.break_price(realm, member), _losses.bind(h, realm, member)))
+	scroll.tell("The foundation of %s" % h.name, parts, 600)
+
+
+func _losses(h: Hero, realm: int, member: bool) -> void:
+	var cost := Realms.break_price(realm, member)
+	var parts := ["This is lost for good:"] + Realms.losses(h, realm)
+	parts.append("This stays: all things and gold, reputation, what %s knows of creatures, the treasure and the companion. If they are too strong for the lower realm, they only ward off blows until %s is back there, and they recover very slowly." % [h.name, h.name])
+	var had := Purse.total(party)
+	parts.append(InkTheme.choice("Break the foundation of %s" % Realms.called(realm), "You are asked once more.", "%d gold ..." % cost, func() -> void:
+		scroll.tell("Break it?", ["%s falls from level %d to %d. Nothing brings that back." % [h.name, h.level, Realms.level(realm)]], 460, [["Break it", func() -> void:
+			_done({"ok": true, "text": Realms.fall(h, realm, party, member)})]])) if cost <= had else InkTheme.line("Break the foundation of %s" % Realms.called(realm), "The party has %d gold." % had, "%d gold" % cost))
+	scroll.tell("%s: %s" % [h.name, Realms.called(realm)], parts, 600)
 
 
 func _show_masters() -> void:

@@ -42,7 +42,13 @@ var element := ""                    # the Dao
 var path := ""
 var fed := {}                        # experience its treasures have taken in for their next shape, see ``Treasure``
 var realm := 1                       # 1 to 7, see ``Realms``
-var flaws := []                      # realms it entered the wrong way
+var advised := 0                     # the realm a priest or a master has told the best medicine for
+var companion: Beast = null          # spirit beast or familiar, see ``Companion``
+var boons := {}                      # "4" -> ["fire", 2]: what it took to enter a realm, and the grade
+var before := {}                     # "4" -> what it was when it could first enter that realm, see ``Realms.fall``
+var broken := 0                      # the realm it had before its foundation was broken, 0 when it is back there
+var spent := 0.0                     # energy its treasures have lost by warding off blows, see ``Treasure.ward``
+var warded := false                  # this round
 var place := -1                      # 0 to 5 in the order of march, see ``Ranks``
 var bound := ""                      # the treasure its soul is bound to, without the shape: "fate_sword_fire"
 var news := []                       # lines for the log, not kept
@@ -265,7 +271,7 @@ func body_mod(key: String) -> int:
 		v = (b.mods[blood_stage - 1] if blood_stage else b.asleep).get(key, 0)
 	for t: String in techniques:
 		v += Rules.entry("techniques", t).mods[techniques[t] - 1].get(key, 0)
-	return mini(v, 100)
+	return mini(v + Realms.boon(self, key), 100)
 
 
 ## What the next step of the body can be: the blood, or for humans a technique to deepen or to begin. {key, name, text}
@@ -300,8 +306,6 @@ func body_obstacle(party: Array = [], trainer: bool = false) -> String:
 		return "needs level %d" % step[0]
 	if Ranks.on and realm < Realms.at(step[0]):
 		return "needs the realm of " + Realms.called(Realms.at(step[0]))
-	if Ranks.on and Realms.flaw(self):
-		return "stopped by the flaw in " + Realms.called(Realms.flaw(self))
 	if skill_points < step[1]:
 		return "needs %d points" % step[1]
 	if _needs_rites() and not trainer:
@@ -949,6 +953,9 @@ func choose_branch(key: String) -> bool:
 ## How the versions, the higher Dao and the blood of the hero change a spell.
 func spell_mods(spell: Dictionary) -> Dictionary:
 	var mods: Dictionary = Rules.entry("branches", branches[spell.family]).mods if branches.has(spell.family) else {}
+	var might := Realms.boon(self, "might")
+	if might:
+		mods = Rules.merged(mods, {"damage": 1 + might / 100.0, "heal": 1 + might / 100.0})
 	var h := _higher()
 	if h and spell.family in h.families and higher_dao():
 		mods = Rules.merged(mods, h.spell_mods)
@@ -1109,7 +1116,7 @@ func can_level_up() -> bool:
 
 ## Adds experience. With ``auto`` the hero levels up at once. Returns what each level brought.
 func gain_xp(amount: int, auto: bool = true, rng: PyRandom = null) -> Array:
-	xp += Treasure.feed(self, maxi(0, amount)) if Ranks.on else maxi(0, amount)
+	xp += Companion.feed(self, Treasure.feed(self, maxi(0, amount))) if Ranks.on else maxi(0, amount)
 	var ups := []
 	while auto and alive() and can_level_up():
 		ups.append(level_up(rng))
@@ -1127,7 +1134,8 @@ func level_up(rng: PyRandom, auto: bool = true, trainer: bool = false) -> Dictio
 		more = _hp_gain(rng)
 		_lower_miss_chance(rng)
 	if trainer:                                             # nobody played this life: it went well
-		realm = maxi(realm, Realms.at(highest_level))
+		if Ranks.on and not self is Beast:
+			Realms.climb(self)
 	max_hp += more
 	hp += more
 	var gains := {}                                         # one attribute rises; a coin decides whether another one does too
@@ -1158,6 +1166,9 @@ func level_up(rng: PyRandom, auto: bool = true, trainer: bool = false) -> Dictio
 	_refresh()
 	_settle_body()
 	stamina = max_stamina
+	if Ranks.on:
+		Companion.keep_up(self)
+		Realms.remember(self)
 	return {"level": level, "hp": more, "attributes": gains, "points": points, "spells": learned, "grown": [] if Ranks.on else Fate.grow(self), "news": ""}
 
 
@@ -1362,8 +1373,17 @@ func to_dict() -> Dictionary:
 	if place >= 0:
 		out.place = place
 	out.realm = realm
-	if flaws:
-		out.flaws = flaws
+	if boons:
+		out.boons = boons
+	if advised:
+		out.advised = advised
+	if companion:
+		out.companion = companion.to_dict()
+	if before:
+		out.before = before
+	if broken:
+		out.broken = broken
+		out.spent = spent
 	out.equipment = {}
 	for slot: String in equipment:
 		if equipment[slot]:
@@ -1375,15 +1395,22 @@ func to_dict() -> Dictionary:
 static func from_dict(d: Dictionary) -> Hero:
 	var knows: Dictionary = d.get("lore", {})               # its numbers are no whole ones
 	d = Rules.whole(d)
-	var h: Hero = Beast.new() if d.race == Beast.KIND else Hero.new()
+	var h: Hero = Familiar.new() if d.race == Familiar.FAMILIAR else Beast.new() if d.race == Beast.KIND else Hero.new()
 	for k: String in h._kept():
-		h.set(k, d[k])
+		if d.has(k) or not h is Beast:
+			h.set(k, d[k])
 	h.lore = knows
 	h.fed = d.get("fed", {})
 	h.bound = d.get("bound", "")
 	h.place = d.get("place", -1)
 	h.realm = d.get("realm", Realms.at(h.highest_level))
-	h.flaws = d.get("flaws", [])
+	h.boons = d.get("boons", {})
+	h.advised = d.get("advised", 0)
+	h.before = d.get("before", {})
+	h.broken = d.get("broken", 0)
+	h.spent = d.get("spent", 0)
+	if d.has("companion"):
+		h.companion = from_dict(d.companion)
 	for s: String in Rules.SLOTS:
 		h.equipment[s] = Rules.item(d.equipment[s]) if d.equipment.has(s) else null
 	h.inventory = d.inventory.map(Rules.item)

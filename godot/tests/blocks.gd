@@ -1,6 +1,6 @@
 extends SceneTree
 ## How hard is a dungeon? Parties of the level at which a block of three floors begins go down to its boss and fight by themselves:
-## godot --headless --path godot -s tests/blocks.gd -- PARTIES.json [RUNS]
+## godot --headless --path godot -s tests/blocks.gd -- PARTIES.json [RUNS] [COMPANIONS]
 ## The parties come from ``parties_export.py``. A party meets PACKS packs a floor, rests on every floor and before the boss, wins back half of
 ## its mana between fights, and runs when it goes badly. For every floor and for the boss: how many of those who began it got through, how many
 ## had to run, how many never came back, and how many heroes fell.
@@ -11,6 +11,7 @@ const RUN_FALLEN := 2
 const LEVELS := [2, 5, 9, 14, 20, 28, 36, 44]
 
 var careers: Array
+var companions := 0                     # how many of the heroes have a spirit beast or a familiar
 
 
 func _init() -> void:
@@ -18,6 +19,7 @@ func _init() -> void:
 	var args := OS.get_cmdline_user_args()
 	careers = JSON.parse_string(FileAccess.get_file_as_string(args[0]))
 	var runs := int(args[1]) if args.size() > 1 else 40
+	companions = int(args[2]) if args.size() > 2 else 0
 	print("level   floor 1           floor 2           floor 3           boss              the block")
 	print("        through/ran/lost, heroes fallen each")
 	var all := [0, 0, 0]
@@ -43,6 +45,22 @@ func party_at(k: int, level: int) -> Party:
 	for h: Hero in p.members:
 		h.rise_to(level)
 	Ranks.arrange(p)
+	for i in range(mini(companions, p.members.size())):
+		var h := p.members[i]
+		var kinds := Familiar.callable(h).map(func(c: Array) -> String: return c[0])
+		var c: Beast
+		if Familiar.is_mage(h) and kinds:
+			c = Familiar.summon(kinds[k % kinds.size()], h, k)
+		else:
+			c = Beast.make(["tortoise", "wolf", "peng", "tiger", "ape", "fox"][(i + k) % 6], h.name, k)
+		Companion.give(h, c)
+		c.soul = Rules.table("growth").filter(func(need: int) -> bool: return level >= need).size()
+		c.core = c.soul - 1
+		if not c is Familiar:
+			c.follow_instinct()
+		c._refresh()
+		c._settle_body()
+		c.hp = c.max_hp
 	return p
 
 
@@ -76,6 +94,8 @@ func _rest(p: Party, mana: float) -> void:
 			h.hp = h.max_hp
 			h.conditions.clear()
 			h.stamina = h.max_stamina
+			if h.companion and mana == 1.0 and h.companion.rests == 0:
+				h.companion.hp = h.companion.max_hp
 			for r: String in h.sp:
 				h.sp[r][0] = mini(h.sp[r][1], h.sp[r][0] + ceili((h.sp[r][1] - h.sp[r][0]) * mana))
 

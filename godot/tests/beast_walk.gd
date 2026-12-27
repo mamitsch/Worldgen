@@ -1,5 +1,5 @@
-extends "res://tests/walk.gd"
-## Tames beasts by the pages of the game, and moves them between party and pouch: godot --path godot -s tests/beast_walk.gd -- OUTPUT_DIRECTORY
+extends "res://tests/craft_walk.gd"
+## Tames beasts by the pages of the game, gives them tasks, moves them to the pouch, and calls a familiar: godot --path godot -s tests/beast_walk.gd -- OUTPUT_DIRECTORY
 
 
 func _being(key: String, level: int) -> Life.Being:
@@ -61,49 +61,90 @@ func _play() -> void:
 		h.rise_to(5)
 		h.hp = h.max_hp
 	var wolf: Beast = await _tame("wolf")
-	check("the party is full, so the wolf rests in the pouch: %s" % wolf.words(), wolf in party.pouch and wolf.level == 2)
-	await press(KEY_T)
-	var v: ServiceView = game._service
-	check("at the inn", v.visible and v.service == "inn")
-	var stays: Hero = party.members[5]
-	for b in v._choices:
-		if b.get_child(0).find_children("*", "Label", true, false).any(func(l: Label) -> bool: return l.text == "Leave %s here" % stays.name):
-			b.pressed.emit()
-			break
-	await create_timer(0.4).timeout
-	check("a hero stays there", stays in party.waiting and party.members.size() == 5)
-	v._roll.scroll_vertical = 10000
-	await picture("inn")
-	await press(KEY_ESCAPE)
+	var h: Hero = party.members.filter(func(m: Hero) -> bool: return m.companion == wolf)[0]
+	check("the wolf is bound to %s: %s" % [h.name, wolf.words()], party.members.size() == 6 and wolf.level == h.level and wolf.task == "counter")
 	await press(KEY_K)
 	await picture("list")
 	await press(KEY_ESCAPE)
-	game._show_beast(wolf)
+	game._show_beasts(h)
 	await picture("wolf")
+	check("another task", await _tap("Guard", game._scroll) and wolf.task == "guard")
+	check("an art", await _tap("Iron Hide", game._scroll) and wolf.arts.get("iron_hide", 0) == 1)
+	h.gain_xp(1000000, false)
+	h.rise_to(8)
+	h.give(Rules.item(Companion.essence(wolf).key), 8)
+	check("fed: %s" % Companion.obstacle(wolf, h, party), Companion.obstacle(wolf, h, party) == "")
+	game._show_beasts(h)
+	await picture("raise")
+	check("the bond rises", await _tap("Raise the bond", game._scroll) and wolf.soul == 2 and wolf.taken == 0)
 	game._scroll.close()
-	game._change_beast(func() -> bool: return party.call_out(wolf), "out")
-	check("the wolf walks along", wolf in party.members and party.pouch.is_empty())
-	game._show_beast(wolf)
-	await picture("wolf_out")
+	var ev := []
+	Companion.hurt(wolf, h, 1000, ev)
+	check("beaten, it rests: %s | %s" % [ev[0].text, Companion.state(wolf)], wolf.rests == 2880 and Companion.of(h) == null)
+	game._show_beasts(h)
+	await picture("resting")
 	game._scroll.close()
 	game._save()
-	var saved: Dictionary = game._load()
-	check("all are saved", saved.waiting.size() == 1 and Hero.from_dict(saved.waiting[0]).name == stays.name and saved.party.size() == 6)
-	var fox: Beast = await _tame("fox")
-	check("the fox rests in the pouch", fox in party.pouch)
-	game._change_beast(func() -> bool: return party.call_out(fox, wolf), "changed")
-	check("they have changed places", fox in party.members and wolf in party.pouch)
-	game._save()
-	saved = game._load()
-	var again: Hero = Hero.from_dict(saved.pouch[0])
-	check("the pouch is saved", again is Beast and again.words() == wolf.words())
-	party.set_free(fox)
-	check("fetching the hero", party.fetch(stays) and party.waiting.is_empty() and party.members.size() == 6)
-	var dire: Dictionary = Dungeon.species("dire_wolf") if Tables.of("dire").species.any(func(s: Dictionary) -> bool: return s.key == "dire_wolf") else {}
-	if dire:
-		var m := Monster.spawn(Monster.template_of(dire, 5, ""), PyRandom.new(1))
-		m.hp = 1
-		var p: Hero = party.members[0]
-		check("a dire wolf is of the blood of wolves, and shy: %d %%" % Beast.chance(p, m), Beast.tame_kind(m).key == "wolf")
+	var again: Hero = Party.from_list(game._load().party).members.filter(func(m: Hero) -> bool: return m.companion != null)[0]
+	check("saved", again.companion.words() == wolf.words() and again.companion.rests == wolf.rests and again.companion.soul == 2 and again.companion.task == "guard")
+	Companion.pass_time(party, 2880)
+	check("and it is back", Companion.of(h) == wolf and wolf.hp == wolf.max_hp)
+	wolf.soul = 5
+	Companion.hurt(wolf, h, 1000, ev)
+	Companion.pass_time(party, 100000)
+	check("a strong one needs medicine: " + Companion.state(wolf), Companion.of(h) == null)
+	h.give(Rules.item(Companion.MEDICINE[5]))
+	Companion.treat(wolf, party)
+	Companion.pass_time(party, 10)
+	check("with it, it is well", Companion.of(h) == wolf)
+	wolf.soul = 2
+	party.unbind(h)
+	check("in the pouch", party.pouch == [wolf] and h.companion == null)
+	party.bind(wolf, h)
+	var mage: Hero = party.members.filter(func(m: Hero) -> bool: return Familiar.is_mage(m))[0]
+	if mage.companion:
+		party.set_free(mage.companion)
+	mage.skills.fire_magic = 40
+	mage.give(Rules.item(Rules.table("grades")[0].essence), 9)
+	game._show_beasts(mage)
+	await picture("call")
+	check("a familiar comes", await _tap("Salamander", game._scroll) and mage.companion is Familiar)
+	await picture("familiar")
+	game._scroll.close()
+	print("      ", mage.companion.words(), ", ", mage.companion.max_hp, " life")
+	game._heroes.open(party.members.find(mage))
+	await picture("sheet")
+	game._heroes.close()
+	for task: String in Companion.BEASTS + Companion.FAMILIARS:
+		_measure(party, h, mage, task)
+	game._begin_fight([_being("wolf", 8), _being("wolf", 8), _being("wolf", 8)], "A test!")
+	await picture("fight")
 	print("all well" if bad == 0 else "%d wrong" % bad)
 	quit(bad)
+
+
+## Does each task do something in a real fight?
+func _measure(party: Party, h: Hero, mage: Hero, task: String) -> void:
+	var said := {}
+	for seed_ in range(12):
+		var p := Party.from_list(JSON.parse_string(JSON.stringify(party.to_list())))
+		for m: Hero in p.members:
+			m.hp = m.max_hp
+			if m.companion:
+				m.companion.rests = 0
+				m.companion.hp = m.companion.max_hp
+				if (m.name == mage.name) == (task in Companion.FAMILIARS) and (m.name in [mage.name, h.name]):
+					m.companion.task = task
+		var e := Encounter.against(p, [[Dungeon.species("orc"), 8, ""], [Dungeon.species("orc"), 8, ""], [Dungeon.species("orc"), 8, ""], [Dungeon.species("fire_elemental"), 8, ""]], seed_)
+		for _r in range(12):
+			for x: FightEvent in e.play():
+				for m: Hero in p.members:
+					if m.companion and m.companion.task == task and x.text.begins_with(m.companion.name):
+						said[x.text] = true
+	if task == "ward":                                      # few foes of this place know magic
+		var ev := []
+		mage.companion.task = task
+		Companion.new_round(mage)
+		check("ward: half of a spell of 20 is left", Companion.share(mage, 20, "ward", ev) == 10 and ev.size() == 1 and Companion.share(mage, 20, "ward", ev) == 20)
+		return
+	check("%s: %s" % [task, said.keys().slice(0, 2)], not said.is_empty())
