@@ -674,7 +674,8 @@ func _show_growth(h: Hero) -> void:
 	if h.path == "" and h.path_options():
 		_rows.add_child(InkTheme.label("%s can choose a path for the Dao now, at the shrine of any temple." % h.name, 15, InkTheme.TEXT, true))
 	if Minor.options(h):
-		_head("The minor Dao of humans: %s" % ("one weapon or one spell" if h.minor.is_empty() else "widen it, or begin another"))
+		_head("The minor Dao of humans")
+		_rows.add_child(InkTheme.label("One weapon or one spell to be better with than others." if h.minor.is_empty() else "Widen it, or begin another.", 15, InkTheme.DIM, true))
 		for o: Dictionary in Minor.options(h):
 			_choice(o.name, CreationView._upper(o.text) + ".", "follow", _grow.bind(h, func() -> bool: return Minor.choose(h, o.key), "%s follows a minor Dao: %s." % [h.name, o.name.trim_prefix("Widen: ")]))
 	if Minor.second_elements(h) or Minor.second_paths(h):

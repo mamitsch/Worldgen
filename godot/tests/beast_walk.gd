@@ -128,6 +128,11 @@ func _measure(party: Party, h: Hero, mage: Hero, task: String) -> void:
 	var said := {}
 	for seed_ in range(12):
 		var p := Party.from_list(JSON.parse_string(JSON.stringify(party.to_list())))
+		var front: Hero = p.members.filter(func(m: Hero) -> bool: return m.name == h.name)[0]      # whoever stands in the back is hardly hit
+		for m: Hero in p.members:
+			if m.place == 0:
+				m.place = front.place
+		front.place = 0
 		for m: Hero in p.members:
 			m.hp = m.max_hp
 			if m.companion:

@@ -11,6 +11,9 @@ const RUN_FALLEN := 2
 const LEVELS := [2, 5, 9, 14, 20, 28, 36, 44]
 
 var careers: Array
+var hard := 1.0
+var probe := false                      # every floor is begun by a fresh party, whatever happened before
+var above := 0                          # levels the party has more than the block asks for
 var companions := 0                     # how many of the heroes have a spirit beast or a familiar
 
 
@@ -20,6 +23,10 @@ func _init() -> void:
 	careers = JSON.parse_string(FileAccess.get_file_as_string(args[0]))
 	var runs := int(args[1]) if args.size() > 1 else 40
 	companions = int(args[2]) if args.size() > 2 else 0
+	if args.size() > 3 and args[3] != "-":                  # the same hardness everywhere, to find the right one
+		Delve.HARD = [[1] + Array(args[3].split_floats(",")), [60] + Array(args[3].split_floats(","))]
+		probe = true
+	above = int(args[4]) if args.size() > 4 else 0
 	print("level   floor 1           floor 2           floor 3           boss              the block")
 	print("        through/ran/lost, heroes fallen each")
 	var all := [0, 0, 0]
@@ -44,6 +51,7 @@ func party_at(k: int, level: int) -> Party:
 	var p := Party.from_list(by[at])
 	for h: Hero in p.members:
 		h.rise_to(level)
+		Minor.decide(h)
 	Ranks.arrange(p)
 	for i in range(mini(companions, p.members.size())):
 		var h := p.members[i]
@@ -66,7 +74,7 @@ func party_at(k: int, level: int) -> Party:
 
 ## 0 cleared, 1 ran, 2 never came back
 func _run(level: int, k: int, rows: Array) -> int:
-	var p := party_at(k, level)
+	var p := party_at(k, level + above)
 	var rng := Lattice.rng(["blocks", level, k])
 	var themes: Array = Dungeon.table().themes.map(func(t: Dictionary) -> String: return t.key)
 	var theme: String = themes[k % themes.size()]
@@ -76,6 +84,7 @@ func _run(level: int, k: int, rows: Array) -> int:
 		var end := 0
 		for i in range(1 if f == 3 else PACKS):
 			var tier := level + mini(f, 2)
+			hard = Delve.hardness(mini(f, 2) + 1, tier, f == 3)
 			var pack := Dungeon.make_boss(rng, 0, 0, tier, theme) if f == 3 else Dungeon.make_pack(rng, 0, 0, rng.weighted(Dungeon.KINDS.keys(), Dungeon.KINDS.values()), tier, theme, Dungeon.FIRST_FLOOR_PACKS if level == 1 and f == 0 else 1.0)
 			end = _fight(p, pack, rng, f == 3)
 			if end:
@@ -83,8 +92,10 @@ func _run(level: int, k: int, rows: Array) -> int:
 			_rest(p, 0.5)
 		rows[f][end] += 1
 		rows[f][3] += up - p.members.filter(func(h: Hero) -> bool: return h.alive()).size()
-		if end:
+		if end and not probe:
 			return end
+		if end:
+			p = party_at(k, level + above)
 	return 0
 
 
@@ -103,7 +114,7 @@ func _rest(p: Party, mana: float) -> void:
 func _fight(p: Party, pack: Dungeon.Pack, rng: PyRandom, boss: bool) -> int:
 	var seed_ := rng.below(1 << 30)
 	var up := p.members.filter(func(h: Hero) -> bool: return h.alive()).size()
-	var groups := Delve.spawn_pack(pack, Lattice.rng(["pack", seed_]), up, p.members.size(), 1.0, seed_, theme_name())
+	var groups := Delve.spawn_pack(pack, Lattice.rng(["pack", seed_]), up, p.members.size(), 1.0, seed_, theme_name(), hard)
 	var e := Encounter.new(p.members, groups, seed_, {"dark": 0 if boss else 2})
 	e.home = p
 	e.award_xp = false

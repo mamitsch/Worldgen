@@ -97,6 +97,9 @@ var fed := 0.0
 var quiet := 0
 var depth := 1
 var pos: Vector2i
+## [level of the floor, how hard the second floor of a block is, the third, its boss]
+static var HARD := [[1, 1.0, 1.0, 1.0], [60, 1.0, 1.0, 1.0]]
+
 var prev: Vector2i
 var state := {}                         # floor -> Known
 var fight: Encounter = null
@@ -174,8 +177,20 @@ static func pack_scale(living: int, members: int) -> float:
 	return (pow(members / float(FULL_PARTY), 0.5) if members > 1 else 1.0 / FULL_PARTY) * living / members
 
 
-## The monsters of an encounter in groups, the nearest first. A boss with followers stands behind them.
-static func spawn_pack(pack: Dungeon.Pack, dice: PyRandom, living: int, members: int, share: float, seed_: int, called: String) -> Array:
+## How much tougher than in the open those who dwell on a floor are: three floors make a block, the first as it was, the second like dire animals, the
+## third harder still, and above all its boss. Only in the Godot game; measured by ``tests/blocks.gd``.
+static func hardness(depth_: int, level: int, boss: bool) -> float:
+	if not Ranks.on or (depth_ % Dungeon.BOSS_EVERY == 1 and not boss):
+		return 1.0
+	var col := 3 if boss else 1 if depth_ % Dungeon.BOSS_EVERY == 2 else 2
+	for k in range(1, HARD.size()):
+		if level <= HARD[k][0]:
+			return clampf(remap(level, HARD[k - 1][0], HARD[k][0], HARD[k - 1][col], HARD[k][col]), minf(HARD[k - 1][col], HARD[k][col]), maxf(HARD[k - 1][col], HARD[k][col]))
+	return HARD[-1][col]
+
+
+## The monsters of an encounter in groups, the nearest first. A boss with followers stands behind them. ``hard``: see ``hardness``.
+static func spawn_pack(pack: Dungeon.Pack, dice: PyRandom, living: int, members: int, share: float, seed_: int, called: String, hard: float = 1.0) -> Array:
 	var scale := share * pack_scale(living, members)
 	var groups := []
 	var names := ([pack.name] if pack.kind in ["unique", "boss"] else []) + pack.lieutenants
@@ -188,6 +203,9 @@ static func spawn_pack(pack: Dungeon.Pack, dice: PyRandom, living: int, members:
 		else:
 			t = Monster.varied(monster_template(g[0], g[1]), Life.aspect_for(seed_, called, Dungeon.species(g[0]), g[1]))
 			n = maxi(3 if pack.kind == "horde" else 1, Rules.rounded(g[2] * scale))
+		if hard != 1.0:
+			_scaled(t, hard, hard)
+			t.xp = Rules.rounded(t.xp * maxf(1.0, hard))
 		groups.append(range(n).map(func(k: int) -> Monster: return Monster.spawn(t, dice, "%s %d" % [t.name, k + 1] if n > 1 else t.name)))
 	return groups.slice(1) + groups.slice(0, 1) if pack.variant else groups
 
@@ -734,7 +752,7 @@ func _enter_room() -> Array:
 
 ## ``after``: the pack comes after the party, it does not wait in its room.
 func _start_fight(pack: Dungeon.Pack, share: float = 1.0, after: Dictionary = {}) -> Array:
-	var groups := spawn_pack(pack, rng, alive().size(), party.members.size(), share, dungeon.seed_value, "%d:%d:%d" % [depth, pack.room, pack.id])
+	var groups := spawn_pack(pack, rng, alive().size(), party.members.size(), share, dungeon.seed_value, "%d:%d:%d" % [depth, pack.room, pack.id], hardness(depth, floor_().tier, pack.kind == "boss"))
 	fight_depth = 0
 	if after:                                               # those who are left, with their wounds
 		fight_depth = int(after.depth)

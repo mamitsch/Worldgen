@@ -30,7 +30,7 @@ func _init() -> void:
 		for who: Array in r.who:
 			var h := Hero.create(who[0], who[1], who[2], {"sex": who[3], "seed": int(ref.seed)})
 			h.rise_to(int(r.level))
-			for c: String in Crafts.ALL:
+			for c: String in Crafts.ALL.slice(0, 4):
 				h.skills[c] = int(r.skill)
 			party.add(h)
 		for k in range(r.works.size()):
