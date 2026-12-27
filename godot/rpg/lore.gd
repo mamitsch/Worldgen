@@ -1,6 +1,6 @@
 class_name Lore
 extends RefCounted
-## What the party can tell about a creature: what everybody sees, and what its best expert knows, see ``Knowing``. New in the Godot game.
+## What a hero can tell about a creature: what everybody sees, and what this one has learnt, see ``Knowing``. New in the Godot game.
 ##
 ## Without knowledge there are only words: stronger than one of the party, far more life. With the family come the level, how its kin fights and how much
 ## life it has within a range that grows narrower. What is special about it, such as poison, magic or what never harms it, only those tell who have
@@ -19,14 +19,14 @@ const FOOD := {"grazer": " that lives on grass and leaves", "hunter": " that liv
 const HOURS := {"day": ", awake by day", "night": ", awake by night"}
 
 
-## How many columns away the party can still inspect.
-static func reach(party: Party) -> int:
-	return mini(10, 2 + roundi(party.level()) / 6 + Knowing.best_skill(party) / 20)
+## How many columns away a hero can still inspect.
+static func reach(h: Hero) -> int:
+	return mini(10, 2 + h.level / 6 + (h.skill(Knowing.SKILL) if Knowing.learns(h) else 0) / 20)
 
 
-## The facts the party knows about a kind, as the keys of a dictionary.
-static func facts(party: Party, key: String, kinds: Array, close: bool = true) -> Dictionary:
-	var k := Knowing.of_party(party, key, kinds)
+## The facts a hero knows about a kind, as the keys of a dictionary.
+static func facts(h: Hero, key: String, kinds: Array, close: bool = true) -> Dictionary:
+	var k := [Knowing.of_family(h, Knowing.family_of(key, kinds)), Knowing.of_kind(h, key)]
 	var out := {}
 	for f: String in NEEDS:
 		if (close or f in AFAR) and (k[0] >= NEEDS[f][0] or k[1] >= NEEDS[f][1]):
@@ -96,20 +96,18 @@ static func _step(n: int, words: Array, steps: Array) -> String:
 
 
 ## Parts for a scroll. ``c``: something with species, level, aspect and hurt. ``foes``: the monsters of a group in a fight. ``whom``: the hero who looks.
-static func tells(c: Variant, known: Dictionary, party: Party, mood: int = -1, foes: Array = [], whom: Hero = null) -> Array:
+static func tells(c: Variant, known: Dictionary, party: Party, whom: Hero, mood: int = -1, foes: Array = []) -> Array:
 	var sp: Dictionary = c.species
 	var out := [Words.upper(sp.about if sp.about else Words.a(sp.kind.replace("_", " ")) + FOOD.get(sp.diet, "") + HOURS.get(sp.active, "")) + "."]
+	if sp.has("dire"):
+		out.append("A dire beast: larger and stronger than its kin. " + {"dark": "It sees in total darkness.", "low": "A glimmer is enough for its eyes."}[sp.sight])
 	out.append(("%s %s" % [TEMPERS.get(sp.temper, "It leaves people alone."), MOODS.get(mood, "")]).strip_edges())
 	var level := Words.upper(strength(c.level, party.level())) + "."
 	if known.has("level") and c.level - int(sp.level) >= ELDER:
 		level += " A mighty one: its kind is usually level %d." % sp.level
 	out.append([Words.upper(level_words(c.level, known, party.level())) if known.has("level_about") else "Strength", level])
 	var t: Dictionary = foes[0].template if foes else Monster.template_of(sp, c.level, c.aspect)
-	var beside := [0.0, "one of the party"]
-	for h: Hero in party.members:
-		beside[0] += h.max_hp / float(party.members.size())
-	if whom:
-		beside = [whom.max_hp, whom.name]
+	var beside := [whom.max_hp, whom.name]
 	out.append(["Life", _life(t, known, foes, beside) + (" " + wounds(c.hurt) if foes.is_empty() and known.has("wounds") and c.hurt > 0.02 else "")])
 	if c.aspect:
 		if known.has("magic"):
@@ -117,7 +115,7 @@ static func tells(c: Variant, known: Dictionary, party: Party, mood: int = -1, f
 				if a.key == c.aspect:
 					out.append([Words.upper(a.key), Words.upper(a.about) + "."])
 		else:
-			out.append([Words.upper(c.aspect), "Its colour shows that something has steeped it. What that does, the party cannot tell."])
+			out.append([Words.upper(c.aspect), "Its colour shows that something has steeped it. What that does, %s cannot tell." % whom.name])
 	if known.has("magic"):
 		var holds := []
 		var fears := []
@@ -132,14 +130,16 @@ static func tells(c: Variant, known: Dictionary, party: Party, mood: int = -1, f
 	elif known.has("body"):
 		out.append(["Body", "%s to hit, and %s." % [_step(-t.ac, ["Easy", "Not hard", "Hard", "Very hard"], [-7, -3, 2]), _step(t.speed, ["slow", "no faster than most", "quick", "very quick"], [8, 12, 16])]])
 	if known.has("blows"):
-		out.append(["Attacks", Words.upper("; ".join(t.attacks.filter(func(b: Dictionary) -> bool: return not b.area or known.has("special")).map(func(b: Dictionary) -> String:
+		out.append(["Attacks", Words.upper("; ".join(t.attacks.filter(func(b: Dictionary) -> bool: return not b.has("cry") and (not b.area or known.has("special"))).map(func(b: Dictionary) -> String:
 			return b.mode + (" x%d, %s damage" % [b.attacks, Rules.dice_text(b.dice)] if known.has("numbers") else ""))) + ".")])
 	if known.has("special"):
-		var arts := []
+		var arts := [t.art] if t.has("art") else []
 		for b: Dictionary in t.attacks:
+			if b.has("cry"):
+				continue
 			if b.area:
 				arts.append("Its breath hits everybody.")
-			if b.condition:
+			if b.condition and (not t.has("art") or known.has("numbers")):
 				arts.append("Its %s can leave one %s%s." % [b.mode, b.condition, " (%d %%)" % b.chance if known.has("numbers") else ""])
 		if t.spells:
 			arts.append("It casts %s." % Words.listing(t.spells.map(func(k: String) -> String: return Rules.entry("spells", k).name)))
@@ -148,21 +148,19 @@ static func tells(c: Variant, known: Dictionary, party: Party, mood: int = -1, f
 		out.append(["Special", " ".join(arts) if arts else "Nothing out of the ordinary."])
 	if known.has("never") and t.immune:
 		out.append(["Never", Words.upper(", ".join(t.immune)) + "."])
-	out.append(InkTheme.label(_expert(party, sp, t), 14, InkTheme.DIM, true))
+	out.append(InkTheme.label(_expert(whom, sp, t), 14, InkTheme.DIM, true))
 	return out
 
 
-## Who of the party knows most about it, and how to learn more.
-static func _expert(party: Party, sp: Dictionary, t: Dictionary) -> String:
+## How well the hero who looks knows it, and how to learn more.
+static func _expert(h: Hero, sp: Dictionary, t: Dictionary) -> String:
+	if not Knowing.learns(h):
+		return "%s cannot tell more about it." % h.name
 	var f := Knowing.family_of(sp.key, t.kinds)
-	var k := Knowing.of_party(party, sp.key, t.kinds)
-	var h: Hero = k[2]
-	if h == null:
-		return "Nobody of the party knows creatures."
 	var top := Knowing.ceiling(h)
 	var a := int(Knowing.of_family(h, f))
 	var b := int(Knowing.of_kind(h, sp.key))
-	var text := "%s knows most: %s %d, this kind %d, of %d at this tier of Inspect." % [h.name, f.name, a, b, top]
+	var text := "%s knows: %s %d, this kind %d, of %d at this tier of Inspect." % [h.name, f.name, a, b, top]
 	if b >= 100:
 		return text + " There is nothing left to learn."
-	return text + (" More takes the next tier." if a >= top and b >= top else " Inspecting and defeating them teaches more.")
+	return text + (" More takes the next tier." if a >= top and b >= top else " %s learns by inspecting, and everybody by defeating them." % h.name)

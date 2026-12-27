@@ -4,6 +4,7 @@ extends Node2D
 ## is washed with its colour.
 
 const ATLAS := preload("res://art/creatures.png")
+const DIRE := Color8(176, 170, 178)     # they are darker than their kin
 const QUIET := Color8(222, 204, 134)
 const RINGS := [[4, Color8(222, 204, 134)], [8, Color8(214, 158, 104)], [99, Color8(118, 74, 112)]]      # up to this level
 
@@ -30,7 +31,7 @@ func _init() -> void:
 static func place(key: String) -> Rect2:
 	var t: Dictionary = Tables.of("creatures")
 	var cell := Vector2.ONE * float(t.cell)
-	var i := int(t.places[key])
+	var i := int(t.places[key if t.places.has(key) else Dungeon.species(key).looks])      # a dire animal looks like its kin, only larger
 	return Rect2(Vector2(i % int(t.columns), i / int(t.columns)) * cell + Vector2(1, 1), cell - Vector2(2, 2))
 
 
@@ -90,6 +91,16 @@ func show_near(shown: Vector2, half: Vector2, delta: float) -> void:
 		_rows[row].queue_redraw()
 
 
+static func size_of(species: Dictionary) -> float:
+	return {"medium": 1.15, "large": 1.4, "huge": 1.7}[species.size] if species.has("dire") else 1.0
+
+
+## Where the eyes of those shine who see in the dark: [place from the middle, how large it is].
+func eyes(shown: Vector2) -> Array:
+	return _seen.keys().filter(func(b: Life.Being) -> bool: return b.species.has("sight")).map(func(b: Life.Being) -> Array:
+		return [_seen[b][0] - shown + Vector2(0.42 if _seen[b][1] else -0.42, -0.22) * size_of(b.species), size_of(b.species) * 0.75])
+
+
 static func ring_of(level: int) -> Color:
 	for r: Array in RINGS:
 		if level <= r[0]:
@@ -108,10 +119,10 @@ func _draw_row(node: Node2D) -> void:
 			up = 0.7
 			node.draw_set_transform(at + Vector2(0, 0.36), 0, Vector2(1, 0.4))
 			node.draw_circle(Vector2.ZERO, 0.5, Color(InkMesh.SUMI, 0.22), true, -1, true)
-		elif b.species.kind != "animal":
+		elif b.species.kind != "animal" or b.species.has("dire"):
 			node.draw_set_transform(at + Vector2(0, 0.36))
 			node.draw_polyline(_loop, Color(InkMesh.SUMI, 0.6), 0.17, true)
 			node.draw_polyline(_loop, ring_of(b.level), 0.09, true)
-		node.draw_set_transform(at + Vector2(0, -0.45 - up), 0, Vector2(-1 if _seen[b][1] else 1, 1))      # the pictures look to the left
-		node.draw_texture_rect_region(ATLAS, Rect2(-1, -1, 2, 2), _places[b.species.key], _tints.get(b.aspect, Color.WHITE))
+		node.draw_set_transform(at + Vector2(0, -0.45 - up - (size_of(b.species) - 1) * 0.6), 0, Vector2(-1 if _seen[b][1] else 1, 1) * size_of(b.species))      # the pictures look to the left
+		node.draw_texture_rect_region(ATLAS, Rect2(-1, -1, 2, 2), _places.get_or_add(b.species.key, place(b.species.key)), DIRE if b.species.has("dire") else _tints.get(b.aspect, Color.WHITE))
 	node.draw_set_transform(Vector2.ZERO)

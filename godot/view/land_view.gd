@@ -27,6 +27,7 @@ var gathered: Dictionary:
 var dug := {}                        # chunk of the map -> {place: true} where rock was taken away below
 var piles: Array = []                # Vector3i of what lies on the ground
 var stairs: Array = []               # Vector3i of the ways down into dungeons
+var mouths: Array = []               # Vector2i of the mouths of natural caves
 var signs: Array = []                # Vector2i of places where ore is known to lie
 var _making := {}                    # ... those in work
 var _chunks := {}                    # Vector2i -> [ground node, plant node]
@@ -41,21 +42,32 @@ var figure: AtlasTexture:             # who leads the party
 		figure = v
 		_figure.queue_redraw()
 var _figure := Node2D.new()
+var _dark := Node2D.new()             # over the caves, where no light falls
+var _eyes := Node2D.new()             # of those who see in the dark
+var sight := 0.0                      # columns the party sees in the caves; 0: everything is lit
+var _lit_to := 40.0
 var _brush := Pictures.brush()
 var _drifts: Image = preload("res://art/drifts.png").get_image()
 
 
 func _init() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	for part: Node2D in [_low, _town, _high, _beasts, _figure]:
+	for part: Node2D in [_low, _town, _high, _beasts, _figure, _dark, _eyes]:
 		add_child(part)
 	_figure.draw.connect(_draw_figure)
+	_dark.z_index = 4001
+	_dark.material = ShaderMaterial.new()
+	_dark.material.shader = preload("res://view/dark.gdshader")
+	_dark.draw.connect(func() -> void:
+		var half := _middle() / zoom + Vector2(1, 1)
+		_dark.draw_rect(Rect2(-half, half * 2), Color.WHITE))
+	_eyes.z_index = 4002
+	_eyes.draw.connect(_draw_eyes)
 
 
 func enter(new_world: World, at: Vector2i, new_depth: int = 0) -> void:
 	world = new_world
 	depth = new_depth
-	_beasts.visible = depth == 0
 	party = at
 	shown = at
 	_grounds.clear()
@@ -236,6 +248,13 @@ func _process(delta: float) -> void:
 		_built[st].position = at - shown - Vector2(0.5, 0.5)
 	_figure.queue_redraw()
 	_beasts.show_near(shown, half, delta)
+	_dark.visible = sight > 0 and depth > 0
+	_eyes.visible = _dark.visible
+	_lit_to = lerpf(_lit_to, sight, minf(1, delta * 4)) if _dark.visible else 40.0
+	if _dark.visible:
+		_dark.material.set_shader_parameter("reach", _lit_to)
+		_dark.queue_redraw()
+		_eyes.queue_redraw()
 
 
 func _work(wanted: Array[Vector2i]) -> void:
@@ -480,6 +499,39 @@ func _disc(at: Vector2, r: float, colour: Color) -> void:
 
 
 ## The party in its golden ring. Trees in front of it are drawn once more, thinly where they would hide it.
+## The mouth of a cave: a hole between boulders; from below the light that falls through it.
+func _draw_mouth(p: Vector2) -> void:
+	if depth:
+		for r: float in [1.9, 1.5, 1.1]:
+			_figure.draw_circle(p, r, Color(1.0, 0.97, 0.82, 0.3), true, -1, true)
+		return
+	_disc(p + Vector2(0, 0.2), 1.9, Color(InkMesh.SUMI, 0.2))
+	var rim := PackedVector2Array()
+	for k in range(25):
+		var a := TAU * k / 24
+		rim.append(p + Vector2(cos(a) * 1.35, sin(a) * 0.95) * (1 + 0.08 * sin(a * 3 + p.x) + 0.06 * sin(a * 7)))
+	_figure.draw_colored_polygon(rim.slice(0, 24), Color8(38, 36, 44))
+	_figure.draw_polyline(rim, InkMesh.SUMI, 0.13, true)
+	for k in range(9):                                       # boulders behind it and at its sides
+		var a := PI * (0.94 + 1.12 * k / 8)
+		var size := 0.34 + 0.2 * absf(sin(k * 2.4))
+		var stone := PackedVector2Array()
+		for j in range(9):
+			var b := TAU * j / 8
+			stone.append(p + Vector2(cos(a) * 1.5, sin(a) * 1.08) + Vector2(cos(b), sin(b) * 0.8) * size * (1 + 0.14 * sin(b * 3 + k)))
+		_figure.draw_colored_polygon(stone.slice(0, 8), Color8(176, 172, 170).lerp(Color8(132, 130, 136), (k % 3) / 2.0))
+		_figure.draw_polyline(stone, InkMesh.SUMI, 0.08, true)
+
+
+func _draw_eyes() -> void:
+	for e: Array in _beasts.eyes(shown):
+		var far: float = e[0].length()
+		if far > _lit_to * 0.75 and far < 17:
+			for side: float in [-0.16, 0.16]:
+				_eyes.draw_circle(e[0] + Vector2(side * e[1], 0), 0.15 * e[1], Color(1.0, 0.72, 0.25, 0.35))
+				_eyes.draw_circle(e[0] + Vector2(side * e[1], 0), 0.08 * e[1], Color(1.0, 0.86, 0.45))
+
+
 func _draw_figure() -> void:
 	if figure == null or not ready_here():
 		return
@@ -505,6 +557,11 @@ func _draw_figure() -> void:
 			_disc(p + Vector2(0, 0.3), 1.1, Color(InkMesh.SUMI, 0.25))
 			var picture := Pictures.part("stair")
 			_figure.draw_texture_rect_region(Pictures.ATLAS, Rect2(p.x - 1.0, p.y - 1.0, 2.0, 2.0), Rect2(picture.position * Vector2(Pictures.ATLAS.get_size()), picture.size * Vector2(Pictures.ATLAS.get_size())))
+	for at: Vector2i in mouths:
+		var p := Vector2(at) - shown
+		p.x -= roundf(p.x / world.voxels()) * world.voxels()
+		if absf(p.x) < 80:
+			_draw_mouth(p)
 	for at: Vector3i in piles:                               # a bundle on the ground
 		var p := Vector2(at.x, at.y) - shown
 		p.x -= roundf(p.x / world.voxels()) * world.voxels()

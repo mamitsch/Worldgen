@@ -265,6 +265,45 @@ def battle_grounds() -> None:
             pygame.image.save(ground, str(OUT / "art/grounds" / f"{biome.name.lower()}{'_night' * night}.jpg"))
 
 
+def cave_ground() -> None:
+    """A cave as a place to fight in: washes of rock one behind the other, with stone hanging from the roof and growing from the floor."""
+    w, h, horizon = 1280, 500, 180
+    rng = np.random.default_rng(24)
+    grain = brush.over(4, w, h) * 0.6 + brush.over(16, w, h, 50, 9) * 0.4                # columns, rows
+    x, y = np.arange(w), np.arange(h)[None, :]
+    shade = 0.30 + 0.10 * (grain - 0.5)
+    light = np.exp(-(((x[:, None] - 640) / 430.0) ** 2)) * np.exp(-(((y - 390) / 190.0) ** 2))       # of the torch
+    floor = 1 / (1 + np.exp(-(y - horizon - 8) / 6.0))
+    shade = shade * (1 - floor) + floor * (0.46 + 0.34 * light + 0.16 * (grain - 0.5))
+    for k, (count, long, wide, dark) in enumerate([(46, 60, 16, 0.24), (26, 100, 26, 0.17), (13, 160, 42, 0.10)]):
+        top = 22 + 14 * k + 9 * np.sin(x / (90.0 - 20 * k) + k) + 5 * np.sin(x / 23.0 + 2 * k)
+        for c in rng.uniform(0, w, count):
+            size = rng.uniform(0.4, 1.0)
+            near = np.clip(1 - np.abs(x - c) / (wide * size), 0, 1)
+            top = np.maximum(top, 18 + long * size * near ** 1.7)
+        middle = np.abs(x - w / 2) / (w / 2)
+        top = top * (0.65 + 0.6 * middle ** 2)
+        over = 1 / (1 + np.exp((y - top[:, None]) / 1.1))
+        edge = np.exp(-((y - top[:, None]) / 1.8) ** 2)
+        shade = shade * (1 - over) + over * (dark + 0.10 * grain)
+        shade = shade * (1 - 0.6 * edge)
+    for c in list(rng.uniform(0, 380, 9)) + list(rng.uniform(900, w, 9)):                    # what grows from the floor, at the sides
+        size, base = rng.uniform(0.3, 1.0), horizon + rng.uniform(0, 40)
+        near = np.clip(1 - np.abs(x - c) / (30 * size), 0, 1)
+        tip = base - 95 * size * near ** 1.7
+        inside = (1 / (1 + np.exp((tip[:, None] - y) / 1.1))) * (y < base) * (near > 0)[:, None]
+        shade = shade * (1 - inside) + inside * (0.16 + 0.10 * grain + 0.10 * np.clip((x - c) / (30 * size), -1, 1)[:, None] * np.sign(640 - c))
+    rgb = np.stack([shade * 1.0 + 0.10 * light * floor, shade * 0.98 + 0.05 * light * floor, shade * 1.06 - 0.03 * light * floor], axis=2)
+    ground = pygame.surfarray.make_surface((np.clip(rgb, 0, 1) * 255).astype(np.uint8))
+    for _ in range(34):                                                                       # pebbles
+        px, py = rng.uniform(0, w), horizon + 20 + 290 * rng.uniform(0, 1) ** 1.3
+        r = 2 + 6 * (py - horizon) / 320
+        pygame.draw.ellipse(ground, (62, 60, 66), (px, py, r * 2.4, r * 1.4))
+        pygame.draw.ellipse(ground, (30, 28, 34), (px, py, r * 2.4, r * 1.4), 1)
+    ground.blit(ink.seal(28), (14, 14))
+    pygame.image.save(ground, str(OUT / "art/grounds/cave.jpg"))
+
+
 def main() -> None:
     peoples()
     houses()
@@ -332,6 +371,7 @@ def main() -> None:
     veins()
     dungeons()
     battle_grounds()
+    cave_ground()
 
     # four grains of the paper in one repeating picture: fine, wide, blotches, and the evenly spread patches of snow and pools
     grain = np.stack([brush.noise(3), brush.noise(12), brush.noise(40)], -1)

@@ -1,0 +1,593 @@
+{
+ "species": [
+  {
+   "id": 900,
+   "key": "dire_rat",
+   "kind": "animal",
+   "source": "Worldgen",
+   "level": 3,
+   "habitats": [
+    "cavern1",
+    "cavern2"
+   ],
+   "medium": "land",
+   "group": [
+    3,
+    6
+   ],
+   "weight": 3,
+   "temp": [
+    -60,
+    60
+   ],
+   "alignment": null,
+   "min_flux": 0,
+   "min_savagery": 0,
+   "benign": false,
+   "element": null,
+   "size": "large",
+   "name": "dire rat",
+   "about": "A rat as large as a dog, grey and scarred, that has never seen the sun",
+   "title": "Dire Rat",
+   "nature": "normal",
+   "steeped": false,
+   "speed": 7,
+   "roam": 24,
+   "pace": 0.55,
+   "diet": "hunter",
+   "temper": "hostile",
+   "senses": 10,
+   "chase": 10,
+   "herd": 0.5,
+   "active": "any",
+   "sight": "dark",
+   "art": {
+    "condition": "diseased",
+    "chance": 15,
+    "text": "Its bite festers."
+   },
+   "looks": "giant_rat",
+   "dire": true
+  },
+  {
+   "id": 901,
+   "key": "dire_badger",
+   "kind": "animal",
+   "source": "Worldgen",
+   "level": 4,
+   "habitats": [
+    "cavern1",
+    "cavern2"
+   ],
+   "medium": "land",
+   "group": [
+    1,
+    3
+   ],
+   "weight": 2,
+   "temp": [
+    -60,
+    60
+   ],
+   "alignment": null,
+   "min_flux": 0,
+   "min_savagery": 0,
+   "benign": false,
+   "element": null,
+   "size": "medium",
+   "name": "dire badger",
+   "about": "A badger the size of a boar, with claws that dig through stone",
+   "title": "Dire Badger",
+   "nature": "normal",
+   "steeped": false,
+   "speed": 9,
+   "roam": 20,
+   "pace": 0.5,
+   "diet": "hunter",
+   "temper": "hostile",
+   "senses": 10,
+   "chase": 0,
+   "herd": 0.5,
+   "active": "any",
+   "sight": "dark",
+   "art": {
+    "blows": 1,
+    "text": "In its rage it strikes more often than others."
+   },
+   "looks": "badger",
+   "dire": true
+  },
+  {
+   "id": 902,
+   "key": "dire_bat",
+   "kind": "animal",
+   "source": "Worldgen",
+   "level": 4,
+   "habitats": [
+    "cavern1",
+    "cavern2"
+   ],
+   "medium": "air",
+   "group": [
+    2,
+    5
+   ],
+   "weight": 2,
+   "temp": [
+    -60,
+    60
+   ],
+   "alignment": null,
+   "min_flux": 0,
+   "min_savagery": 66,
+   "benign": false,
+   "element": null,
+   "size": "large",
+   "name": "dire bat",
+   "about": "Wings as wide as a cart. It finds its prey by the echo of its voice",
+   "title": "Dire Bat",
+   "nature": "normal",
+   "steeped": false,
+   "speed": 10,
+   "roam": 64,
+   "pace": 0.5,
+   "diet": "hunter",
+   "temper": "hostile",
+   "senses": 10,
+   "chase": 10,
+   "herd": 0.3,
+   "active": "any",
+   "sight": "dark",
+   "art": {
+    "cry": "shrieks",
+    "condition": "nauseated",
+    "chance": 30,
+    "text": "Its shriek makes everybody in front of it reel."
+   },
+   "looks": "giant_bat",
+   "dire": true
+  },
+  {
+   "id": 903,
+   "key": "dire_toad",
+   "kind": "animal",
+   "source": "Worldgen",
+   "level": 4,
+   "habitats": [
+    "cavern1",
+    "cavern2"
+   ],
+   "medium": "land",
+   "group": [
+    1,
+    3
+   ],
+   "weight": 2,
+   "temp": [
+    -60,
+    60
+   ],
+   "alignment": null,
+   "min_flux": 0,
+   "min_savagery": 0,
+   "benign": false,
+   "element": null,
+   "size": "large",
+   "name": "dire toad",
+   "about": "A toad as heavy as an ox, wet with poison",
+   "title": "Dire Toad",
+   "nature": "normal",
+   "steeped": false,
+   "speed": 7,
+   "roam": 20,
+   "pace": 0.5,
+   "diet": "hunter",
+   "temper": "hostile",
+   "senses": 8,
+   "chase": 0,
+   "herd": 0.5,
+   "active": "any",
+   "sight": "low",
+   "art": {
+    "condition": "poisoned",
+    "chance": 25,
+    "text": "Its tongue is poisonous."
+   },
+   "looks": "giant_toad",
+   "dire": true
+  },
+  {
+   "id": 904,
+   "key": "dire_boar",
+   "kind": "animal",
+   "source": "Worldgen",
+   "level": 5,
+   "habitats": [
+    "cavern1",
+    "cavern2"
+   ],
+   "medium": "land",
+   "group": [
+    1,
+    3
+   ],
+   "weight": 2,
+   "temp": [
+    -60,
+    60
+   ],
+   "alignment": null,
+   "min_flux": 0,
+   "min_savagery": 0,
+   "benign": false,
+   "element": null,
+   "size": "large",
+   "name": "dire boar",
+   "about": "A boar with tusks like sickles and a hide like bark",
+   "title": "Dire Boar",
+   "nature": "normal",
+   "steeped": false,
+   "speed": 8,
+   "roam": 20,
+   "pace": 0.5,
+   "diet": "hunter",
+   "temper": "hostile",
+   "senses": 8,
+   "chase": 0,
+   "herd": 0.5,
+   "active": "any",
+   "sight": "low",
+   "art": {
+    "force": 1.6,
+    "text": "Its charge hits far harder than its size tells."
+   },
+   "looks": "wild_boar",
+   "dire": true
+  },
+  {
+   "id": 905,
+   "key": "dire_wolf",
+   "kind": "animal",
+   "source": "Worldgen",
+   "level": 6,
+   "habitats": [
+    "cavern1",
+    "cavern2"
+   ],
+   "medium": "land",
+   "group": [
+    2,
+    4
+   ],
+   "weight": 3,
+   "temp": [
+    -60,
+    60
+   ],
+   "alignment": null,
+   "min_flux": 0,
+   "min_savagery": 0,
+   "benign": false,
+   "element": null,
+   "size": "large",
+   "name": "dire wolf",
+   "about": "A wolf as tall as a horse, gaunt and patient. Its pack hunts by a glimmer of light",
+   "title": "Dire Wolf",
+   "nature": "hunter",
+   "steeped": false,
+   "speed": 8,
+   "roam": 40,
+   "pace": 0.55,
+   "diet": "hunter",
+   "temper": "hostile",
+   "senses": 8,
+   "chase": 0,
+   "herd": 0.4,
+   "active": "any",
+   "sight": "low",
+   "art": {
+    "cry": "howls",
+    "condition": "afraid",
+    "chance": 30,
+    "text": "Its howl puts fear into everybody in front of it."
+   },
+   "looks": "wolf",
+   "dire": true
+  },
+  {
+   "id": 906,
+   "key": "dire_panther",
+   "kind": "animal",
+   "source": "Worldgen",
+   "level": 7,
+   "habitats": [
+    "cavern1",
+    "cavern2"
+   ],
+   "medium": "land",
+   "group": [
+    1,
+    2
+   ],
+   "weight": 2,
+   "temp": [
+    -60,
+    60
+   ],
+   "alignment": null,
+   "min_flux": 0,
+   "min_savagery": 0,
+   "benign": false,
+   "element": null,
+   "size": "large",
+   "name": "dire panther",
+   "about": "A great cat, black as the cave. One sees its eyes, then nothing",
+   "title": "Dire Panther",
+   "nature": "hunter",
+   "steeped": false,
+   "speed": 9,
+   "roam": 40,
+   "pace": 0.55,
+   "diet": "hunter",
+   "temper": "hostile",
+   "senses": 10,
+   "chase": 0,
+   "herd": 0.4,
+   "active": "any",
+   "sight": "dark",
+   "art": {
+    "crit": 15,
+    "text": "It goes for the throat: its blows can kill at once."
+   },
+   "looks": "leopard",
+   "dire": true
+  },
+  {
+   "id": 907,
+   "key": "dire_serpent",
+   "kind": "animal",
+   "source": "Worldgen",
+   "level": 7,
+   "habitats": [
+    "cavern1",
+    "cavern2"
+   ],
+   "medium": "land",
+   "group": [
+    1,
+    1
+   ],
+   "weight": 2,
+   "temp": [
+    -60,
+    60
+   ],
+   "alignment": null,
+   "min_flux": 0,
+   "min_savagery": 0,
+   "benign": false,
+   "element": null,
+   "size": "large",
+   "name": "dire serpent",
+   "about": "A snake as thick as a barrel, that feels the warmth of its prey",
+   "title": "Dire Serpent",
+   "nature": "normal",
+   "steeped": false,
+   "speed": 8,
+   "roam": 40,
+   "pace": 0.55,
+   "diet": "hunter",
+   "temper": "hostile",
+   "senses": 10,
+   "chase": 0,
+   "herd": 0.4,
+   "active": "any",
+   "sight": "dark",
+   "art": {
+    "condition": "paralyzed",
+    "chance": 12,
+    "text": "In its coils nobody can move."
+   },
+   "looks": "python",
+   "dire": true
+  },
+  {
+   "id": 908,
+   "key": "dire_spider",
+   "kind": "animal",
+   "source": "Worldgen",
+   "level": 8,
+   "habitats": [
+    "cavern1",
+    "cavern2"
+   ],
+   "medium": "land",
+   "group": [
+    1,
+    2
+   ],
+   "weight": 2,
+   "temp": [
+    -60,
+    60
+   ],
+   "alignment": null,
+   "min_flux": 0,
+   "min_savagery": 0,
+   "benign": false,
+   "element": null,
+   "size": "large",
+   "name": "dire spider",
+   "about": "A spider as large as a wagon. Its threads are everywhere",
+   "title": "Dire Spider",
+   "nature": "normal",
+   "steeped": false,
+   "speed": 8,
+   "roam": 16,
+   "pace": 0.45,
+   "diet": "hunter",
+   "temper": "hostile",
+   "senses": 10,
+   "chase": 10,
+   "herd": 0.3,
+   "active": "any",
+   "sight": "dark",
+   "art": {
+    "cry": "throws its web",
+    "condition": "slowed",
+    "chance": 45,
+    "text": "Its web slows everybody in front of it."
+   },
+   "looks": "giant_spider",
+   "dire": true
+  },
+  {
+   "id": 909,
+   "key": "dire_crocodile",
+   "kind": "animal",
+   "source": "Worldgen",
+   "level": 9,
+   "habitats": [
+    "cavern1",
+    "cavern2"
+   ],
+   "medium": "land",
+   "group": [
+    1,
+    1
+   ],
+   "weight": 1.5,
+   "temp": [
+    -60,
+    60
+   ],
+   "alignment": null,
+   "min_flux": 0,
+   "min_savagery": 0,
+   "benign": false,
+   "element": null,
+   "size": "huge",
+   "name": "dire crocodile",
+   "about": "A crocodile of the underground rivers, old and armoured",
+   "title": "Dire Crocodile",
+   "nature": "normal",
+   "steeped": false,
+   "speed": 7,
+   "roam": 24,
+   "pace": 0.55,
+   "diet": "hunter",
+   "temper": "hostile",
+   "senses": 8,
+   "chase": 10,
+   "herd": 0.5,
+   "active": "any",
+   "sight": "low",
+   "art": {
+    "condition": "weakened",
+    "chance": 25,
+    "text": "It rolls with its prey and leaves it weakened."
+   },
+   "looks": "cave_crocodile",
+   "dire": true
+  },
+  {
+   "id": 910,
+   "key": "dire_scorpion",
+   "kind": "animal",
+   "source": "Worldgen",
+   "level": 10,
+   "habitats": [
+    "cavern1",
+    "cavern2"
+   ],
+   "medium": "land",
+   "group": [
+    1,
+    1
+   ],
+   "weight": 1.5,
+   "temp": [
+    -60,
+    60
+   ],
+   "alignment": null,
+   "min_flux": 0,
+   "min_savagery": 66,
+   "benign": false,
+   "element": null,
+   "size": "huge",
+   "name": "dire scorpion",
+   "about": "Its sting is as long as a spear, and it glows faintly in the dark",
+   "title": "Dire Scorpion",
+   "nature": "normal",
+   "steeped": false,
+   "speed": 8,
+   "roam": 32,
+   "pace": 0.5,
+   "diet": "hunter",
+   "temper": "hostile",
+   "senses": 10,
+   "chase": 10,
+   "herd": 0.3,
+   "active": "any",
+   "sight": "dark",
+   "art": {
+    "condition": "paralyzed",
+    "chance": 20,
+    "text": "Its sting paralyses."
+   },
+   "looks": "giant_desert_scorpion",
+   "dire": true
+  },
+  {
+   "id": 911,
+   "key": "dire_bear",
+   "kind": "animal",
+   "source": "Worldgen",
+   "level": 11,
+   "habitats": [
+    "cavern1",
+    "cavern2"
+   ],
+   "medium": "land",
+   "group": [
+    1,
+    1
+   ],
+   "weight": 1.5,
+   "temp": [
+    -60,
+    60
+   ],
+   "alignment": null,
+   "min_flux": 0,
+   "min_savagery": 0,
+   "benign": false,
+   "element": null,
+   "size": "huge",
+   "name": "dire bear",
+   "about": "The largest beast of the caves. Its roar brings dust from the roof",
+   "title": "Dire Bear",
+   "nature": "normal",
+   "steeped": false,
+   "speed": 8,
+   "roam": 40,
+   "pace": 0.55,
+   "diet": "hunter",
+   "temper": "hostile",
+   "senses": 8,
+   "chase": 0,
+   "herd": 0.4,
+   "active": "any",
+   "sight": "low",
+   "art": {
+    "cry": "roars",
+    "condition": "afraid",
+    "chance": 40,
+    "text": "Its roar puts fear into everybody in front of it."
+   },
+   "looks": "grizzly_bear",
+   "dire": true
+  }
+ ]
+}

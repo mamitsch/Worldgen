@@ -22,7 +22,26 @@ static func template_of(species: Dictionary, at_level: int, aspect: String = "")
 	if species.element:
 		made.append(species.element)
 	var size: String = species.size if species.size else guess_size(species.key, made, at_level)
-	return varied(derive(species.key, species.title, at_level, made, size, Rules.whole(species.group), -1.0, species.nature), aspect)
+	var t := derive(species.key, species.title, at_level, made, size, Rules.whole(species.group), -1.0, species.nature)
+	return varied(_dire(t, Rules.whole(species.art), species.sight) if species.has("art") else t, aspect)
+
+
+## A dire animal: a third more life, harder blows, and an art of its own. ``cry``: an attack without a blow that reaches a whole row.
+static func _dire(t: Dictionary, art: Dictionary, sight: String) -> Dictionary:
+	t.hp = _times(t.hp, 1.33)
+	t.xp = Rules.rounded(t.xp * 1.4)
+	t.sight = sight
+	t.art = art.text
+	for b: Dictionary in t.attacks:
+		b.dice = _times(b.dice, 1.2 * art.get("force", 1.0))
+		b.crit += art.get("crit", 0)
+	var first: Dictionary = t.attacks[0]
+	first.attacks += art.get("blows", 0)
+	if art.has("cry"):
+		t.attacks.append(_blow("cry", [0, 0, 0], {"reach": Rules.LONG, "area": true, "cry": art.cry, "condition": art.condition, "chance": art.chance, "realm": "mental"}))
+	elif art.has("condition"):
+		first.merge({"condition": art.condition, "chance": art.chance, "realm": "earth"}, true)
+	return t
 
 
 ## Size by the name and kind of a creature, for species that state none.

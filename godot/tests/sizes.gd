@@ -125,6 +125,13 @@ func _play() -> void:
 		await shot("below_plan")
 		game._crawl.show_plan(false)
 	game._climb_out()
+	await calm()
+	var hole: Vector2i = game.world.caves().around(game.land.party, 1600)[0]
+	await game._pass_through(hole, "", "A cave. It is dark, and the party has only its light. Something may live here.")
+	for d: String in which:
+		await _device(d)
+		await shot("cave")
+	await game._pass_through(hole, "", "Daylight.")
 	var foes := []
 	for key: String in ["wolf", "wolf", "wolf", "giant_wolf", "ice_wolf"]:
 		var b := Life.Being.new()

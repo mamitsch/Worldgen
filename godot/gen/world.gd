@@ -59,6 +59,14 @@ var starts: Array[Vector2i] = []     # tiles a new party can begin in, the best 
 var timings := {}
 var _languages := {}
 var _veins: Veins = null
+var _caves: Caves = null
+
+
+## The natural caves; there once the land is settled.
+func caves() -> Caves:
+	if _caves == null:
+		_caves = Caves.new(self)
+	return _caves
 
 
 ## 0: peoples and places as in the Python game. 1: the same places, but houses for shops and cities below the mountains (journeys from

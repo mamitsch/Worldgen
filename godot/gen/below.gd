@@ -12,6 +12,7 @@ var _z := 0
 var _halls: Array
 var _wild := []                         # frames in which caves may lie
 var _seed: int
+var _mouths: Array                      # of natural caves around here
 var _mushrooms := []
 
 
@@ -23,6 +24,7 @@ func _init(world: World, chunk_x: int, chunk_y: int) -> void:
 	_near = world.veins().around(Vector2i(cx, cy), _z, _z + HIGH)
 	_halls = world.layout.halls_near(Vector2i(cx, cy))
 	_seed = world.seeded(["caves"])
+	_mouths = world.caves().around(at, Caves.REACH + S)
 	for s: Dictionary in Tables.of("flora"):
 		if "cavern1" in s.habitats:
 			_mushrooms.append(s)
@@ -51,7 +53,7 @@ func work(budget: int = 1 << 60) -> bool:
 				what = maxi(what, h.cell(at))
 				built = built or _taken(h, at)
 				wild = wild or Rect2i(h.corner, Vector2i(h.side, h.side)).grow(WILD).has_point(at)
-			if what <= Halls.ROCK and wild and absf(Lattice.noise3(gx / 23.0, gy / 23.0, 1.5, _seed, 1 << 20) - 0.5) < 0.028 + 0.03 * Lattice.noise3(gx / 9.0, gy / 9.0, 7.5, _seed, 1 << 20):
+			if what <= Halls.ROCK and (_mouths and _world.caves().open(Vector2i(gx, gy), _mouths) or wild and Caves.hollow(gx, gy, _seed)):
 				what = Halls.FLOOR if what != Halls.ROCK or not built else what
 			tiles[i] = _lie.owner(gx, gy)
 			if not _columns.has(tiles[i]):

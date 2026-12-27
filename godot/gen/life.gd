@@ -58,7 +58,7 @@ class Being:
 	var heading := 0
 	var mood := WANDER
 	var hurt := 0.0
-	var lessons := 0                    # how often the party has inspected it
+	var lessons := {}                   # hero -> how often it has inspected this one
 	var calm := 0.0                     # until then it leaves the party alone
 	var trail := 0.0                    # until then it is on the trail of the party
 	var grazer := false
