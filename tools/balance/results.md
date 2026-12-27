@@ -176,3 +176,6 @@ same level, 36 fights a cell. Hit points lost / fights won, mean over all levels
 45 / 76. With a beast: tiger 29 / 89, tortoise 30 / 89, peng 30 / 89, wolf 30 / 89, ape 30 / 89, serpent 30 / 90, dragon 31 / 88,
 qilin 31 / 85, crow 32 / 87, phoenix 32 / 86, crane 33 / 85, fox 37 / 83. So a beast is worth most of a hero, and needs no gear.
 In the three places of the front row (`--slots 0 1 2`, 2 trials, before `GENTLE` rose from 0.45 to 0.6): 27 / 92 as it was, 52 / 67 empty, 29 to 38 / 78 to 90 with a beast.
+
+With arts and a fed core (`--raised`, same fights): the party as it was 28 / 90. With a beast: ape 25 / 93, tiger 26 / 92, serpent 28 / 91, wolf 28 / 89,
+dragon 28 / 91, tortoise 29 / 90, peng 29 / 89, crow 30 / 88, qilin 31 / 88, crane 31 / 87, phoenix 33 / 85, fox 35 / 85. A raised beast is worth a hero.

@@ -1081,15 +1081,21 @@ der Gabe ihres Blutes; Fuchs, Kranich, Krähe, Qilin und Phönix finden mit den 
   Chance steht am Knopf). Wunden, Stufe, Ausstrahlung und Karma zählen, gleiches Blut bringt 20 % mehr. Der Versuch kostet den Zug. Drache,
   Phönix und Qilin sind scheuer. Bosse und Beschworene folgen niemandem. Das gezähmte Tier zählt für die Erfahrung als besiegt, lässt aber
   keine Beute. Es kommt mit der Stufe des Wildtiers, höchstens der des Zähmenden. Ein vom Schicksal gewürfelter Held bringt manchmal eines mit.
-* **Wachsen.** Stufen, Zauber und Blut kommen von selbst, zu wählen gibt es nichts. Mit Stufe 20 ist es ausgewachsen, mit 40 uralt, samt
+* **Wachsen.** Stufen, Zauber und Blut kommen von selbst. Mit Stufe 20 ist es ausgewachsen, mit 40 uralt, samt
   neuem Bild. Es trägt keine Ausrüstung, kein Gepäck und kein Gold; was Ausrüstung den anderen bringt, wächst mit (`HIDE`, `AIM`, `MIGHT`).
   Es springt, trifft also auch aus der hinteren Reihe die ersten beiden Gegnergruppen. Für die Fächer der Packs zählen nur Helden.
+* **Künste** (Taste `V`, wenn das Tier gewählt ist, auch im Dungeon). Einen Punkt bringt das Tier mit, jede vierte Stufe bringt einen weiteren,
+  zusammen 13. Sechs Künste stehen allen offen (stärkere Angriffe, Haut, Trefferpunkte, Schnelligkeit, Wunde des Elements, Widerstand), eine
+  siebte den zaubernden Tieren (Mana). Jede hat drei Tiefen; die zweite braucht ein ausgewachsenes, die dritte ein uraltes Tier. Für alle drei
+  Tiefen überall reichen die Punkte nicht. Punkte folgen aus der Stufe, ein spät gezähmtes Tier hat also genauso viele (`ARTS`).
+* **Kern.** Fünf Essenzen eines höheren Grades aus den Packs der Gruppe heben den Kern auf diesen Grad, so wie bessere Ausrüstung einen Helden
+  (`feed`, je Grad 3 % Stärke, 2 % Trefferpunkte, 1 Rüstung). Welche Grade es verträgt, hängt an seiner Stufe; Grade dürfen übersprungen werden.
 * **Tierbeutel** (Knopf „Beasts“, Taste `P`, nicht im Dungeon). Bis zu drei Tiere ruhen darin, erholen sich nachts und lernen nichts.
   Hier wird getauscht, umbenannt und freigelassen.
 * **Platz schaffen.** In jedem Gasthaus („Companions“) kann ein Held zurückbleiben; er wartet mit allem, was er trägt, in jedem anderen
   Gasthaus wieder. Ein lebender Held muss immer dabei sein.
 
-Gemessen mit `tools/balance/beasts.py`: ein Tier ersetzt einen Helden fast, aber nicht ganz (Zahlen in `results.md`).
+Gemessen mit `tools/balance/beasts.py`: frisch gezähmt ersetzt ein Tier einen Helden fast, mit Künsten und Kern ganz (Zahlen in `results.md`).
 
 ## Gegenstände, Munition und Beute
 

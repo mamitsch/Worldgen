@@ -136,6 +136,9 @@ class Character:
     body_price: int = 0
     beast: str = ""                 # what kind of spirit beast this is, in a sentence; empty for heroes
     master: str = ""
+    art_points: int = 0             # of a spirit beast, to be spent on ``arts``: (name, depth, what it does)
+    arts: tuple = ()
+    core: tuple = (0, "", "")       # grade, what it gives, what it asks for
     body_obstacle: str | None = "no step left"      # what keeps it shut; None: it can be taken now
 
     @property
@@ -145,7 +148,7 @@ class Character:
     @property
     def owes_choices(self) -> bool:
         """A level is waiting, a new skill tier can be opened or a spell chosen."""
-        return self.alive and (self.can_level_up or self.spell_picks > 0 or self.element_waits or self.body_obstacle is None
+        return self.alive and (self.can_level_up or self.art_points > 0 or self.spell_picks > 0 or self.element_waits or self.body_obstacle is None
                                or any(s.trainable and (s.obstacle is None or s.branch_options) for s in self.skills))
 
     @property
@@ -207,6 +210,9 @@ def view(ch: "rpg.Character", extra: list[Item] | None = None, party=None) -> Ch
     if ch.is_beast:
         out.race, out.profession, out.look = ch.age.capitalize(), ch.kind.name, (f"beast:{ch.blood}", s["sex"], ch.age)
         out.beast, out.master = ch.kind.text, ch.master
+        out.art_points = ch.art_points if ch.open_arts else 0
+        out.arts = tuple((rpg.ART_BY_KEY[a].name, depth, ch.art_words(a, depth)) for a, depth in ch.arts.items())
+        out.core = (ch.core, ch.core_words(), ch.hunger)
     elif (blood := s["blood"]) and blood["line"]:
         out.look = (f"{s['race']}:{blood['key']}" if s["race"] != "human" else "human", *out.look[1:])
         if s["race"] != "human":
