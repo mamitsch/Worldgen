@@ -44,6 +44,7 @@
   "magical": false,
   "about": "Damage 1d4, +5% to hit, worth 15 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -91,6 +92,7 @@
   "magical": false,
   "about": "Damage 1d5+1, +5% to hit, worth 60 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -138,6 +140,7 @@
   "magical": false,
   "about": "Damage 1d4+2, +10% to hit, worth 220 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -186,6 +189,7 @@
   "magical": false,
   "about": "Damage 1d6, worth 40 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -234,6 +238,7 @@
   "magical": false,
   "about": "Damage 1d8, worth 90 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -281,6 +286,7 @@
   "magical": false,
   "about": "Damage 1d9+1, worth 250 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -328,6 +334,7 @@
   "magical": false,
   "about": "Damage 1d7+1, +5% to hit, worth 120 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -376,6 +383,7 @@
   "magical": false,
   "about": "Damage 2d6+1, 2-handed, takes 2 slots, worth 600 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -427,6 +435,7 @@
   "magical": false,
   "about": "Damage 1d10+2, +5% to hit, worth 900 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -478,6 +487,7 @@
   "magical": false,
   "about": "Damage 1d6+1, +5% to hit, worth 350 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -526,6 +536,7 @@
   "magical": false,
   "about": "Damage 1d6+1, worth 50 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -573,6 +584,7 @@
   "magical": false,
   "about": "Damage 1d10+1, -5% to hit, worth 200 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -620,6 +632,7 @@
   "magical": false,
   "about": "Damage 2d7+2, 2-handed, -5% to hit, takes 2 slots, worth 700 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -667,6 +680,7 @@
   "magical": false,
   "about": "Damage 1d4+1, worth 10 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -714,6 +728,7 @@
   "magical": false,
   "about": "Damage 1d7+1, worth 80 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -762,6 +777,7 @@
   "magical": false,
   "about": "Damage 1d8+1, -5% to hit, worth 160 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -809,6 +825,7 @@
   "magical": false,
   "about": "Damage 1d9+2, worth 300 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -857,6 +874,7 @@
   "magical": false,
   "about": "Damage 1d5, 2-handed, takes 2 slots, worth 12 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -905,6 +923,7 @@
   "magical": false,
   "about": "Damage 1d7+1, 2-handed, +5% to hit, takes 2 slots, worth 150 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -953,6 +972,7 @@
   "magical": false,
   "about": "Damage 1d7, 2-handed, takes 2 slots, worth 45 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -1001,6 +1021,7 @@
   "magical": false,
   "about": "Damage 1d10+2, 2-handed, takes 2 slots, worth 400 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -1049,6 +1070,7 @@
   "magical": false,
   "about": "Damage 1d9+2, 2-handed, +5% to hit, takes 2 slots, worth 550 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -1096,6 +1118,7 @@
   "magical": false,
   "about": "Damage 1d4+1, shoots stones, worth 20 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -1143,6 +1166,7 @@
   "magical": false,
   "about": "Damage 1d6, 2-handed, shoots arrows, takes 2 slots, worth 70 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -1190,6 +1214,7 @@
   "magical": false,
   "about": "Damage 1d8+1, 2-handed, shoots arrows, takes 2 slots, worth 240 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -1237,6 +1262,7 @@
   "magical": false,
   "about": "Damage 2d6+1, 2-handed, shoots arrows, takes 2 slots, worth 900 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -1284,6 +1310,7 @@
   "magical": false,
   "about": "Damage 1d9+1, 2-handed, +5% to hit, shoots bolts, takes 2 slots, worth 320 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -1331,6 +1358,7 @@
   "magical": false,
   "about": "Damage 2d8+1, 2-handed, +5% to hit, shoots bolts, takes 2 slots, worth 1400 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -1378,6 +1406,7 @@
   "magical": false,
   "about": "Damage 3d6, 2-handed, -10% to hit, shoots shots, takes 2 slots, worth 1500 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -1425,6 +1454,7 @@
   "magical": false,
   "about": "Damage 4d6+2, 2-handed, -15% to hit, shoots shots, takes 2 slots, worth 4000 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -1472,6 +1502,7 @@
   "magical": false,
   "about": "Damage 1d4+1, 20 to a slot, worth 4 gold.",
   "sort": "",
+  "family": "",
   "stack": 20,
   "each": 1
  },
@@ -1519,6 +1550,7 @@
   "magical": false,
   "about": "Damage 1d5+1, +5% to hit, 20 to a slot, worth 6 gold.",
   "sort": "",
+  "family": "",
   "stack": 20,
   "each": 1
  },
@@ -1566,6 +1598,7 @@
   "magical": false,
   "about": "Damage 1d3, 20 to a slot, worth 10 gold.",
   "sort": "",
+  "family": "",
   "stack": 20,
   "each": 1
  },
@@ -1613,6 +1646,7 @@
   "magical": false,
   "about": "Damage 1d8+1, 20 to a slot, worth 12 gold.",
   "sort": "",
+  "family": "",
   "stack": 20,
   "each": 1
  },
@@ -1662,6 +1696,7 @@
   "magical": false,
   "about": "Damage 2d5+2, +10% to hit, 20 to a slot, worth 60 gold.",
   "sort": "",
+  "family": "",
   "stack": 20,
   "each": 1
  },
@@ -1707,6 +1742,7 @@
   "magical": false,
   "about": "Arrow for a launcher of that kind, 60 to a slot, worth 1 gold.",
   "sort": "",
+  "family": "",
   "stack": 60,
   "each": 1
  },
@@ -1752,6 +1788,7 @@
   "magical": false,
   "about": "Damage 2, arrow for a launcher of that kind, 60 to a slot, worth 4 gold.",
   "sort": "",
+  "family": "",
   "stack": 60,
   "each": 1
  },
@@ -1797,6 +1834,7 @@
   "magical": false,
   "about": "Damage 1, +10% to hit, arrow for a launcher of that kind, 60 to a slot, worth 10 gold.",
   "sort": "",
+  "family": "",
   "stack": 60,
   "each": 1
  },
@@ -1842,6 +1880,7 @@
   "magical": false,
   "about": "Damage 1, arrow for a launcher of that kind, 60 to a slot, worth 14 gold.",
   "sort": "",
+  "family": "",
   "stack": 60,
   "each": 1
  },
@@ -1887,6 +1926,7 @@
   "magical": false,
   "about": "Damage 4, +5% to hit, arrow for a launcher of that kind, 60 to a slot, worth 30 gold.",
   "sort": "",
+  "family": "",
   "stack": 60,
   "each": 1
  },
@@ -1932,6 +1972,7 @@
   "magical": true,
   "about": "Damage 6, +15% to hit, enchanted +2, arrow for a launcher of that kind, 60 to a slot, worth 80 gold.",
   "sort": "",
+  "family": "",
   "stack": 60,
   "each": 1
  },
@@ -1977,6 +2018,7 @@
   "magical": false,
   "about": "Damage 2, arrow for a launcher of that kind, 60 to a slot, worth 150 gold.",
   "sort": "",
+  "family": "",
   "stack": 60,
   "each": 1
  },
@@ -2022,6 +2064,7 @@
   "magical": false,
   "about": "Bolt for a launcher of that kind, 60 to a slot, worth 2 gold.",
   "sort": "",
+  "family": "",
   "stack": 60,
   "each": 1
  },
@@ -2067,6 +2110,7 @@
   "magical": false,
   "about": "Damage 2, +5% to hit, bolt for a launcher of that kind, 60 to a slot, worth 6 gold.",
   "sort": "",
+  "family": "",
   "stack": 60,
   "each": 1
  },
@@ -2112,6 +2156,7 @@
   "magical": true,
   "about": "Damage 5, +10% to hit, enchanted +1, bolt for a launcher of that kind, 60 to a slot, worth 40 gold.",
   "sort": "",
+  "family": "",
   "stack": 60,
   "each": 1
  },
@@ -2157,6 +2202,7 @@
   "magical": false,
   "about": "Stone for a launcher of that kind, 60 to a slot, worth 1 gold.",
   "sort": "",
+  "family": "",
   "stack": 60,
   "each": 1
  },
@@ -2202,6 +2248,7 @@
   "magical": false,
   "about": "Damage 2, stone for a launcher of that kind, 60 to a slot, worth 4 gold.",
   "sort": "",
+  "family": "",
   "stack": 60,
   "each": 1
  },
@@ -2247,6 +2294,7 @@
   "magical": false,
   "about": "Shot for a launcher of that kind, 60 to a slot, worth 8 gold.",
   "sort": "",
+  "family": "",
   "stack": 60,
   "each": 1
  },
@@ -2292,6 +2340,7 @@
   "magical": false,
   "about": "Damage 4, shot for a launcher of that kind, 60 to a slot, worth 30 gold.",
   "sort": "",
+  "family": "",
   "stack": 60,
   "each": 1
  },
@@ -2337,6 +2386,7 @@
   "magical": false,
   "about": "Armor class -1, takes 3 slots, worth 20 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 3
  },
@@ -2382,6 +2432,7 @@
   "magical": false,
   "about": "Armor class -1, takes 3 slots, worth 8 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 3
  },
@@ -2427,6 +2478,7 @@
   "magical": false,
   "about": "Armor class -2, takes 3 slots, worth 80 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 3
  },
@@ -2472,6 +2524,7 @@
   "magical": false,
   "about": "Armor class -4, takes 3 slots, worth 400 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 3
  },
@@ -2517,6 +2570,7 @@
   "magical": false,
   "about": "Armor class -6, takes 3 slots, worth 1500 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 3
  },
@@ -2565,6 +2619,7 @@
   "magical": false,
   "about": "Armor class -2, takes 3 slots, worth 600 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 3
  },
@@ -2610,6 +2665,7 @@
   "magical": false,
   "about": "Armor class -1, takes 2 slots, worth 8 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -2655,6 +2711,7 @@
   "magical": false,
   "about": "Armor class -2, takes 2 slots, worth 60 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -2700,6 +2757,7 @@
   "magical": false,
   "about": "Armor class -3, takes 2 slots, worth 300 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -2745,6 +2803,7 @@
   "magical": false,
   "about": "Armor class -4, takes 2 slots, worth 900 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -2790,6 +2849,7 @@
   "magical": false,
   "about": "Armor class -1, worth 30 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -2835,6 +2895,7 @@
   "magical": false,
   "about": "Armor class -2, worth 150 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -2880,6 +2941,7 @@
   "magical": false,
   "about": "Armor class -1, worth 40 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -2925,6 +2987,7 @@
   "magical": false,
   "about": "Armor class -1, worth 25 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -2970,6 +3033,7 @@
   "magical": false,
   "about": "Armor class -2, worth 180 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -3015,6 +3079,7 @@
   "magical": false,
   "about": "Worth 5 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -3060,6 +3125,7 @@
   "magical": false,
   "about": "Armor class -1, worth 30 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -3105,6 +3171,7 @@
   "magical": false,
   "about": "Armor class -2, worth 260 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -3150,6 +3217,7 @@
   "magical": false,
   "about": "Armor class -1, worth 50 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -3195,6 +3263,7 @@
   "magical": false,
   "about": "Armor class -1, takes 2 slots, worth 40 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -3240,6 +3309,7 @@
   "magical": false,
   "about": "Armor class -2, takes 2 slots, worth 200 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -3285,6 +3355,7 @@
   "magical": false,
   "about": "Armor class -4, takes 2 slots, worth 600 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -3330,6 +3401,7 @@
   "magical": false,
   "about": "Releases heal wounds at power 2, 5 to a slot, worth 60 gold.",
   "sort": "",
+  "family": "",
   "stack": 5,
   "each": 1
  },
@@ -3375,6 +3447,7 @@
   "magical": false,
   "about": "Releases heal wounds at power 4, 5 to a slot, worth 180 gold.",
   "sort": "",
+  "family": "",
   "stack": 5,
   "each": 1
  },
@@ -3420,6 +3493,7 @@
   "magical": false,
   "about": "Releases heal wounds at power 7, 5 to a slot, worth 450 gold.",
   "sort": "",
+  "family": "",
   "stack": 5,
   "each": 1
  },
@@ -3465,6 +3539,7 @@
   "magical": false,
   "about": "Restores 8 spell points in every realm, 5 to a slot, worth 120 gold.",
   "sort": "",
+  "family": "",
   "stack": 5,
   "each": 1
  },
@@ -3510,6 +3585,7 @@
   "magical": false,
   "about": "Restores 20 spell points in every realm, 5 to a slot, worth 400 gold.",
   "sort": "",
+  "family": "",
   "stack": 5,
   "each": 1
  },
@@ -3555,6 +3631,7 @@
   "magical": false,
   "about": "Restores 60 spell points in every realm, 5 to a slot, worth 1500 gold.",
   "sort": "",
+  "family": "",
   "stack": 5,
   "each": 1
  },
@@ -3600,6 +3677,7 @@
   "magical": false,
   "about": "Releases circulate qi at power 2, 5 to a slot, worth 40 gold.",
   "sort": "",
+  "family": "",
   "stack": 5,
   "each": 1
  },
@@ -3645,6 +3723,7 @@
   "magical": false,
   "about": "Releases cure poison at power 1, 5 to a slot, worth 120 gold.",
   "sort": "",
+  "family": "",
   "stack": 5,
   "each": 1
  },
@@ -3690,6 +3769,7 @@
   "magical": false,
   "about": "Releases cure minor ills at power 2, 5 to a slot, worth 90 gold.",
   "sort": "",
+  "family": "",
   "stack": 5,
   "each": 1
  },
@@ -3735,6 +3815,7 @@
   "magical": false,
   "about": "Releases cure paralysis at power 2, 5 to a slot, worth 200 gold.",
   "sort": "",
+  "family": "",
   "stack": 5,
   "each": 1
  },
@@ -3780,6 +3861,7 @@
   "magical": false,
   "about": "Releases cure disease at power 3, 5 to a slot, worth 600 gold.",
   "sort": "",
+  "family": "",
   "stack": 5,
   "each": 1
  },
@@ -3825,6 +3907,7 @@
   "magical": false,
   "about": "Releases cure stone at power 3, 5 to a slot, worth 800 gold.",
   "sort": "",
+  "family": "",
   "stack": 5,
   "each": 1
  },
@@ -3870,6 +3953,7 @@
   "magical": false,
   "about": "Releases sane mind at power 2, 5 to a slot, worth 300 gold.",
   "sort": "",
+  "family": "",
   "stack": 5,
   "each": 1
  },
@@ -3915,6 +3999,7 @@
   "magical": false,
   "about": "Releases haste at power 2, 5 to a slot, worth 350 gold.",
   "sort": "",
+  "family": "",
   "stack": 5,
   "each": 1
  },
@@ -3960,6 +4045,7 @@
   "magical": false,
   "about": "Releases resurrection at power 3, 5 to a slot, worth 2500 gold.",
   "sort": "",
+  "family": "",
   "stack": 5,
   "each": 1
  },
@@ -4005,6 +4091,7 @@
   "magical": false,
   "about": "Releases heal wounds at power 11, 5 to a slot, worth 900 gold.",
   "sort": "",
+  "family": "",
   "stack": 5,
   "each": 1
  },
@@ -4050,6 +4137,7 @@
   "magical": false,
   "about": "Releases heal wounds at power 20, 5 to a slot, worth 2400 gold.",
   "sort": "",
+  "family": "",
   "stack": 5,
   "each": 1
  },
@@ -4095,6 +4183,7 @@
   "magical": false,
   "about": "Releases heal wounds at power 36, 5 to a slot, worth 6000 gold.",
   "sort": "",
+  "family": "",
   "stack": 5,
   "each": 1
  },
@@ -4140,6 +4229,7 @@
   "magical": false,
   "about": "Releases healing rain at power 12, 5 to a slot, worth 4000 gold.",
   "sort": "",
+  "family": "",
   "stack": 5,
   "each": 1
  },
@@ -4185,6 +4275,7 @@
   "magical": false,
   "about": "Restores 120 spell points in every realm, 5 to a slot, worth 4500 gold.",
   "sort": "",
+  "family": "",
   "stack": 5,
   "each": 1
  },
@@ -4230,6 +4321,7 @@
   "magical": false,
   "about": "Releases vajra body at power 3, 5 to a slot, worth 700 gold.",
   "sort": "",
+  "family": "",
   "stack": 5,
   "each": 1
  },
@@ -4275,6 +4367,7 @@
   "magical": false,
   "about": "Releases golden bell at power 4, 5 to a slot, worth 1100 gold.",
   "sort": "",
+  "family": "",
   "stack": 5,
   "each": 1
  },
@@ -4320,6 +4413,7 @@
   "magical": false,
   "about": "Releases bless at power 5, 5 to a slot, worth 2600 gold.",
   "sort": "",
+  "family": "",
   "stack": 5,
   "each": 1
  },
@@ -4365,6 +4459,7 @@
   "magical": false,
   "about": "Releases fire bomb at power 1, 5 to a slot, worth 250 gold.",
   "sort": "",
+  "family": "",
   "stack": 5,
   "each": 1
  },
@@ -4410,6 +4505,7 @@
   "magical": false,
   "about": "Releases stink bomb at power 1, 5 to a slot, worth 150 gold.",
   "sort": "",
+  "family": "",
   "stack": 5,
   "each": 1
  },
@@ -4455,6 +4551,7 @@
   "magical": false,
   "about": "Releases acid bomb at power 2, 5 to a slot, worth 400 gold.",
   "sort": "",
+  "family": "",
   "stack": 5,
   "each": 1
  },
@@ -4500,6 +4597,7 @@
   "magical": false,
   "about": "Releases ice lotus at power 2, 5 to a slot, worth 450 gold.",
   "sort": "",
+  "family": "",
   "stack": 5,
   "each": 1
  },
@@ -4545,6 +4643,7 @@
   "magical": false,
   "about": "Releases itching skin at power 2, 5 to a slot, worth 70 gold.",
   "sort": "",
+  "family": "",
   "stack": 5,
   "each": 1
  },
@@ -4590,6 +4689,7 @@
   "magical": false,
   "about": "Releases lay ghosts at power 2, 5 to a slot, worth 220 gold.",
   "sort": "",
+  "family": "",
   "stack": 5,
   "each": 1
  },
@@ -4635,6 +4735,7 @@
   "magical": false,
   "about": "Releases fire bomb at power 6, 5 to a slot, worth 1600 gold.",
   "sort": "",
+  "family": "",
   "stack": 5,
   "each": 1
  },
@@ -4680,6 +4781,7 @@
   "magical": false,
   "about": "Releases whirlwind at power 9, 5 to a slot, worth 3200 gold.",
   "sort": "",
+  "family": "",
   "stack": 5,
   "each": 1
  },
@@ -4725,6 +4827,7 @@
   "magical": false,
   "about": "Releases nine suns at power 7, 5 to a slot, worth 7000 gold.",
   "sort": "",
+  "family": "",
   "stack": 5,
   "each": 1
  },
@@ -4770,6 +4873,7 @@
   "magical": false,
   "about": "Releases fire crow at power 2, 5 to a slot, worth 300 gold.",
   "sort": "",
+  "family": "",
   "stack": 5,
   "each": 1
  },
@@ -4815,6 +4919,7 @@
   "magical": false,
   "about": "Releases sleep at power 2, 5 to a slot, worth 90 gold.",
   "sort": "",
+  "family": "",
   "stack": 5,
   "each": 1
  },
@@ -4860,6 +4965,7 @@
   "magical": false,
   "about": "Releases iron shirt at power 2, 5 to a slot, worth 60 gold.",
   "sort": "",
+  "family": "",
   "stack": 5,
   "each": 1
  },
@@ -4905,6 +5011,7 @@
   "magical": false,
   "about": "Releases flying spark at power 3, 5 to a slot, worth 70 gold.",
   "sort": "",
+  "family": "",
   "stack": 5,
   "each": 1
  },
@@ -4950,6 +5057,7 @@
   "magical": false,
   "about": "Releases bless at power 2, 5 to a slot, worth 100 gold.",
   "sort": "",
+  "family": "",
   "stack": 5,
   "each": 1
  },
@@ -4995,6 +5103,7 @@
   "magical": false,
   "about": "Releases arrow ward at power 2, 5 to a slot, worth 110 gold.",
   "sort": "",
+  "family": "",
   "stack": 5,
   "each": 1
  },
@@ -5040,6 +5149,7 @@
   "magical": false,
   "about": "Releases spider silk at power 3, 5 to a slot, worth 260 gold.",
   "sort": "",
+  "family": "",
   "stack": 5,
   "each": 1
  },
@@ -5085,6 +5195,7 @@
   "magical": false,
   "about": "Releases eight trigrams ward at power 2, 5 to a slot, worth 550 gold.",
   "sort": "",
+  "family": "",
   "stack": 5,
   "each": 1
  },
@@ -5130,6 +5241,7 @@
   "magical": false,
   "about": "Releases healing rain at power 2, 5 to a slot, worth 900 gold.",
   "sort": "",
+  "family": "",
   "stack": 5,
   "each": 1
  },
@@ -5175,6 +5287,7 @@
   "magical": false,
   "about": "Releases nine suns at power 2, 5 to a slot, worth 2400 gold.",
   "sort": "",
+  "family": "",
   "stack": 5,
   "each": 1
  },
@@ -5220,6 +5333,7 @@
   "magical": false,
   "about": "Releases flying spark at power 3, may crumble when used, worth 500 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -5265,6 +5379,7 @@
   "magical": false,
   "about": "Releases frost palm at power 3, may crumble when used, worth 500 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -5310,6 +5425,7 @@
   "magical": false,
   "about": "Releases charm at power 3, may crumble when used, worth 900 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -5355,6 +5471,7 @@
   "magical": false,
   "about": "Releases flying swords at power 3, may crumble when used, worth 1400 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -5400,6 +5517,7 @@
   "magical": false,
   "about": "Releases fire crow at power 3, may crumble when used, worth 3200 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -5445,6 +5563,7 @@
   "magical": false,
   "about": "Releases heal wounds at power 4, may crumble when used, worth 2800 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -5490,6 +5609,7 @@
   "magical": false,
   "about": "Releases heal wounds at power 2, may crumble when used, worth 700 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -5535,6 +5655,7 @@
   "magical": false,
   "about": "Releases sleep at power 1, worth 200 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -5580,6 +5701,7 @@
   "magical": false,
   "about": "Releases bless at power 2, worth 800 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -5625,6 +5747,7 @@
   "magical": false,
   "about": "Releases heal wounds at power 2, worth 1500 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -5672,6 +5795,7 @@
   "magical": true,
   "about": "Damage 1d6+3, +10% to hit, enchanted +1, worth 1200 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -5720,6 +5844,7 @@
   "magical": true,
   "about": "Damage 1d5+2, +15% to hit, enchanted +1, worth 700 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -5767,6 +5892,7 @@
   "magical": true,
   "about": "Damage 1d8+4, +15% to hit, enchanted +2, worth 2600 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -5820,6 +5946,7 @@
   "magical": true,
   "about": "Damage 2d8+4, +10% to hit, enchanted +3, resist all +10 while worn, worth 9000 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -5870,6 +5997,7 @@
   "magical": true,
   "about": "Damage 3d6+5, +15% to hit, enchanted +3, worth 16000 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -5921,6 +6049,7 @@
   "magical": true,
   "about": "Damage 2d6+3, +10% to hit, enchanted +2, worth 3800 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -5973,6 +6102,7 @@
   "magical": true,
   "about": "Damage 2d8+3, enchanted +2, resist fire +30 while worn, worth 5200 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -6020,6 +6150,7 @@
   "magical": true,
   "about": "Damage 1d10+4, +5% to hit, enchanted +2, worth 3000 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -6072,6 +6203,7 @@
   "magical": true,
   "about": "Damage 2d7+4, enchanted +2, resist water +30 while worn, worth 3400 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -6125,6 +6257,7 @@
   "magical": true,
   "about": "Damage 2d6+3, 2-handed, +5% to hit, enchanted +2, int +1 while worn, takes 2 slots, worth 4800 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -6175,6 +6308,7 @@
   "magical": true,
   "about": "Damage 2d7+4, 2-handed, +10% to hit, enchanted +3, takes 2 slots, worth 6500 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -6222,6 +6356,7 @@
   "magical": true,
   "about": "Damage 1d10+3, 2-handed, +15% to hit, enchanted +2, shoots arrows, takes 2 slots, worth 3000 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -6269,6 +6404,7 @@
   "magical": true,
   "about": "Damage 2d6+3, 2-handed, +10% to hit, enchanted +1, shoots bolts, takes 2 slots, worth 3600 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -6316,6 +6452,7 @@
   "magical": true,
   "about": "Damage 1d8+3, +10% to hit, enchanted +2, shoots stones, worth 1600 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -6366,6 +6503,7 @@
   "magical": true,
   "about": "Armor class -3, enchanted +1, resist all +15 while worn, takes 3 slots, worth 2400 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 3
  },
@@ -6411,6 +6549,7 @@
   "magical": true,
   "about": "Armor class -5, enchanted +2, takes 3 slots, worth 4200 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 3
  },
@@ -6461,6 +6600,7 @@
   "magical": true,
   "about": "Armor class -8, enchanted +2, resist mental +20 while worn, takes 3 slots, worth 9500 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 3
  },
@@ -6511,6 +6651,7 @@
   "magical": true,
   "about": "Armor class -2, enchanted +1, resist mental +30 while worn, worth 1800 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -6561,6 +6702,7 @@
   "magical": true,
   "about": "Armor class -2, enchanted +1, spd +1 while worn, worth 2200 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -6611,6 +6753,7 @@
   "magical": true,
   "about": "Armor class -2, enchanted +1, dex +1 while worn, worth 2200 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -6661,6 +6804,7 @@
   "magical": true,
   "about": "Armor class -3, enchanted +1, str +2 while worn, worth 3000 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -6723,6 +6867,7 @@
   "magical": true,
   "about": "Armor class -2, enchanted +1, resist fire +15 while worn, resist water +15 while worn, resist air +15 while worn, resist earth +15 while worn, worth 2000 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -6768,6 +6913,7 @@
   "magical": true,
   "about": "Armor class -4, enchanted +2, worth 3600 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -6822,6 +6968,7 @@
   "magical": true,
   "about": "Armor class -4, enchanted +1, resist fire +20 while worn, resist mental +20 while worn, takes 2 slots, worth 2800 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -6867,6 +7014,7 @@
   "magical": false,
   "about": "Armor class -1, worth 900 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -6917,6 +7065,7 @@
   "magical": true,
   "about": "Armor class -2, resist all +5 while worn, worth 2600 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -6967,6 +7116,7 @@
   "magical": true,
   "about": "Regen +1 while worn, worth 3500 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -7021,6 +7171,7 @@
   "magical": true,
   "about": "Armor class -1, regen +2 while worn, resist all +10 while worn, worth 7000 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -7071,6 +7222,7 @@
   "magical": true,
   "about": "Vit +2 while worn, worth 2400 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -7121,6 +7273,7 @@
   "magical": true,
   "about": "Resist mental +25 while worn, worth 1500 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -7171,6 +7324,7 @@
   "magical": true,
   "about": "Resist fire +35 while worn, worth 1300 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -7221,6 +7375,7 @@
   "magical": true,
   "about": "Resist water +35 while worn, worth 1300 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -7271,6 +7426,7 @@
   "magical": true,
   "about": "Resist air +35 while worn, worth 1300 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -7321,6 +7477,7 @@
   "magical": true,
   "about": "Resist earth +35 while worn, worth 1300 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -7371,6 +7528,7 @@
   "magical": true,
   "about": "Int +2 while worn, worth 2000 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -7425,6 +7583,7 @@
   "magical": true,
   "about": "Pie +2 while worn, resist divine +15 while worn, worth 2000 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -7475,6 +7634,7 @@
   "magical": true,
   "about": "Kar +2 while worn, worth 600 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -7520,6 +7680,7 @@
   "magical": false,
   "about": "Worth 90 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -7565,6 +7726,7 @@
   "magical": false,
   "about": "Worth 260 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -7621,6 +7783,7 @@
   "magical": true,
   "about": "Damage 2d8+2, +10% to hit, enchanted +2, ac +4 while worn, resist mental -30 while worn, cursed: it cannot be taken off, worth 400 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -7671,6 +7834,7 @@
   "magical": true,
   "about": "Armor class -7, enchanted +1, spd -3 while worn, cursed: it cannot be taken off, takes 3 slots, worth 300 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 3
  },
@@ -7725,6 +7889,7 @@
   "magical": true,
   "about": "Armor class -3, int -3 while worn, pie -3 while worn, cursed: it cannot be taken off, worth 150 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -7779,6 +7944,7 @@
   "magical": true,
   "about": "Regen -1 while worn, str +1 while worn, cursed: it cannot be taken off, worth 200 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -7833,6 +7999,7 @@
   "magical": true,
   "about": "Kar -4 while worn, resist all -10 while worn, cursed: it cannot be taken off, worth 100 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -7881,6 +8048,7 @@
   "magical": true,
   "about": "Damage 1d4, +5% to hit, enchanted +1, worth 210 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -7929,6 +8097,7 @@
   "magical": true,
   "about": "Damage 1d4, +5% to hit, enchanted +2, worth 690 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -7977,6 +8146,7 @@
   "magical": true,
   "about": "Damage 1d4, +5% to hit, enchanted +3, worth 1470 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -8024,6 +8194,7 @@
   "magical": true,
   "about": "Damage 1d5+1, +5% to hit, enchanted +1, worth 390 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -8071,6 +8242,7 @@
   "magical": true,
   "about": "Damage 1d5+1, +5% to hit, enchanted +2, worth 960 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -8118,6 +8290,7 @@
   "magical": true,
   "about": "Damage 1d5+1, +5% to hit, enchanted +3, worth 1830 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -8165,6 +8338,7 @@
   "magical": true,
   "about": "Damage 1d4+2, +10% to hit, enchanted +1, worth 1030 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -8212,6 +8386,7 @@
   "magical": true,
   "about": "Damage 1d4+2, +10% to hit, enchanted +2, worth 1920 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -8259,6 +8434,7 @@
   "magical": true,
   "about": "Damage 1d4+2, +10% to hit, enchanted +3, worth 3110 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -8307,6 +8483,7 @@
   "magical": true,
   "about": "Damage 1d6, enchanted +1, worth 310 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -8355,6 +8532,7 @@
   "magical": true,
   "about": "Damage 1d6, enchanted +2, worth 840 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -8403,6 +8581,7 @@
   "magical": true,
   "about": "Damage 1d6, enchanted +3, worth 1670 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -8451,6 +8630,7 @@
   "magical": true,
   "about": "Damage 1d8, enchanted +1, worth 510 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -8499,6 +8679,7 @@
   "magical": true,
   "about": "Damage 1d8, enchanted +2, worth 1140 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -8547,6 +8728,7 @@
   "magical": true,
   "about": "Damage 1d8, enchanted +3, worth 2070 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -8594,6 +8776,7 @@
   "magical": true,
   "about": "Damage 1d9+1, enchanted +1, worth 1150 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -8641,6 +8824,7 @@
   "magical": true,
   "about": "Damage 1d9+1, enchanted +2, worth 2100 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -8688,6 +8872,7 @@
   "magical": true,
   "about": "Damage 1d9+1, enchanted +3, worth 3350 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -8735,6 +8920,7 @@
   "magical": true,
   "about": "Damage 1d7+1, +5% to hit, enchanted +1, worth 630 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -8782,6 +8968,7 @@
   "magical": true,
   "about": "Damage 1d7+1, +5% to hit, enchanted +2, worth 1320 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -8829,6 +9016,7 @@
   "magical": true,
   "about": "Damage 1d7+1, +5% to hit, enchanted +3, worth 2310 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -8877,6 +9065,7 @@
   "magical": true,
   "about": "Damage 2d6+1, 2-handed, enchanted +1, takes 2 slots, worth 2550 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -8925,6 +9114,7 @@
   "magical": true,
   "about": "Damage 2d6+1, 2-handed, enchanted +2, takes 2 slots, worth 4200 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -8973,6 +9163,7 @@
   "magical": true,
   "about": "Damage 2d6+1, 2-handed, enchanted +3, takes 2 slots, worth 6150 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -9024,6 +9215,7 @@
   "magical": true,
   "about": "Damage 1d10+2, +5% to hit, enchanted +1, worth 3750 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -9075,6 +9267,7 @@
   "magical": true,
   "about": "Damage 1d10+2, +5% to hit, enchanted +2, worth 6000 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -9126,6 +9319,7 @@
   "magical": true,
   "about": "Damage 1d10+2, +5% to hit, enchanted +3, worth 8550 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -9177,6 +9371,7 @@
   "magical": true,
   "about": "Damage 1d6+1, +5% to hit, enchanted +1, worth 1550 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -9228,6 +9423,7 @@
   "magical": true,
   "about": "Damage 1d6+1, +5% to hit, enchanted +2, worth 2700 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -9279,6 +9475,7 @@
   "magical": true,
   "about": "Damage 1d6+1, +5% to hit, enchanted +3, worth 4150 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -9327,6 +9524,7 @@
   "magical": true,
   "about": "Damage 1d6+1, enchanted +1, worth 350 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -9375,6 +9573,7 @@
   "magical": true,
   "about": "Damage 1d6+1, enchanted +2, worth 900 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -9423,6 +9622,7 @@
   "magical": true,
   "about": "Damage 1d6+1, enchanted +3, worth 1750 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -9470,6 +9670,7 @@
   "magical": true,
   "about": "Damage 1d10+1, -5% to hit, enchanted +1, worth 950 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -9517,6 +9718,7 @@
   "magical": true,
   "about": "Damage 1d10+1, -5% to hit, enchanted +2, worth 1800 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -9564,6 +9766,7 @@
   "magical": true,
   "about": "Damage 1d10+1, -5% to hit, enchanted +3, worth 2950 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -9611,6 +9814,7 @@
   "magical": true,
   "about": "Damage 2d7+2, 2-handed, -5% to hit, enchanted +1, takes 2 slots, worth 2950 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -9658,6 +9862,7 @@
   "magical": true,
   "about": "Damage 2d7+2, 2-handed, -5% to hit, enchanted +2, takes 2 slots, worth 4800 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -9705,6 +9910,7 @@
   "magical": true,
   "about": "Damage 2d7+2, 2-handed, -5% to hit, enchanted +3, takes 2 slots, worth 6950 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -9752,6 +9958,7 @@
   "magical": true,
   "about": "Damage 1d4+1, enchanted +1, worth 190 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -9799,6 +10006,7 @@
   "magical": true,
   "about": "Damage 1d4+1, enchanted +2, worth 660 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -9846,6 +10054,7 @@
   "magical": true,
   "about": "Damage 1d4+1, enchanted +3, worth 1430 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -9893,6 +10102,7 @@
   "magical": true,
   "about": "Damage 1d7+1, enchanted +1, worth 470 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -9940,6 +10150,7 @@
   "magical": true,
   "about": "Damage 1d7+1, enchanted +2, worth 1080 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -9987,6 +10198,7 @@
   "magical": true,
   "about": "Damage 1d7+1, enchanted +3, worth 1990 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -10035,6 +10247,7 @@
   "magical": true,
   "about": "Damage 1d8+1, -5% to hit, enchanted +1, worth 790 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -10083,6 +10296,7 @@
   "magical": true,
   "about": "Damage 1d8+1, -5% to hit, enchanted +2, worth 1560 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -10131,6 +10345,7 @@
   "magical": true,
   "about": "Damage 1d8+1, -5% to hit, enchanted +3, worth 2630 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -10178,6 +10393,7 @@
   "magical": true,
   "about": "Damage 1d9+2, enchanted +1, worth 1350 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -10225,6 +10441,7 @@
   "magical": true,
   "about": "Damage 1d9+2, enchanted +2, worth 2400 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -10272,6 +10489,7 @@
   "magical": true,
   "about": "Damage 1d9+2, enchanted +3, worth 3750 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -10320,6 +10538,7 @@
   "magical": true,
   "about": "Damage 1d5, 2-handed, enchanted +1, takes 2 slots, worth 198 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -10368,6 +10587,7 @@
   "magical": true,
   "about": "Damage 1d5, 2-handed, enchanted +2, takes 2 slots, worth 672 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -10416,6 +10636,7 @@
   "magical": true,
   "about": "Damage 1d5, 2-handed, enchanted +3, takes 2 slots, worth 1446 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -10464,6 +10685,7 @@
   "magical": true,
   "about": "Damage 1d7+1, 2-handed, +5% to hit, enchanted +1, takes 2 slots, worth 750 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -10512,6 +10734,7 @@
   "magical": true,
   "about": "Damage 1d7+1, 2-handed, +5% to hit, enchanted +2, takes 2 slots, worth 1500 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -10560,6 +10783,7 @@
   "magical": true,
   "about": "Damage 1d7+1, 2-handed, +5% to hit, enchanted +3, takes 2 slots, worth 2550 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -10608,6 +10832,7 @@
   "magical": true,
   "about": "Damage 1d7, 2-handed, enchanted +1, takes 2 slots, worth 330 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -10656,6 +10881,7 @@
   "magical": true,
   "about": "Damage 1d7, 2-handed, enchanted +2, takes 2 slots, worth 870 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -10704,6 +10930,7 @@
   "magical": true,
   "about": "Damage 1d7, 2-handed, enchanted +3, takes 2 slots, worth 1710 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -10752,6 +10979,7 @@
   "magical": true,
   "about": "Damage 1d10+2, 2-handed, enchanted +1, takes 2 slots, worth 1750 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -10800,6 +11028,7 @@
   "magical": true,
   "about": "Damage 1d10+2, 2-handed, enchanted +2, takes 2 slots, worth 3000 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -10848,6 +11077,7 @@
   "magical": true,
   "about": "Damage 1d10+2, 2-handed, enchanted +3, takes 2 slots, worth 4550 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -10896,6 +11126,7 @@
   "magical": true,
   "about": "Damage 1d9+2, 2-handed, +5% to hit, enchanted +1, takes 2 slots, worth 2350 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -10944,6 +11175,7 @@
   "magical": true,
   "about": "Damage 1d9+2, 2-handed, +5% to hit, enchanted +2, takes 2 slots, worth 3900 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -10992,6 +11224,7 @@
   "magical": true,
   "about": "Damage 1d9+2, 2-handed, +5% to hit, enchanted +3, takes 2 slots, worth 5750 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -11039,6 +11272,7 @@
   "magical": true,
   "about": "Damage 1d4+1, enchanted +1, shoots stones, worth 230 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -11086,6 +11320,7 @@
   "magical": true,
   "about": "Damage 1d4+1, enchanted +2, shoots stones, worth 720 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -11133,6 +11368,7 @@
   "magical": true,
   "about": "Damage 1d4+1, enchanted +3, shoots stones, worth 1510 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -11180,6 +11416,7 @@
   "magical": true,
   "about": "Damage 1d6, 2-handed, enchanted +1, shoots arrows, takes 2 slots, worth 430 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -11227,6 +11464,7 @@
   "magical": true,
   "about": "Damage 1d6, 2-handed, enchanted +2, shoots arrows, takes 2 slots, worth 1020 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -11274,6 +11512,7 @@
   "magical": true,
   "about": "Damage 1d6, 2-handed, enchanted +3, shoots arrows, takes 2 slots, worth 1910 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -11321,6 +11560,7 @@
   "magical": true,
   "about": "Damage 1d8+1, 2-handed, enchanted +1, shoots arrows, takes 2 slots, worth 1110 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -11368,6 +11608,7 @@
   "magical": true,
   "about": "Damage 1d8+1, 2-handed, enchanted +2, shoots arrows, takes 2 slots, worth 2040 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -11415,6 +11656,7 @@
   "magical": true,
   "about": "Damage 1d8+1, 2-handed, enchanted +3, shoots arrows, takes 2 slots, worth 3270 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -11462,6 +11704,7 @@
   "magical": true,
   "about": "Damage 2d6+1, 2-handed, enchanted +1, shoots arrows, takes 2 slots, worth 3750 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -11509,6 +11752,7 @@
   "magical": true,
   "about": "Damage 2d6+1, 2-handed, enchanted +2, shoots arrows, takes 2 slots, worth 6000 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -11556,6 +11800,7 @@
   "magical": true,
   "about": "Damage 2d6+1, 2-handed, enchanted +3, shoots arrows, takes 2 slots, worth 8550 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -11603,6 +11848,7 @@
   "magical": true,
   "about": "Damage 1d9+1, 2-handed, +5% to hit, enchanted +1, shoots bolts, takes 2 slots, worth 1430 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -11650,6 +11896,7 @@
   "magical": true,
   "about": "Damage 1d9+1, 2-handed, +5% to hit, enchanted +2, shoots bolts, takes 2 slots, worth 2520 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -11697,6 +11944,7 @@
   "magical": true,
   "about": "Damage 1d9+1, 2-handed, +5% to hit, enchanted +3, shoots bolts, takes 2 slots, worth 3910 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -11744,6 +11992,7 @@
   "magical": true,
   "about": "Damage 2d8+1, 2-handed, +5% to hit, enchanted +1, shoots bolts, takes 2 slots, worth 5750 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -11791,6 +12040,7 @@
   "magical": true,
   "about": "Damage 2d8+1, 2-handed, +5% to hit, enchanted +2, shoots bolts, takes 2 slots, worth 9000 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -11838,6 +12088,7 @@
   "magical": true,
   "about": "Damage 2d8+1, 2-handed, +5% to hit, enchanted +3, shoots bolts, takes 2 slots, worth 12550 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -11885,6 +12136,7 @@
   "magical": true,
   "about": "Damage 3d6, 2-handed, -10% to hit, enchanted +1, shoots shots, takes 2 slots, worth 6150 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -11932,6 +12184,7 @@
   "magical": true,
   "about": "Damage 3d6, 2-handed, -10% to hit, enchanted +2, shoots shots, takes 2 slots, worth 9600 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -11979,6 +12232,7 @@
   "magical": true,
   "about": "Damage 3d6, 2-handed, -10% to hit, enchanted +3, shoots shots, takes 2 slots, worth 13350 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -12026,6 +12280,7 @@
   "magical": true,
   "about": "Damage 4d6+2, 2-handed, -15% to hit, enchanted +1, shoots shots, takes 2 slots, worth 16150 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -12073,6 +12328,7 @@
   "magical": true,
   "about": "Damage 4d6+2, 2-handed, -15% to hit, enchanted +2, shoots shots, takes 2 slots, worth 24600 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -12120,6 +12376,7 @@
   "magical": true,
   "about": "Damage 4d6+2, 2-handed, -15% to hit, enchanted +3, shoots shots, takes 2 slots, worth 33350 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -12165,6 +12422,7 @@
   "magical": true,
   "about": "Armor class -1, enchanted +1, takes 3 slots, worth 230 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 3
  },
@@ -12210,6 +12468,7 @@
   "magical": true,
   "about": "Armor class -1, enchanted +2, takes 3 slots, worth 720 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 3
  },
@@ -12255,6 +12514,7 @@
   "magical": true,
   "about": "Armor class -1, enchanted +3, takes 3 slots, worth 1510 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 3
  },
@@ -12300,6 +12560,7 @@
   "magical": true,
   "about": "Armor class -1, enchanted +1, takes 3 slots, worth 182 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 3
  },
@@ -12345,6 +12606,7 @@
   "magical": true,
   "about": "Armor class -1, enchanted +2, takes 3 slots, worth 648 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 3
  },
@@ -12390,6 +12652,7 @@
   "magical": true,
   "about": "Armor class -1, enchanted +3, takes 3 slots, worth 1414 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 3
  },
@@ -12435,6 +12698,7 @@
   "magical": true,
   "about": "Armor class -2, enchanted +1, takes 3 slots, worth 470 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 3
  },
@@ -12480,6 +12744,7 @@
   "magical": true,
   "about": "Armor class -2, enchanted +2, takes 3 slots, worth 1080 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 3
  },
@@ -12525,6 +12790,7 @@
   "magical": true,
   "about": "Armor class -2, enchanted +3, takes 3 slots, worth 1990 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 3
  },
@@ -12570,6 +12836,7 @@
   "magical": true,
   "about": "Armor class -4, enchanted +1, takes 3 slots, worth 1750 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 3
  },
@@ -12615,6 +12882,7 @@
   "magical": true,
   "about": "Armor class -4, enchanted +2, takes 3 slots, worth 3000 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 3
  },
@@ -12660,6 +12928,7 @@
   "magical": true,
   "about": "Armor class -4, enchanted +3, takes 3 slots, worth 4550 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 3
  },
@@ -12705,6 +12974,7 @@
   "magical": true,
   "about": "Armor class -6, enchanted +1, takes 3 slots, worth 6150 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 3
  },
@@ -12750,6 +13020,7 @@
   "magical": true,
   "about": "Armor class -6, enchanted +2, takes 3 slots, worth 9600 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 3
  },
@@ -12795,6 +13066,7 @@
   "magical": true,
   "about": "Armor class -6, enchanted +3, takes 3 slots, worth 13350 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 3
  },
@@ -12843,6 +13115,7 @@
   "magical": true,
   "about": "Armor class -2, enchanted +1, takes 3 slots, worth 2550 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 3
  },
@@ -12891,6 +13164,7 @@
   "magical": true,
   "about": "Armor class -2, enchanted +2, takes 3 slots, worth 4200 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 3
  },
@@ -12939,6 +13213,7 @@
   "magical": true,
   "about": "Armor class -2, enchanted +3, takes 3 slots, worth 6150 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 3
  },
@@ -12984,6 +13259,7 @@
   "magical": true,
   "about": "Armor class -1, enchanted +1, takes 2 slots, worth 182 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -13029,6 +13305,7 @@
   "magical": true,
   "about": "Armor class -1, enchanted +2, takes 2 slots, worth 648 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -13074,6 +13351,7 @@
   "magical": true,
   "about": "Armor class -1, enchanted +3, takes 2 slots, worth 1414 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -13119,6 +13397,7 @@
   "magical": true,
   "about": "Armor class -2, enchanted +1, takes 2 slots, worth 390 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -13164,6 +13443,7 @@
   "magical": true,
   "about": "Armor class -2, enchanted +2, takes 2 slots, worth 960 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -13209,6 +13489,7 @@
   "magical": true,
   "about": "Armor class -2, enchanted +3, takes 2 slots, worth 1830 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -13254,6 +13535,7 @@
   "magical": true,
   "about": "Armor class -3, enchanted +1, takes 2 slots, worth 1350 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -13299,6 +13581,7 @@
   "magical": true,
   "about": "Armor class -3, enchanted +2, takes 2 slots, worth 2400 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -13344,6 +13627,7 @@
   "magical": true,
   "about": "Armor class -3, enchanted +3, takes 2 slots, worth 3750 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -13389,6 +13673,7 @@
   "magical": true,
   "about": "Armor class -4, enchanted +1, takes 2 slots, worth 3750 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -13434,6 +13719,7 @@
   "magical": true,
   "about": "Armor class -4, enchanted +2, takes 2 slots, worth 6000 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -13479,6 +13765,7 @@
   "magical": true,
   "about": "Armor class -4, enchanted +3, takes 2 slots, worth 8550 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -13524,6 +13811,7 @@
   "magical": true,
   "about": "Armor class -1, enchanted +1, worth 270 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -13569,6 +13857,7 @@
   "magical": true,
   "about": "Armor class -1, enchanted +2, worth 780 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -13614,6 +13903,7 @@
   "magical": true,
   "about": "Armor class -1, enchanted +3, worth 1590 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -13659,6 +13949,7 @@
   "magical": true,
   "about": "Armor class -2, enchanted +1, worth 750 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -13704,6 +13995,7 @@
   "magical": true,
   "about": "Armor class -2, enchanted +2, worth 1500 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -13749,6 +14041,7 @@
   "magical": true,
   "about": "Armor class -2, enchanted +3, worth 2550 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -13794,6 +14087,7 @@
   "magical": true,
   "about": "Armor class -1, enchanted +1, worth 310 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -13839,6 +14133,7 @@
   "magical": true,
   "about": "Armor class -1, enchanted +2, worth 840 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -13884,6 +14179,7 @@
   "magical": true,
   "about": "Armor class -1, enchanted +3, worth 1670 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -13929,6 +14225,7 @@
   "magical": true,
   "about": "Armor class -1, enchanted +1, worth 250 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -13974,6 +14271,7 @@
   "magical": true,
   "about": "Armor class -1, enchanted +2, worth 750 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -14019,6 +14317,7 @@
   "magical": true,
   "about": "Armor class -1, enchanted +3, worth 1550 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -14064,6 +14363,7 @@
   "magical": true,
   "about": "Armor class -2, enchanted +1, worth 870 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -14109,6 +14409,7 @@
   "magical": true,
   "about": "Armor class -2, enchanted +2, worth 1680 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -14154,6 +14455,7 @@
   "magical": true,
   "about": "Armor class -2, enchanted +3, worth 2790 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -14199,6 +14501,7 @@
   "magical": true,
   "about": "Enchanted +1, worth 170 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -14244,6 +14547,7 @@
   "magical": true,
   "about": "Enchanted +2, worth 630 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -14289,6 +14593,7 @@
   "magical": true,
   "about": "Enchanted +3, worth 1390 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -14334,6 +14639,7 @@
   "magical": true,
   "about": "Armor class -1, enchanted +1, worth 270 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -14379,6 +14685,7 @@
   "magical": true,
   "about": "Armor class -1, enchanted +2, worth 780 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -14424,6 +14731,7 @@
   "magical": true,
   "about": "Armor class -1, enchanted +3, worth 1590 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -14469,6 +14777,7 @@
   "magical": true,
   "about": "Armor class -2, enchanted +1, worth 1190 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -14514,6 +14823,7 @@
   "magical": true,
   "about": "Armor class -2, enchanted +2, worth 2160 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -14559,6 +14869,7 @@
   "magical": true,
   "about": "Armor class -2, enchanted +3, worth 3430 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -14604,6 +14915,7 @@
   "magical": true,
   "about": "Armor class -1, enchanted +1, worth 350 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -14649,6 +14961,7 @@
   "magical": true,
   "about": "Armor class -1, enchanted +2, worth 900 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -14694,6 +15007,7 @@
   "magical": true,
   "about": "Armor class -1, enchanted +3, worth 1750 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -14739,6 +15053,7 @@
   "magical": true,
   "about": "Armor class -1, enchanted +1, takes 2 slots, worth 310 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -14784,6 +15099,7 @@
   "magical": true,
   "about": "Armor class -1, enchanted +2, takes 2 slots, worth 840 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -14829,6 +15145,7 @@
   "magical": true,
   "about": "Armor class -1, enchanted +3, takes 2 slots, worth 1670 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -14874,6 +15191,7 @@
   "magical": true,
   "about": "Armor class -2, enchanted +1, takes 2 slots, worth 950 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -14919,6 +15237,7 @@
   "magical": true,
   "about": "Armor class -2, enchanted +2, takes 2 slots, worth 1800 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -14964,6 +15283,7 @@
   "magical": true,
   "about": "Armor class -2, enchanted +3, takes 2 slots, worth 2950 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -15009,6 +15329,7 @@
   "magical": true,
   "about": "Armor class -4, enchanted +1, takes 2 slots, worth 2550 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -15054,6 +15375,7 @@
   "magical": true,
   "about": "Armor class -4, enchanted +2, takes 2 slots, worth 4200 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -15099,6 +15421,7 @@
   "magical": true,
   "about": "Armor class -4, enchanted +3, takes 2 slots, worth 6150 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 2
  },
@@ -15144,6 +15467,7 @@
   "magical": false,
   "about": "2 to a slot, worth 6 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -15189,6 +15513,7 @@
   "magical": false,
   "about": "2 to a slot, worth 12 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -15234,6 +15559,7 @@
   "magical": false,
   "about": "2 to a slot, worth 6 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -15279,6 +15605,7 @@
   "magical": false,
   "about": "2 to a slot, worth 9 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -15324,6 +15651,7 @@
   "magical": false,
   "about": "2 to a slot, worth 12 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -15369,6 +15697,7 @@
   "magical": false,
   "about": "2 to a slot, worth 12 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -15414,6 +15743,7 @@
   "magical": false,
   "about": "2 to a slot, worth 18 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -15459,6 +15789,7 @@
   "magical": false,
   "about": "2 to a slot, worth 24 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -15504,6 +15835,7 @@
   "magical": false,
   "about": "2 to a slot, worth 30 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -15549,6 +15881,7 @@
   "magical": false,
   "about": "2 to a slot, worth 24 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -15594,6 +15927,7 @@
   "magical": false,
   "about": "2 to a slot, worth 45 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -15639,6 +15973,7 @@
   "magical": false,
   "about": "2 to a slot, worth 36 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -15684,6 +16019,7 @@
   "magical": false,
   "about": "2 to a slot, worth 12 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -15729,6 +16065,7 @@
   "magical": false,
   "about": "2 to a slot, worth 60 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -15774,6 +16111,7 @@
   "magical": false,
   "about": "2 to a slot, worth 48 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -15819,6 +16157,7 @@
   "magical": false,
   "about": "2 to a slot, worth 75 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -15864,6 +16203,7 @@
   "magical": false,
   "about": "2 to a slot, worth 36 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -15909,6 +16249,7 @@
   "magical": false,
   "about": "2 to a slot, worth 12 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -15954,6 +16295,7 @@
   "magical": false,
   "about": "2 to a slot, worth 24 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -15999,6 +16341,7 @@
   "magical": false,
   "about": "2 to a slot, worth 9 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -16044,6 +16387,7 @@
   "magical": false,
   "about": "2 to a slot, worth 90 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -16089,6 +16433,7 @@
   "magical": false,
   "about": "2 to a slot, worth 12 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -16134,6 +16479,7 @@
   "magical": false,
   "about": "2 to a slot, worth 15 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -16179,6 +16525,7 @@
   "magical": false,
   "about": "2 to a slot, worth 24 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -16224,6 +16571,7 @@
   "magical": false,
   "about": "2 to a slot, worth 12 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -16269,6 +16617,7 @@
   "magical": false,
   "about": "2 to a slot, worth 12 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -16314,6 +16663,7 @@
   "magical": false,
   "about": "2 to a slot, worth 24 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -16359,6 +16709,7 @@
   "magical": false,
   "about": "2 to a slot, worth 24 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -16404,6 +16755,7 @@
   "magical": false,
   "about": "2 to a slot, worth 12 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -16449,6 +16801,7 @@
   "magical": false,
   "about": "2 to a slot, worth 24 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -16494,6 +16847,7 @@
   "magical": false,
   "about": "2 to a slot, worth 36 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -16539,6 +16893,7 @@
   "magical": false,
   "about": "2 to a slot, worth 36 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -16584,6 +16939,7 @@
   "magical": false,
   "about": "2 to a slot, worth 27 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -16629,6 +16985,7 @@
   "magical": false,
   "about": "2 to a slot, worth 75 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -16674,6 +17031,7 @@
   "magical": false,
   "about": "2 to a slot, worth 75 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -16719,6 +17077,7 @@
   "magical": false,
   "about": "2 to a slot, worth 96 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -16764,6 +17123,7 @@
   "magical": false,
   "about": "2 to a slot, worth 12 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -16809,6 +17169,7 @@
   "magical": false,
   "about": "2 to a slot, worth 12 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -16854,6 +17215,7 @@
   "magical": false,
   "about": "2 to a slot, worth 24 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -16899,6 +17261,7 @@
   "magical": false,
   "about": "2 to a slot, worth 12 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -16944,6 +17307,7 @@
   "magical": false,
   "about": "2 to a slot, worth 24 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -16989,6 +17353,7 @@
   "magical": false,
   "about": "2 to a slot, worth 12 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -17034,6 +17399,7 @@
   "magical": false,
   "about": "2 to a slot, worth 12 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -17079,6 +17445,7 @@
   "magical": false,
   "about": "2 to a slot, worth 36 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -17124,6 +17491,7 @@
   "magical": false,
   "about": "2 to a slot, worth 48 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -17169,6 +17537,7 @@
   "magical": false,
   "about": "2 to a slot, worth 60 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -17214,6 +17583,7 @@
   "magical": false,
   "about": "2 to a slot, worth 48 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -17259,6 +17629,7 @@
   "magical": false,
   "about": "2 to a slot, worth 75 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -17304,6 +17675,7 @@
   "magical": false,
   "about": "2 to a slot, worth 12 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -17349,6 +17721,7 @@
   "magical": false,
   "about": "2 to a slot, worth 12 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -17394,6 +17767,7 @@
   "magical": false,
   "about": "2 to a slot, worth 24 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -17439,6 +17813,7 @@
   "magical": false,
   "about": "2 to a slot, worth 30 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -17484,6 +17859,7 @@
   "magical": false,
   "about": "2 to a slot, worth 60 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -17529,6 +17905,7 @@
   "magical": false,
   "about": "2 to a slot, worth 96 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -17574,6 +17951,7 @@
   "magical": false,
   "about": "2 to a slot, worth 60 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -17619,6 +17997,7 @@
   "magical": false,
   "about": "2 to a slot, worth 12 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -17664,6 +18043,7 @@
   "magical": false,
   "about": "2 to a slot, worth 12 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -17709,6 +18089,7 @@
   "magical": false,
   "about": "2 to a slot, worth 12 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -17754,6 +18135,7 @@
   "magical": false,
   "about": "2 to a slot, worth 24 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -17799,6 +18181,7 @@
   "magical": false,
   "about": "2 to a slot, worth 9 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -17844,6 +18227,7 @@
   "magical": false,
   "about": "2 to a slot, worth 9 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -17889,6 +18273,7 @@
   "magical": false,
   "about": "2 to a slot, worth 12 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -17934,6 +18319,7 @@
   "magical": false,
   "about": "2 to a slot, worth 24 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -17979,6 +18365,7 @@
   "magical": false,
   "about": "2 to a slot, worth 12 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -18024,6 +18411,7 @@
   "magical": false,
   "about": "2 to a slot, worth 12 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -18069,6 +18457,7 @@
   "magical": false,
   "about": "2 to a slot, worth 12 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -18114,6 +18503,7 @@
   "magical": false,
   "about": "2 to a slot, worth 9 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -18159,6 +18549,7 @@
   "magical": false,
   "about": "2 to a slot, worth 6 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -18204,6 +18595,7 @@
   "magical": false,
   "about": "2 to a slot, worth 12 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -18249,6 +18641,7 @@
   "magical": false,
   "about": "2 to a slot, worth 12 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -18294,6 +18687,7 @@
   "magical": false,
   "about": "2 to a slot, worth 12 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -18339,6 +18733,7 @@
   "magical": false,
   "about": "2 to a slot, worth 24 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -18384,6 +18779,7 @@
   "magical": false,
   "about": "2 to a slot, worth 24 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -18429,6 +18825,7 @@
   "magical": false,
   "about": "2 to a slot, worth 24 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -18474,6 +18871,7 @@
   "magical": false,
   "about": "2 to a slot, worth 12 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -18519,6 +18917,7 @@
   "magical": false,
   "about": "2 to a slot, worth 12 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -18564,6 +18963,7 @@
   "magical": false,
   "about": "2 to a slot, worth 12 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -18609,6 +19009,7 @@
   "magical": false,
   "about": "2 to a slot, worth 12 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -18654,6 +19055,7 @@
   "magical": false,
   "about": "2 to a slot, worth 12 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -18699,6 +19101,7 @@
   "magical": false,
   "about": "2 to a slot, worth 24 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -18744,6 +19147,7 @@
   "magical": false,
   "about": "2 to a slot, worth 36 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -18789,6 +19193,7 @@
   "magical": false,
   "about": "2 to a slot, worth 60 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -18834,6 +19239,7 @@
   "magical": false,
   "about": "2 to a slot, worth 90 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -18879,6 +19285,7 @@
   "magical": false,
   "about": "2 to a slot, worth 90 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -18924,6 +19331,7 @@
   "magical": false,
   "about": "2 to a slot, worth 84 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -18969,6 +19377,7 @@
   "magical": false,
   "about": "2 to a slot, worth 154 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -19014,6 +19423,7 @@
   "magical": false,
   "about": "2 to a slot, worth 45 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -19059,6 +19469,7 @@
   "magical": false,
   "about": "2 to a slot, worth 75 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -19104,6 +19515,7 @@
   "magical": false,
   "about": "2 to a slot, worth 75 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -19149,6 +19561,7 @@
   "magical": false,
   "about": "2 to a slot, worth 90 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -19194,6 +19607,7 @@
   "magical": false,
   "about": "2 to a slot, worth 90 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -19239,6 +19653,7 @@
   "magical": false,
   "about": "2 to a slot, worth 75 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -19284,6 +19699,7 @@
   "magical": false,
   "about": "2 to a slot, worth 105 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -19329,6 +19745,7 @@
   "magical": false,
   "about": "2 to a slot, worth 105 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -19374,6 +19791,7 @@
   "magical": false,
   "about": "2 to a slot, worth 120 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -19419,6 +19837,7 @@
   "magical": false,
   "about": "2 to a slot, worth 120 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -19464,6 +19883,7 @@
   "magical": false,
   "about": "2 to a slot, worth 135 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -19509,6 +19929,7 @@
   "magical": false,
   "about": "2 to a slot, worth 135 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -19554,6 +19975,7 @@
   "magical": false,
   "about": "2 to a slot, worth 135 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -19599,6 +20021,7 @@
   "magical": false,
   "about": "2 to a slot, worth 150 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -19644,6 +20067,7 @@
   "magical": false,
   "about": "2 to a slot, worth 230 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -19689,6 +20113,7 @@
   "magical": false,
   "about": "2 to a slot, worth 90 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -19734,6 +20159,7 @@
   "magical": false,
   "about": "2 to a slot, worth 60 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -19779,6 +20205,7 @@
   "magical": false,
   "about": "2 to a slot, worth 45 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -19824,6 +20251,7 @@
   "magical": false,
   "about": "2 to a slot, worth 6 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -19869,6 +20297,7 @@
   "magical": false,
   "about": "2 to a slot, worth 72 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -19914,6 +20343,7 @@
   "magical": false,
   "about": "2 to a slot, worth 36 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -19959,6 +20389,7 @@
   "magical": false,
   "about": "2 to a slot, worth 48 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -20004,6 +20435,7 @@
   "magical": false,
   "about": "2 to a slot, worth 48 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -20049,6 +20481,7 @@
   "magical": false,
   "about": "2 to a slot, worth 48 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -20094,6 +20527,7 @@
   "magical": false,
   "about": "2 to a slot, worth 60 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -20139,6 +20573,7 @@
   "magical": false,
   "about": "2 to a slot, worth 72 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -20184,6 +20619,7 @@
   "magical": false,
   "about": "2 to a slot, worth 84 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -20229,6 +20665,7 @@
   "magical": false,
   "about": "2 to a slot, worth 105 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -20274,6 +20711,7 @@
   "magical": false,
   "about": "2 to a slot, worth 84 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -20319,6 +20757,7 @@
   "magical": false,
   "about": "2 to a slot, worth 120 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -20364,6 +20803,7 @@
   "magical": false,
   "about": "2 to a slot, worth 84 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -20409,6 +20849,7 @@
   "magical": false,
   "about": "2 to a slot, worth 307 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -20454,6 +20895,7 @@
   "magical": false,
   "about": "2 to a slot, worth 346 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -20499,6 +20941,7 @@
   "magical": false,
   "about": "2 to a slot, worth 346 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -20544,6 +20987,7 @@
   "magical": false,
   "about": "2 to a slot, worth 384 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -20589,6 +21033,7 @@
   "magical": false,
   "about": "2 to a slot, worth 230 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -20634,6 +21079,7 @@
   "magical": false,
   "about": "2 to a slot, worth 168 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -20679,6 +21125,7 @@
   "magical": false,
   "about": "2 to a slot, worth 6 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -20724,6 +21171,7 @@
   "magical": false,
   "about": "2 to a slot, worth 12 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -20769,6 +21217,7 @@
   "magical": false,
   "about": "2 to a slot, worth 30 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -20814,6 +21263,7 @@
   "magical": false,
   "about": "2 to a slot, worth 24 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -20859,6 +21309,7 @@
   "magical": false,
   "about": "2 to a slot, worth 24 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -20904,6 +21355,7 @@
   "magical": false,
   "about": "2 to a slot, worth 30 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -20949,6 +21401,7 @@
   "magical": false,
   "about": "2 to a slot, worth 24 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -20994,6 +21447,7 @@
   "magical": false,
   "about": "2 to a slot, worth 45 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -21039,6 +21493,7 @@
   "magical": false,
   "about": "2 to a slot, worth 45 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -21084,6 +21539,7 @@
   "magical": false,
   "about": "2 to a slot, worth 36 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -21129,6 +21585,7 @@
   "magical": false,
   "about": "2 to a slot, worth 36 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -21174,6 +21631,7 @@
   "magical": false,
   "about": "2 to a slot, worth 36 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -21219,6 +21677,7 @@
   "magical": false,
   "about": "2 to a slot, worth 36 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -21264,6 +21723,7 @@
   "magical": false,
   "about": "2 to a slot, worth 60 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -21309,6 +21769,7 @@
   "magical": false,
   "about": "2 to a slot, worth 60 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -21354,6 +21815,7 @@
   "magical": false,
   "about": "2 to a slot, worth 115 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -21399,6 +21861,7 @@
   "magical": false,
   "about": "2 to a slot, worth 90 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -21444,6 +21907,7 @@
   "magical": false,
   "about": "2 to a slot, worth 72 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -21489,6 +21953,7 @@
   "magical": false,
   "about": "2 to a slot, worth 72 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -21534,6 +21999,7 @@
   "magical": false,
   "about": "2 to a slot, worth 84 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -21579,6 +22045,7 @@
   "magical": false,
   "about": "2 to a slot, worth 48 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -21624,6 +22091,7 @@
   "magical": false,
   "about": "2 to a slot, worth 24 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -21669,6 +22137,7 @@
   "magical": false,
   "about": "2 to a slot, worth 72 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -21714,6 +22183,7 @@
   "magical": false,
   "about": "2 to a slot, worth 45 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -21759,6 +22229,7 @@
   "magical": false,
   "about": "2 to a slot, worth 72 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -21804,6 +22275,7 @@
   "magical": false,
   "about": "2 to a slot, worth 84 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -21849,6 +22321,7 @@
   "magical": false,
   "about": "2 to a slot, worth 84 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -21894,6 +22367,7 @@
   "magical": false,
   "about": "2 to a slot, worth 96 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -21939,6 +22413,7 @@
   "magical": false,
   "about": "2 to a slot, worth 96 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -21984,6 +22459,7 @@
   "magical": false,
   "about": "2 to a slot, worth 108 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -22029,6 +22505,7 @@
   "magical": false,
   "about": "2 to a slot, worth 135 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -22074,6 +22551,7 @@
   "magical": false,
   "about": "2 to a slot, worth 269 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -22119,6 +22597,7 @@
   "magical": false,
   "about": "2 to a slot, worth 216 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -22164,6 +22643,7 @@
   "magical": false,
   "about": "2 to a slot, worth 9 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -22209,6 +22689,7 @@
   "magical": false,
   "about": "2 to a slot, worth 24 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -22254,6 +22735,7 @@
   "magical": false,
   "about": "2 to a slot, worth 24 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -22299,6 +22781,7 @@
   "magical": false,
   "about": "2 to a slot, worth 36 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -22344,6 +22827,7 @@
   "magical": false,
   "about": "2 to a slot, worth 36 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -22389,6 +22873,7 @@
   "magical": false,
   "about": "2 to a slot, worth 36 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -22434,6 +22919,7 @@
   "magical": false,
   "about": "2 to a slot, worth 36 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -22479,6 +22965,7 @@
   "magical": false,
   "about": "2 to a slot, worth 24 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -22524,6 +23011,7 @@
   "magical": false,
   "about": "2 to a slot, worth 24 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -22569,6 +23057,7 @@
   "magical": false,
   "about": "2 to a slot, worth 77 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -22614,6 +23103,7 @@
   "magical": false,
   "about": "2 to a slot, worth 75 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -22659,6 +23149,7 @@
   "magical": false,
   "about": "2 to a slot, worth 60 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -22704,6 +23195,7 @@
   "magical": false,
   "about": "2 to a slot, worth 60 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -22749,6 +23241,7 @@
   "magical": false,
   "about": "2 to a slot, worth 72 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -22794,6 +23287,7 @@
   "magical": false,
   "about": "2 to a slot, worth 134 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -22839,6 +23333,7 @@
   "magical": false,
   "about": "2 to a slot, worth 120 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -22884,6 +23379,7 @@
   "magical": false,
   "about": "2 to a slot, worth 96 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -22929,6 +23425,7 @@
   "magical": false,
   "about": "2 to a slot, worth 135 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -22974,6 +23471,7 @@
   "magical": false,
   "about": "2 to a slot, worth 135 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -23019,6 +23517,7 @@
   "magical": false,
   "about": "2 to a slot, worth 108 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -23064,6 +23563,7 @@
   "magical": false,
   "about": "2 to a slot, worth 120 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -23109,6 +23609,7 @@
   "magical": false,
   "about": "2 to a slot, worth 230 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -23154,6 +23655,7 @@
   "magical": false,
   "about": "2 to a slot, worth 72 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -23199,6 +23701,7 @@
   "magical": false,
   "about": "2 to a slot, worth 307 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -23244,6 +23747,7 @@
   "magical": false,
   "about": "2 to a slot, worth 204 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -23289,6 +23793,7 @@
   "magical": false,
   "about": "2 to a slot, worth 18 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -23334,6 +23839,7 @@
   "magical": false,
   "about": "2 to a slot, worth 30 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -23379,6 +23885,7 @@
   "magical": false,
   "about": "2 to a slot, worth 36 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -23424,6 +23931,7 @@
   "magical": false,
   "about": "2 to a slot, worth 36 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -23469,6 +23977,7 @@
   "magical": false,
   "about": "2 to a slot, worth 60 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -23514,6 +24023,7 @@
   "magical": false,
   "about": "2 to a slot, worth 60 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -23559,6 +24069,7 @@
   "magical": false,
   "about": "2 to a slot, worth 72 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -23604,6 +24115,7 @@
   "magical": false,
   "about": "2 to a slot, worth 84 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -23649,6 +24161,7 @@
   "magical": false,
   "about": "2 to a slot, worth 84 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -23694,6 +24207,7 @@
   "magical": false,
   "about": "2 to a slot, worth 96 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -23739,6 +24253,7 @@
   "magical": false,
   "about": "2 to a slot, worth 120 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -23784,6 +24299,7 @@
   "magical": false,
   "about": "2 to a slot, worth 108 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -23829,6 +24345,7 @@
   "magical": false,
   "about": "2 to a slot, worth 150 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -23874,6 +24391,7 @@
   "magical": false,
   "about": "2 to a slot, worth 150 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -23919,6 +24437,7 @@
   "magical": false,
   "about": "2 to a slot, worth 165 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -23964,6 +24483,7 @@
   "magical": false,
   "about": "2 to a slot, worth 250 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -24009,6 +24529,7 @@
   "magical": false,
   "about": "2 to a slot, worth 168 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -24054,6 +24575,7 @@
   "magical": false,
   "about": "2 to a slot, worth 12 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -24099,6 +24621,7 @@
   "magical": false,
   "about": "2 to a slot, worth 72 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -24144,6 +24667,7 @@
   "magical": false,
   "about": "2 to a slot, worth 48 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -24189,6 +24713,7 @@
   "magical": false,
   "about": "2 to a slot, worth 120 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -24234,6 +24759,7 @@
   "magical": false,
   "about": "2 to a slot, worth 132 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -24279,6 +24805,7 @@
   "magical": false,
   "about": "2 to a slot, worth 156 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -24324,6 +24851,7 @@
   "magical": false,
   "about": "2 to a slot, worth 168 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -24369,6 +24897,7 @@
   "magical": false,
   "about": "2 to a slot, worth 192 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -24414,6 +24943,7 @@
   "magical": false,
   "about": "2 to a slot, worth 216 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -24459,6 +24989,7 @@
   "magical": false,
   "about": "2 to a slot, worth 240 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -24504,6 +25035,7 @@
   "magical": false,
   "about": "2 to a slot, worth 60 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -24549,6 +25081,7 @@
   "magical": false,
   "about": "2 to a slot, worth 384 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -24594,6 +25127,7 @@
   "magical": false,
   "about": "2 to a slot, worth 6 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -24639,6 +25173,7 @@
   "magical": false,
   "about": "2 to a slot, worth 24 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -24684,6 +25219,7 @@
   "magical": false,
   "about": "2 to a slot, worth 48 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -24729,6 +25265,7 @@
   "magical": false,
   "about": "2 to a slot, worth 84 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -24774,6 +25311,7 @@
   "magical": false,
   "about": "2 to a slot, worth 120 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -24819,6 +25357,7 @@
   "magical": false,
   "about": "2 to a slot, worth 144 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -24864,6 +25403,7 @@
   "magical": false,
   "about": "2 to a slot, worth 216 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -24909,6 +25449,7 @@
   "magical": false,
   "about": "2 to a slot, worth 384 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -24954,6 +25495,7 @@
   "magical": false,
   "about": "2 to a slot, worth 12 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -24999,6 +25541,7 @@
   "magical": false,
   "about": "2 to a slot, worth 24 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -25044,6 +25587,7 @@
   "magical": false,
   "about": "2 to a slot, worth 18 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -25089,6 +25633,7 @@
   "magical": false,
   "about": "2 to a slot, worth 96 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -25134,6 +25679,7 @@
   "magical": false,
   "about": "2 to a slot, worth 120 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -25179,6 +25725,7 @@
   "magical": false,
   "about": "2 to a slot, worth 180 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -25224,6 +25771,7 @@
   "magical": false,
   "about": "2 to a slot, worth 326 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -25269,6 +25817,7 @@
   "magical": false,
   "about": "2 to a slot, worth 384 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -25314,6 +25863,7 @@
   "magical": false,
   "about": "2 to a slot, worth 12 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -25359,6 +25909,7 @@
   "magical": false,
   "about": "2 to a slot, worth 24 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -25404,6 +25955,7 @@
   "magical": false,
   "about": "2 to a slot, worth 48 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -25449,6 +26001,7 @@
   "magical": false,
   "about": "2 to a slot, worth 108 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -25494,6 +26047,7 @@
   "magical": false,
   "about": "2 to a slot, worth 144 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -25539,6 +26093,7 @@
   "magical": false,
   "about": "2 to a slot, worth 240 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -25584,6 +26139,7 @@
   "magical": false,
   "about": "2 to a slot, worth 365 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -25629,6 +26185,7 @@
   "magical": false,
   "about": "2 to a slot, worth 6 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -25674,6 +26231,7 @@
   "magical": false,
   "about": "2 to a slot, worth 18 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -25719,6 +26277,7 @@
   "magical": false,
   "about": "2 to a slot, worth 45 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -25764,6 +26323,7 @@
   "magical": false,
   "about": "2 to a slot, worth 84 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -25809,6 +26369,7 @@
   "magical": false,
   "about": "2 to a slot, worth 96 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -25854,6 +26415,7 @@
   "magical": false,
   "about": "2 to a slot, worth 120 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -25899,6 +26461,7 @@
   "magical": false,
   "about": "2 to a slot, worth 144 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -25944,6 +26507,7 @@
   "magical": false,
   "about": "2 to a slot, worth 168 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -25989,6 +26553,7 @@
   "magical": false,
   "about": "2 to a slot, worth 346 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -26034,6 +26599,7 @@
   "magical": false,
   "about": "2 to a slot, worth 240 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -26079,6 +26645,7 @@
   "magical": false,
   "about": "2 to a slot, worth 6 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -26124,6 +26691,7 @@
   "magical": false,
   "about": "2 to a slot, worth 60 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -26169,6 +26737,7 @@
   "magical": false,
   "about": "2 to a slot, worth 225 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -26214,6 +26783,7 @@
   "magical": false,
   "about": "2 to a slot, worth 270 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -26259,6 +26829,7 @@
   "magical": false,
   "about": "2 to a slot, worth 9 gold.",
   "sort": "part",
+  "family": "",
   "stack": 2,
   "each": 1
  },
@@ -26304,6 +26875,7 @@
   "magical": false,
   "about": "5 to a slot, worth 4 gold.",
   "sort": "ore",
+  "family": "ore",
   "stack": 5,
   "each": 1
  },
@@ -26349,6 +26921,7 @@
   "magical": false,
   "about": "5 to a slot, worth 8 gold.",
   "sort": "ore",
+  "family": "ore",
   "stack": 5,
   "each": 1
  },
@@ -26394,6 +26967,7 @@
   "magical": false,
   "about": "5 to a slot, worth 3 gold.",
   "sort": "ore",
+  "family": "ore",
   "stack": 5,
   "each": 1
  },
@@ -26439,6 +27013,7 @@
   "magical": false,
   "about": "5 to a slot, worth 5 gold.",
   "sort": "ore",
+  "family": "ore",
   "stack": 5,
   "each": 1
  },
@@ -26484,6 +27059,7 @@
   "magical": false,
   "about": "5 to a slot, worth 4 gold.",
   "sort": "ore",
+  "family": "ore",
   "stack": 5,
   "each": 1
  },
@@ -26529,6 +27105,7 @@
   "magical": false,
   "about": "5 to a slot, worth 5 gold.",
   "sort": "ore",
+  "family": "ore",
   "stack": 5,
   "each": 1
  },
@@ -26574,6 +27151,7 @@
   "magical": false,
   "about": "5 to a slot, worth 9 gold.",
   "sort": "ore",
+  "family": "ore",
   "stack": 5,
   "each": 1
  },
@@ -26619,6 +27197,7 @@
   "magical": false,
   "about": "5 to a slot, worth 9 gold.",
   "sort": "ore",
+  "family": "ore",
   "stack": 5,
   "each": 1
  },
@@ -26664,6 +27243,7 @@
   "magical": false,
   "about": "5 to a slot, worth 30 gold.",
   "sort": "ore",
+  "family": "ore",
   "stack": 5,
   "each": 1
  },
@@ -26709,6 +27289,7 @@
   "magical": false,
   "about": "5 to a slot, worth 60 gold.",
   "sort": "ore",
+  "family": "ore",
   "stack": 5,
   "each": 1
  },
@@ -26754,6 +27335,7 @@
   "magical": false,
   "about": "5 to a slot, worth 110 gold.",
   "sort": "ore",
+  "family": "ore",
   "stack": 5,
   "each": 1
  },
@@ -26799,6 +27381,7 @@
   "magical": false,
   "about": "5 to a slot, worth 160 gold.",
   "sort": "ore",
+  "family": "ore",
   "stack": 5,
   "each": 1
  },
@@ -26844,6 +27427,7 @@
   "magical": false,
   "about": "5 to a slot, worth 260 gold.",
   "sort": "ore",
+  "family": "ore",
   "stack": 5,
   "each": 1
  },
@@ -26889,6 +27473,7 @@
   "magical": false,
   "about": "5 to a slot, worth 420 gold.",
   "sort": "ore",
+  "family": "ore",
   "stack": 5,
   "each": 1
  },
@@ -26934,6 +27519,7 @@
   "magical": false,
   "about": "5 to a slot, worth 700 gold.",
   "sort": "ore",
+  "family": "ore",
   "stack": 5,
   "each": 1
  },
@@ -26979,6 +27565,7 @@
   "magical": false,
   "about": "5 to a slot, worth 6 gold.",
   "sort": "part",
+  "family": "hide",
   "stack": 5,
   "each": 1
  },
@@ -27024,6 +27611,7 @@
   "magical": false,
   "about": "5 to a slot, worth 50 gold.",
   "sort": "part",
+  "family": "hide",
   "stack": 5,
   "each": 1
  },
@@ -27069,6 +27657,7 @@
   "magical": false,
   "about": "5 to a slot, worth 110 gold.",
   "sort": "part",
+  "family": "hide",
   "stack": 5,
   "each": 1
  },
@@ -27114,6 +27703,7 @@
   "magical": false,
   "about": "5 to a slot, worth 200 gold.",
   "sort": "part",
+  "family": "hide",
   "stack": 5,
   "each": 1
  },
@@ -27159,6 +27749,7 @@
   "magical": false,
   "about": "5 to a slot, worth 340 gold.",
   "sort": "part",
+  "family": "hide",
   "stack": 5,
   "each": 1
  },
@@ -27204,6 +27795,7 @@
   "magical": false,
   "about": "5 to a slot, worth 560 gold.",
   "sort": "part",
+  "family": "hide",
   "stack": 5,
   "each": 1
  },
@@ -27249,6 +27841,7 @@
   "magical": false,
   "about": "5 to a slot, worth 6 gold.",
   "sort": "herb",
+  "family": "herb",
   "stack": 5,
   "each": 1
  },
@@ -27294,6 +27887,7 @@
   "magical": false,
   "about": "5 to a slot, worth 18 gold.",
   "sort": "herb",
+  "family": "herb",
   "stack": 5,
   "each": 1
  },
@@ -27339,6 +27933,7 @@
   "magical": false,
   "about": "5 to a slot, worth 45 gold.",
   "sort": "herb",
+  "family": "herb",
   "stack": 5,
   "each": 1
  },
@@ -27384,6 +27979,7 @@
   "magical": false,
   "about": "5 to a slot, worth 90 gold.",
   "sort": "herb",
+  "family": "herb",
   "stack": 5,
   "each": 1
  },
@@ -27429,6 +28025,7 @@
   "magical": false,
   "about": "5 to a slot, worth 160 gold.",
   "sort": "herb",
+  "family": "herb",
   "stack": 5,
   "each": 1
  },
@@ -27474,6 +28071,7 @@
   "magical": false,
   "about": "5 to a slot, worth 270 gold.",
   "sort": "herb",
+  "family": "herb",
   "stack": 5,
   "each": 1
  },
@@ -27519,6 +28117,7 @@
   "magical": false,
   "about": "5 to a slot, worth 440 gold.",
   "sort": "herb",
+  "family": "herb",
   "stack": 5,
   "each": 1
  },
@@ -27564,6 +28163,7 @@
   "magical": false,
   "about": "5 to a slot, worth 14 gold.",
   "sort": "part",
+  "family": "essence",
   "stack": 5,
   "each": 1
  },
@@ -27609,6 +28209,7 @@
   "magical": false,
   "about": "5 to a slot, worth 60 gold.",
   "sort": "part",
+  "family": "essence",
   "stack": 5,
   "each": 1
  },
@@ -27654,6 +28255,7 @@
   "magical": false,
   "about": "5 to a slot, worth 120 gold.",
   "sort": "part",
+  "family": "essence",
   "stack": 5,
   "each": 1
  },
@@ -27699,6 +28301,7 @@
   "magical": false,
   "about": "5 to a slot, worth 220 gold.",
   "sort": "part",
+  "family": "essence",
   "stack": 5,
   "each": 1
  },
@@ -27744,6 +28347,7 @@
   "magical": false,
   "about": "5 to a slot, worth 370 gold.",
   "sort": "part",
+  "family": "essence",
   "stack": 5,
   "each": 1
  },
@@ -27789,6 +28393,7 @@
   "magical": false,
   "about": "5 to a slot, worth 600 gold.",
   "sort": "part",
+  "family": "essence",
   "stack": 5,
   "each": 1
  },
@@ -27834,6 +28439,7 @@
   "magical": false,
   "about": "5 to a slot, worth 40 gold.",
   "sort": "ore",
+  "family": "gem",
   "stack": 5,
   "each": 1
  },
@@ -27879,6 +28485,7 @@
   "magical": false,
   "about": "5 to a slot, worth 180 gold.",
   "sort": "ore",
+  "family": "gem",
   "stack": 5,
   "each": 1
  },
@@ -27924,6 +28531,7 @@
   "magical": false,
   "about": "5 to a slot, worth 2 gold.",
   "sort": "",
+  "family": "wood",
   "stack": 5,
   "each": 1
  },
@@ -27969,6 +28577,7 @@
   "magical": false,
   "about": "5 to a slot, worth 3 gold.",
   "sort": "herb",
+  "family": "fibre",
   "stack": 5,
   "each": 1
  },
@@ -28014,6 +28623,7 @@
   "magical": false,
   "about": "6 to a slot, worth 2 gold.",
   "sort": "",
+  "family": "",
   "stack": 6,
   "each": 1
  },
@@ -28059,6 +28669,7 @@
   "magical": false,
   "about": "12 to a slot, worth 1 gold.",
   "sort": "",
+  "family": "",
   "stack": 12,
   "each": 1
  },
@@ -28104,6 +28715,7 @@
   "magical": false,
   "about": "12 to a slot, worth 180 gold.",
   "sort": "",
+  "family": "",
   "stack": 12,
   "each": 1
  },
@@ -28149,6 +28761,7 @@
   "magical": false,
   "about": "12 to a slot, worth 1600 gold.",
   "sort": "",
+  "family": "",
   "stack": 12,
   "each": 1
  },
@@ -28194,6 +28807,7 @@
   "magical": false,
   "about": "Gives a human of level 40 the dragon bloodline, worth 9000 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -28239,6 +28853,7 @@
   "magical": false,
   "about": "Gives a human of level 40 the phoenix bloodline, worth 9000 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -28284,6 +28899,7 @@
   "magical": false,
   "about": "Gives a human of level 40 the tiger bloodline, worth 9000 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -28329,6 +28945,7 @@
   "magical": false,
   "about": "Gives a human of level 40 the tortoise bloodline, worth 9000 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -28374,6 +28991,7 @@
   "magical": false,
   "about": "Gives a human of level 40 the qilin bloodline, worth 9000 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -28419,6 +29037,7 @@
   "magical": false,
   "about": "Gives a human of level 40 the peng bloodline, worth 9000 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -28464,6 +29083,7 @@
   "magical": false,
   "about": "Gives a human of level 40 the fox bloodline, worth 9000 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -28509,6 +29129,7 @@
   "magical": false,
   "about": "Gives a human of level 40 the golden crow bloodline, worth 9000 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -28554,6 +29175,7 @@
   "magical": false,
   "about": "Gives a human of level 40 the wolf bloodline, worth 9000 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -28599,6 +29221,7 @@
   "magical": false,
   "about": "Gives a human of level 40 the serpent bloodline, worth 9000 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -28644,6 +29267,7 @@
   "magical": false,
   "about": "Gives a human of level 40 the ape bloodline, worth 9000 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -28689,6 +29313,7 @@
   "magical": false,
   "about": "Gives a human of level 40 the crane bloodline, worth 9000 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -28734,6 +29359,7 @@
   "magical": false,
   "about": "6 more slots for anything; what is inside weighs nothing, worth 1200 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -28779,6 +29405,7 @@
   "magical": false,
   "about": "10 more slots for anything; what is inside weighs nothing, worth 10000 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -28824,6 +29451,7 @@
   "magical": false,
   "about": "16 more slots for anything; what is inside weighs nothing, worth 42000 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -28869,6 +29497,7 @@
   "magical": false,
   "about": "24 more slots for anything; what is inside weighs nothing, worth 120000 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -28914,6 +29543,7 @@
   "magical": false,
   "about": "15 more slots for herbs and fibre; what is inside weighs nothing, worth 1200 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -28959,6 +29589,7 @@
   "magical": false,
   "about": "25 more slots for herbs and fibre; what is inside weighs nothing, worth 10000 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -29004,6 +29635,7 @@
   "magical": false,
   "about": "40 more slots for herbs and fibre; what is inside weighs nothing, worth 42000 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -29049,6 +29681,7 @@
   "magical": false,
   "about": "60 more slots for herbs and fibre; what is inside weighs nothing, worth 120000 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -29094,6 +29727,7 @@
   "magical": false,
   "about": "15 more slots for ore and gems; what is inside weighs nothing, worth 1200 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -29139,6 +29773,7 @@
   "magical": false,
   "about": "25 more slots for ore and gems; what is inside weighs nothing, worth 10000 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -29184,6 +29819,7 @@
   "magical": false,
   "about": "40 more slots for ore and gems; what is inside weighs nothing, worth 42000 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -29229,6 +29865,7 @@
   "magical": false,
   "about": "60 more slots for ore and gems; what is inside weighs nothing, worth 120000 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -29274,6 +29911,7 @@
   "magical": false,
   "about": "15 more slots for monster parts, hides and essences; what is inside weighs nothing, worth 1200 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -29319,6 +29957,7 @@
   "magical": false,
   "about": "25 more slots for monster parts, hides and essences; what is inside weighs nothing, worth 10000 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -29364,6 +30003,7 @@
   "magical": false,
   "about": "40 more slots for monster parts, hides and essences; what is inside weighs nothing, worth 42000 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  },
@@ -29409,6 +30049,7 @@
   "magical": false,
   "about": "60 more slots for monster parts, hides and essences; what is inside weighs nothing, worth 120000 gold.",
   "sort": "",
+  "family": "",
   "stack": 1,
   "each": 1
  }

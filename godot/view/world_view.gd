@@ -17,6 +17,7 @@ var world: World
 var party := Vector2.ZERO            # in tiles
 var cursor := Vector2i(-1, -1)
 var danger := false                  # the land in the colours of its danger, and the hearts of its zones
+var marks: Array = []                # [tile, whether only the reward is left] of the quests of the party
 var choosing := false                # stars mark the places where a journey may begin
 var _centre := Vector2.ZERO
 var _closer := 1.0
@@ -179,6 +180,13 @@ func _draw_signs() -> void:
 		_signs.draw_circle(here, 9, InkMesh.SUMI)
 		_signs.draw_circle(here, 7, Color8(228, 184, 96))
 		_signs.draw_circle(here, 2.5, InkMesh.SUMI)
+	for m: Array in marks if not choosing else []:           # a flag; a golden one where a reward is waiting
+		var foot := (Vector2(m[0]) + Vector2(0.5, 0.5)) * s + Vector2(0, -3)
+		var cloth := PackedVector2Array([foot + Vector2(0, -26), foot + Vector2(17, -20), foot + Vector2(0, -13)])
+		_signs.draw_line(foot, foot + Vector2(0, -27), Color.WHITE, 6)
+		_signs.draw_line(foot, foot + Vector2(0, -27), InkMesh.SUMI, 3)
+		_signs.draw_colored_polygon(cloth, Color8(228, 184, 96) if m[1] else InkTheme.RED)
+		_signs.draw_polyline(cloth, InkMesh.SUMI, 1.5, true)
 	if cursor.x >= 0 and not choosing:
 		_signs.draw_rect(Rect2(Vector2(cursor) * s, Vector2(s, s)), InkMesh.SUMI, false, 2)
 

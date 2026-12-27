@@ -70,7 +70,7 @@ static func item(key: String) -> Dictionary:
 
 static func has_item(key: String) -> bool:
 	items()
-	return _maps["items"].has(key)
+	return key.begins_with("fate_") or _maps["items"].has(key.get_slice("~", 0))
 
 
 ## The whole catalogue, in its order.

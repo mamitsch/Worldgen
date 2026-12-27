@@ -45,3 +45,8 @@ static func listing(names: Array) -> String:
 
 static func stack(it: Dictionary, n: int) -> String:
 	return "%d x %s" % [n, it.name] if n != 1 else it.name
+
+
+## "1 tile", "3 tiles".
+static func count(n: int, noun: String) -> String:
+	return "%d %s" % [n, noun if n == 1 else plural(noun)]

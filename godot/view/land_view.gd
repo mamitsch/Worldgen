@@ -28,6 +28,7 @@ var dug := {}                        # chunk of the map -> {place: true} where r
 var piles: Array = []                # Vector3i of what lies on the ground
 var stairs: Array = []               # Vector3i of the ways down into dungeons
 var mouths: Array = []               # Vector2i of the mouths of natural caves
+var dens: Array = []                 # Vector2i of the monsters and lost animals the party looks for
 var signs: Array = []                # Vector2i of places where ore is known to lie
 var _making := {}                    # ... those in work
 var _chunks := {}                    # Vector2i -> [ground node, plant node]
@@ -562,6 +563,15 @@ func _draw_figure() -> void:
 		p.x -= roundf(p.x / world.voxels()) * world.voxels()
 		if absf(p.x) < 80:
 			_draw_mouth(p)
+	for at: Vector2i in dens:                                # a red flag
+		var p := Vector2(at) - shown
+		p.x -= roundf(p.x / world.voxels()) * world.voxels()
+		if depth == 0 and absf(p.x) < 80:
+			_disc(p + Vector2(0, 0.4), 0.7, Color(InkMesh.SUMI, 0.4))
+			var cloth := PackedVector2Array([p + Vector2(0, -1.7), p + Vector2(1.1, -1.3), p + Vector2(0, -0.85)])
+			_figure.draw_line(p + Vector2(0, 0.4), p + Vector2(0, -1.75), InkMesh.SUMI, 0.16, true)
+			_figure.draw_colored_polygon(cloth, Color8(168, 32, 38))
+			_figure.draw_polyline(cloth, InkMesh.SUMI, 0.07, true)
 	for at: Vector3i in piles:                               # a bundle on the ground
 		var p := Vector2(at.x, at.y) - shown
 		p.x -= roundf(p.x / world.voxels()) * world.voxels()

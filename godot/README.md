@@ -12,6 +12,11 @@ the party stands. The rules of the heroes: seven peoples with their bloodlines, 
 with growing treasures and spirit beasts, a scroll that explains every choice (`view/guide.gd`), and a sheet for each with gear to put on and off.
 The party fights in three ranks of two (`rpg/ranks.gd`, unlike the Python game with its two rows of three): the front with everything, the middle with long weapons
 and spells of medium range, the back with bows, slings and spells of long range. Bows and bursting spells are bad at arm's length. `tests/ranks.gd` tries it out.
+
+Villages, towns and cities have a mission hall with quests, and now and then somebody there needs help (`rpg/quest_book.gd`, the rules of `worldgen/quests.py`; `gen/roads.gd` finds the
+way of letters). Q shows what the party has taken; red flags mark the places on the map and in the land, golden ones where a reward waits. The work of sects and organizations is still
+missing. `tests/quest_walk.gd` does one quest of each kind, `tests/quest_reference.py` and `tests/quest_compare.gd` compare the boards with the Python game.
+
 Fights in rounds with everything the Python game knows: rows and ranges, spells, breath, hiding, leaders and their commands, running
 away and being followed; experience, loot with made and enchanted pieces, choosing what a new level brings, spells and potions outside
 of a fight, nights in the open with supplies and ambushes. Inns, shops, temples and masters (`rpg/towns.gd`, `rpg/shop.gd`, `view/service_view.gd`):
@@ -38,7 +43,7 @@ What lives there (`gen/cave_life.gd`) comes for the party along the tunnels, and
 larger, darker and much stronger than their kin, and each has an attack of its own: a party of the same level loses about one fight in three (`tests/dire_fights.gd -- 60 tune` sets their numbers). `tests/caves.gd`, `tests/dire_fights.gd` and `tests/cave_walk.gd` try all this out.
 
 **Not carried over yet:** taming of
-wild beasts, lights on the surface at night, quests, sieges of strongholds, workshops,
+wild beasts, lights on the surface at night, sieges of strongholds, workshops,
 what the party's deeds do to its name, and the paths of level 50. Ruined halls stay shut. Wounds and
 trails of creatures are forgotten when a saved journey is opened, the dead stay dead for three days. Creatures steeped in an element are only tinted, not
 painted with its signs.

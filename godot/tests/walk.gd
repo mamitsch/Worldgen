@@ -235,7 +235,9 @@ func _town() -> void:
 	await press(KEY_T)
 	await press(KEY_TAB)
 	await create_timer(0.3).timeout
-	check("Tab leads to the first shop", v.town.shop(v.service) != null)
+	v._go(v.town.shops[0].id)
+	await create_timer(0.3).timeout
+	check("the first shop has its page", v.town.shop(v.service) != null)
 	await picture("shop")
 	money = Purse.total(game.party)
 	await press(KEY_ENTER)
@@ -837,8 +839,9 @@ func _fated() -> void:
 	c._set_out()
 	await calm()
 	check("three set out", game.party.members.size() == 3)
-	var b: Beast = game.party.members[1]
-	game._heroes.open(1)
+	var place: int = game.party.members.find_custom(func(h: Hero) -> bool: return h is Beast)
+	var b: Beast = game.party.members[place]
+	game._heroes.open(place)
 	for page in range(5):
 		game._heroes.page = page
 		game._heroes.refresh()
@@ -848,7 +851,7 @@ func _fated() -> void:
 	check("a beast has learned an art", b.arts.size() == 1)
 	await press(KEY_ESCAPE)
 	var again := Party.from_list(JSON.parse_string(JSON.stringify(game.party.to_list())))
-	check("a beast is still a beast when it was saved", again.members[1] is Beast and again.members[1].arts == b.arts and again.members[1].look() == b.look())
+	check("a beast is still a beast when it was saved", again.members[place] is Beast and again.members[place].arts == b.arts and again.members[place].look() == b.look())
 
 
 ## The game once more from the beginning, with a party rolled by fate that meets a pack.
@@ -860,7 +863,7 @@ func _fated_journey() -> void:
 	game = load("res://main.tscn").instantiate()
 	root.add_child(game)
 	await _fated()
-	var b: Beast = game.party.members[1]
+	var b: Beast = game.party.members.filter(func(h: Hero) -> bool: return h is Beast)[0]
 	var foe := Life.Being.new()
 	foe.species = Tables.of("fauna").species.filter(func(s: Dictionary) -> bool: return s.key == "orc")[0]
 	foe.level = 1

@@ -35,6 +35,7 @@ from worldgen.data.lore import folk as folk_name  # noqa: E402
 from worldgen.data import reagents  # noqa: E402
 from worldgen.data.reagents import GRADES  # noqa: E402
 from worldgen.data.trophies import PURSE_KINDS, PURSES  # noqa: E402
+from worldgen.data.reagents import FAMILY_OF  # noqa: E402
 from worldgen.data.races import COURTS, RACES, REALM_FOUNDERS, RETIRED  # noqa: E402
 from worldgen.dungeon import delve, gen, themes  # noqa: E402
 from worldgen.dungeon.trials import BANDS, SPIRITS  # noqa: E402
@@ -206,7 +207,7 @@ def heroes() -> None:
         "first_spells": character._FIRST_SPELLS, "exploring_spells": character._EXPLORING_SPELLS,
         "kit": items.STARTING_KIT, "stacks": items.STARTING_STACKS, "armor_users": {k: sorted(v) for k, v in items.ARMOR_USERS.items()},
         "shield_users": sorted(items.SHIELD_USERS), "party": party.DEFAULT_PARTY})
-    write("items.json", [plain(i) | {"stackable": i.stackable, "magical": i.magical, "about": party.describe_item(i), "sort": bags.sort_of(i), "stack": bags.stack_of(i),
+    write("items.json", [plain(i) | {"stackable": i.stackable, "magical": i.magical, "about": party.describe_item(i), "sort": bags.sort_of(i), "family": FAMILY_OF.get(i.key, ""), "stack": bags.stack_of(i),
                                      "each": bags.slots_each(i)} for i in items.ITEMS])
     looks = ["human", "dwarf", "elf", "half_dwarf", "half_elf"] + [f"{p}:{b.key}" for p in ("yao", "half_yao") for b in lineage.BLOODLINES]
     (OUT / "art/heroes").mkdir(parents=True, exist_ok=True)
@@ -229,7 +230,7 @@ def fates() -> None:
     write("fate.json", {
         "people_weight": fate.PEOPLE_WEIGHT, "rare_bloods": fate.RARE_BLOODS, "gifts": fate.GIFTS, "human_blood": fate.HUMAN_BLOOD, "gift_words": fate.GIFT_WORDS,
         "growth": treasures.GROWTH, "fate_weapons": list(treasures.WEAPONS), "least": fate.LEAST, "most": fate.MOST,
-        "fated": [plain(i) | {"stackable": i.stackable, "about": party.describe_item(i), "sort": bags.sort_of(i), "stack": bags.stack_of(i), "each": bags.slots_each(i)}
+        "fated": [plain(i) | {"stackable": i.stackable, "about": party.describe_item(i), "sort": bags.sort_of(i), "family": FAMILY_OF.get(i.key, ""), "stack": bags.stack_of(i), "each": bags.slots_each(i)}
                   for i in map(items.ITEM_BY_KEY.__getitem__, keys)],
         "beasts": [plain(k) | {"element": k.element, "gentle": k.gentle, "looks": looks[k.key], "class": plain(beasts._CLASS[k.key]) | {"learns": []}} for k in beasts.SPIRIT_BEASTS],
         "arts": [plain(a) for a in beasts.ARTS], "curves": {"hide": beasts.HIDE, "aim": beasts.AIM, "might": beasts.MIGHT}, "gentle": beasts.GENTLE, "blows": beasts.BLOWS,
