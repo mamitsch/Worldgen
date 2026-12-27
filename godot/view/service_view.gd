@@ -27,6 +27,9 @@ var now := Callable()                # the minute it is
 
 var _choices: Array[Button] = []
 var _left := VBoxContainer.new()
+var _side: ScrollContainer
+var _sheet := PanelContainer.new()
+var _aside := false                  # on a slim screen: the page about the house and the party is open
 var _tabs := HFlowContainer.new()
 var _roll := ScrollContainer.new()
 var _rows := VBoxContainer.new()
@@ -40,25 +43,13 @@ func _init() -> void:
 	visible = false
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	set_anchors_preset(Control.PRESET_FULL_RECT)
-	var page := PanelContainer.new()
-	page.set_anchors_preset(Control.PRESET_FULL_RECT)
-	for side: int in [SIDE_LEFT, SIDE_TOP]:
-		page.set_offset(side, 24)
-	for side: int in [SIDE_RIGHT, SIDE_BOTTOM]:
-		page.set_offset(side, -24)
-	add_child(page)
-	var columns := HBoxContainer.new()
-	columns.add_theme_constant_override("separation", 28)
-	page.add_child(columns)
-	_left.custom_minimum_size.x = 270
-	_left.add_theme_constant_override("separation", 7)
-	columns.add_child(_left)
-	var right := VBoxContainer.new()
-	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right.add_theme_constant_override("separation", 10)
-	columns.add_child(right)
+	_sheet.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(_sheet)
+	var all := VBoxContainer.new()
+	all.add_theme_constant_override("separation", 8)
+	_sheet.add_child(all)
 	var top := HBoxContainer.new()
-	right.add_child(top)
+	all.add_child(top)
 	_tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for way: String in ["h_separation", "v_separation"]:
 		_tabs.add_theme_constant_override(way, 6)
@@ -66,23 +57,30 @@ func _init() -> void:
 	var out := InkTheme.button("Leave", close)
 	out.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	top.add_child(out)
-	_roll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_roll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_roll.follow_focus = true
-	right.add_child(_roll)
-	var rim := MarginContainer.new()
-	rim.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	for side: String in ["left", "right", "top", "bottom"]:
-		rim.add_theme_constant_override("margin_" + side, 5)
-	_roll.add_child(rim)
+	var columns := HBoxContainer.new()
+	columns.add_theme_constant_override("separation", 18)
+	columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	all.add_child(columns)
+	_left.add_theme_constant_override("separation", 7)
+	_side = InkTheme.roll(_left)
+	columns.add_child(_side)
 	_rows.add_theme_constant_override("separation", 4)
-	rim.add_child(_rows)
+	columns.add_child(InkTheme.roll(_rows, _roll))
 	var foot := HBoxContainer.new()
 	foot.add_theme_constant_override("separation", 12)
-	foot.custom_minimum_size.y = 46
-	right.add_child(foot)
+	all.add_child(foot)
 	foot.add_child(_note)
 	foot.add_child(_wear)
+
+
+## The screen has another size now.
+func fold() -> void:
+	InkTheme.spread(_sheet)
+	_side.custom_minimum_size.x = 0.0 if Pages.slim else 285.0
+	_side.size_flags_horizontal = Control.SIZE_EXPAND_FILL if Pages.slim else Control.SIZE_FILL
+	_aside = _aside and Pages.slim
+	if visible:
+		show_page()
 
 
 func is_open() -> bool:
@@ -96,6 +94,7 @@ func open(in_: Towns.Town, books: Towns, who: Party, which: String) -> void:
 	service = which
 	selling = false
 	at = _able(at, 0)
+	_aside = false
 	visible = true
 	opened.emit()
 	_say("")
@@ -130,6 +129,7 @@ func _say(text: String, bought: Dictionary = {}) -> void:
 
 func _go(which: String) -> void:
 	service = which
+	_aside = false
 	selling = false
 	_say("")
 	show_page()
@@ -162,7 +162,7 @@ func _input(event: InputEvent) -> void:
 		KEY_ESCAPE, KEY_T: close()
 		KEY_UP, KEY_DOWN when _choices.is_empty():
 			_roll.scroll_vertical += 60 if event.keycode == KEY_DOWN else -60
-		KEY_UP, KEY_DOWN, KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
+		KEY_UP, KEY_DOWN, KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, KEY_PAGEUP, KEY_PAGEDOWN, KEY_HOME, KEY_END:
 			return
 		_:
 			var i: int = event.keycode - KEY_1
@@ -173,6 +173,7 @@ func _input(event: InputEvent) -> void:
 
 func _pick(i: int) -> void:
 	at = i
+	_aside = false
 	_say("")
 	show_page()
 
@@ -188,11 +189,25 @@ func show_page() -> void:
 	InkTheme.clear(_left)
 	InkTheme.clear(_rows)
 	_choices.clear()
-	for s: String in town.services():
-		var shop := town.shop(s)
-		var b := InkTheme.button({"inn": "Inn", "temple": "Temple", "school": "Masters"}.get(s, "") if shop == null else "Corner market" if shop.quarter else shop.about().name, _go.bind(s))
+	if Pages.slim:
+		var b := InkTheme.button("Party" if service in ["inn", "temple"] else _hero().name, func() -> void:
+			_aside = not _aside
+			show_page())
 		b.toggle_mode = true
-		b.set_pressed_no_signal(s == service)
+		b.set_pressed_no_signal(_aside)
+		_tabs.add_child(b)
+	_side.visible = _aside or not Pages.slim
+	_roll.visible = not _side.visible or not Pages.slim
+	if Pages.slim or Pages.low:                              # one button for all houses
+		var one := InkTheme.button(_door(service) + "  ...", func() -> void:
+			scroll.menu(null, town.site.name, town.services().map(func(s: String) -> Array: return [_door(s), _go.bind(s)])))
+		one.toggle_mode = true
+		one.button_pressed = not _aside
+		_tabs.add_child(one)
+	for s: String in town.services() if not (Pages.slim or Pages.low) else []:
+		var b := InkTheme.button(_door(s), _go.bind(s))
+		b.toggle_mode = true
+		b.set_pressed_no_signal(s == service and not _aside)
 		_tabs.add_child(b)
 	_show_left()
 	match service:
@@ -200,9 +215,15 @@ func show_page() -> void:
 		"temple": _show_temple()
 		"school": _show_masters()
 		_: _show_shop(town.shop(service))
-	_roll.scroll_vertical = 0
 	if _choices:
 		_choices[0].grab_focus.call_deferred()
+	Pages.to_top(_roll)
+
+
+## What stands over the door of a house.
+func _door(s: String) -> String:
+	var shop := town.shop(s)
+	return {"inn": "Inn", "temple": "Temple", "school": "Masters"}.get(s, "") if shop == null else "Corner market" if shop.quarter else shop.about().name
 
 
 ## The page once more after a deed, with the keys where they were.
@@ -212,7 +233,9 @@ func _again() -> void:
 	show_page()
 	if held >= 0 and _choices:
 		_choices[mini(held, _choices.size() - 1)].grab_focus.call_deferred()
-	_roll.set_deferred("scroll_vertical", down)
+	for _k in range(4):
+		await get_tree().process_frame
+	_roll.scroll_vertical = down
 
 
 func _pair(what: String, value: String) -> void:

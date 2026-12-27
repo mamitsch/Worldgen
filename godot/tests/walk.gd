@@ -10,6 +10,7 @@ var bad := 0
 func _init() -> void:
 	out = OS.get_cmdline_user_args()[0]
 	DirAccess.remove_absolute("user://journey.json")
+	Pages.density = 1.0                                      # a desk, whatever screen this is
 	_play.call_deferred()
 
 

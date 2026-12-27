@@ -14,6 +14,7 @@ signal told(line: String)            # somebody has grown
 
 const PAGES := ["Gear", "Skills", "Spells", "Body", "Growth"]
 const GROWTH := 4
+const HERO := 5                      # on a slim screen what else stands at the side has a page of its own
 const HELPS := ["heal", "cure", "stamina", "resurrect"]      # kinds of spells that are of use outside a fight
 const GROUPS := [["Pouches", ["bag"]], ["Weapons and ammunition", ["weapon", "ammo"]], ["Armour", ["armor", "shield"]], ["Jewellery", ["accessory"]],
 	["Pills, talismans and tools", ["potion", "bomb", "scroll", "wand", "instrument", "treasure"]], ["Supplies and light", ["supply", "light"]],
@@ -28,6 +29,8 @@ var _choices: Array[Button] = []      # of the page, from top to bottom
 var _strip := HBoxContainer.new()
 var _sheet := PanelContainer.new()
 var _left := VBoxContainer.new()
+var _side: ScrollContainer
+var _who := InkTheme.label("", 18)
 var _tabs := {}
 var _roll := ScrollContainer.new()
 var _rows := VBoxContainer.new()
@@ -51,45 +54,51 @@ func _init() -> void:
 func _build_sheet() -> void:
 	_sheet.visible = false
 	_sheet.set_anchors_preset(Control.PRESET_FULL_RECT)
-	for side: int in [SIDE_LEFT, SIDE_TOP]:
-		_sheet.set_offset(side, 24)
-	for side: int in [SIDE_RIGHT, SIDE_BOTTOM]:
-		_sheet.set_offset(side, -24)
 	add_child(_sheet)
-	var columns := HBoxContainer.new()
-	columns.add_theme_constant_override("separation", 28)
-	_sheet.add_child(columns)
-	_left.custom_minimum_size.x = 310
-	_left.add_theme_constant_override("separation", 6)
-	columns.add_child(_left)
-	var right := VBoxContainer.new()
-	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right.add_theme_constant_override("separation", 10)
-	columns.add_child(right)
-	var tabs := HBoxContainer.new()
-	tabs.add_theme_constant_override("separation", 6)
-	right.add_child(tabs)
-	for i in range(PAGES.size()):
-		_tabs[i] = _button(PAGES[i], turn_to.bind(i))
+	var all := VBoxContainer.new()
+	all.add_theme_constant_override("separation", 8)
+	_sheet.add_child(all)
+	var tabs := InkTheme.flow()
+	all.add_child(tabs)
+	for i: int in [HERO] + range(PAGES.size()):
+		_tabs[i] = _button("Hero" if i == HERO else PAGES[i], turn_to.bind(i))
 		_tabs[i].toggle_mode = true
 		tabs.add_child(_tabs[i])
-	var gap := Control.new()
-	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tabs.add_child(gap)
+	_who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_who.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_who.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	tabs.add_child(_who)
 	for b: Array in [["<", _next.bind(-1)], [">", _next.bind(1)], ["Close", close]]:
 		tabs.add_child(_button(b[0], b[1]))
-	_roll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_roll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_roll.follow_focus = true
-	right.add_child(_roll)
-	var rim := MarginContainer.new()
-	rim.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	for side: String in ["left", "right", "top", "bottom"]:
-		rim.add_theme_constant_override("margin_" + side, 5)
-	_roll.add_child(rim)
+	var columns := HBoxContainer.new()
+	columns.add_theme_constant_override("separation", 18)
+	columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	all.add_child(columns)
+	_left.add_theme_constant_override("separation", 6)
+	_side = InkTheme.roll(_left)
+	columns.add_child(_side)
 	_rows.add_theme_constant_override("separation", 4)
-	rim.add_child(_rows)
-	right.add_child(_note)
+	columns.add_child(InkTheme.roll(_rows, _roll))
+	all.add_child(_note)
+
+
+## The screen has another size now.
+func fold() -> void:
+	InkTheme.spread(_sheet)
+	_side.custom_minimum_size.x = 0.0 if Pages.slim else 320.0
+	_side.size_flags_horizontal = Control.SIZE_EXPAND_FILL if Pages.slim else Control.SIZE_FILL
+	_tabs[HERO].visible = Pages.slim
+	if page == HERO and not Pages.slim:
+		page = 0
+	_strip.offset_top = 6.0 if Pages.slim or Pages.low else 18.0
+	_strip.offset_right = -6.0 if Pages.slim or Pages.low else -20.0
+	if party:
+		refresh()
+
+
+## Width that the strip of heroes takes, and its height.
+func strip_size() -> Vector2:
+	return _strip.get_combined_minimum_size() + Vector2(-_strip.offset_right, _strip.offset_top)
 
 
 func _button(text: String, does: Callable) -> Button:
@@ -112,16 +121,18 @@ func refresh() -> void:
 	for i in range(party.members.size()):
 		var h := party.members[i]
 		var b := _button("", open.bind(i))
-		b.custom_minimum_size = Vector2(76, 96)
+		var small := Pages.slim or Pages.low
+		b.custom_minimum_size = Vector2(minf(60, (size.x - 42) / 6) if small else 76.0, 74 if small else 96)
 		b.tooltip_text = "%s, level %d %s" % [h.name, h.level, h.cls().name]
 		var box := VBoxContainer.new()
 		box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 5)
 		box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		box.add_theme_constant_override("separation", 1)
-		var figure := InkTheme.picture(h.look(), 56)
+		var figure := InkTheme.picture(h.look(), 38 if small else 56)
 		figure.modulate.a = 1.0 if h.alive() else 0.35
 		box.add_child(figure)
-		var name_ := InkTheme.label(h.name, 13)
+		var name_ := InkTheme.label(h.name, 12 if small else 13)
+		name_.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		name_.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		name_.clip_text = true
 		if owes(h):
@@ -188,7 +199,7 @@ func open_growth() -> void:
 
 
 func turn_to(i: int) -> void:
-	page = posmod(i, PAGES.size())
+	page = posmod(i, PAGES.size() + int(Pages.slim))
 	_note.text = ""
 	_show()
 
@@ -211,7 +222,7 @@ func _input(event: InputEvent) -> void:
 		KEY_ESCAPE, KEY_C: close()
 		KEY_UP, KEY_DOWN when _roll.get_viewport().gui_get_focus_owner() == null:
 			_roll.scroll_vertical += 60 if event.keycode == KEY_DOWN else -60
-		KEY_UP, KEY_DOWN, KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
+		KEY_UP, KEY_DOWN, KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, KEY_PAGEUP, KEY_PAGEDOWN, KEY_HOME, KEY_END:
 			return
 		_:
 			if event.keycode >= KEY_1 and event.keycode < KEY_1 + party.members.size():
@@ -227,10 +238,15 @@ func _show() -> void:
 	InkTheme.clear(_rows)
 	_choices.clear()
 	_show_hero(h)
+	_who.text = h.name
+	_side.visible = page == HERO or not Pages.slim
+	_roll.visible = page != HERO
+	if page == HERO:
+		return
 	[_show_gear, _show_skills, _show_spells, _show_body, _show_growth][page].call(h)
-	_roll.scroll_vertical = 0
 	if _choices:
 		_choices[0].grab_focus.call_deferred()
+	Pages.to_top(_roll)
 
 
 func _pair(into: Control, what: String, value: String, colour: Color = InkTheme.TEXT) -> void:
@@ -386,8 +402,8 @@ func _show_skills(h: Hero) -> void:
 			value.custom_minimum_size.x = 34
 			value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			for part: Control in [bar, value]:
-				line.add_child(part)
-				line.move_child(part, 1)
+				InkTheme.head(line).add_child(part)
+				InkTheme.head(line).move_child(part, 1)
 			_rows.add_child(line)
 
 
@@ -484,7 +500,13 @@ func _again(note: String) -> void:
 	_note.text = note
 	if held >= 0 and _choices:
 		_choices[mini(held, _choices.size() - 1)].grab_focus.call_deferred()
-		_roll.set_deferred("scroll_vertical", down)
+		_stay(down)
+
+
+func _stay(down: int) -> void:
+	for _k in range(4):
+		await get_tree().process_frame
+	_roll.scroll_vertical = down
 
 
 # ------------------------------------------------------------- growth ----
