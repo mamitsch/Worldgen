@@ -251,11 +251,13 @@ static func _uid(keys: Array) -> int:
 
 ## What a pack of legend is steeped in, or nothing: it goes by the name of the pack, so all of it have the same.
 func aspect_of(pack: String, species: Dictionary, level: int = -1) -> String:
-	if level < 0:
-		level = species.level
+	return aspect_for(w.seed_value, pack, species, species.level if level < 0 else level)
+
+
+static func aspect_for(seed_: int, pack: String, species: Dictionary, level: int) -> String:
 	if level < 3 or not species.steeped:
 		return ""
-	var rng := Lattice.rng(["aspect", w.seed_value, pack])
+	var rng := Lattice.rng(["aspect", seed_, pack])
 	if rng.random() * 100 >= minf(45, 25 + (level - 3)):
 		return ""
 	var pool: Array = Tables.of("fauna").aspects.filter(func(a: Dictionary) -> bool: return level >= a.level)

@@ -15,6 +15,8 @@ const MINUTES_PER_LEVEL := 3
 const FORAGE_MINUTES := 30
 const RARE_HERB := 25                # percent per herb picked in dangerous land to be one of a higher grade
 const ATTEMPT_BELOW := 20            # a crafter can try what is at most this much too hard
+const NODE_MINUTES := 20
+const NODE_DAYS := 7                 # after which a vein or a growth in a dungeon has grown again
 const MASTERY := 4                   # nobody works on things more than this many levels above their own
 const TEACHES_WITHIN := [12, 30]     # work this far below the skill teaches fully, or a little
 
@@ -184,3 +186,55 @@ static func mine(party: Party, here: Array, seed_: int, minutes: int) -> Diction
 	var what := "%s %s" % [s.mineral.replace("_", " "), depth_words(s.depth)]
 	var text := "%s digs out %s: %s." % [who.name, what, _names(items)] if items else "%s digs for %s, but the seam crumbles to dust." % [who.name, what]
 	return {"text": text + (" %s improves in Mining." % who.name if learned else ""), "minutes": DIG_MINUTES + MINUTES_PER_LEVEL * s.depth, "items": items, "used": [s.id()]}
+
+
+# ------------------------------------------------------------ dungeons ----
+## What can be gathered on a floor of a dungeon: place -> {id, kind, material, count, skill, name}.
+static func nodes(seed_: int, floor_: Dungeon.Floor) -> Dictionary:
+	var rng := Lattice.rng(["nodes", seed_, floor_.depth])
+	var solid := {floor_.up: true}
+	for at: Variant in [floor_.down, floor_.gate]:
+		if at != null:
+			solid[at] = true
+	for things: Dictionary in [floor_.traps, floor_.chests, floor_.fountains]:
+		solid.merge(things)
+	var out := {}
+	var places := {}
+	for r in floor_.rooms:
+		places[r.id] = floor_.places(r, solid, false)
+	var grades: Array = Rules.table("grades")
+	for i in range(rng.randint(1, 3)):
+		var free := []
+		for spots: Array in places.values():
+			free.append_array(spots)
+		if free.is_empty():
+			break
+		var at: Vector2i = rng.choice(free)
+		solid[at] = true
+		var room := floor_.room_at(at)
+		places[room.id] = floor_.places(room, solid, false)
+		var kind: String = rng.weighted(["ore", "fungus", "crystal"], [4, 3, 3])
+		var grade: Dictionary = grades[Loot.pick_grade(floor_.tier, rng) - 1]
+		var key: String = grade.ore if kind == "ore" else grade.herb
+		if kind == "crystal":
+			key = grade.essence if rng.random() < 0.6 else "precious_gem" if floor_.tier >= 20 else "gemstone"
+		var about: Array = Tables.of("dungeon").nodes[kind]
+		out[at] = {"id": i, "kind": kind, "material": key, "count": rng.randint(1, 2) if "gem" in key else rng.randint(2, 4), "skill": about[0], "name": about[1]}
+	return out
+
+
+## Gathers from such a place. Beyond the skill of the gatherer it stays: then ``used`` is empty.
+static func work_node(party: Party, node: Dictionary, rng: PyRandom) -> Dictionary:
+	var living := Party.new()
+	living.members.assign(party.members.filter(func(m: Hero) -> bool: return m.alive()))
+	var who := best(living, node.skill)
+	var it := Rules.item(node.material)
+	var craft: String = Rules.entry("skills", node.skill).name
+	if too_hard(who, node.skill, it.level):
+		return _nothing("%s. It is beyond the skill of %s: it takes %s %d and level %d." % [it.name, who.name, craft, maxi(0, difficulty(it.level) - ATTEMPT_BELOW), it.level - MASTERY])
+	var well := rng.randint(1, 100) <= chance_of(ability(who, node.skill), difficulty(it.level))
+	var n: int = node.count + who.skill(node.skill) / 50 if well else maxi(1, node.count / 2)
+	var learned := practise(who, node.skill, it.level, rng)
+	var items := _share(living, [[it.key, n]])
+	return {"text": "%s gathers %s.%s%s" % [who.name, _names(items), "" if well else " Much of it is spoiled.", " %s improves in %s." % [who.name, craft] if learned else ""],
+		"minutes": NODE_MINUTES, "items": items, "used": [node.id]}

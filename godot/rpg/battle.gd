@@ -61,6 +61,14 @@ func _init(of: Party, creatures: Array, seed_: int, dark: int = 0, surprised: bo
 		foe.hp = maxi(1, Rules.rounded(foe.max_hp * (1 - c.hurt)))      # wounds of an earlier fight
 
 
+## A battle over an encounter that somebody else has set up, such as a dungeon.
+static func of(party_: Party, enc_: Encounter) -> Battle:
+	var b := Battle.new(party_, [], 0)
+	b.enc = enc_
+	enc_.award_xp = false
+	return b
+
+
 static func _kin(c: Variant) -> String:
 	return c.species.key + "|" + c.aspect
 

@@ -10,8 +10,8 @@ const MADE_FROM := 21                                       # of this level and 
 const GEAR := ["weapon", "armor", "shield", "accessory", "wand", "potion", "scroll"]
 
 
-## One find suited to a level: [item, pieces]. ``kinds`` limits the choice, [] for all.
-static func random_item(level: int, rng: PyRandom, kinds: Array = []) -> Array:
+## One find suited to a level: [item, pieces]. ``kinds`` limits the choice, [] for all; ``cursed`` false leaves cursed things out.
+static func random_item(level: int, rng: PyRandom, kinds: Array = [], cursed: bool = true) -> Array:
 	level = maxi(1, level)
 	var target: int = level + rng.choice([-3, -2, -1, -1, 0, 0, 0, 1, 1, 2])
 	if rng.random() < JACKPOT:
@@ -32,7 +32,7 @@ static func random_item(level: int, rng: PyRandom, kinds: Array = []) -> Array:
 				return [Forge.find_jewel(target, rng), 1]
 		# gear far below the level is junk nobody picks up; potions and ammunition stay welcome
 		var floor_ := 1 if kind in ["potion", "ammo", "bomb", "scroll"] else maxi(1, mini(20, target) - 6)
-		pool = Rules.items().filter(func(i: Dictionary) -> bool: return i.kind == kind and i.level >= floor_ and i.level <= target)
+		pool = Rules.items().filter(func(i: Dictionary) -> bool: return i.kind == kind and i.level >= floor_ and i.level <= target and (cursed or not i.cursed))
 		if pool:
 			break
 	if pool.is_empty():
@@ -69,13 +69,49 @@ static func of_fallen(fallen: Array, rng: PyRandom) -> Dictionary:
 				hoard.append(random_item(m.level + 2, rng, GEAR))
 		elif found.size() < MOST_ITEMS and rng.randint(1, 100) <= mini(50, 15 + 2 * m.level):
 			found.append(random_item(m.level, rng))
+	return {"gold": gold, "items": _merged(found + hoard + _materials(fallen, rng) + trophies)}
+
+
+static func _merged(items: Array) -> Array:
 	var out := {}
-	for f: Array in found + hoard + _materials(fallen, rng) + trophies:
+	for f: Array in items:
 		if out.has(f[0].key):
 			out[f[0].key][1] += f[1]
 		else:
 			out[f[0].key] = f
-	return {"gold": gold, "items": out.values()}
+	return out.values()
+
+
+## What a chest in a place of a level holds: coins and two to four things, one of them better than what the monsters around carry.
+static func treasure_chest(level: int, rng: PyRandom, rich: float = 1.0) -> Dictionary:
+	var gold := int(level * rng.randint(15, 40) * rich)
+	var items := []
+	for _k in range(rng.randint(1, 3)):
+		items.append(random_item(level, rng))
+	items.append(random_item(level + 2, rng, ["weapon", "armor", "shield", "accessory", "wand"], false))
+	items.append(random_material(level, rng))
+	return {"gold": gold, "items": _merged(items)}
+
+
+## A few pieces of a material that a place of this level holds.
+static func random_material(level: int, rng: PyRandom) -> Array:
+	var family: String = rng.choice(["ore", "hide", "herb", "essence", "gem"])
+	if family == "gem":
+		var gem := "precious_gem" if level >= 20 and rng.random() < 0.5 else "gemstone"
+		return [Rules.item(gem), rng.randint(1, 2)]
+	var grade := pick_grade(level, rng)
+	var grades: Array = Rules.table("grades")
+	if family == "ore" and rng.random() < 0.35:                # what the better metals are worked with
+		var top := maxi(4, grades[Gather._grade_at(level) - 1].level)
+		var ore: String = rng.choice(["coal", "iron_ore", "silver_ore", "gold_ore", "brimstone", "saltpeter", "star_iron_ore", "adamantine_ore"].filter(func(k: String) -> bool: return Rules.item(k).level < top))
+		return [Rules.item(ore), rng.randint(2, 5)]
+	return [Rules.item(grades[grade - 1][family]), rng.randint(2, 4)]
+
+
+static func describe(gold: int, items: Array) -> String:
+	var parts := ["%d gold" % gold] if gold else []
+	parts.append_array(items.map(func(t: Array) -> String: return Words.stack(t[0], t[1])))
+	return ", ".join(parts) if parts else "nothing"
 
 
 ## The best grade, 1 to 6, that a monster of a level yields.

@@ -819,6 +819,14 @@ func tier_obstacle(key: String, trainer: bool = false) -> String:
 	return ""
 
 
+## The tier above Grandmaster whose trial the hero is ready for (points can still be missing), or an empty dictionary.
+func trial_open(key: String) -> Dictionary:
+	var t := next_tier(key)
+	if not t or not t.insight or not on_path(key) or insights.has("%s:%s" % [t.key, key]) or skill(key) < skill_ceiling(key) or highest_level < t.level:
+		return {}
+	return t
+
+
 func legend(key: String) -> int:
 	return maxi(0, tiers.get(key, 0) - Rules.GRANDMASTER)
 
@@ -951,6 +959,15 @@ func use_skill(key: String, rng: PyRandom, lessons: int = 1) -> bool:
 			skills[key] = now + 1
 			improved = true
 	return improved
+
+
+## An attempt at something hard; success teaches.
+func skill_check(key: String, rng: PyRandom, difficulty: int = 50) -> bool:
+	var chance := clampi(skill(key) + 3 * attr(Rules.entry("skills", key).attribute) + level - difficulty, 2, 98)
+	if rng.randint(1, 100) > chance:
+		return false
+	use_skill(key, rng, Rules.rule("lessons_exploring"))
+	return true
 
 
 ## Spends the points as a sensible player would: opens tiers first, saves for the next one, studies the rest.
