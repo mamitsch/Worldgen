@@ -60,6 +60,9 @@ func _init(world: World, guards_: Guards, who: Party) -> void:
 			_there[Towns.people_of(s.race)] = true
 	guards.regard = regard_in
 	guards.heard = _heard
+	if guards.keeps:
+		guards.keeps.regard = regard_in
+		guards.keeps.heard = _heard
 
 
 static func all_factions() -> Array:

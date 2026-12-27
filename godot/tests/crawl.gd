@@ -116,7 +116,7 @@ func _play() -> void:
 	print("explored: ", d.here().seen.size(), " tiles, ", fights, " fights, over: ", d.over, " ", shots.keys().filter(func(k: Variant) -> bool: return k is String))
 	if game._delve and game._fight.battle == null:
 		var before := JSON.stringify(d.to_dict())
-		game._save()
+		game._save_at_stone()
 		game._again()
 		await calm()
 		check("the journey goes on in the dungeon", game._delve != null and JSON.stringify(game._delve.to_dict()) == before)

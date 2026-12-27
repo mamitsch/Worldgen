@@ -433,7 +433,8 @@ func _creatures(h: Hero) -> void:
 	for row: Array in Knowing.book(h):
 		var why: String = {"blood": "The blood knows them. ", "dao": "The Dao is close to them. "}.get(row[2], "")
 		parts.append(["%s, %d" % [Words.upper(row[0]), row[1]], why + (", ".join(row[3].map(func(k: Array) -> String: return "%s %d" % k)) + "." if row[3] else "No kind of them in particular.")])
-	if parts.size() == 1:
+	parts.insert(1, "Who knows a creature well tames it more easily, gets more hides, trophies and essence out of it, and lands critical hits on it more often.")
+	if parts.size() == 2:
 		parts.append("Nothing yet. Inspect creatures from near by, study them in a fight, and defeat them.")
 	scroll.tell("%s and the creatures" % h.name, parts)
 

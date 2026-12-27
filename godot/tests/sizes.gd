@@ -59,6 +59,11 @@ func _play() -> void:
 		game._creation.set_way(true)
 		game._creation._fate.roll()
 		await shot("fate")
+		var widest := 0.0
+		for _k in range(60):                                # whatever fate brings
+			game._creation._fate.roll()
+			widest = maxf(widest, game._creation._fate.get_combined_minimum_size().x)
+		check("%s: every roll fits, %d wide" % [d, widest], widest <= game._creation._fate.size.x + 1)
 		game._creation._ask()
 		await shot("form_help")
 		game._scroll.close()
@@ -103,6 +108,14 @@ func _play() -> void:
 			for q: QuestBook.Quest in game._quests.board(home.site, game.party).slice(0, 2):
 				game._quests.take(q.id, game.party)
 		game._service.close()
+		var keep: Records.Site = game._keeps.sites.values()[0] if game._keeps.sites else null
+		if keep:                                             # a stronghold under siege
+			game._keeps.arrive(Vector2i(keep.x, keep.y))
+			game._keeps.holds[keep.id].state = Keeps.SIEGE
+			game._keeps.holds[keep.id].ends = game.minutes + 600
+			game._open_town(keep, "keep")
+			await shot("town_keep")
+			game._service.close()
 		game._show_reputation()
 		await shot("reputation")
 		game._scroll.close()

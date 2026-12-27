@@ -52,7 +52,7 @@ static func tame_kind(foe: Actor) -> Dictionary:
 
 
 ## Percent chance that a wild beast gives in to a hero; 0 while it is too strong or if it is no such beast. Wounds, experience and
-## personality count, karma a little, and kindred blood a lot. The great beasts and dire ones are shy.
+## personality count, karma a little, what the hero knows of such creatures some, and kindred blood a lot. The great beasts and dire ones are shy.
 static func chance(tamer: Hero, foe: Actor) -> int:
 	if tamer is Beast or not foe.in_fight() or foe.hp > foe.max_hp * TAME_BELOW:
 		return 0
@@ -60,7 +60,7 @@ static func chance(tamer: Hero, foe: Actor) -> int:
 	if kind.is_empty():
 		return 0
 	var v: float = 20 + 50 * (1 - foe.hp / float(foe.max_hp)) + 4 * (tamer.level - foe.level) + 2 * (tamer.attr("per") - 10) + (tamer.attr("kar") - 10)
-	return Rules.rounded(clampf(v + (KINDRED if tamer.blood == kind.key else 0) - kind.shy - (DIRE if foe.template.has("art") else 0), 5, 90))
+	return Rules.rounded(clampf(v + Knowing.to_tame(tamer, foe.template.key, foe.template.kinds) + (KINDRED if tamer.blood == kind.key else 0) - kind.shy - (DIRE if foe.template.has("art") else 0), 5, 90))
 
 
 ## "Bramble, a young Spirit Wolf of level 3".

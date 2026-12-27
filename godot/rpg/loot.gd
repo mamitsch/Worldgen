@@ -50,13 +50,14 @@ static func carries_purse(m: Monster) -> bool:
 
 
 ## {gold, items: [[item, pieces], ...]} of defeated monsters.
-static func of_fallen(fallen: Array, rng: PyRandom) -> Dictionary:
+## ``by``: who takes them apart; what they know of the creatures brings more.
+static func of_fallen(fallen: Array, rng: PyRandom, by: Array = []) -> Dictionary:
 	var gold := 0
 	var carriers := []
 	var trophies := []
 	var trophy_of: Dictionary = Rules.table("trophies")
 	for m: Monster in fallen:
-		if trophy_of.has(m.template.key) and rng.randint(1, 100) <= TROPHY_CHANCE:
+		if trophy_of.has(m.template.key) and rng.randint(1, 100) <= minf(95, TROPHY_CHANCE * Knowing.to_harvest(by, m)):
 			trophies.append([Rules.item(trophy_of[m.template.key]), 1])
 		if carries_purse(m):
 			gold += m.level * rng.randint(2, 12) * (10 if "dragon" in m.kinds else 1)
@@ -69,7 +70,7 @@ static func of_fallen(fallen: Array, rng: PyRandom) -> Dictionary:
 				hoard.append(random_item(m.level + 2, rng, GEAR))
 		elif found.size() < MOST_ITEMS and rng.randint(1, 100) <= mini(50, 15 + 2 * m.level):
 			found.append(random_item(m.level, rng))
-	return {"gold": gold, "items": _merged(found + hoard + _materials(fallen, rng) + trophies)}
+	return {"gold": gold, "items": _merged(found + hoard + _materials(fallen, rng, by) + trophies)}
 
 
 static func _merged(items: Array) -> Array:
@@ -125,19 +126,20 @@ static func pick_grade(level: int, rng: PyRandom) -> int:
 
 
 ## Hides of beasts and the essence of magic creatures, of the grade of their level. Bosses leave more.
-static func _materials(fallen: Array, rng: PyRandom) -> Array:
+static func _materials(fallen: Array, rng: PyRandom, by: Array = []) -> Array:
 	var out := []
 	var grades: Array = Rules.table("grades")
 	for m: Monster in fallen:
 		var key: String = Rules.table("trophies").get(m.template.key, "")
 		var trade: String = Rules.item(key).trade if key else ""
 		var great := 3 if m.deathless() else 1
+		var skill := Knowing.to_harvest(by, m)
 		var dragon := int("dragon" in m.kinds)
 		if great > 1 and m.level >= 40 and rng.randint(1, 100) <= 5:
 			out.append([Rules.item("heart_blood_" + rng.choice(Rules.table("bloodlines"))), 1])
-		if (dragon or trade == "armor") and rng.randint(1, 100) <= 20 * great:
+		if (dragon or trade == "armor") and rng.randint(1, 100) <= 20 * great * skill:
 			out.append([Rules.item(grades[pick_grade(m.level, rng) - 1].hide), great + 2 * dragon])
-		if (great > 1 or trade == "magic" or m.kinds.any(func(k: String) -> bool: return k in Rules.table("essence_kinds"))) and rng.randint(1, 100) <= 25 * great:
+		if (great > 1 or trade == "magic" or m.kinds.any(func(k: String) -> bool: return k in Rules.table("essence_kinds"))) and rng.randint(1, 100) <= 25 * great * skill:
 			out.append([Rules.item(grades[pick_grade(m.level, rng) - 1].essence), great + dragon])
 	return out
 

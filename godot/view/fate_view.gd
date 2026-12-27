@@ -315,6 +315,7 @@ func show_roll() -> void:
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.custom_minimum_size.y = 28
 		b.add_theme_font_size_override("font_size", 14)
+		b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS      # a tap tells it in full
 		b.tooltip_text = Guide.short(row[0], row[1])
 		b.pressed.connect(tell.bind(row[0], row[1]))
 		_origin.add_child(b)
@@ -333,7 +334,7 @@ func show_roll() -> void:
 		words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		words.add_theme_constant_override("separation", 0)
 		words.add_child(InkTheme.label(Rules.table("gift_words")[f.gift.kind], 13, InkTheme.RED))
-		words.add_child(InkTheme.label(f.gift.name, 19))
+		words.add_child(InkTheme.label(f.gift.name, 19, InkTheme.TEXT, true))
 		var text := InkTheme.label(Words.upper(f.gift.text) + ".", 14, InkTheme.DIM, true)
 		words.add_child(text)
 		line.add_child(words)
