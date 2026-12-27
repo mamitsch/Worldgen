@@ -17,16 +17,28 @@ var _loop := PackedVector2Array()
 
 func _init() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	var t: Dictionary = Tables.of("creatures")
-	var cell := Vector2.ONE * float(t.cell)
-	for key: String in t.places:
-		var i := int(t.places[key])
-		_places[key] = Rect2(Vector2(i % int(t.columns), i / int(t.columns)) * cell + Vector2(1, 1), cell - Vector2(2, 2))
+	for key: String in Tables.of("creatures").places:
+		_places[key] = place(key)
 	for a: Dictionary in Tables.of("fauna").aspects:
-		_tints[a.key] = Color8(int(a.tint[0]), int(a.tint[1]), int(a.tint[2]))
+		_tints[a.key] = tint(a.key)
 	for k in range(20):
 		var a := -1.9 + 5.9 * k / 19
 		_loop.append(Vector2(cos(a) * 0.84, sin(a) * 0.30))
+
+
+## Where the picture of a species lies in the atlas.
+static func place(key: String) -> Rect2:
+	var t: Dictionary = Tables.of("creatures")
+	var cell := Vector2.ONE * float(t.cell)
+	var i := int(t.places[key])
+	return Rect2(Vector2(i % int(t.columns), i / int(t.columns)) * cell + Vector2(1, 1), cell - Vector2(2, 2))
+
+
+static func tint(aspect: String) -> Color:
+	for a: Dictionary in Tables.of("fauna").aspects:
+		if a.key == aspect:
+			return Color8(int(a.tint[0]), int(a.tint[1]), int(a.tint[2]))
+	return Color.WHITE
 
 
 func clear() -> void:

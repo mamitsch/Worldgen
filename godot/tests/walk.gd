@@ -216,12 +216,118 @@ func _creatures() -> void:
 					game._lived += 1
 					game._life.time = maxf(game._life.time, start)
 					await create_timer(0.15).timeout
-					if game._log != log_:
+					if game._log != log_ or game._fight.battle:
 						break
 				print("      ", kind, " ", b.species.key, ": ", game._log[-1])
 				if kind == "hostile":
-					check("a hostile one comes", "comes at the party" in game._log[-1])
+					check("a hostile one comes", game._fight.battle != null)
+					await _fights()
 				break
+
+
+## The fight that has just begun by the keys, a new level, a large one with magic, a night, and a defeat.
+func _fights() -> void:
+	var view: FightView = game._fight
+	await picture("fight")
+	var fighters := view.battle.party.members.filter(func(h: Hero) -> bool: return h.can_act()).size()
+	await press(KEY_P)
+	check("P is an order for the first hero", view.battle.orders.size() == 1)
+	await press(KEY_BACKSPACE)
+	check("Backspace takes it back", view.battle.orders.is_empty())
+	await press(KEY_ENTER)
+	check("Enter plays a round", view.battle.enc.round_no == 1 and fighters > 0)
+	await picture("fight_round")
+	for k in range(40):
+		if view.battle.state() != Battle.ONGOING:
+			break
+		await press(KEY_ENTER)
+	check("the first fight is won", view.battle.state() == Battle.WON)
+	await picture("won")
+	await press(KEY_ENTER)
+	check("Enter goes on", view.battle == null and game._heroes.visible)
+	var aldous: Hero = game.party.members.filter(func(h: Hero) -> bool: return h.name == "Aldous")[0]
+	check("they have experience", aldous.xp > 0 or not aldous.alive())
+	aldous.gain_xp(aldous.xp_for(2), false)
+	game._heroes.refresh()
+	await press(KEY_V)
+	check("V opens the page of growth", game._heroes.is_open() and game._heroes.page == PartyView.GROWTH and game._heroes.at == game.party.members.find(aldous))
+	await picture("growth")
+	await press(KEY_ENTER)
+	check("Enter takes the level", aldous.level == 2)
+	await picture("growth_points")
+	await press(KEY_ENTER)
+	check("and then the hero decides", not game._heroes.owes(aldous))
+	await press(KEY_ESCAPE)
+
+	for h: Hero in game.party.members:
+		h.rise_to(12)
+	game._heroes_changed()
+	var foes := []
+	for key: Array in [["orc", 5], ["giant_bat", 3], ["skeleton", 4], ["wolf", 2]]:
+		for s: Dictionary in Tables.of("fauna").species:
+			if s.key == key[0]:
+				for k in range(key[1]):
+					var b := Life.Being.new()
+					b.species = s
+					b.level = 5
+					foes.append(b)
+	game._begin_fight(foes, "A test!")
+	await picture("fight_groups")
+	while not "spell" in view.battle.verbs():
+		await press(KEY_P)
+	await press(KEY_S)
+	await picture("fight_spells")
+	await press(KEY_DOWN)
+	await press(KEY_ENTER)
+	check("a spell from the list", view._list == "" and (view.battle.pending != null or view.battle.orders.size() > 0))
+	await picture("fight_power")
+	for k in range(3):
+		if view.battle.pending:
+			await press(KEY_1)
+	for k in range(60):
+		if view.battle.state() != Battle.ONGOING:
+			break
+		await press(KEY_ENTER)
+		if k == 1:
+			await picture("fight_groups2")
+	print("      the large fight: ", view.battle.state(), " after ", view.battle.enc.round_no, " rounds")
+	await picture("spoils")
+	await press(KEY_ENTER)
+	for h: Hero in game.party.members:
+		if not h.alive():
+			h.revive()
+	game._save()
+
+	game._life.remove(game._life.beings.filter(func(b: Life.Being) -> bool: return b.stalker))      # nobody to follow the party
+	game._quiet = 1 << 40
+	var from: int = game.minutes
+	var lived: float = game._life.time + game._lived + int(game._life.busy())
+	var clock := Time.get_ticks_msec()
+	await press(KEY_R)
+	while game._busy:
+		await process_frame
+	check("a night passes", game.minutes == from + 60 * Camp.HOURS and view.battle == null and game._life.time == lived + 60 * Camp.HOURS)
+	print("      in %d ms" % (Time.get_ticks_msec() - clock))
+	print("      ", game._log)
+	await picture("morning")
+	for k in range(60):
+		if view.battle == null:
+			break
+		await press(KEY_ENTER)
+	for h: Hero in game.party.members:
+		h.hp = 1
+	game._begin_fight(foes.filter(func(b: Life.Being) -> bool: return b.species.key == "orc").map(func(b: Life.Being) -> Life.Being:
+		b.level = 45
+		return b), "The end!")
+	for k in range(60):
+		if view.battle == null:
+			break
+		await press(KEY_ENTER)
+	await picture("fallen")
+	check("the party has fallen", game._end.visible)
+	await press(KEY_ENTER)
+	await calm()
+	check("and is back where it was saved", game.party.members.all(func(h: Hero) -> bool: return h.alive()) and not game._end.visible)
 
 
 ## The sheets of the heroes: from one to the next, page by page, gear off and on again.

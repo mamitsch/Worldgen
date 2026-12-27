@@ -13,10 +13,13 @@ enum { SHORT, EXTENDED, THROWN, LONG }                      # how far a weapon r
 enum { BASIC, EXPERT, MASTER, GRANDMASTER, LEGENDARY, DIVINE }
 const PERMANENT := -1                                       # a condition that needs a cure
 const HELPLESS := ["asleep", "paralyzed", "stoned"]
+const AILMENTS := ["asleep", "paralyzed", "poisoned", "stoned", "insane", "blinded", "nauseated", "irritated", "afraid", "diseased", "silenced", "slowed",
+	"weakened", "charmed"]
 const MODE_STEP := 5
 const SIGHT := {"day": "by daylight", "night": "by moonlight too", "dark": "in total darkness too"}
 
 static var _maps := {}
+static var _made := {}
 
 
 static func whole(v: Variant) -> Variant:
@@ -35,6 +38,7 @@ static func whole(v: Variant) -> Variant:
 static func table(name: String) -> Variant:
 	if not _maps.has("="):
 		_maps["="] = whole(Tables.of("rpg"))
+		_maps["="].merge(whole(Tables.of("fight")))
 	return _maps["="][name]
 
 
@@ -48,8 +52,24 @@ static func entry(name: String, key: String) -> Dictionary:
 	return _maps[name][key]
 
 
+## An item of the catalogue, or a made piece, whose key says how it was made, see ``Forge``.
 static func item(key: String) -> Dictionary:
-	return entry("items", key)
+	if "~" not in key:
+		return entry("items", key)
+	if not _made.has(key):
+		_made[key] = Forge.build(key)
+	return _made[key]
+
+
+static func has_item(key: String) -> bool:
+	items()
+	return _maps["items"].has(key)
+
+
+## The whole catalogue, in its order.
+static func items() -> Array:
+	entry("items", "torch")
+	return _maps["items"].values()
 
 
 static func rule(name: String) -> Variant:
@@ -69,9 +89,9 @@ static func stat_bonus(value: int) -> int:
 
 
 ## [number of dice, sides, bonus] of a text such as "2d6+1".
-static func dice(text: String) -> Array:
+static func dice(text: Variant) -> Array:
 	var plus := 0
-	var core := text.replace(" ", "")
+	var core := str(text).replace(" ", "")
 	var at := maxi(core.rfind("+"), core.rfind("-"))
 	if at >= 0:
 		plus = int(core.substr(at))
@@ -94,6 +114,26 @@ static func dice_text(d: Array) -> String:
 	if d[2] or core == "":
 		core += "%+d" % d[2] if core else str(d[2])
 	return core
+
+
+## The mean of a roll.
+static func mean(d: Array) -> float:
+	return d[0] * (d[1] + 1) / 2.0 + d[2]
+
+
+static func rounded(v: float) -> int:
+	return int(Grid.rint(v))
+
+
+## What part of a monster's experience a hero of a level gets: danger pays, bullying does not.
+static func xp_share(level: int, foe: int) -> float:
+	var k: int = rule("xp_double_until")
+	var gap := level - foe
+	if gap > 0:
+		var built_in := maxi(0, mini(level, k - 1) - mini(foe, k - 1))
+		var free: int = rule("xp_gap_free")
+		return pow(0.5, maxf(0.0, (gap - free) / float(rule("xp_gap_halves")) - built_in)) if gap > free else 1.0
+	return 1.0 + rule("xp_daring") * mini(rule("xp_daring_max"), maxi(0, foe - maxi(level, k)))
 
 
 static func a(word: String) -> String:

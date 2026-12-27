@@ -1,0 +1,1625 @@
+{
+ "kinds": {
+  "animal": {
+   "attacks": [
+    "bite",
+    "claw"
+   ]
+  },
+  "giant": {
+   "ac": 1,
+   "attacks": [
+    "bash",
+    "kick"
+   ]
+  },
+  "animal_person": {
+   "attacks": [
+    "swing",
+    "bite"
+   ]
+  },
+  "humanoid": {
+   "attacks": [
+    "swing"
+   ]
+  },
+  "outlaw": {
+   "attacks": [
+    "swing",
+    "thrust"
+   ]
+  },
+  "monster": {
+   "ac": 1,
+   "attacks": [
+    "claw",
+    "bite"
+   ]
+  },
+  "insect": {
+   "ac": 2,
+   "attacks": [
+    "sting",
+    "bite"
+   ],
+   "venom": "poisoned"
+  },
+  "plant": {
+   "speed": -4,
+   "resist": {
+    "mental": 100,
+    "fire": -20
+   },
+   "attacks": [
+    "lash"
+   ],
+   "immune": [
+    "asleep",
+    "afraid",
+    "insane",
+    "blinded",
+    "charmed"
+   ]
+  },
+  "slime": {
+   "ac": -2,
+   "speed": -3,
+   "resist": {
+    "earth": 50,
+    "mental": 60
+   },
+   "attacks": [
+    "touch"
+   ],
+   "venom": "irritated",
+   "immune": [
+    "blinded",
+    "asleep",
+    "afraid",
+    "charmed"
+   ],
+   "nocrit": true
+  },
+  "undead": {
+   "ac": 1,
+   "resist": {
+    "mental": 80,
+    "water": 30,
+    "divine": -20
+   },
+   "attacks": [
+    "claw",
+    "touch"
+   ],
+   "venom": "paralyzed",
+   "immune": [
+    "poisoned",
+    "asleep",
+    "diseased",
+    "afraid",
+    "nauseated",
+    "charmed"
+   ],
+   "nocrit": true
+  },
+  "construct": {
+   "ac": 3,
+   "speed": -2,
+   "resist": {
+    "fire": 30,
+    "water": 30,
+    "air": 30,
+    "earth": 30,
+    "mental": 100,
+    "divine": 30
+   },
+   "attacks": [
+    "bash"
+   ],
+   "immune": [
+    "poisoned",
+    "asleep",
+    "diseased",
+    "afraid",
+    "nauseated",
+    "insane",
+    "charmed",
+    "irritated"
+   ],
+   "nocrit": true
+  },
+  "elemental": {
+   "ac": 2,
+   "resist": {
+    "fire": 40,
+    "water": 40,
+    "air": 40,
+    "earth": 40,
+    "mental": 40,
+    "divine": 40
+   },
+   "attacks": [
+    "bash"
+   ],
+   "immune": [
+    "poisoned",
+    "diseased",
+    "nauseated",
+    "stoned"
+   ],
+   "nocrit": true
+  },
+  "illusion": {
+   "ac": 2,
+   "resist": {
+    "mental": 50
+   },
+   "attacks": [
+    "claw"
+   ],
+   "immune": [
+    "poisoned",
+    "diseased"
+   ],
+   "nocrit": true
+  },
+  "demon": {
+   "ac": 2,
+   "speed": 1,
+   "resist": {
+    "fire": 60,
+    "mental": 30,
+    "divine": -10
+   },
+   "attacks": [
+    "claw",
+    "bite"
+   ],
+   "spells": [
+    "fireball",
+    "terror",
+    "weaken"
+   ],
+   "immune": [
+    "afraid"
+   ]
+  },
+  "dragon": {
+   "ac": 3,
+   "resist": {
+    "fire": 70,
+    "mental": 30
+   },
+   "attacks": [
+    "bite",
+    "claw"
+   ],
+   "breath": "fire",
+   "spells": [
+    "fireball",
+    "terror"
+   ],
+   "immune": [
+    "afraid",
+    "asleep"
+   ]
+  },
+  "fire": {
+   "resist": {
+    "fire": 75,
+    "water": -30
+   },
+   "realm": "fire"
+  },
+  "frost": {
+   "resist": {
+    "water": 75,
+    "fire": -30
+   },
+   "realm": "water"
+  },
+  "stone": {
+   "resist": {
+    "earth": 75,
+    "air": -30
+   },
+   "realm": "earth"
+  },
+  "storm": {
+   "resist": {
+    "air": 75,
+    "earth": -30
+   },
+   "realm": "air"
+  }
+ },
+ "size_words": {
+  "tiny": [
+   "hare",
+   "rat",
+   "bat",
+   "sprite",
+   "pixie",
+   "wisp",
+   "bird",
+   "toad",
+   "frog",
+   "squirrel",
+   "beetle",
+   "moth"
+  ],
+  "small": [
+   "kobold",
+   "fox",
+   "cat",
+   "raven",
+   "slime",
+   "imp",
+   "gremlin",
+   "badger",
+   "snake",
+   "rattkin",
+   "monkey",
+   "hawk",
+   "owl",
+   "crow",
+   "weasel",
+   "leech"
+  ],
+  "large": [
+   "giant",
+   "ogre",
+   "troll",
+   "bear",
+   "minotaur",
+   "elk",
+   "moose",
+   "horse",
+   "ettin",
+   "cyclops",
+   "gorilla",
+   "lion",
+   "tiger",
+   "yeti",
+   "golem",
+   "rhino",
+   "crocodile",
+   "alligator",
+   "shark",
+   "wyvern",
+   "griffon"
+  ],
+  "huge": [
+   "dragon",
+   "colossus",
+   "titan",
+   "elephant",
+   "whale",
+   "serpent",
+   "juggernaut",
+   "roc",
+   "hydra",
+   "kraken",
+   "mammoth",
+   "wurm"
+  ]
+ },
+ "aspects": [
+  {
+   "key": "flame",
+   "about": "steeped in fire qi: fire hardly harms it, water does",
+   "tint": [
+    240,
+    168,
+    120
+   ],
+   "resist": {
+    "fire": 60,
+    "water": -40
+   },
+   "condition": null,
+   "chance": 0,
+   "realm": "fire",
+   "breath": true,
+   "hp": 1.0,
+   "damage": 1.15,
+   "ac": 0,
+   "speed": 0,
+   "xp": 1.2,
+   "level": 3,
+   "weight": 1.0
+  },
+  {
+   "key": "frost",
+   "about": "steeped in ice qi: its blows slow, and it fears fire",
+   "tint": [
+    176,
+    208,
+    236
+   ],
+   "resist": {
+    "water": 25,
+    "fire": -40
+   },
+   "condition": "slowed",
+   "chance": 20,
+   "realm": "water",
+   "breath": true,
+   "hp": 1.0,
+   "damage": 1.0,
+   "ac": 0,
+   "speed": 0,
+   "xp": 1.2,
+   "level": 3,
+   "weight": 1.0
+  },
+  {
+   "key": "thunder",
+   "about": "it has swallowed lightning: quick, and its blows can paralyse",
+   "tint": [
+    226,
+    206,
+    130
+   ],
+   "resist": {
+    "air": 60,
+    "earth": -40
+   },
+   "condition": "paralyzed",
+   "chance": 6,
+   "realm": "air",
+   "breath": true,
+   "hp": 1.0,
+   "damage": 1.0,
+   "ac": 0,
+   "speed": 3,
+   "xp": 1.2,
+   "level": 3,
+   "weight": 1.0
+  },
+  {
+   "key": "venom",
+   "about": "it has fed on poison all its life",
+   "tint": [
+    168,
+    200,
+    130
+   ],
+   "resist": {
+    "earth": 40,
+    "fire": -30
+   },
+   "condition": "poisoned",
+   "chance": 30,
+   "realm": "air",
+   "breath": false,
+   "hp": 1.0,
+   "damage": 1.0,
+   "ac": 0,
+   "speed": 0,
+   "xp": 1.2,
+   "level": 3,
+   "weight": 1.0
+  },
+  {
+   "key": "iron",
+   "about": "it has tempered its body: hard to wound, but slow",
+   "tint": [
+    164,
+    168,
+    180
+   ],
+   "resist": {
+    "earth": 40,
+    "air": -40
+   },
+   "condition": null,
+   "chance": 0,
+   "realm": null,
+   "breath": false,
+   "hp": 1.0,
+   "damage": 1.0,
+   "ac": 4,
+   "speed": -2,
+   "xp": 1.2,
+   "level": 3,
+   "weight": 1.0
+  },
+  {
+   "key": "yin",
+   "about": "it lives on the breath of graves and drains strength",
+   "tint": [
+    160,
+    148,
+    190
+   ],
+   "resist": {
+    "mental": 40,
+    "divine": -40
+   },
+   "condition": "weakened",
+   "chance": 25,
+   "realm": "mental",
+   "breath": false,
+   "hp": 1.0,
+   "damage": 1.0,
+   "ac": 0,
+   "speed": 0,
+   "xp": 1.2,
+   "level": 3,
+   "weight": 1.0
+  },
+  {
+   "key": "blood",
+   "about": "it feeds on blood: fierce and careless",
+   "tint": [
+    208,
+    120,
+    116
+   ],
+   "resist": {
+    "mental": -30
+   },
+   "condition": null,
+   "chance": 0,
+   "realm": null,
+   "breath": false,
+   "hp": 1.0,
+   "damage": 1.25,
+   "ac": -2,
+   "speed": 2,
+   "xp": 1.2,
+   "level": 3,
+   "weight": 1.0
+  },
+  {
+   "key": "ancient",
+   "about": "the blood of the first beasts runs in it",
+   "tint": [
+    222,
+    190,
+    120
+   ],
+   "resist": {
+    "fire": 10,
+    "water": 10,
+    "air": 10,
+    "earth": 10,
+    "mental": 10,
+    "divine": 10
+   },
+   "condition": null,
+   "chance": 0,
+   "realm": null,
+   "breath": false,
+   "hp": 1.3,
+   "damage": 1.1,
+   "ac": 0,
+   "speed": 0,
+   "xp": 1.45,
+   "level": 8,
+   "weight": 0.6
+  }
+ ],
+ "commands": [
+  {
+   "key": "fury",
+   "name": "Fury",
+   "text": "{leader} whips its followers into a fury!",
+   "condition": "empowered",
+   "strength": 1,
+   "turns": 4,
+   "heal": 0.0,
+   "calls": 0,
+   "limit": 99
+  },
+  {
+   "key": "haste",
+   "name": "Haste",
+   "text": "{leader} drives its followers on, faster and faster!",
+   "condition": "hasted",
+   "strength": 1,
+   "turns": 4,
+   "heal": 0.0,
+   "calls": 0,
+   "limit": 99
+  },
+  {
+   "key": "shelter",
+   "name": "Shelter",
+   "text": "{leader} calls its followers into close order!",
+   "condition": "armored",
+   "strength": 3,
+   "turns": 4,
+   "heal": 0.0,
+   "calls": 0,
+   "limit": 99
+  },
+  {
+   "key": "mend",
+   "name": "Mend",
+   "text": "{leader} closes the wounds of its followers!",
+   "condition": null,
+   "strength": 1,
+   "turns": 4,
+   "heal": 0.25,
+   "calls": 0,
+   "limit": 3
+  },
+  {
+   "key": "brood",
+   "name": "Brood",
+   "text": "{leader} calls, and more come crawling from the dark!",
+   "condition": null,
+   "strength": 1,
+   "turns": 4,
+   "heal": 0.0,
+   "calls": 3,
+   "limit": 3
+  }
+ ],
+ "modes": {
+  "swing": [
+   0,
+   0,
+   0
+  ],
+  "thrust": [
+   -2,
+   2,
+   1
+  ],
+  "bash": [
+   0,
+   -1,
+   0
+  ],
+  "melee": [
+   -4,
+   -4,
+   0
+  ],
+  "throw": [
+   -1,
+   1,
+   0
+  ],
+  "punch": [
+   1,
+   -1,
+   0
+  ],
+  "kick": [
+   -2,
+   0,
+   2
+  ],
+  "lash": [
+   2,
+   -2,
+   0
+  ],
+  "shoot": [
+   0,
+   2,
+   0
+  ],
+  "bite": [
+   0,
+   0,
+   0
+  ],
+  "claw": [
+   1,
+   -1,
+   0
+  ],
+  "sting": [
+   1,
+   1,
+   -1
+  ],
+  "breath": [
+   0,
+   0,
+   0
+  ],
+  "touch": [
+   2,
+   0,
+   0
+  ],
+  "gaze": [
+   0,
+   0,
+   0
+  ]
+ },
+ "kind_weights": {
+  "potion": 28,
+  "ammo": 14,
+  "weapon": 14,
+  "armor": 12,
+  "scroll": 10,
+  "bomb": 8,
+  "accessory": 4,
+  "shield": 3,
+  "wand": 3,
+  "instrument": 1
+ },
+ "essence_kinds": [
+  "construct",
+  "demon",
+  "dragon",
+  "elemental",
+  "illusion",
+  "undead"
+ ],
+ "trophies": {
+  "hare": "hare_trophy",
+  "deer": "deer_trophy",
+  "red_squirrel": "red_squirrel_trophy",
+  "fox": "fox_trophy",
+  "raccoon": "raccoon_trophy",
+  "groundhog": "groundhog_trophy",
+  "badger": "badger_trophy",
+  "wild_boar": "wild_boar_trophy",
+  "elk": "elk_trophy",
+  "lynx": "lynx_trophy",
+  "moose": "moose_trophy",
+  "wolf": "wolf_trophy",
+  "coyote": "coyote_trophy",
+  "black_bear": "black_bear_trophy",
+  "cougar": "cougar_trophy",
+  "grizzly_bear": "grizzly_bear_trophy",
+  "wolverine": "wolverine_trophy",
+  "reindeer": "reindeer_trophy",
+  "musk_ox": "musk_ox_trophy",
+  "arctic_fox": "arctic_fox_trophy",
+  "polar_bear": "polar_bear_trophy",
+  "penguin": "penguin_trophy",
+  "horse": "horse_trophy",
+  "bison": "bison_trophy",
+  "gazelle": "gazelle_trophy",
+  "zebra": "zebra_trophy",
+  "warthog": "warthog_trophy",
+  "ostrich": "ostrich_trophy",
+  "kangaroo": "kangaroo_trophy",
+  "giraffe": "giraffe_trophy",
+  "hyena": "hyena_trophy",
+  "cheetah": "cheetah_trophy",
+  "honey_badger": "honey_badger_trophy",
+  "lion": "lion_trophy",
+  "rhinoceros": "rhinoceros_trophy",
+  "elephant": "elephant_trophy",
+  "camel": "camel_trophy",
+  "desert_tortoise": "desert_tortoise_trophy",
+  "dingo": "dingo_trophy",
+  "rattlesnake": "rattlesnake_trophy",
+  "gila_monster": "gila_monster_trophy",
+  "capuchin": "capuchin_trophy",
+  "tapir": "tapir_trophy",
+  "python": "python_trophy",
+  "leopard": "leopard_trophy",
+  "gorilla": "gorilla_trophy",
+  "jaguar": "jaguar_trophy",
+  "tiger": "tiger_trophy",
+  "capybara": "capybara_trophy",
+  "beaver": "beaver_trophy",
+  "snapping_turtle": "snapping_turtle_trophy",
+  "giant_toad": "giant_toad_trophy",
+  "alligator": "alligator_trophy",
+  "saltwater_crocodile": "saltwater_crocodile_trophy",
+  "hippo": "hippo_trophy",
+  "mountain_goat": "mountain_goat_trophy",
+  "marmot": "marmot_trophy",
+  "ibex": "ibex_trophy",
+  "yak": "yak_trophy",
+  "raven": "raven_trophy",
+  "barn_owl": "barn_owl_trophy",
+  "peregrine_falcon": "peregrine_falcon_trophy",
+  "eagle": "eagle_trophy",
+  "vulture": "vulture_trophy",
+  "parrot": "parrot_trophy",
+  "heron": "heron_trophy",
+  "snowy_owl": "snowy_owl_trophy",
+  "albatross": "albatross_trophy",
+  "carp": "carp_trophy",
+  "brook_trout": "brook_trout_trophy",
+  "salmon": "salmon_trophy",
+  "pike": "pike_trophy",
+  "sturgeon": "sturgeon_trophy",
+  "longnose_gar": "longnose_gar_trophy",
+  "river_otter": "river_otter_trophy",
+  "cod": "cod_trophy",
+  "tuna": "tuna_trophy",
+  "harbor_seal": "harbor_seal_trophy",
+  "sea_turtle": "sea_turtle_trophy",
+  "narwhal": "narwhal_trophy",
+  "walrus": "walrus_trophy",
+  "bull_shark": "bull_shark_trophy",
+  "great_white_shark": "great_white_shark_trophy",
+  "giant_squid": "giant_squid_trophy",
+  "orca": "orca_trophy",
+  "sperm_whale": "sperm_whale_trophy",
+  "giant_hare": "giant_hare_trophy",
+  "giant_badger": "giant_badger_trophy",
+  "giant_wild_boar": "giant_wild_boar_trophy",
+  "giant_wolf": "giant_wolf_trophy",
+  "giant_moose": "giant_moose_trophy",
+  "giant_rattlesnake": "giant_rattlesnake_trophy",
+  "giant_desert_scorpion": "giant_desert_scorpion_trophy",
+  "giant_python": "giant_python_trophy",
+  "giant_jaguar": "giant_jaguar_trophy",
+  "giant_alligator": "giant_alligator_trophy",
+  "giant_grizzly_bear": "giant_grizzly_bear_trophy",
+  "giant_lion": "giant_lion_trophy",
+  "giant_tiger": "giant_tiger_trophy",
+  "giant_polar_bear": "giant_polar_bear_trophy",
+  "giant_elephant": "giant_elephant_trophy",
+  "giant_eagle": "giant_eagle_trophy",
+  "giant_vulture": "giant_vulture_trophy",
+  "giant_bat": "giant_bat_trophy",
+  "pixie": "pixie_trophy",
+  "unicorn": "unicorn_trophy",
+  "harpy": "harpy_trophy",
+  "ice_wolf": "ice_wolf_trophy",
+  "foul_blendec": "foul_blendec_trophy",
+  "strangler": "strangler_trophy",
+  "grimeling": "grimeling_trophy",
+  "blizzard_man": "blizzard_man_trophy",
+  "nightwing": "nightwing_trophy",
+  "yeti": "yeti_trophy",
+  "sasquatch": "sasquatch_trophy",
+  "griffon": "griffon_trophy",
+  "werewolf": "werewolf_trophy",
+  "roc": "roc_trophy",
+  "hydra": "hydra_trophy",
+  "dragon": "dragon_trophy",
+  "bronze_colossus": "bronze_colossus_trophy",
+  "sea_serpent": "sea_serpent_trophy",
+  "sea_monster": "sea_monster_trophy",
+  "large_rat": "large_rat_trophy",
+  "cap_hopper": "cap_hopper_trophy",
+  "giant_rat": "giant_rat_trophy",
+  "crundle": "crundle_trophy",
+  "naked_mole_dog": "naked_mole_dog_trophy",
+  "elk_bird": "elk_bird_trophy",
+  "hungry_head": "hungry_head_trophy",
+  "giant_olm": "giant_olm_trophy",
+  "giant_mole": "giant_mole_trophy",
+  "reacher": "reacher_trophy",
+  "pond_grabber": "pond_grabber_trophy",
+  "cave_floater": "cave_floater_trophy",
+  "manera": "manera_trophy",
+  "draltha": "draltha_trophy",
+  "green_devourer": "green_devourer_trophy",
+  "cave_crocodile": "cave_crocodile_trophy",
+  "blind_cave_bear": "blind_cave_bear_trophy",
+  "jabberer": "jabberer_trophy",
+  "rutherer": "rutherer_trophy",
+  "voracious_cave_crawler": "voracious_cave_crawler_trophy",
+  "creeping_eye": "creeping_eye_trophy",
+  "flesh_ball": "flesh_ball_trophy",
+  "blood_man": "blood_man_trophy",
+  "fire_imp": "fire_imp_trophy",
+  "magma_crab": "magma_crab_trophy",
+  "gabbro_man": "gabbro_man_trophy",
+  "amethyst_man": "amethyst_man_trophy",
+  "iron_man": "iron_man_trophy",
+  "fire_man": "fire_man_trophy",
+  "magma_man": "magma_man_trophy",
+  "giant_cave_spider": "giant_cave_spider_trophy",
+  "cave_dragon": "cave_dragon_trophy",
+  "forgotten_beast": "forgotten_beast_trophy",
+  "bubbly_slime": "bubbly_slime_trophy",
+  "creeping_crud": "creeping_crud_trophy",
+  "creeping_coin": "creeping_coin_trophy",
+  "gas_cloud": "gas_cloud_trophy",
+  "vorpal_bunny": "vorpal_bunny_trophy",
+  "huge_spider": "huge_spider_trophy",
+  "attack_dog": "attack_dog_trophy",
+  "wererat": "wererat_trophy",
+  "boring_beetle": "boring_beetle_trophy",
+  "dragon_fly": "dragon_fly_trophy",
+  "giant_spider": "giant_spider_trophy",
+  "medusalizard": "medusalizard_trophy",
+  "killer_wolf": "killer_wolf_trophy",
+  "gaze_hound": "gaze_hound_trophy",
+  "dragon_puppy": "dragon_puppy_trophy",
+  "were_bear": "were_bear_trophy",
+  "gargoyle": "gargoyle_trophy",
+  "weretiger": "weretiger_trophy",
+  "wyvern": "wyvern_trophy",
+  "bleeb": "bleeb_trophy",
+  "chimera": "chimera_trophy",
+  "gas_dragon": "gas_dragon_trophy",
+  "will_o_wisp": "will_o_wisp_trophy",
+  "fire_dragon": "fire_dragon_trophy",
+  "flack": "flack_trophy",
+  "noxious_slime": "noxious_slime_trophy",
+  "giant_roach": "giant_roach_trophy",
+  "picus": "picus_trophy",
+  "seeker": "seeker_trophy",
+  "hogar": "hogar_trophy",
+  "depth_dweller": "depth_dweller_trophy",
+  "apus": "apus_trophy",
+  "swallower": "swallower_trophy",
+  "defender": "defender_trophy",
+  "savant_guard": "savant_guard_trophy",
+  "psi_shark": "psi_shark_trophy",
+  "fire_elemental": "fire_elemental_trophy",
+  "golem": "golem_trophy",
+  "savant_trooper": "savant_trooper_trophy",
+  "savant_henchman": "savant_henchman_trophy",
+  "juggernaut": "juggernaut_trophy",
+  "lava_lord": "lava_lord_trophy",
+  "hive_drone": "hive_drone_trophy",
+  "hive_soldier": "hive_soldier_trophy",
+  "acid_beetle": "acid_beetle_trophy",
+  "mantis_stalker": "mantis_stalker_trophy",
+  "hive_guardian": "hive_guardian_trophy",
+  "phase_spider": "phase_spider_trophy",
+  "hive_champion": "hive_champion_trophy",
+  "emperor_scorpion": "emperor_scorpion_trophy",
+  "dread_widow": "dread_widow_trophy",
+  "hive_tyrant": "hive_tyrant_trophy",
+  "drake_hatchling": "drake_hatchling_trophy",
+  "elder_wyrm": "elder_wyrm_trophy",
+  "ember_beetle": "ember_beetle_trophy",
+  "magma_lizard": "magma_lizard_trophy",
+  "fire_salamander": "fire_salamander_trophy",
+  "magma_basilisk": "magma_basilisk_trophy",
+  "hell_hound": "hell_hound_trophy",
+  "magma_elemental": "magma_elemental_trophy",
+  "phoenix": "phoenix_trophy",
+  "magma_colossus": "magma_colossus_trophy",
+  "frost_mite": "frost_mite_trophy",
+  "ice_lizard": "ice_lizard_trophy",
+  "frost_sprite": "frost_sprite_trophy",
+  "ice_basilisk": "ice_basilisk_trophy",
+  "frost_elemental": "frost_elemental_trophy",
+  "ice_golem": "ice_golem_trophy",
+  "frost_wyrm": "frost_wyrm_trophy",
+  "glacier_colossus": "glacier_colossus_trophy",
+  "pebble_crawler": "pebble_crawler_trophy",
+  "stone_lizard": "stone_lizard_trophy",
+  "clay_man": "clay_man_trophy",
+  "stone_basilisk": "stone_basilisk_trophy",
+  "earth_elemental": "earth_elemental_trophy",
+  "crystal_golem": "crystal_golem_trophy",
+  "stone_colossus": "stone_colossus_trophy",
+  "spark_wisp": "spark_wisp_trophy",
+  "thunder_bat": "thunder_bat_trophy",
+  "storm_hawk": "storm_hawk_trophy",
+  "storm_harpy": "storm_harpy_trophy",
+  "lightning_lizard": "lightning_lizard_trophy",
+  "wind_elemental": "wind_elemental_trophy",
+  "thunder_basilisk": "thunder_basilisk_trophy",
+  "storm_elemental": "storm_elemental_trophy",
+  "storm_dragon": "storm_dragon_trophy",
+  "tempest_lord": "tempest_lord_trophy",
+  "clockwork_beetle": "clockwork_beetle_trophy",
+  "brass_hound": "brass_hound_trophy",
+  "brass_sentinel": "brass_sentinel_trophy",
+  "war_engine": "war_engine_trophy",
+  "hell_leech": "hell_leech_trophy"
+ },
+ "purses": [
+  "blind_cave_ogre",
+  "cave_troll",
+  "cyclops",
+  "earth_giant",
+  "ettin",
+  "fire_giant",
+  "frost_giant",
+  "giant",
+  "gorgon",
+  "minotaur",
+  "molemarian",
+  "ogre",
+  "ogre_lord",
+  "poison_giant",
+  "satyr",
+  "stone_troll",
+  "storm_giant",
+  "troll",
+  "troll_berserker",
+  "troll_king",
+  "war_troll"
+ ],
+ "purse_kinds": [
+  "animal_person",
+  "demon",
+  "dragon",
+  "humanoid",
+  "outlaw",
+  "undead"
+ ],
+ "bloodlines": [
+  "dragon",
+  "phoenix",
+  "tiger",
+  "tortoise",
+  "qilin",
+  "peng",
+  "fox",
+  "crow",
+  "wolf",
+  "serpent",
+  "ape",
+  "crane"
+ ],
+ "grades": [
+  {
+   "level": 1,
+   "metal": "",
+   "leather": "",
+   "cloth": "",
+   "wood": "",
+   "ore": "iron_ore",
+   "hide": "hide",
+   "herb": "healing_herb",
+   "essence": "arcane_dust"
+  },
+  {
+   "level": 16,
+   "metal": "Silversteel",
+   "leather": "Thickhide",
+   "cloth": "Moonweave",
+   "wood": "Moonwood",
+   "ore": "silver_ore",
+   "hide": "thick_hide",
+   "herb": "ghost_orchid",
+   "essence": "bright_dust"
+  },
+  {
+   "level": 24,
+   "metal": "Star Iron",
+   "leather": "Jiaohide",
+   "cloth": "Starweave",
+   "wood": "Starwood",
+   "ore": "star_iron_ore",
+   "hide": "drake_hide",
+   "herb": "ember_moss",
+   "essence": "astral_essence"
+  },
+  {
+   "level": 32,
+   "metal": "Runesteel",
+   "leather": "Dragonhide",
+   "cloth": "Runeweave",
+   "wood": "Runewood",
+   "ore": "sun_or_void",
+   "hide": "wyrm_hide",
+   "herb": "sun_moss",
+   "essence": "runic_essence"
+  },
+  {
+   "level": 40,
+   "metal": "Adamantine",
+   "leather": "Titanhide",
+   "cloth": "Titanweave",
+   "wood": "Titanwood",
+   "ore": "adamantine_ore",
+   "hide": "titan_hide",
+   "herb": "blood_thorn",
+   "essence": "eternal_essence"
+  },
+  {
+   "level": 48,
+   "metal": "Aethersteel",
+   "leather": "Abysshide",
+   "cloth": "Aetherweave",
+   "wood": "Aetherwood",
+   "ore": "aether_crystal",
+   "hide": "abyss_hide",
+   "herb": "aether_bloom",
+   "essence": "primal_essence"
+  }
+ ],
+ "grade_reach": 2,
+ "runes": [
+  {
+   "key": "might",
+   "name": "of Might",
+   "mods": [
+    [
+     [
+      "str",
+      1
+     ]
+    ],
+    [
+     [
+      "str",
+      2
+     ]
+    ],
+    [
+     [
+      "str",
+      3
+     ]
+    ]
+   ],
+   "on": [
+    "weapon",
+    "armor",
+    "shield",
+    "accessory"
+   ],
+   "text": "Strength",
+   "gem": "gemstone"
+  },
+  {
+   "key": "grace",
+   "name": "of Grace",
+   "mods": [
+    [
+     [
+      "dex",
+      1
+     ]
+    ],
+    [
+     [
+      "dex",
+      2
+     ]
+    ],
+    [
+     [
+      "dex",
+      3
+     ]
+    ]
+   ],
+   "on": [
+    "weapon",
+    "armor",
+    "shield",
+    "accessory"
+   ],
+   "text": "Dexterity",
+   "gem": "gemstone"
+  },
+  {
+   "key": "haste",
+   "name": "of Haste",
+   "mods": [
+    [
+     [
+      "spd",
+      1
+     ]
+    ],
+    [
+     [
+      "spd",
+      2
+     ]
+    ],
+    [
+     [
+      "spd",
+      3
+     ]
+    ]
+   ],
+   "on": [
+    "weapon",
+    "armor",
+    "shield",
+    "accessory"
+   ],
+   "text": "Speed",
+   "gem": "gemstone"
+  },
+  {
+   "key": "health",
+   "name": "of Health",
+   "mods": [
+    [
+     [
+      "vit",
+      1
+     ]
+    ],
+    [
+     [
+      "vit",
+      2
+     ]
+    ],
+    [
+     [
+      "vit",
+      3
+     ]
+    ]
+   ],
+   "on": [
+    "armor",
+    "shield",
+    "accessory"
+   ],
+   "text": "Vitality",
+   "gem": "gemstone"
+  },
+  {
+   "key": "wit",
+   "name": "of Wit",
+   "mods": [
+    [
+     [
+      "int",
+      1
+     ]
+    ],
+    [
+     [
+      "int",
+      2
+     ]
+    ],
+    [
+     [
+      "int",
+      3
+     ]
+    ]
+   ],
+   "on": [
+    "weapon",
+    "armor",
+    "shield",
+    "accessory"
+   ],
+   "text": "Intelligence",
+   "gem": "gemstone"
+  },
+  {
+   "key": "faith",
+   "name": "of Faith",
+   "mods": [
+    [
+     [
+      "pie",
+      1
+     ]
+    ],
+    [
+     [
+      "pie",
+      2
+     ]
+    ],
+    [
+     [
+      "pie",
+      3
+     ]
+    ]
+   ],
+   "on": [
+    "weapon",
+    "armor",
+    "shield",
+    "accessory"
+   ],
+   "text": "Piety",
+   "gem": "gemstone"
+  },
+  {
+   "key": "power",
+   "name": "of Power",
+   "mods": [
+    [
+     [
+      "spell_power",
+      6
+     ]
+    ],
+    [
+     [
+      "spell_power",
+      12
+     ]
+    ],
+    [
+     [
+      "spell_power",
+      18
+     ]
+    ]
+   ],
+   "on": [
+    "weapon",
+    "armor",
+    "shield",
+    "accessory"
+   ],
+   "text": "percent more damage and healing from spells",
+   "gem": "gemstone"
+  },
+  {
+   "key": "edge",
+   "name": "of the Edge",
+   "mods": [
+    [
+     [
+      "crit",
+      3
+     ]
+    ],
+    [
+     [
+      "crit",
+      6
+     ]
+    ],
+    [
+     [
+      "crit",
+      9
+     ]
+    ]
+   ],
+   "on": [
+    "weapon"
+   ],
+   "text": "percent chance of a deadly blow",
+   "gem": "precious_gem"
+  },
+  {
+   "key": "flame",
+   "name": "of Flame Ward",
+   "mods": [
+    [
+     [
+      "resist_fire",
+      15
+     ]
+    ],
+    [
+     [
+      "resist_fire",
+      25
+     ]
+    ],
+    [
+     [
+      "resist_fire",
+      40
+     ]
+    ]
+   ],
+   "on": [
+    "armor",
+    "shield",
+    "accessory"
+   ],
+   "text": "fire resistance",
+   "gem": "gemstone"
+  },
+  {
+   "key": "frost",
+   "name": "of Frost Ward",
+   "mods": [
+    [
+     [
+      "resist_water",
+      15
+     ]
+    ],
+    [
+     [
+      "resist_water",
+      25
+     ]
+    ],
+    [
+     [
+      "resist_water",
+      40
+     ]
+    ]
+   ],
+   "on": [
+    "armor",
+    "shield",
+    "accessory"
+   ],
+   "text": "water resistance",
+   "gem": "gemstone"
+  },
+  {
+   "key": "storm",
+   "name": "of Storm Ward",
+   "mods": [
+    [
+     [
+      "resist_air",
+      15
+     ]
+    ],
+    [
+     [
+      "resist_air",
+      25
+     ]
+    ],
+    [
+     [
+      "resist_air",
+      40
+     ]
+    ]
+   ],
+   "on": [
+    "armor",
+    "shield",
+    "accessory"
+   ],
+   "text": "air resistance",
+   "gem": "gemstone"
+  },
+  {
+   "key": "stone",
+   "name": "of Stone Ward",
+   "mods": [
+    [
+     [
+      "resist_earth",
+      15
+     ]
+    ],
+    [
+     [
+      "resist_earth",
+      25
+     ]
+    ],
+    [
+     [
+      "resist_earth",
+      40
+     ]
+    ]
+   ],
+   "on": [
+    "armor",
+    "shield",
+    "accessory"
+   ],
+   "text": "earth resistance",
+   "gem": "gemstone"
+  },
+  {
+   "key": "mind",
+   "name": "of Mind Ward",
+   "mods": [
+    [
+     [
+      "resist_mental",
+      15
+     ]
+    ],
+    [
+     [
+      "resist_mental",
+      25
+     ]
+    ],
+    [
+     [
+      "resist_mental",
+      40
+     ]
+    ]
+   ],
+   "on": [
+    "armor",
+    "shield",
+    "accessory"
+   ],
+   "text": "mental resistance",
+   "gem": "gemstone"
+  },
+  {
+   "key": "warding",
+   "name": "of Warding",
+   "mods": [
+    [
+     [
+      "resist_all",
+      5
+     ]
+    ],
+    [
+     [
+      "resist_all",
+      10
+     ]
+    ],
+    [
+     [
+      "resist_all",
+      15
+     ]
+    ]
+   ],
+   "on": [
+    "armor",
+    "shield",
+    "accessory"
+   ],
+   "text": "resistance to all magic",
+   "gem": "precious_gem"
+  },
+  {
+   "key": "mending",
+   "name": "of Mending",
+   "mods": [
+    [
+     [
+      "regen",
+      1
+     ]
+    ],
+    [
+     [
+      "regen",
+      2
+     ]
+    ],
+    [
+     [
+      "regen",
+      3
+     ]
+    ]
+   ],
+   "on": [
+    "armor",
+    "shield",
+    "accessory"
+   ],
+   "text": "hit points back every round",
+   "gem": "precious_gem"
+  }
+ ],
+ "wooden": [
+  "quarterstaff",
+  "bo",
+  "short_bow",
+  "long_bow",
+  "great_bow",
+  "sling"
+ ],
+ "mod_names": {
+  "spell_power": "spell damage and healing in percent"
+ },
+ "same": [
+  "amanojaku",
+  "bashe",
+  "bifang",
+  "bixi",
+  "chiwen",
+  "daidarabotchi",
+  "dokkaebi",
+  "enenra",
+  "fei",
+  "feiyi",
+  "hanba",
+  "horse-face",
+  "huli",
+  "hundun",
+  "huodou",
+  "jiangshi",
+  "jiao",
+  "jiaoren",
+  "jorogumo",
+  "kamaitachi",
+  "kappa",
+  "kodama",
+  "kui",
+  "kun",
+  "longren",
+  "miasma",
+  "nekomata",
+  "nezumi",
+  "niumo",
+  "noppera-bo",
+  "nue",
+  "nuppeppo",
+  "okami",
+  "omukade",
+  "oni",
+  "onibi",
+  "onryo",
+  "peng",
+  "qilin",
+  "qiongqi",
+  "raiju",
+  "rakshasa",
+  "satori",
+  "shanxiao",
+  "shirou",
+  "shuihu",
+  "suanni",
+  "suiko",
+  "tanuki",
+  "taotie",
+  "tengu",
+  "tiangou",
+  "tsuchigumo",
+  "umibozu",
+  "wangliang",
+  "wuchang",
+  "xiangliu",
+  "xingtian",
+  "xingxing",
+  "yaksha",
+  "yaoguai",
+  "yayu",
+  "yeren",
+  "yinglong",
+  "yuki-onna",
+  "yumin",
+  "ze",
+  "zhen"
+ ],
+ "maladies": [
+  "blinded",
+  "nauseated",
+  "afraid",
+  "asleep",
+  "irritated",
+  "slowed"
+ ],
+ "mana_regen": {
+  "mage": [
+   3,
+   3,
+   2,
+   2,
+   2,
+   3
+  ],
+  "priest": [
+   2,
+   2,
+   3,
+   3,
+   2,
+   3
+  ],
+  "alchemist": [
+   3,
+   2,
+   3,
+   3,
+   2,
+   2
+  ],
+  "psionic": [
+   2,
+   2,
+   2,
+   2,
+   4,
+   2
+  ],
+  "bishop": [
+   1,
+   1,
+   1,
+   1,
+   3,
+   3
+  ]
+ }
+}

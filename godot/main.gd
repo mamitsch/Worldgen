@@ -2,14 +2,16 @@ extends Node
 ## A world is made, and the party walks it from town to town.
 ##
 ## Keyboard: arrows, WASD or the number pad walk (two keys at once go diagonally), M the world map, Z the danger zones on it,
-## C or 1 to 6 the sheets of the heroes, + and - zoom, L look around, N a new world. By touch: hold a finger where the party should go, and use the buttons.
+## C or 1 to 6 the sheets of the heroes, V what a new level brings, R camps for the night, F attacks who stands next to the party, + and - zoom, L look around, N a new world. By touch: hold a finger where the party should go, and use the buttons.
 
 const STEP_EVERY := 0.115            # seconds between steps while a key is held
 const FIRST_REPEAT := 0.17           # ... before the second one, so that a tap is one step
 const LIFE_BUDGET := 3500            # microseconds per frame for the creatures
 const WAKE_WITHIN := Vector2i(70, 46)      # columns: creatures this near to the party live ...
 const SLEEP_BEYOND := Vector2i(130, 110)   # ... and those farther away than this wait
-const LET_GO := 120.0                # minutes for which a pack leaves the party alone after it has met it
+const JOIN_PACKS := 2                # most packs in one fight; the others keep out of it and leave the party alone
+const JOIN_FOES := 12
+const GRACE := 6                     # steps after a flight during which nobody pounces
 const SAVE := "user://journey.json"
 const KEYS := {KEY_UP: Vector2i(0, -1), KEY_DOWN: Vector2i(0, 1), KEY_LEFT: Vector2i(-1, 0), KEY_RIGHT: Vector2i(1, 0),
 	KEY_W: Vector2i(0, -1), KEY_S: Vector2i(0, 1), KEY_A: Vector2i(-1, 0), KEY_D: Vector2i(1, 0),
@@ -45,7 +47,13 @@ var _panel := PanelContainer.new()
 var _seed := LineEdit.new()
 var _buttons := HBoxContainer.new()
 var _side := 33
+var _end := HBoxContainer.new()      # what is left to do once the party has fallen
 var _heroes := PartyView.new()
+var _fight := FightView.new()
+var _fights := 0                     # so far: no two are the same
+var _grace := 0
+var _fed := 0.0                      # hours of sleep the party has eaten for, but not slept
+var _quiet := 0                      # no camp is disturbed before this minute
 var _creation := CreationView.new()
 
 
@@ -91,7 +99,7 @@ func _build_hud(hud: CanvasLayer) -> void:
 	_place.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	_words.size_flags_vertical = Control.SIZE_SHRINK_END
 	_words.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	_words.custom_minimum_size.x = 610
+	_words.custom_minimum_size.x = 490
 	_words.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	for l: Label in [_place, _words]:                       # readable on any ground: letters with a rim of paper
 		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -102,7 +110,7 @@ func _build_hud(hud: CanvasLayer) -> void:
 	_buttons.size_flags_vertical = Control.SIZE_SHRINK_END
 	_buttons.add_theme_constant_override("separation", 10)
 	frame.add_child(_buttons)
-	for b: Array in [["Look", _look], ["Map", _toggle_map], ["Danger", _toggle_danger], ["Heroes", func() -> void: _open_sheet(_heroes.at)], ["-", _zoom.bind(-1)], ["+", _zoom.bind(1)], ["New world", _ask]]:
+	for b: Array in [["Look", _look], ["Map", _toggle_map], ["Danger", _toggle_danger], ["Heroes", func() -> void: _open_sheet(_heroes.at)], ["Camp", _camp], ["-", _zoom.bind(-1)], ["+", _zoom.bind(1)], ["New world", _ask]]:
 		var button := Button.new()
 		button.text = b[0]
 		button.custom_minimum_size = Vector2(54, 50)
@@ -113,7 +121,16 @@ func _build_hud(hud: CanvasLayer) -> void:
 	_heroes.visible = false
 	_heroes.opened.connect(_still)
 	_heroes.changed.connect(_heroes_changed)
+	_heroes.spent.connect(func(lines: Array) -> void:
+		_pass(1)
+		for line: String in lines:
+			_say(line)
+		_heroes_changed())
+	_heroes.told.connect(_say)
 	hud.add_child(_heroes)
+	_fight.decided.connect(_settle)
+	_fight.left.connect(_leave_fight)
+	hud.add_child(_fight)
 
 	_curtain.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_curtain.color = Color.WHITE
@@ -123,6 +140,18 @@ func _build_hud(hud: CanvasLayer) -> void:
 	_curtain_text.add_theme_font_size_override("font_size", 28)
 	_curtain_text.add_theme_color_override("font_color", TEXT)
 	_curtain.add_child(_curtain_text)
+	_end.theme = InkTheme.choices()
+	_end.visible = false
+	_end.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_end.offset_top = 90
+	_end.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_end.add_theme_constant_override("separation", 12)
+	for b: Array in [["Back to where it was saved", _again], ["A new world", func() -> void:
+			_end.visible = false
+			_side = world.w
+			_make(randi_range(1, 99999), _side, {"choose": true})]]:
+		_end.add_child(InkTheme.button(b[0], b[1], true))
+	_curtain.add_child(_end)
 	hud.add_child(_curtain)
 	hud.add_child(_creation)
 
@@ -179,6 +208,7 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 	map.visible = false
 	_heroes.close()
 	_heroes.visible = false
+	_fight.close()
 	var made := World.new(seed_value, side)
 	for stage: Array in World.STAGES:                       # a frame between the stages, so that the words change
 		_curtain_text.text = stage[0] + " ..."
@@ -199,6 +229,12 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 		party = Party.ready_made(seed_value)
 	else:
 		party = await _creation.form()
+	if not saved.has("fed"):                                # it sets out, or comes from before anybody had to eat
+		Camp.outfit(party)
+	_fed = saved.get("fed", 0.0)
+	_quiet = int(saved.get("quiet", 0))
+	_fights = int(saved.get("fights", 0))
+	_grace = 0
 	_heroes.show_party(party)
 	land.figure = Pictures.hero(party.leader().look())
 	var at := Vector2i(int(saved.get("x", -1)), int(saved.get("y", -1)))
@@ -214,6 +250,8 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 	if saved.has("zoom") and int(saved.zoom) in LandView.ZOOMS:
 		land.zoom = int(saved.zoom)
 	_bring_to_life()
+	for uid: String in saved.get("lost", {}):
+		_life.lost[int(uid)] = float(saved.lost[uid])
 	_curtain_text.text = "The brush touches the paper ..."
 	land.hurry = true
 	while not land.ready_here():
@@ -356,9 +394,9 @@ func _live(budget: int = LIFE_BUDGET) -> void:
 			return
 		_lived -= 1
 		_life.party = Vector2i(posmod(land.party.x, world.voxels()), land.party.y)
-		_life.night = minutes % 1440 < 5 * 60 or minutes % 1440 >= 21 * 60
+		_life.night = _is_night()
 		_life.begin()
-	if _life.work(budget):
+	if _life.work(budget) and _grace == 0:
 		for dy in range(-1, 2):
 			for dx in range(-1, 2):
 				var b := _being_at(land.party + Vector2i(dx, dy))
@@ -375,15 +413,206 @@ func _called(b: Life.Being) -> String:
 	return b.species.name if b.aspect == "" else "%s %s" % [b.aspect, b.species.name]
 
 
-## Something comes at the party. Nobody can fight yet, so its pack lets the party go.
-func _meet(b: Life.Being) -> void:
-	var pack := _life.beings.filter(func(o: Life.Being) -> bool: return o.group == b.group)
-	for o: Life.Being in pack:
-		o.trail = 0.0
-		o.calm = _life.time + LET_GO
-	var name := _a(_called(b))
-	_say("%s (level %d)%s comes at the party and lets it go. Fights are not in this version yet." % [name.left(1).to_upper() + name.substr(1), b.level,
-		" with %d more" % (pack.size() - 1) if pack.size() > 1 else ""])
+# ---------------------------------------------------------- fights ----
+## Something comes at the party, or the party goes for it: with its pack, and the nearest other hostile pack close by.
+func _meet(b: Life.Being, attacked: bool = false) -> void:
+	_life.party = Vector2i(posmod(land.party.x, world.voxels()), land.party.y)
+	var near := _life.near(8).filter(func(r: Array) -> bool: return r[1] != b and (r[1].group == b.group or (r[0] <= 3 and _life.attacks(r[1])))).map(
+		func(r: Array) -> Life.Being: return r[1])
+	var packs := [b.group]
+	for o: Life.Being in near:
+		if o.group not in packs and packs.size() < JOIN_PACKS:
+			packs.append(o.group)
+	var foes: Array = Records.ordered(near.filter(func(o: Life.Being) -> bool: return o.group in packs), func(o: Life.Being) -> int: return packs.find(o.group)).slice(0, JOIN_FOES - 1)
+	_life.forget(near.filter(func(o: Life.Being) -> bool: return o not in foes))
+	_begin_fight([b] + foes, "The party attacks!" if attacked else "An encounter!")
+
+
+## 0 by day, 1 by moonlight, 2 without a moon.
+func _darkness() -> int:
+	return int(_is_night()) + int(_is_night() and (minutes - 720) / 1440 % 28 in [13, 14, 15])
+
+
+func _is_night() -> bool:
+	return minutes % 1440 < 5 * 60 or minutes % 1440 >= 21 * 60
+
+
+func _begin_fight(foes: Array, intro: String, surprised: bool = false) -> void:
+	_still()
+	_fights += 1
+	var seed_ := Lattice.mix([world.seed_value, posmod(land.party.x, world.voxels()), land.party.y, _fights]) & 0x7FFFFFFF
+	var b := Battle.new(party, foes, seed_, _darkness(), surprised)
+	var who := b.groups().map(func(g: Dictionary) -> String: return g.name)
+	_heroes.close()
+	_heroes.visible = false
+	_fight.begin(b, Biomes.KEYS[world.f.biome[_tile()]], _is_night(), "%s, %s" % [_name(_tile()), _clock()], "%s %s." % [intro, ", ".join(who)])
+
+
+## The fight is over: time has passed, the dead are gone, and the living remember.
+func _settle() -> void:
+	var b := _fight.battle
+	_pass(b.enc.round_no)
+	_life.remove(b.slain())
+	var chase := []
+	var rest := []
+	for s: Array in b.survivors():
+		s[0].hurt = clampf(s[1], 0, 1)
+		(chase if s[2] else rest).append(s[0])
+	var state := b.state()
+	if state == Battle.FLED:
+		_life.forget(rest)
+		_life.follow(chase)
+		if chase:
+			var hunters := chase.filter(func(o: Life.Being) -> bool: return o.stalker)
+			var names := {}
+			for o: Life.Being in hunters if hunters else chase:
+				names[_called(o)] = true
+			var said := ("Hunters are on your trail: %s. They will find any camp." if hunters else "Still after you: %s.") % ", ".join(names.keys())
+			_fight.tell([said])
+			_say(said)
+	elif state == Battle.WON:
+		var ready := []
+		for m: Hero in party.members:
+			if m.alive():
+				m.gain_xp(b.enc.shares.get(m, 0), false)
+				if m.can_level_up():
+					ready.append("%s can reach level %d." % [m.name, m.level + 1])
+		_fight.tell(ready)
+		_say("Victory. " + " ".join(b.spoils().slice(0, 1)) + (" %s Press V or tap the hero." % " ".join(ready) if ready else ""))
+
+
+func _leave_fight() -> void:
+	var state := _fight.battle.state()
+	_fight.close()
+	if state == Battle.LOST:
+		return _fall()
+	_grace = GRACE if state == Battle.FLED else 0
+	_heroes.visible = true
+	_heroes_changed()
+	_heroes.refresh()
+
+
+## The whole party is beaten: only what was saved before goes on.
+func _fall() -> void:
+	_busy = true
+	_curtain_text.text = "The party has fallen in %s.\nIts story ends here." % _in_words(_name(_tile()))
+	_curtain.visible = true
+	_curtain.modulate.a = 1.0
+	_end.visible = true
+	_end.get_child(0).grab_focus()
+
+
+func _again() -> void:
+	_end.visible = false
+	var saved := _load()
+	await _make(world.seed_value, world.w, saved)
+
+
+## Game time passes outside of walking: creatures live through it, and poison wears off.
+func _pass(n: int) -> void:
+	var cured := Camp.fade_poison(party, minutes, minutes + n)
+	minutes += n
+	_lived += n
+	if cured:
+		_say("The poison has left %s." % ", ".join(cured))
+
+
+func _attack() -> void:
+	if _busy or map.visible:
+		return
+	for r: Array in _life.near(1.5):
+		if r[0] > 0:
+			return _meet(r[1], true)
+	_say("No creature within reach. Step next to one first.")
+
+
+# ------------------------------------------------------------ camp ----
+## A night in the open. Whoever is on the trail of the party finds it, and others may stumble on it.
+func _camp() -> void:
+	if _busy or map.visible:
+		return
+	_still()
+	_busy = true
+	_curtain.visible = true
+	_curtain_text.text = "The party makes camp ..."
+	_curtain.modulate.a = 0.0
+	await create_tween().tween_property(_curtain, "modulate:a", 1.0, 0.4).finished
+	var foes := []
+	var hunted := false
+	var early := false
+	var trail := _hunters()
+	var night: Camp = null
+	if trail:                                               # they are there before anybody has eaten or lies down
+		foes = trail
+		hunted = true
+		early = true
+	else:
+		night = Camp.new(party, minutes, _fed)
+	var place: float = world.f.wild_level[_tile()]
+	var settled := world.layout.site_in(_tile()) != null and world.layout.site_in(_tile()).stands()
+	while foes.is_empty() and night.slept < Camp.HOURS:
+		trail = _hunters()
+		if trail:
+			foes = trail
+			hunted = true
+			break
+		if minutes >= _quiet:
+			var close := _life.near(Camp.NEAR).filter(func(r: Array) -> bool: return r[1].trail > _life.time or not r[1].species.benign).map(func(r: Array) -> Life.Being: return r[1])
+			if night.disturbed(place, _is_night(), not close.is_empty(), settled):
+				var pack := close.filter(func(o: Life.Being) -> bool: return o.group == close[0].group) if close else _life.wanderers(_tile(), place, _is_night(), night.rng)
+				foes = night.raid(pack, place)
+				if foes:
+					_quiet = minutes + Camp.AMBUSH_PAUSE * 60
+					break
+		minutes += 60
+		_lived += 60
+		_curtain_text.text = "The party sleeps, %02d:%02d ..." % [minutes / 60 % 24, minutes % 60]
+		await get_tree().process_frame
+		while _lived or _life.busy():
+			if _live_on(12000):
+				await get_tree().process_frame
+		night.hour(minutes)
+	if night:
+		if foes:
+			night.ambush()
+		else:
+			night.wake(minutes)
+		_fed = night.fed_hours
+		for line: String in night.log:
+			_say(line)
+	_curtain.visible = false
+	_busy = false
+	_arrive()
+	_heroes.refresh()
+	if foes.is_empty():
+		_measure()
+		_save()
+		return
+	if early:
+		_say("Nobody gets to sleep: the pack on the trail of the party finds the camp.")
+	_begin_fight(foes, "To arms!" if early else ("Ambush in the night! " if _is_night() else "Ambush! ") + " ".join(night.log.slice(-2)), not early)
+
+
+## The pack on the trail of the party that is close enough to find a camp.
+func _hunters() -> Array:
+	_life.party = Vector2i(posmod(land.party.x, world.voxels()), land.party.y)
+	for p: Array in _life.followers():
+		if p[0] <= Camp.NEAR:
+			return p[1].slice(0, Camp.MAX_PACK)
+	return []
+
+
+## Works on the minutes that have passed while nobody walks. True when it is time for a frame.
+func _live_on(budget: int) -> bool:
+	var until := Time.get_ticks_usec() + budget
+	while Time.get_ticks_usec() < until and (_lived or _life.busy()):
+		if not _life.busy():
+			_lived -= 1
+			_life.party = Vector2i(posmod(land.party.x, world.voxels()), land.party.y)
+			_life.night = _is_night()
+			_life.begin()
+		_life.work(budget)
+	return _lived > 0 or _life.busy()
 
 
 ## Dry ground near the middle of a tile.
@@ -426,7 +655,8 @@ func _save() -> void:
 	var file := FileAccess.open(SAVE, FileAccess.WRITE)
 	if file:
 		file.store_string(JSON.stringify({"seed": world.seed_value, "side": world.w, "x": posmod(land.party.x, world.voxels()), "y": land.party.y,
-			"start_x": _start.x, "start_y": _start.y, "minutes": minutes, "zoom": land.zoom, "party": party.to_list()}))
+			"start_x": _start.x, "start_y": _start.y, "minutes": minutes, "zoom": land.zoom, "party": party.to_list(),
+			"fed": _fed, "quiet": _quiet, "fights": _fights, "lost": _life.lost}))
 
 
 func _load() -> Dictionary:
@@ -444,7 +674,7 @@ func _notification(what: int) -> void:
 	if what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_CLOSE_REQUEST]:
 		_held.clear()
 		_finger = null
-		if world and not _busy:
+		if world and not _busy and _fight.battle == null:
 			_save()
 
 
@@ -463,7 +693,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		elif char(event.unicode) in ["+", "=", "-"]:
 			_zoom(-1 if char(event.unicode) == "-" else 1)
 		return
-	if _busy or _panel.visible or _heroes.is_open():
+	if _busy or _panel.visible or _heroes.is_open() or _fight.battle:
 		if event.keycode == KEY_ESCAPE:
 			_panel.visible = false
 		return
@@ -490,6 +720,13 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_open_sheet(_heroes.at)
 	elif event.keycode >= KEY_1 and event.keycode <= KEY_6 and event.keycode - KEY_1 < party.members.size():
 		_open_sheet(event.keycode - KEY_1)
+	elif event.keycode == KEY_V and not map.visible:
+		_still()
+		_heroes.open_growth()
+	elif event.keycode == KEY_R:
+		_camp()
+	elif event.keycode == KEY_F:
+		_attack()
 	elif event.keycode == KEY_N:
 		_ask()
 
@@ -524,7 +761,7 @@ func _way() -> Vector2i:
 
 
 func _process(delta: float) -> void:
-	if _busy or _panel.visible or _heroes.is_open():
+	if _busy or _panel.visible or _heroes.is_open() or _fight.battle:
 		return
 	if not map.visible:
 		_live()
@@ -575,8 +812,8 @@ func _step(d: Vector2i, quiet: bool = false) -> bool:
 	land.party = to
 	if d.x:
 		land.facing = signi(d.x)
-	minutes += 1
-	_lived += 1
+	_pass(1)
+	_grace = maxi(0, _grace - 1)
 	_arrive()
 	if minutes % 50 == 0:
 		_save()
@@ -612,7 +849,11 @@ func _arrive() -> void:
 		if _tier:
 			_say("The land looks %s here: danger %d of %d, monsters around level %d." % [Danger.WORDS[tier - 1], tier, Danger.TIERS, roundi(world.f.wild_level[tile])])
 		_tier = tier
-	_place.text = "%s\n%s, %s (danger %d), day %d, %02d:%02d" % [name, _biome(tile).capitalize(), Danger.WORDS[tier - 1], tier, minutes / 1440 + 1, minutes / 60 % 24, minutes % 60]
+	_place.text = "%s\n%s, %s (danger %d), %s" % [name, _biome(tile).capitalize(), Danger.WORDS[tier - 1], tier, _clock()]
+
+
+func _clock() -> String:
+	return "day %d, %02d:%02d" % [minutes / 1440 + 1, minutes / 60 % 24, minutes % 60]
 
 
 ## The name of the place in a tile and of the region around it.
