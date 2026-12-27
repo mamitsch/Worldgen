@@ -13,6 +13,11 @@ const LOST := 0.5                       # share of the materials a failure costs
 const TRANSMUTE := 6                    # pieces of one grade for one of the next
 const HIRED_SKILL := {1: 20, 2: 50, 3: 85}      # of the craftsmen of a village, a town, a city
 const HIRED_FROM := {"smithing": 1, "leatherworking": 1, "brewing": 2, "enchanting": 3}
+## Only in the Godot game: every people has crafts of its own, found in all its settlements. In the others it knows less. Humans know a bit of everything.
+const CRAFTS_OF := {"dwarf": ["smithing"], "elf": ["brewing", "enchanting"], "yao": ["leatherworking"], "human": []}
+const OWN_SKILL := {1: 40, 2: 70, 3: 100}
+const FOREIGN_SKILL := {1: 20, 2: 50, 3: 75}
+const HUMAN_SKILL := {1: 30, 2: 60, 3: 75}
 const HIRE_PRICE := 5                   # gold times the square of the level; double for an enchantment
 const GROUPS := {"gland": "any gland or venom"}      # ingredients that several things can serve as
 const BREWS := {                        # what: ingredients
@@ -416,12 +421,31 @@ static func _part_with(party: Party, it: Dictionary) -> float:
 
 
 # ------------------------------------------------------- hired hands ----
+## Skill of the best craftsman of a settlement (tier 1 village, 2 town, 3 city) of a people; 0 when there is none.
+static func mastery(craft_: String, tier: int, people: String = "") -> int:
+	if not Ranks.on or not CRAFTS_OF.has(people):
+		return HIRED_SKILL[tier] if tier >= HIRED_FROM[craft_] else 0
+	if craft_ in CRAFTS_OF[people]:
+		return OWN_SKILL.get(tier, 0)
+	var human := people == "human"
+	return (HUMAN_SKILL if human else FOREIGN_SKILL).get(tier, 0) if tier >= HIRED_FROM[craft_] - int(human) else 0
+
+
+## Who is known for a craft: "Dwarves".
+static func known_for(craft_: String) -> String:
+	for p: String in CRAFTS_OF:
+		if craft_ in CRAFTS_OF[p]:
+			return Rules.table("people_names")[p]
+	return ""
+
+
 ## A craftsman of a settlement (tier 1 village, 2 town, 3 city) works the materials of the party for gold: sure work, but never better than plain.
-static func hire(r: Recipe, tier: int) -> Dictionary:
+static func hire(r: Recipe, tier: int, people: String = "") -> Dictionary:
 	var why := ""
-	if tier < HIRED_FROM[r.craft]:
+	var able := mastery(r.craft, tier, people)
+	if not able:
 		why = "no such craftsman here; %s has one" % ["any village", "a town", "a city"][HIRED_FROM[r.craft] - 1]
-	elif r.difficulty() > HIRED_SKILL[tier]:
+	elif r.difficulty() > able:
 		why = "beyond the craftsmen of this place"
 	return {"price": maxi(10, HIRE_PRICE * r.level * r.level * (2 if r.change else 1)), "obstacle": why}
 

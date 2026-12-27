@@ -54,6 +54,8 @@ static func entry(name: String, key: String) -> Dictionary:
 		for row: Dictionary in whole(Tables.of("items")) if name == "items" else table(name):
 			map[row.key] = row
 		_maps[name] = map
+		for row: Dictionary in map.values() if name == "fated" and Ranks.on else []:
+			Treasure.reword(row)
 	return _maps[name][key]
 
 

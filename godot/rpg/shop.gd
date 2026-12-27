@@ -236,6 +236,8 @@ func sell(seller: Hero, key: String, n: int = 1, party: Party = null) -> Diction
 		return _no("%s does not carry %s." % [seller.name, pieces_text(it, n)])
 	if it.cursed:
 		return _no("%s will not touch the cursed %s." % [name, it.name])
+	if Ranks.on and Treasure.is_bound(seller, it):
+		return _no("The %s is bound to the soul of %s." % [it.name, seller.name])
 	if it.kind == "bag" and not Bags.can_spare(seller, it):
 		return _no("%s needs the %s for what is in it." % [seller.name, it.name])
 	var sum := offer(it, seller, n, party)

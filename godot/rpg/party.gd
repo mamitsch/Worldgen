@@ -12,6 +12,7 @@ var waiting: Array[Hero] = []        # heroes who stay behind, to be found at an
 var lit := true                      # whether the light is on, see ``Light``
 var lamp := ""                       # what gives it; "" for a light nobody counts
 var fuel := 0                        # minutes the burning torch has left
+var raising: Array = []              # treasures left in a workshop, see ``Treasure``: {key, site, ready, owner}
 var made := {}                       # item key -> what each self-made piece is worth to a shop, the lowest first
 
 

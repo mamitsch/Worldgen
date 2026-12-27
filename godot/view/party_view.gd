@@ -347,7 +347,7 @@ func _show_gear(h: Hero) -> void:
 		if it == null:
 			bare.append(slot.replace("accessory2", "second accessory"))
 			continue
-		_choice(slot.replace("2", "").capitalize() + ": " + it.name + _times(h.ammo.get(it.key, 1)), it.about, "take off", _take_off.bind(h, slot))
+		_choice(slot.replace("2", "").capitalize() + ": " + it.name + _times(h.ammo.get(it.key, 1)), it.about + Treasure.fed_text(h, it), "take off", _take_off.bind(h, slot))
 	if bare:
 		_rows.add_child(InkTheme.label("Nothing on: %s." % ", ".join(bare), 14, InkTheme.DIM, true))
 	var things := Bags.carried(h)
@@ -372,7 +372,11 @@ func _show_gear(h: Hero) -> void:
 						else:
 							_tell(why, ""))
 					continue
-				_choice(it.name + _times(t[1]), it.about, "" if not it.slot else "put on" if h.can_use(it) else "cannot use", _put_on.bind(h, it))
+				if Treasure.loose(h, it):
+					_choice(it.name, it.about + Treasure.fed_text(h, it), "bind ...", _bond.bind(h, it))
+					continue
+				var use := h.can_use(it)
+				_choice(it.name + _times(t[1]), it.about + Treasure.fed_text(h, it), "" if not it.slot else "put on" if use else "pass on ...", _put_on.bind(h, it) if use else _pass_on.bind(h, it))
 
 
 static func _times(n: int) -> String:
@@ -388,6 +392,38 @@ func _choice(called: String, about: String, does: String, on_press: Callable) ->
 
 func _put_on(h: Hero, it: Dictionary) -> void:
 	_tell(h.equip(it), "%s: %s." % [h.name, it.name])
+
+
+## A treasure that belongs to nobody yet: what it would mean to bind it, and to whom it could go instead.
+func _bond(h: Hero, it: Dictionary) -> void:
+	var why := Treasure.unfit(h, it)
+	var does := []
+	if why == "" and h.alive():
+		does.append(["Bind it to %s for good" % h.name, func() -> void:
+			var no := h.equip(it) if it.slot else ""
+			if no == "":
+				Treasure.bind(h, it)
+			_tell(no, "The %s is bound to the soul of %s." % [it.name, h.name])])
+	if party.members.any(func(m: Hero) -> bool: return m != h and not m is Beast):
+		does.append(["Pass it on ...", _pass_on.bind(h, it)])
+	scroll.tell(it.name, [it.about, ["Bond", "A treasure binds itself to one soul, once and for good. It can never be sold or passed on after that, and nobody has a second one. Bound, it takes a tenth of the hero's experience until it is sated, and can then be raised."],
+		[h.name, CreationView._upper(why) + "." if why else "It suits %s." % h.name],
+		["It suits", ", ".join(party.members.filter(func(m: Hero) -> bool: return m.alive() and Treasure.unfit(m, it) == "").map(func(m: Hero) -> String: return m.name)) if party.members.any(func(m: Hero) -> bool: return m.alive() and Treasure.unfit(m, it) == "") else "nobody in the party"]], 540, does)
+
+
+## Hands a thing from the pack to somebody else.
+func _pass_on(h: Hero, it: Dictionary) -> void:
+	var entries := party.members.filter(func(m: Hero) -> bool: return m != h and not m is Beast and Bags.room_for(m, it) > 0).map(func(m: Hero) -> Array:
+		var fits := Treasure.unfit(m, it) == "" if Treasure.shape(it) else m.can_use(it)
+		return [m.name + (" (can use it)" if fits else ""), func() -> void:
+			if it.kind == "bag" and not Bags.can_spare(h, it):
+				return _tell("%s needs the %s for what is in it" % [h.name, it.name], "")
+			h.take(it.key)
+			m.give(it)
+			_tell("", "%s passes the %s to %s." % [h.name, it.name, m.name])])
+	if entries.is_empty():
+		return _tell("nobody else has room for it", "")
+	scroll.menu(get_global_mouse_position(), "Pass the %s to" % it.name, entries)
 
 
 func _take_off(h: Hero, slot: String) -> void:

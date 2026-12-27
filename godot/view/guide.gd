@@ -53,9 +53,9 @@ const ATTRIBUTES := {
 	"per": "The voice: spells are spoken with it, songs are played with it, and people listen.",
 	"kar": "Luck and fate. It is rolled and never bought. Above 12 it helps to resist all magic."}
 const GIFTS := {
-	"weapon": "A weapon that was waiting for this hero. It gets better at levels 8, 16, 24, 32, 40 and 48, and nobody can buy its like. If the profession cannot use it, somebody else in the party may.",
-	"pearl": "A pearl with a Dao in it. Worn by a hero who follows this Dao, which is chosen at level 4, it gives its bonus once more. It grows with its bearer.",
-	"ring": "A ring that is larger inside than outside: more room in the pack, and what lies in it weighs nothing. It grows with its bearer.",
+	"weapon": "A weapon that was waiting for this hero. It is bound to the soul of its hero and takes a tenth of the hero's experience until it is sated. Then a master can raise it, at levels 8, 16, 24, 32, 40 and 48; nobody can buy its like. If the profession cannot use it, somebody else in the party may.",
+	"pearl": "A pearl with a Dao in it. Worn by a hero who follows this Dao, which is chosen at level 4, it gives its bonus once more. It is bound to the hero, feeds on experience, and a master can raise it.",
+	"ring": "A ring that is larger inside than outside: more room in the pack, and what lies in it weighs nothing. It is bound to the hero, feeds on experience, and a master can raise it.",
 	"beast": "A young spirit beast that goes with the hero. It takes a place in the party, fights by itself or by your orders, and grows with experience. It wears nothing and carries nothing.",
 	"blood": "The rarest of all gifts. It is in the blood itself."}
 const BOOKS := {"thaumaturgy": "talisman arts", "theology": "temple rites", "alchemy": "pill arts", "theosophy": "soul arts"}

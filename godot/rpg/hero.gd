@@ -40,6 +40,9 @@ var branches := {}                   # version chosen per skill
 var roots: Array = [""]              # the strong element, "" for humans, and the weak ones
 var element := ""                    # the Dao
 var path := ""
+var fed := {}                        # experience its treasures have taken in for their next shape, see ``Treasure``
+var bound := ""                      # the treasure its soul is bound to, without the shape: "fate_sword_fire"
+var news := []                       # lines for the log, not kept
 var lore := {}                       # what it knows of creatures, see ``Knowing``
 var insights := {}                   # trials passed, "legendary:sword"
 var spells := {}
@@ -1094,7 +1097,7 @@ func can_level_up() -> bool:
 
 ## Adds experience. With ``auto`` the hero levels up at once. Returns what each level brought.
 func gain_xp(amount: int, auto: bool = true, rng: PyRandom = null) -> Array:
-	xp += maxi(0, amount)
+	xp += Treasure.feed(self, maxi(0, amount)) if Ranks.on else maxi(0, amount)
 	var ups := []
 	while auto and alive() and can_level_up():
 		ups.append(level_up(rng))
@@ -1141,7 +1144,7 @@ func level_up(rng: PyRandom, auto: bool = true, trainer: bool = false) -> Dictio
 	_refresh()
 	_settle_body()
 	stamina = max_stamina
-	return {"level": level, "hp": more, "attributes": gains, "points": points, "spells": learned, "grown": Fate.grow(self), "news": ""}
+	return {"level": level, "hp": more, "attributes": gains, "points": points, "spells": learned, "grown": [] if Ranks.on else Fate.grow(self), "news": ""}
 
 
 ## What a level brought, for the log.
@@ -1204,6 +1207,8 @@ func equip(it: Dictionary, slot: String = "") -> String:
 		return "%s cannot be worn or wielded" % it.name
 	if not can_use(it):
 		return "%s cannot use %s" % [Rules.a(cls().name), it.name]
+	if Ranks.on and Treasure.shape(it) and Treasure.unfit(self, it):
+		return Treasure.unfit(self, it)
 	if it.stackable and ammo.get(it.key, 0) <= 0:
 		return "%s carries no %s" % [name, it.name]
 	if slot == "":
@@ -1222,6 +1227,8 @@ func equip(it: Dictionary, slot: String = "") -> String:
 	if slot == "weapon" and it.hands == 2:
 		unequip("offhand")
 	equipment[slot] = it
+	if Ranks.on and Treasure.shape(it):
+		Treasure.bind(self, it)
 	tally()
 	return ""
 
@@ -1334,6 +1341,10 @@ func to_dict() -> Dictionary:
 		out[k] = get(k)
 	if lore:
 		out.lore = lore
+	if fed:
+		out.fed = fed
+	if bound:
+		out.bound = bound
 	out.equipment = {}
 	for slot: String in equipment:
 		if equipment[slot]:
@@ -1349,6 +1360,8 @@ static func from_dict(d: Dictionary) -> Hero:
 	for k: String in h._kept():
 		h.set(k, d[k])
 	h.lore = knows
+	h.fed = d.get("fed", {})
+	h.bound = d.get("bound", "")
 	for s: String in Rules.SLOTS:
 		h.equipment[s] = Rules.item(d.equipment[s]) if d.equipment.has(s) else null
 	h.inventory = d.inventory.map(Rules.item)

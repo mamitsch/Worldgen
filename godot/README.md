@@ -69,6 +69,12 @@ larger, darker and much stronger than their kin, and each has an attack of its o
 goods only what the materials are worth. `tests/craft_walk.gd` works through it, `tests/craft_reference.py` and `tests/craft_compare.gd` compare
 every recipe with the Python game.
 
+Every people has crafts of its own: dwarves smith best, elves brew and enchant best, Yao work leather best, and humans know a bit of everything.
+
+**Treasures.** The gifts of fate do not grow by themselves here (`rpg/treasure.gd`). A treasure is bound to one soul: a gift from the beginning, one
+found with a boss when a hero it suits first puts it on. It takes a tenth of its hero's experience until it is sated; then a master, or a hero of that
+skill, raises it for materials and 1 to 5 days in the workshop. `tests/treasure_walk.gd` tries it out.
+
 **Not carried over yet:** the paths of level 50. Ruined halls stay shut. Wounds and
 trails of creatures are forgotten when a saved journey is opened, the dead stay dead for three days. Creatures steeped in an element are only tinted, not
 painted with its signs.

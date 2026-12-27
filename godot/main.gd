@@ -273,6 +273,9 @@ func _build_hud(hud: CanvasLayer) -> void:
 			_heroes.visible = true
 			_heroes.refresh())
 	_craft.work.connect(_make_piece)
+	_craft.now = func() -> int: return minutes
+	_craft.raise.connect(func(t: Crafts.Target, by: Hero) -> void: _at_bench(Treasure.leave(party, t, _craft.place.id, _craft.place.name, minutes, by)))
+	_craft.fetched.connect(func(row: Dictionary) -> void: _at_bench(Treasure.fetch(party, row, minutes).text))
 	_service.bench.connect(_open_bench)
 	hud.add_child(_craft)
 	_fight.scroll = _scroll
@@ -452,6 +455,7 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 		for key: String in saved.get("made", {}):
 			party.made[key] = saved.made[key]
 		_works = int(saved.get("works", 0))
+		party.raising = Rules.whole(saved.get("raising", []))
 		party.pouch.assign(saved.get("pouch", []).map(Hero.from_dict))
 		party.waiting.assign(saved.get("waiting", []).map(Hero.from_dict))
 	elif saved.has("x"):                                    # a journey from before there were heroes
@@ -842,6 +846,8 @@ func _settle() -> void:
 			if m.alive():
 				for up: Dictionary in m.gain_xp(b.enc.shares.get(m, 0), false):      # a beast grows by itself
 					ready.append("%s reaches %s." % [m.name, Hero.gains_text(up)])
+				ready += m.news
+				m.news = []
 				if m.can_level_up():
 					ready.append("%s can reach level %d." % [m.name, m.level + 1])
 		_fight.tell(ready)
@@ -1074,20 +1080,28 @@ func _open_town(site: Records.Site, service: String) -> void:
 # ---------------------------------------------------------- workshop ----
 ## The settlement whose forge and craftsmen are at hand: {"name", "tier"}, tier 0 for none.
 func _workplace() -> Dictionary:
-	var none := {"name": "", "tier": 0}
+	var none := {"name": "", "tier": 0, "id": -1}
 	var site := world.layout.site_in(_tile())
 	if site == null or not site.stands() or Towns.tier_of(site) == Towns.NONE or (Halls.has(world, site) and land.depth == 0) or (land.depth and not _in_city()):
 		return none
 	var way: Variant = world.layout.way_to(site, land.party)
 	if (way != null and maxi(absi(way.x), absi(way.y)) > TOWN_REACH) or world.layout.gate_ahead(site, land.party) != null or _repute.refusal(site, null):
 		return none
-	return {"name": site.name, "tier": Towns.tier_of(site)}
+	return {"name": site.name, "tier": Towns.tier_of(site), "id": site.id, "people": Towns.people_of(site.race)}
 
 
 func _open_bench() -> void:
 	if _busy or map.visible or _fight.battle or _delve or _journey_runs() or not party.members.any(func(h: Hero) -> bool: return h.alive()):
 		return
 	_craft.open(party, _workplace())
+
+
+func _at_bench(line: String) -> void:
+	_say(line)
+	_heroes_changed()
+	_heroes.visible = false
+	_craft.say(line)
+	_craft.again()
 
 
 ## A piece of work is begun; its hours go by behind the curtain.
@@ -1098,7 +1112,7 @@ func _make_piece(r: Crafts.Recipe, who: Hero, target: Crafts.Target, hired: bool
 		return _craft.say("Not now: the party is being hunted.")
 	_works += 1
 	var rng := world.rng(["craft", minutes, _works, r.key if r else target.item.key])
-	var price: int = Crafts.hire(r, _craft.place.tier).price if hired else 0
+	var price: int = Crafts.hire(r, _craft.place.tier, _craft.place.get("people", "")).price if hired else 0
 	var done := Crafts.craft(party, who, r, rng, target, _craft.place.tier > 0, hired, to) if r else Crafts.salvage(party, who, target, rng)
 	if done.minutes == 0:
 		return _craft.say(done.text)
@@ -1216,6 +1230,9 @@ func _read_news() -> Array:
 			_repute.paid(q)
 		elif n[1] in ["failed", "dropped"]:
 			_repute.lost(q)
+	for m: Hero in party.members:                             # a treasure is sated
+		lines += m.news
+		m.news = []
 	for line: String in _repute.read_news():
 		lines.append(line)
 		if _service.visible:
@@ -2118,7 +2135,7 @@ func _save(where: String = PAUSE) -> void:
 	var file := FileAccess.open(where, FileAccess.WRITE)
 	if file:
 		file.store_string(JSON.stringify({"seed": world.seed_value, "side": world.w, "x": posmod(land.party.x, world.voxels()), "y": land.party.y,
-			"start_x": _start.x, "start_y": _start.y, "minutes": minutes, "zoom": land.zoom, "party": party.to_list(), "made": party.made, "works": _works,
+			"start_x": _start.x, "start_y": _start.y, "minutes": minutes, "zoom": land.zoom, "party": party.to_list(), "made": party.made, "works": _works, "raising": party.raising,
 			"fed": _fed, "quiet": _quiet, "fights": _fights, "lost": _life.lost, "gathered": land.gathered_places(), "towns": _towns.to_dict(),
 			"edition": world.edition, "depth": land.depth, "dug": land.dug_places(), "mined": _mined.keys(), "piles": _piles.to_list(),
 			"light": [party.lit, party.lamp, party.fuel], "dungeons": _book.to_dict(), "below": _below.id if _below else -1, "quests": _quests.to_dict(), "knowing": true, "places": true, "stones": _stones.to_dict(), "guards": _guards.to_dict(), "keeps": _keeps.to_dict(), "reputation": _repute.to_dict(),

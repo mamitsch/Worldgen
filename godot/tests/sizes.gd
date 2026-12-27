@@ -157,6 +157,8 @@ func _play() -> void:
 		game._service.close()
 	for t: Array in [["iron_ore", 12], ["coal", 10], ["healing_herb", 6], ["arcane_dust", 12], ["gemstone", 3]]:
 		game.party.members[0].give(Rules.item(t[0]), t[1])
+	game.party.members[1].give(Rules.item("fate_pearl_lightning_1"))
+	game.party.members[1].give(Rules.item("fate_ring_2"))
 	for d: String in which:
 		await _device(d)
 		game._craft.open(game.party, {"name": home.site.name, "tier": 3})
@@ -173,6 +175,10 @@ func _play() -> void:
 						await shot("craft_look")
 						game._scroll.close()
 						break
+		game._craft.turn(CraftView.RAISE)
+		game._craft._look_treasure(Crafts.targets(game.party).filter(func(t: Crafts.Target) -> bool: return Treasure.shape(t.item) > 0)[0])
+		await shot("craft_treasure")
+		game._scroll.close()
 		game._craft.turn("smithing")
 		var long: Crafts.Recipe = Crafts.recipes("smithing", 6)[-1]
 		game._craft._show(6)
