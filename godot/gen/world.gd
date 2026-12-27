@@ -34,6 +34,7 @@ var volcanoes: Array[Dictionary] = []
 var lakes: Array[Dictionary] = []
 var rivers: Array[Dictionary] = []
 var segments := {}                  # tile index -> river segments [x0, y0, x1, y1, discharge, level, level]
+var caverns: Array = []                 # see ``Geology.run``
 var ley_nodes: Array[Dictionary] = []
 var ley_lines: Array[Array] = []
 var regions: Array[Dictionary] = []
@@ -57,9 +58,17 @@ var hearts: Array[Vector3i] = []     # x, y and tier of every peak of danger
 var starts: Array[Vector2i] = []     # tiles a new party can begin in, the best first
 var timings := {}
 var _languages := {}
+var _veins: Veins = null
 
 
-func _init(world_seed: int, side: int) -> void:
+## 0: peoples and places as in the Python game. 1: the same places, but houses for shops and cities below the mountains (journeys from
+## before December 2026). 2: peoples also settle where they belong, see ``History.HOMES``.
+const EDITION := 2
+var edition := 0
+
+
+func _init(world_seed: int, side: int, edition_: int = 0) -> void:
+	edition = edition_
 	seed_value = world_seed
 	w = side
 	h = side
@@ -70,6 +79,13 @@ func _init(world_seed: int, side: int) -> void:
 	n_civilizations = maxi(2, int(Grid.rint(8 * k ** 0.75)))
 	n_precursor_sites = maxi(2, int(Grid.rint(10 * k ** 0.75)))
 	river_threshold = Grid.dec(12.0 * minf(1.0, maxf(0.3, k ** 0.5)), 1)
+
+
+## What lies in the ground; the rocks have to be there.
+func veins() -> Veins:
+	if _veins == null:
+		_veins = Veins.new(self)
+	return _veins
 
 
 func voxels() -> int:

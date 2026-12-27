@@ -20,7 +20,13 @@ var hurry := false                   # nothing is shown yet, so that frames may 
 var ahead: Array[Vector2i] = []      # chunks somebody will need soon; worked out when nothing else is to be done
 
 var _grounds := {}                   # Vector2i -> Ground, ready ones
-var gathered := {}                   # chunk of the map -> places in it whose plant is gone
+var depth := 0                       # 1 below the ground
+var gone := [{}, {}]                 # by depth: chunk of the map -> places in it whose plant is gone
+var gathered: Dictionary:
+	get: return gone[depth]
+var dug := {}                        # chunk of the map -> {place: true} where rock was taken away below
+var piles: Array = []                # Vector3i of what lies on the ground
+var signs: Array = []                # Vector2i of places where ore is known to lie
 var _making := {}                    # ... those in work
 var _chunks := {}                    # Vector2i -> [ground node, plant node]
 var _built := {}                     # structure -> its node, for all that touch a painted chunk
@@ -45,8 +51,10 @@ func _init() -> void:
 	_figure.draw.connect(_draw_figure)
 
 
-func enter(new_world: World, at: Vector2i) -> void:
+func enter(new_world: World, at: Vector2i, new_depth: int = 0) -> void:
 	world = new_world
+	depth = new_depth
+	_beasts.visible = depth == 0
 	party = at
 	shown = at
 	_grounds.clear()
@@ -87,10 +95,39 @@ func _finished(c: Vector2i) -> void:
 ## [x, y] of every column whose plant is gone, to be saved.
 func gathered_places() -> Array:
 	var out := []
-	for c: Vector2i in gathered:
-		for spot: Vector2i in gathered[c]:
+	for d in range(2):
+		for c: Vector2i in gone[d]:
+			for spot: Vector2i in gone[d][c]:
+				out.append([c.x * S + spot.x, c.y * S + spot.y, d] if d else [c.x * S + spot.x, c.y * S + spot.y])
+	return out
+
+
+func dug_places() -> Array:
+	var out := []
+	for c: Vector2i in dug:
+		for spot: Vector2i in dug[c]:
 			out.append([c.x * S + spot.x, c.y * S + spot.y])
 	return out
+
+
+## Takes the rock from a column below the ground.
+func dig(at: Vector2i) -> void:
+	var c := chunk_of(Vector2i(posmod(at.x, world.voxels()), at.y))
+	var spot := Vector2i(posmod(at.x, S), posmod(at.y, S))
+	dug.get_or_add(c, {})[spot] = true
+	var key := chunk_of(at)
+	if depth and _grounds.has(key):
+		_grounds[key].dig(spot)
+		for k: Vector2i in [key, key + Vector2i.RIGHT, key + Vector2i.DOWN]:       # their edges show the step to this column
+			if _chunks.has(k) and (k == key or spot.x == S - 1 or spot.y == S - 1):
+				_drop(k)
+				_paint(k, true)
+
+
+## Whether rock or a wall of rock bars a column.
+func is_solid(at: Vector2i) -> bool:
+	var col := column(at)
+	return depth > 0 and (col.is_empty() or col[0].solid[col[1]] == 1)
 
 
 ## Takes plants from the land for good. ``places``: columns, on any lap around the planet.
@@ -129,7 +166,10 @@ func show_life(life: Life) -> void:
 
 func _begin(c: Vector2i) -> Ground:
 	if not _making.has(c):
-		_making[c] = Ground.new(world, posmod(c.x, world.w * 16), c.y)
+		var on_map := Vector2i(posmod(c.x, world.w * 16), c.y)
+		_making[c] = Below.new(world, on_map.x, on_map.y) if depth else Ground.new(world, on_map.x, on_map.y)
+		if depth:
+			_making[c].dug = dug.get(on_map, {}).duplicate()
 	return _making[c]
 
 
@@ -242,7 +282,7 @@ func _drop(key: Vector2i) -> void:
 func _survey() -> void:
 	var near := {}
 	for key: Vector2i in _chunks:
-		for st: Layout.Structure in world.layout.in_chunk(key):
+		for st: Layout.Structure in world.layout.in_chunk(key, depth):
 			near[st] = true
 	for st: Layout.Structure in _built.keys():
 		if not near.has(st):
@@ -269,6 +309,8 @@ static func steady(x: int, y: int) -> int:
 
 ## What lies on the ground of a chunk in patches: pairs of a cover and its share, the largest first.
 func _laid(key: Vector2i) -> Array:
+	if depth:
+		return []
 	var tile := (key.y / 16) * world.w + posmod(key.x, world.w * 16) / 16
 	var biome: int = world.f.biome[tile]
 	var cold: float = world.f.temperature[tile]
@@ -281,7 +323,7 @@ func _laid(key: Vector2i) -> Array:
 	return [["stones", 0.4]] if biome == Biomes.DESERT_ROCK else []
 
 
-func _paint(key: Vector2i) -> void:
+func _paint(key: Vector2i, at_once: bool = false) -> void:
 	var g: Ground = _grounds[key]
 	var north: Ground = _grounds.get(key + Vector2i.UP)
 	var west: Ground = _grounds.get(key + Vector2i.LEFT)
@@ -300,6 +342,7 @@ func _paint(key: Vector2i) -> void:
 			var i := y * S + x
 			var drift := _drifts.get_pixel(x, y).r
 			var name := g.top[i]
+			var solid := depth > 0 and g.solid[i] == 1
 			if g.ice[i]:
 				name = "ice"
 			elif g.wet[i]:
@@ -309,7 +352,11 @@ func _paint(key: Vector2i) -> void:
 				for l: Array in laid:
 					if drift < l[1]:
 						name = l[0]
-			if not looks.has(name):
+			if solid:
+				name += "#"
+			if not looks.has(name) and (solid or name == "paved"):
+				looks[name] = _rock_look(name)
+			elif not looks.has(name):
 				var d: Dictionary = t.covers[name] if t.covers.has(name) else t.grounds[name]
 				looks[name] = [Color8(int(d.tint[0]), int(d.tint[1]), int(d.tint[2])), ["mire", 9] if name == "mire" else t.marks.get(d.style, ["", 0])]
 			tints.set_pixel(x, y, looks[name][0])
@@ -368,11 +415,24 @@ func _paint(key: Vector2i) -> void:
 
 	var high := _standing(key)
 	_chunks[key] = [low, high]
+	if at_once:
+		return
 	low.modulate.a = 0.0
 	high.modulate.a = 0.0
 	var tween := create_tween().set_parallel()
 	tween.tween_property(low, "modulate:a", 1.0, 0.35)
 	tween.tween_property(high, "modulate:a", 1.0, 0.5)
+
+
+## [colour, marks] of rock that bars the way, and of paved halls. Ore glows a little in the dark stone.
+static func _rock_look(name: String) -> Array:
+	if name == "paved":
+		return [Color8(238, 231, 218), ["paving", 26]]
+	var d: Dictionary = Tables.of("materials").grounds[name.trim_suffix("#")]
+	var stone := Color8(96, 100, 120).lerp(Color8(int(d.tint[0]), int(d.tint[1]), int(d.tint[2])), 0.22)
+	if d.rock or d.soil:
+		return [stone, ["crack", 9]]
+	return [{"ore": Color8(206, 138, 74), "gem": Color8(74, 176, 184), "arcane": Color8(172, 104, 206)}.get(d.style, Color8(156, 142, 98)), ["stone", 60]]
 
 
 ## The plants of a chunk.
@@ -381,7 +441,7 @@ func _standing(key: Vector2i) -> Node2D:
 	var wx := posmod(key.x, world.w * 16) * S
 	var wy := key.y * S
 	var stand := InkMesh.new()
-	var roofs := world.layout.in_chunk(key).filter(func(st: Layout.Structure) -> bool: return st.kind in [Layout.BUILDING, Layout.WALL]).map(
+	var roofs := world.layout.in_chunk(key, depth).filter(func(st: Layout.Structure) -> bool: return st.kind in [Layout.BUILDING, Layout.WALL]).map(
 		func(st: Layout.Structure) -> Rect2i: return st.box)
 	var spots := g.plants.keys()
 	spots.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.y < b.y or (a.y == b.y and a.x < b.x))
@@ -411,6 +471,13 @@ static func _plant(into: InkMesh, species: Dictionary, at: Vector2, gx: int, gy:
 	into.picture("plant/%s/%d" % [species.picture, (gx * 7 + gy * 13) % 4], Rect2(at.x + 0.5 - size / 2, at.y + 1 - size * 0.9, size, size), Color(1, 1, 1, alpha))
 
 
+func _disc(at: Vector2, r: float, colour: Color) -> void:
+	var rim := PackedVector2Array()
+	for k in range(20):
+		rim.append(at + Vector2.from_angle(TAU * k / 20) * r)
+	_figure.draw_colored_polygon(rim, colour)
+
+
 ## The party in its golden ring. Trees in front of it are drawn once more, thinly where they would hide it.
 func _draw_figure() -> void:
 	if figure == null or not ready_here():
@@ -422,6 +489,23 @@ func _draw_figure() -> void:
 		loop.append(Vector2(cos(a) * 0.84, 0.36 + sin(a) * 0.32))
 	_figure.draw_polyline(loop, Color(InkMesh.SUMI, 0.66), 0.2, true)
 	_figure.draw_polyline(loop, Color8(228, 184, 96), 0.11, true)
+	for at: Vector2i in signs:                               # a little pick where ore is known to lie
+		var p := Vector2(at) - shown
+		p.x -= roundf(p.x / world.voxels()) * world.voxels()
+		if depth == 0 and absf(p.x) < 80:
+			_disc(p, 0.5, Color8(252, 249, 240, 220))
+			_figure.draw_circle(p, 0.5, Color8(150, 96, 60), false, 0.08, true)
+			_figure.draw_line(p + Vector2(-0.22, 0.3), p + Vector2(0.14, -0.14), Color8(112, 74, 52), 0.12, true)
+			_figure.draw_polyline(PackedVector2Array([p + Vector2(-0.2, -0.24), p + Vector2(0.14, -0.2), p + Vector2(0.27, 0.16)]), InkMesh.SUMI, 0.11, true)
+	for at: Vector3i in piles:                               # a bundle on the ground
+		var p := Vector2(at.x, at.y) - shown
+		p.x -= roundf(p.x / world.voxels()) * world.voxels()
+		if at.z == depth and absf(p.x) < 80:
+			_disc(p + Vector2(0, 0.12), 0.46, Color8(204, 164, 108))
+			_figure.draw_circle(p + Vector2(0, 0.12), 0.46, InkMesh.SUMI, false, 0.09, true)
+			_figure.draw_line(p + Vector2(-0.18, -0.32), p + Vector2(0.18, -0.32), Color8(168, 32, 38), 0.15, true)
+			_figure.draw_line(p + Vector2(-0.14, -0.34), p + Vector2(-0.28, -0.6), InkMesh.SUMI, 0.07, true)
+			_figure.draw_line(p + Vector2(0.14, -0.34), p + Vector2(0.28, -0.6), InkMesh.SUMI, 0.07, true)
 	var size := Vector2(Pictures.ATLAS.get_size())
 	var bob := -absf(sin((shown.x + shown.y) * PI)) * 0.10
 	_figure.draw_set_transform(Vector2.ZERO, 0, Vector2(facing, 1))

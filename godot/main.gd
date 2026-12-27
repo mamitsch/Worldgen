@@ -5,14 +5,14 @@ extends Node
 ## click the right button, for a menu.
 
 const PACES := {"Slow": [0.32, 0.35], "Calm": [0.21, 0.5], "Brisk": [0.115, 1.0]}      # seconds between steps, and how much creatures move about for themselves
-const HELP := [["Walking", [["Arrows, W A S D", "walk, two keys at once go diagonally"], ["L", "look around"], ["F", "attack a creature next to you"], ["G", "gather herbs, food or wood"], ["T", "inn, shops and temple"], ["E", "search the ground"], ["R", "camp for the night"],
+const HELP := [["Walking", [["Arrows, W A S D", "walk, two keys at once go diagonally"], ["L", "look around"], ["F", "attack a creature next to you"], ["G", "gather herbs, food or wood"], ["T", "inn, shops and temple"], ["E", "search the ground"], ["B", "dig for ore, or into rock"], ["P", "pick up what lies near"], ["R", "camp for the night"],
 	["X", "menu for where you stand"], ["+  -", "closer, farther"]]],
 	["Heroes", [["C or 1 to 6", "sheet of a hero"], ["V", "take a new level, spend points"], ["left, right", "on a sheet: next hero"], ["Tab", "on a sheet: next page"], ["I", "making a hero: about a choice"], ["Enter", "put on, take off, use, choose"]]],
 	["World", [["M", "map of the world"], ["Z", "danger zones on the map"], ["N", "a new world"], ["H", "this page"], ["Escape", "close what is open"]]],
 	["In a shop or an inn", [["Tab", "next door"], ["left, right", "next hero"], ["S", "buy or sell"], ["Hold, right click", "look at a thing closely"]]],
 	["In a fight", [["Enter", "everybody as before"], ["F  P  S  U", "fight, parry, spell, use a thing"], ["R", "run, with Shift: all run"], ["W  H", "switch weapon, hide"], ["B  A  D", "berserk, breath, dispel"],
 		["1 to 9", "pick a target or a power"], ["I", "study a group: all about it, for a turn"], ["Backspace", "take the last order back"]]],
-	["By touch or mouse", [["Tap", "walk there, attack what is hostile, look at what is not, gather a herb or food nearby, enter an inn or a shop"], ["Drag", "lead the party"], ["Hold, or right click", "menu; the world waits meanwhile"]]]]
+	["By touch or mouse", [["Tap", "walk there, attack what is hostile, look at what is not, gather a herb or food nearby, dig where ore shows, take what lies there, enter a door or gate"], ["Drag", "lead the party"], ["Hold, or right click", "menu; the world waits meanwhile"]]]]
 const LOSE_SIGHT := 40               # columns at which the party gives up going after a creature
 const LIFE_BUDGET := 3500            # microseconds per frame for the creatures
 const WAKE_WITHIN := Vector2i(70, 46)      # columns: creatures this near to the party live ...
@@ -43,6 +43,9 @@ var _down := false                   # a finger is on the ground, and may still 
 var _goal: Variant = null            # the column the party walks to after a tap
 var _work := Callable()              # what the party does where it goes after a tap, once within ...
 var _work_reach := 0                 # ... so many columns
+var _deed_sign := "gather"            # what the work is, a sign of ``HintView``
+var _route: Array[Vector2i] = []     # the way around what bars it, and where it leads
+var _route_to := Vector2i.ZERO
 var _entering := false               # the work is to walk into a house
 var _prey: Life.Being = null         # the creature the party goes for after a tap
 var _hint := HintView.new()
@@ -77,6 +80,9 @@ var _quiet := 0                      # no camp is disturbed before this minute
 var _creation := CreationView.new()
 var _towns: Towns
 var _service := ServiceView.new()
+var _mined := {}                     # ids of the seams that are dug out
+var _seams := {}                     # known signs of ore: id of the seam -> the column to dig at
+var _piles := Piles.new()
 
 
 func _ready() -> void:
@@ -256,7 +262,7 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 	_service.close()
 	_heroes.visible = false
 	_fight.close()
-	var made := World.new(seed_value, side)
+	var made := World.new(seed_value, side, int(saved.get("edition", World.EDITION if not saved.has("x") else 1)))
 	for stage: Array in World.STAGES:                       # a frame between the stages, so that the words change
 		_curtain_text.text = stage[0] + " ..."
 		await get_tree().process_frame
@@ -295,9 +301,19 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 		at = Vector2i(-1, -1)
 		land.enter(world, Vector2i.ZERO)
 		at = _street(_start)
-	land.gathered = {}
-	land.enter(world, at)
-	land.gather(saved.get("gathered", []).map(func(p: Array) -> Vector2i: return Vector2i(int(p[0]), int(p[1]))))
+	land.gone = [{}, {}]
+	land.dug = {}
+	for p: Array in saved.get("dug", []):
+		land.dug.get_or_add(Vector2i(int(p[0]), int(p[1])) / Ground.S, {})[Vector2i(int(p[0]), int(p[1])) % Ground.S] = true
+	for p: Array in saved.get("gathered", []):
+		land.gone[1 if p.size() > 2 else 0].get_or_add(Vector2i(int(p[0]), int(p[1])) / Ground.S, []).append(Vector2i(int(p[0]), int(p[1])) % Ground.S)
+	_mined.clear()
+	for id: String in saved.get("mined", []):
+		_mined[id] = true
+	_seams.clear()
+	_piles.load_from(saved.get("piles", []))
+	land.enter(world, at, int(saved.get("depth", 0)))
+	_show_finds()
 	if saved.has("zoom") and int(saved.zoom) in LandView.ZOOMS:
 		land.zoom = int(saved.zoom)
 	_bring_to_life()
@@ -412,6 +428,8 @@ func _still() -> void:
 
 ## The cells around the party live, one more a frame; those far away wait.
 func _tend() -> void:
+	if land.depth:
+		return
 	var here := land.party
 	var n := World.CELL / Ground.S
 	var needed: Array[Vector2i] = []
@@ -444,6 +462,8 @@ func _tend() -> void:
 
 ## A minute passes for the creatures, a little of it in every frame.
 func _live(budget: int = LIFE_BUDGET) -> void:
+	if land.depth and not _life.busy():
+		return
 	if not _life.busy():
 		_tend()
 		if _lived == 0:
@@ -462,7 +482,7 @@ func _live(budget: int = LIFE_BUDGET) -> void:
 
 
 func _being_at(at: Vector2i) -> Life.Being:
-	return _life.spots.get(Vector2i(posmod(at.x, world.voxels()), at.y))
+	return null if land.depth else _life.spots.get(Vector2i(posmod(at.x, world.voxels()), at.y))
 
 
 func _called(b: Life.Being) -> String:
@@ -535,6 +555,7 @@ func _settle() -> void:
 				if m.can_level_up():
 					ready.append("%s can reach level %d." % [m.name, m.level + 1])
 		_fight.tell(ready)
+		_lay_down(b.enc.loot.map(func(l: Array) -> Array: return [l[0], l[1], l[2]]))
 		_say("Victory. " + " ".join(b.spoils().slice(0, 1)) + (" %s Press V or tap the hero." % " ".join(ready) if ready else ""))
 
 
@@ -569,7 +590,7 @@ func _again() -> void:
 func _pass(n: int) -> void:
 	var cured := Camp.fade_poison(party, minutes, minutes + n)
 	minutes += n
-	_lived += n
+	_lived += 0 if land.depth else n
 	if cured:
 		_say("The poison has left %s." % ", ".join(cured))
 
@@ -577,7 +598,7 @@ func _pass(n: int) -> void:
 func _attack() -> void:
 	if _busy or map.visible:
 		return
-	for r: Array in _life.near(1.5):
+	for r: Array in [] if land.depth else _life.near(1.5):
 		if r[0] > 0:
 			return _meet(r[1], true)
 	_say("No creature within reach. Step next to one first.")
@@ -589,14 +610,57 @@ func _serves(st: Layout.Structure) -> bool:
 	return st != null and st.role != "" and st.kind in [Layout.BUILDING, Layout.ENTRANCE] and not st.ruined and Towns.tier_of(st.site) > 0
 
 
+## What stands on a column, on the ground or below it, wherever the party is.
+func _stands(at: Vector2i) -> Layout.Structure:
+	return world.layout.at(at.x, at.y, land.depth)
+
+
+## A gate into the mountain, or the stair back up?
+func _leads(st: Layout.Structure) -> bool:
+	return st != null and st.kind == Layout.ENTRANCE and st.role == "" and Halls.has(world, st.site)
+
+
+## Down into the mountain or up again: both ends of a stair lie above each other.
+func _use_stair(st: Layout.Structure) -> void:
+	_still()
+	while _life.busy():
+		_live(1 << 40)
+	_busy = true
+	var down := land.depth == 0
+	_curtain.visible = true
+	_curtain.modulate.a = 0.0
+	_curtain_text.text = "Down into the mountain ..." if down else "Up to the light ..."
+	await create_tween().tween_property(_curtain, "modulate:a", 1.0, 0.3).finished
+	_pass(2)
+	var gate := Halls.gate_of(st.site)
+	gate.x += roundi(float(land.party.x - gate.x) / world.voxels()) * world.voxels()
+	land.enter(world, gate, int(down))
+	if not down:
+		_life.time = minutes
+	_house = _stands(gate)
+	land.hurry = true
+	while not land.ready_here():
+		await get_tree().process_frame
+	land.hurry = false
+	_arrive()
+	_say("%s opens before the party: a cave with streets and houses, and halls cut into the rock. T leads to the inn." % st.site.name if down else "The party stands before the gate of %s." % st.site.name)
+	_busy = false
+	_save()
+	var tween := create_tween()
+	tween.tween_property(_curtain, "modulate:a", 0.0, 0.4)
+	tween.tween_callback(func() -> void: _curtain.visible = _busy)
+
+
 func _door_name(st: Layout.Structure) -> String:
+	if _leads(st):
+		return "the city in the mountain" if land.depth == 0 else "the stair up to the gate"
 	return SERVICES[st.role].replace("The ", "the ")
 
 
 ## Walks to a house and in.
 func _go_in(st: Layout.Structure) -> void:
 	_still()
-	if world.layout.at(land.party.x, land.party.y) == st:
+	if _stands(land.party) == st:
 		return _enter(st)
 	var way := posmod(st.box.get_center().x - land.party.x + world.voxels() / 2, world.voxels()) - world.voxels() / 2
 	_goal = Vector2i(land.party.x + way, st.box.get_center().y)
@@ -606,6 +670,9 @@ func _go_in(st: Layout.Structure) -> void:
 
 
 func _enter(st: Layout.Structure) -> void:
+	if _leads(st):
+		_use_stair(st)
+		return
 	_open_town(st.site, st.role if st.role in ["inn", "temple"] else "%d:%s" % [st.site.id, st.role.trim_prefix("shop_")])
 
 
@@ -616,6 +683,11 @@ func _visit() -> void:
 	var site := world.layout.site_in(_tile())
 	if site == null or not site.stands():
 		_say("There is no town here. The map shows where the next one lies.")
+		return
+	if Halls.has(world, site) and land.depth == 0:
+		var down := Halls.gate_of(site) - land.party
+		down.x = posmod(down.x + world.voxels() / 2, world.voxels()) - world.voxels() / 2
+		_say("%s lies in the mountain. %s" % [site.name, "Its gate is right here." if maxi(absi(down.x), absi(down.y)) <= 3 else "Its gate is %s." % _where(down)])
 		return
 	var way: Variant = world.layout.way_to(site, land.party)
 	if Towns.tier_of(site) == Towns.NONE:
@@ -672,7 +744,7 @@ func _night_at_inn(room: Dictionary, until_morning: bool) -> void:
 ## An hour goes by behind the curtain, for the creatures as well.
 func _hour(what: String) -> void:
 	minutes += 60
-	_lived += 60
+	_lived += 0 if land.depth else 60
 	_curtain_text.text = "%s, %02d:%02d ..." % [what, minutes / 60 % 24, minutes % 60]
 	await get_tree().process_frame
 	while _lived or _life.busy():
@@ -710,7 +782,7 @@ func _camp() -> void:
 			foes = trail
 			hunted = true
 			break
-		if minutes >= _quiet:
+		if minutes >= _quiet and land.depth == 0:            # nothing hunts in the halls and caves yet
 			var close := _life.near(Camp.NEAR).filter(func(r: Array) -> bool: return r[1].trail > _life.time or not r[1].species.benign).map(func(r: Array) -> Life.Being: return r[1])
 			if night.disturbed(place, _is_night(), not close.is_empty(), settled):
 				var pack := close.filter(func(o: Life.Being) -> bool: return o.group == close[0].group) if close else _life.wanderers(_tile(), place, _is_night(), night.rng)
@@ -743,6 +815,8 @@ func _camp() -> void:
 
 ## The pack on the trail of the party that is close enough to find a camp.
 func _hunters() -> Array:
+	if land.depth:
+		return []
 	_life.party = Vector2i(posmod(land.party.x, world.voxels()), land.party.y)
 	for p: Array in _life.followers():
 		if p[0] <= Camp.NEAR:
@@ -793,7 +867,7 @@ func _street(tile: Vector2i) -> Vector2i:
 		for d: Vector2i in [Vector2i(0, 1), Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, -1)]:
 			var at := best.box.get_center() + d * r
 			var col := land.column(at)
-			var st := world.layout.at(at.x, at.y)
+			var st := _stands(at)
 			if col and not col[0].wet[col[1]] and (st == null or st.kind == Layout.YARD):
 				return at
 	return from
@@ -804,7 +878,8 @@ func _save() -> void:
 	if file:
 		file.store_string(JSON.stringify({"seed": world.seed_value, "side": world.w, "x": posmod(land.party.x, world.voxels()), "y": land.party.y,
 			"start_x": _start.x, "start_y": _start.y, "minutes": minutes, "zoom": land.zoom, "party": party.to_list(),
-			"fed": _fed, "quiet": _quiet, "fights": _fights, "lost": _life.lost, "gathered": land.gathered_places(), "towns": _towns.to_dict()}))
+			"fed": _fed, "quiet": _quiet, "fights": _fights, "lost": _life.lost, "gathered": land.gathered_places(), "towns": _towns.to_dict(),
+			"edition": world.edition, "depth": land.depth, "dug": land.dug_places(), "mined": _mined.keys(), "piles": _piles.to_list()}))
 
 
 func _load() -> Dictionary:
@@ -882,6 +957,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_gather_near()
 	elif event.keycode == KEY_E:
 		_search()
+	elif event.keycode == KEY_B:
+		_mine_here()
+	elif event.keycode == KEY_P:
+		_take_near()
 	elif event.keycode == KEY_T:
 		_visit()
 	elif event.keycode == KEY_X and not map.visible:
@@ -947,18 +1026,29 @@ func _depth(b: Life.Being) -> int:
 ## What a tap on a column does: a sign of ``HintView``.
 func _deed(to: Vector2i) -> String:
 	if to == land.party:
-		return "enter" if _serves(world.layout.at(to.x, to.y)) else "inspect"
+		var here := _stands(to)
+		return _way_sign(here) if _serves(here) or _leads(here) else "take" if _piles.here(_spot(to)) else "mine" if _seam_at(to) else "inspect"
 	var b := _being_near(to)
 	if b:
 		return "attack" if b.species.temper == "hostile" or _life.attacks(b) else "inspect" if _close(_gap(b)) else "look"
 	var col := land.column(to)
-	var st := world.layout.at(to.x, to.y)
+	var st := _stands(to)
+	if not col.is_empty() and land.is_solid(to):
+		return "mine"
 	if col.is_empty() or col[0].wet[col[1]] or (st and st.kind == Layout.WALL and not st.ruined):
 		return "no"
-	if _serves(st):
-		return "enter"
+	if _serves(st) or _leads(st):
+		return _way_sign(st)
+	if _piles.here(_spot(to)):
+		return "take"
+	if _seam_at(to):
+		return "mine"
 	var p: Variant = _plant_at(to)                          # trees are only felled from the menu, and what is farther away is a place to walk to
 	return "gather" if p != null and Gather.use(p) in ["herb", "food"] and _far(to) <= Gather.RADIUS else "walk"
+
+
+func _way_sign(st: Layout.Structure) -> String:
+	return ("up" if land.depth else "down") if _leads(st) else "enter"
 
 
 func _plant_at(at: Vector2i) -> Variant:
@@ -977,6 +1067,7 @@ func _go_gather(to: Vector2i) -> void:
 	if p == null:
 		return
 	_goal = to
+	_deed_sign = "gather"
 	_entering = false
 	_work_reach = Gather.RADIUS if Gather.use(p) == "herb" else 1
 	_work = _gather.bind(to)
@@ -1009,12 +1100,123 @@ func _gather(to: Vector2i) -> void:
 					plants.append([_on_map(t[0]), t[1]])
 			take = Gather.pick(party, plants, world.f.wild_level[_tile()], world.seed_value, minutes)
 	land.gather(take.used)
+	_lay_down(take.items)
 	if take.minutes:
 		_pass(take.minutes)
 		_arrive()                                            # the clock
 		_heroes.refresh()
 		_save()
 	_say(take.text)
+
+
+# ---------------------------------------------- ore, and what lies about ----
+func _spot(at: Vector2i) -> Vector3i:
+	return Vector3i(posmod(at.x, world.voxels()), at.y, land.depth)
+
+
+## Shows what is known of ore and of things on the ground.
+func _show_finds() -> void:
+	_piles.clear_old(minutes)
+	land.piles = _piles.places()
+	land.signs = _seams.values()
+
+
+## What no pack had room for stays where the party is.
+func _lay_down(items: Array) -> void:
+	for t: Array in items:
+		if t[2] == null:
+			_piles.lay(_spot(land.party), t[0].key, t[1], minutes)
+	_show_finds()
+
+
+## The id of a known seam in the patch of a column, or "".
+func _seam_at(at: Vector2i) -> String:
+	if land.depth or _seams.is_empty():
+		return ""
+	var patch := Vector2i(posmod(at.x, world.voxels()), at.y) / Veins.PATCH
+	for id: String in _seams:
+		if Vector2i(posmod(_seams[id].x, world.voxels()), _seams[id].y) / Veins.PATCH == patch:
+			return id
+	return ""
+
+
+## Goes to a place and digs there: into the rock beside the party below the ground, for ore under its feet on the open land.
+func _go_mine(to: Vector2i) -> void:
+	_goal = to
+	_entering = false
+	_work_reach = 1 if land.depth else 0
+	_work = _mine.bind(to)
+	_deed_sign = "mine"
+
+
+func _mine(to: Vector2i) -> void:
+	if _busy:
+		return
+	var take := {}
+	if land.depth:
+		if not land.is_solid(to):
+			return
+		var col := land.column(to)
+		take = Gather.dig_wall(party, col[0].top[col[1]], _on_map(to), world.seed_value, minutes)
+		if take.minutes:
+			land.dig(to)
+	else:
+		var st := _stands(land.party)
+		if st and st.kind != Layout.FIELD:
+			return _say("Nobody digs inside a building or in the street.")
+		take = Gather.mine(party, world.veins().seams(_on_map(land.party), Gather.reach(party), 0, _mined, land.ground_of), world.seed_value, minutes)
+		for id: String in take.used:
+			_mined[id] = true
+			_seams.erase(id)
+	_lay_down(take.items)
+	_pass(take.minutes if take.minutes else 5)
+	_arrive()
+	_heroes.refresh()
+	_save()
+	_say(take.text)
+
+
+## Digs where the party stands, or below the ground the way it looks.
+func _mine_here() -> void:
+	if _busy or map.visible:
+		return
+	_still()
+	if land.depth == 0:
+		return _mine(land.party)
+	for d: Vector2i in [Vector2i(land.facing, 0), Vector2i(0, -1), Vector2i(0, 1), Vector2i(-land.facing, 0), Vector2i(1, -1), Vector2i(-1, -1), Vector2i(1, 1), Vector2i(-1, 1)]:
+		if land.is_solid(land.party + d):
+			return _mine(land.party + d)
+	_say("There is no rock within reach.")
+
+
+func _go_take(to: Vector2i) -> void:
+	_goal = to
+	_entering = false
+	_work_reach = 1
+	_work = _take.bind(to)
+	_deed_sign = "take"
+
+
+func _take(to: Vector2i) -> void:
+	_say(_piles.take(party, _spot(to), minutes))
+	_show_finds()
+	_pass(1)
+	_arrive()
+	_heroes.refresh()
+	_save()
+
+
+## Takes what lies nearest within a few steps.
+func _take_near() -> void:
+	if _busy or map.visible:
+		return
+	_still()
+	for r in range(6):
+		for y in range(-r, r + 1):
+			for x in range(-r, r + 1):
+				if maxi(absi(x), absi(y)) == r and _piles.here(_spot(land.party + Vector2i(x, y))):
+					return _go_take(land.party + Vector2i(x, y))
+	_say("Nothing lies here.")
 
 
 ## A column as the map counts it, whatever lap around the planet the party is on.
@@ -1053,7 +1255,16 @@ func _search() -> void:
 	for gives: String in found.keys().slice(0, 4):
 		var t: Array = found[gives]
 		_say("%s grows %s: %s." % [Words.upper(t[1].key.replace("_", " ")), _where(t[0] - land.party), "food" if gives == "supplies" else Rules.item(gives).name])
-	if found.is_empty() and tracks == "":
+	var ores := {}
+	if land.depth == 0:
+		for q: Veins.Seam in world.veins().seams(_on_map(land.party), Gather.reach(party), 2, _mined, land.ground_of):
+			_seams[q.id()] = land.party + q.way
+			if not ores.has(q.mineral):
+				ores[q.mineral] = q
+		for q: Veins.Seam in ores.values().slice(0, 5):
+			_say("Signs of %s %s, %s" % [Gather.signs_of(q.mineral), _where(q.way), "%d levels down." % q.depth if q.depth > 1 else "close to the surface."])
+	_show_finds()
+	if found.is_empty() and tracks == "" and ores.is_empty():
 		_say("The party searches the ground and finds nothing of value.")
 
 
@@ -1065,17 +1276,74 @@ static func _where(d: Vector2i) -> String:
 func _tap(to: Vector2i) -> void:
 	match _deed(to):
 		"walk":
-			_goal = to
-			_work = Callable()
+			_walk_to(to)
 		"attack": _prey = _being_near(to)
 		"gather": _go_gather(to)
-		"enter": _go_in(world.layout.at(to.x, to.y))
+		"enter", "up", "down": _go_in(_stands(to))
+		"mine": _go_mine(to)
+		"take": _go_take(to)
 		"no": _say("The party cannot go there.")
 		_:
 			if to == land.party:
 				_look()
 			else:
 				_tell_being(_being_near(to))
+
+
+func _walk_to(to: Vector2i) -> void:
+	_goal = to
+	_work = Callable()
+
+
+## The next step towards a column: straight on where nothing bars the way, else around it as far as the land is known.
+func _toward(to: Vector2i) -> Vector2i:
+	if _route and _route_to == to and _route[0] == land.party:
+		_route.pop_front()
+		if _route:
+			return _route[0] - land.party
+	_route.clear()
+	var at := land.party
+	var clear := true
+	while at != to and clear:
+		at += (to - at).sign()
+		clear = at == to or _open(at)
+	if clear:
+		return (to - land.party).sign()
+	var from := {land.party: land.party}
+	var line: Array[Vector2i] = [land.party]
+	var near := land.party
+	var k := 0
+	while k < line.size() and line.size() < 9000:
+		at = line[k]
+		k += 1
+		if (at - to).length_squared() < (near - to).length_squared():
+			near = at
+		if maxi(absi(at.x - to.x), absi(at.y - to.y)) <= (_work_reach if _work.is_valid() else 0):
+			near = at
+			break
+		for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(-1, -1)]:
+			var next := at + d
+			if not from.has(next) and _far(next) <= 64 and _open(next):
+				from[next] = at
+				line.append(next)
+	if near == land.party:
+		return (to - land.party).sign()
+	while near != land.party:
+		_route.push_front(near)
+		near = from[near]
+	_route_to = to
+	return _route[0] - land.party
+
+
+## Whether the party can stand on a column, as far as it is known.
+func _open(at: Vector2i) -> bool:
+	if not land.has_ground(LandView.chunk_of(at)):
+		return false
+	var col := land.column(at)
+	if col[0].wet[col[1]] or land.is_solid(at):
+		return false
+	var st := _stands(at) if land.depth == 0 and world.layout.sites_on(_on_map(at) / Ground.S) else null
+	return st == null or st.kind != Layout.WALL or st.ruined
 
 
 ## What can be done with what lies under a place on the screen.
@@ -1087,7 +1355,7 @@ func _menu(at: Vector2) -> void:
 	var to := _column_at(at)
 	var here := to == land.party
 	var b: Life.Being = null if here else _being_near(to)
-	var st := world.layout.at(to.x, to.y)
+	var st := _stands(to)
 	var close := _close(to - land.party)
 	var entries := []
 	var title := "The party"
@@ -1097,20 +1365,24 @@ func _menu(at: Vector2) -> void:
 		entries.append(["Attack", func() -> void: _prey = b])
 	elif not here:
 		title = _short_name(to, st)
-	if _serves(st) and not b:
-		entries.push_front(["Enter %s" % _door_name(st), _go_in.bind(st)])
+	if (_serves(st) or _leads(st)) and not b:
+		entries.push_front(["%s %s" % ["Take" if _leads(st) and land.depth else "Enter", _door_name(st)], _go_in.bind(st)])
 	if not here:
-		entries.append(["Walk here", func() -> void: _goal = to])
+		entries.append(["Walk here", _walk_to.bind(to)])
 	var p: Variant = null if b else _plant_at(to)
 	if p != null and Gather.use(p):
 		var name_: String = p.key.replace("_", " ")
 		entries.push_front([{"herb": "Gather the %s", "food": "Gather food: %s", "wood": "Fell the %s"}[Gather.use(p)] % name_, _go_gather.bind(to)])
+	if not b and _piles.here(_spot(to)):
+		entries.push_front(["Take what lies here", _go_take.bind(to)])
+	if not b and (land.is_solid(to) or _seam_at(to)):
+		entries.push_front(["Dig here", _go_mine.bind(to)])
 	if not b:
 		entries.append(["Inspect" if close else "Look", func() -> void: _scroll.tell(_name(_tile()) if here else title, _tell_ground(to, close))])
 	if st:
 		entries.append(["About %s" % st.site.name, func() -> void: _scroll.tell(st.site.name, [_about(st), _story(st.site)])])
 	if here:
-		entries += [["Gather nearby", _gather_near], ["Search the ground", _search], ["Look around", _look], ["Go to the inn and shops", _visit], ["Camp for the night", _camp], ["Heroes", func() -> void: _open_sheet(_heroes.at)]]
+		entries += [["Gather nearby", _gather_near], ["Search the ground", _search], ["Dig for ore", _mine_here], ["Look around", _look], ["Go to the inn and shops", _visit], ["Camp for the night", _camp], ["Heroes", func() -> void: _open_sheet(_heroes.at)]]
 	entries += [["Map", _toggle_map], ["Help", _help]]
 	_scroll.menu(at, title, entries)
 
@@ -1128,6 +1400,8 @@ func _short_name(at: Vector2i, st: Layout.Structure) -> String:
 	if st:
 		return CreationView._upper(st.label)
 	var col := land.column(at)
+	if col and land.is_solid(at):
+		return "Rock: " + col[0].top[col[1]].replace("_", " ")
 	if col.is_empty():
 		return "The edge of the world"
 	var p: Variant = col[0].plants.get(Vector2i(posmod(at.x, 48), posmod(at.y, 48)))
@@ -1142,13 +1416,20 @@ func _tell_ground(at: Vector2i, close: bool) -> Array:
 	var g: Ground = col[0]
 	var out := ["The ground is %s, about %d m above the sea." % [g.top[col[1]].replace("_", " "), maxi((g.surface[col[1]] - World.Z_SEA) * int(World.METERS_PER_Z), 0)]]
 	var p: Variant = g.plants.get(Vector2i(posmod(at.x, 48), posmod(at.y, 48)))
-	if not close:
+	if land.depth:
+		var what: String = g.top[col[1]]
+		if land.is_solid(at):
+			return ["A wall of %s." % what.replace("_", " "), "It holds %s." % Gather.signs_of(what) if Tables.of("veins").ore_of.has(what) else "It can be dug away.", "Tap it to dig, or press B beside it."]
+		out = ["The floor is %s, under %d m of rock." % ["paved" if what == "paved" else what.replace("_", " "), g.roof(col[1]) * int(World.METERS_PER_Z)]]
+	if not close and land.depth == 0:
 		out = ["The ground is %s." % g.top[col[1]].replace("_", " ")]
 	elif p != null:
 		var use := Gather.use(p)
 		out.append("Here grows %s. %s" % [Words.a(p.key.replace("_", " ")), {"": "It is of no use to the party.", "food": "It can be eaten."}.get(use, "It gives %s." % Rules.item(p.gives).name if use != "" and use != "food" else "")])
 	if g.wet[col[1]]:
 		out = ["Deep water. The party cannot cross it."]
+	if land.depth:
+		return out
 	var tile := at.y / World.TILE * world.w + posmod(at.x, world.voxels()) / World.TILE
 	out.append(["The land around", "%s, %s: danger %d of %d, monsters around level %d." % [_biome(tile).capitalize(), Danger.WORDS[world.f.danger[tile] - 1], world.f.danger[tile], Danger.TIERS,
 		roundi(world.f.wild_level[tile])]])
@@ -1242,9 +1523,10 @@ func _way() -> Vector2i:
 			_still()
 			work.call()
 			return Vector2i.ZERO
-		d = (_goal - land.party).sign()
-		if d == Vector2i.ZERO:
+		if _goal == land.party:
 			_goal = null
+		else:
+			d = _toward(_goal)
 	return d
 
 
@@ -1253,7 +1535,7 @@ func _point() -> void:
 	var middle := land.get_viewport_rect().size / 2
 	var to: Variant = Vector2(land.party + _gap(_prey)) if _prey else Vector2(_goal) if _goal != null else null
 	_hint.goal = null if to == null else middle + (to - land.shown) * land.zoom
-	_hint.goal_sign = "attack" if _prey else "walk" if not _work.is_valid() else "enter" if _entering else "gather"
+	_hint.goal_sign = "attack" if _prey else "walk" if not _work.is_valid() else "enter" if _entering else _deed_sign
 	_hint.zoom = land.zoom
 	if get_viewport().gui_get_hovered_control() != null and not _down:
 		_hint.sign_ = ""
@@ -1293,11 +1575,15 @@ func _step(d: Vector2i, quiet: bool = false) -> bool:
 	if col.is_empty():
 		_say("The world ends here.")
 		return false
+	if land.is_solid(to):
+		if not quiet:
+			_say("Solid rock. Tap it or press B to dig.")
+		return false
 	if col[0].wet[col[1]]:
 		if not quiet:
 			_say("Deep water blocks the way.")
 		return false
-	var st := world.layout.at(to.x, to.y)
+	var st := _stands(to)
 	if st and st.kind == Layout.WALL and not st.ruined:     # houses and the rubble of ruins let the party through
 		if not quiet:
 			var gate: Variant = world.layout.gate_ahead(st.site, land.party)
@@ -1320,7 +1606,9 @@ func _step(d: Vector2i, quiet: bool = false) -> bool:
 	_grace = maxi(0, _grace - 1)
 	var was := _house
 	_arrive()
-	if _entering and _goal != null and _house == world.layout.at(_goal.x, _goal.y):
+	if _entering and _goal != null and _house == _stands(_goal):
+		_enter(_house)
+	elif _leads(_house) and _goal == null and was != _house:
 		_enter(_house)
 	elif _serves(_house) and _goal == null and (was == null or was.role != _house.role or was.site != _house.site):
 		_enter(_house)                                      # who walks past on the way to somewhere else is not held up
@@ -1347,7 +1635,7 @@ func _arrive() -> void:
 		if _region:
 			_say("The party enters %s." % _in_words(name))
 		_region = name
-	var st := world.layout.at(land.party.x, land.party.y)
+	var st := _stands(land.party)
 	if st and st.kind not in [Layout.BUILDING, Layout.ENTRANCE]:
 		st = null
 	if st != _house and st:
@@ -1358,6 +1646,9 @@ func _arrive() -> void:
 		if _tier:
 			_say("The land looks %s here: danger %d of %d, monsters around level %d." % [Danger.WORDS[tier - 1], tier, Danger.TIERS, roundi(world.f.wild_level[tile])])
 		_tier = tier
+	if land.depth:
+		_place.text = "%s\nIn the mountain, %s" % [name, _clock()]
+		return
 	_place.text = "%s\n%s, %s (danger %d), %s" % [name, _biome(tile).capitalize(), Danger.WORDS[tier - 1], tier, _clock()]
 
 
@@ -1383,10 +1674,14 @@ func _about(st: Layout.Structure) -> String:
 	if st.role:
 		return "%s of %s." % [SERVICES[st.role], st.site.name] if st.kind == Layout.BUILDING else "A stair leads down to %s of %s." % [
 			SERVICES[st.role].replace("The ", "the "), st.site.name]
+	if _leads(st):
+		return "The gate of %s leads into the mountain." % st.site.name if st.level == 0 else "A stair leads up to the gate of %s." % st.site.name
 	if st.kind == Layout.ENTRANCE:
 		return "A stair leads down to %s of %s." % [Words.a(st.label), st.site.name]
 	if st.kind == Layout.GATE:
 		return "A %sgate of %s." % ["broken " if st.ruined else "", st.site.name]
+	if st.kind == Layout.YARD and st.level < 0:
+		return "The %s of %s, cut into the rock." % [st.label, st.site.name]
 	if st.kind == Layout.YARD:
 		return "A street of %s." % st.site.name if st.label == "streets" else "The %s of %s." % [st.label, st.site.name]
 	if st.kind == Layout.FIELD or st.kind == Layout.POND:
@@ -1496,12 +1791,14 @@ func _look() -> void:
 	var names := seen.keys()
 	names.sort_custom(func(a: String, b: String) -> bool: return seen[a] > seen[b])
 	var tracks := _tracks()
-	var here := world.layout.at(land.party.x, land.party.y)
+	var here := _stands(land.party)
 	if here:
 		_say(_about(here) + " " + _story(here.site))
 		if tracks:
 			_say(tracks)
 		return
+	if land.depth:
+		return _say(" ".join(_tell_ground(land.party, true)))
 	var height := (g.surface[col[1]] - World.Z_SEA) * int(World.METERS_PER_Z)
 	_say("The ground is %s, about %d m above the sea. %s" % [g.top[col[1]].replace("_", " "), maxi(height, 0),
 		"Around here grow " + ", ".join(names.slice(0, 4)) + "." if names else "Nothing grows here."])
@@ -1512,6 +1809,8 @@ func _look() -> void:
 ## Who is near: the nearest of each kind as far as the party knows it, and what a creature of legend is.
 func _tracks() -> String:
 	var found := {}
+	if land.depth:
+		return ""
 	for b in _life.beings:
 		var gap := _gap(b)
 		var name := Lore.called(b, _depth(b))

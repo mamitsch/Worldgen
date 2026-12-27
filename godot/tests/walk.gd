@@ -50,6 +50,21 @@ func calm() -> void:
 	await create_timer(1.0).timeout
 
 
+## The nearest place from which twenty steps to the south and to the east lead past nobody's door.
+func _open_way(from: Vector2i) -> Vector2i:
+	for r in range(0, 90, 3):
+		for d: Vector2i in [Vector2i(r, 0), Vector2i(-r, 0), Vector2i(0, r), Vector2i(0, -r), Vector2i(r, r), Vector2i(-r, r)]:
+			var free := true
+			for k in range(44):
+				var at := from + d + (Vector2i(0, k) if k < 22 else Vector2i(k - 22, 0))
+				var col: Array = game.land.column(at)
+				var st: Layout.Structure = game._stands(at)
+				free = free and not col[0].wet[col[1]] and (st == null or st.kind == Layout.YARD)
+			if free:
+				return from + d
+	return from
+
+
 ## The screen on which a party is formed, once it is there.
 func forming() -> void:
 	while not game._creation.visible:
@@ -98,9 +113,15 @@ func _play() -> void:
 	check("H opens the help", game._scroll.visible)
 	await press(KEY_H)
 	check("and closes it", not game._scroll.visible)
-	at = game.land.party
+	at = _open_way(game.land.party)
+	var home: Vector2i = game.land.party
+	game.land.enter(game.world, at)
+	game._arrive()
+	await create_timer(0.5).timeout
 	await press(KEY_S, 1.5)
 	check("holding S walks south", game.land.party.y >= at.y + 5)
+	game.land.enter(game.world, home)
+	game._arrive()
 	await press(KEY_M)
 	check("M opens the map", game.map.visible)
 	await picture("map")
@@ -160,6 +181,8 @@ func _play() -> void:
 	await calm()
 	check("the journey begins at the chosen star", game._tile() == game.world.starts[2].y * 65 + game.world.starts[2].x)
 	await _walls()
+	await _mountain()
+	await _ore()
 	await _fated_journey()
 	print("frames per second: ", Engine.get_frames_per_second())
 	print("all well" if bad == 0 else "%d WRONG" % bad)
@@ -297,8 +320,129 @@ func _walls() -> void:
 	print("      no walled town in this world")
 
 
+## Through the gate into a city below the mountain, to its inn, and into the rock.
+func _mountain() -> void:
+	game._make(8, 65, {"party": game.party.to_list(), "fed": 0})
+	await calm()
+	var w: World = game.world
+	for rank: String in ["city", "town", "village"]:
+		var fits := w.sites.filter(func(s: Records.Site) -> bool: return Halls.has(w, s) and s.rank == rank)
+		if fits.is_empty():
+			continue
+		var s: Records.Site = fits[0]
+		print("      ", s.name, ", ", s.rank, " of ", s.population)
+		var gate := Halls.gate_of(s)
+		game.land.enter(w, gate + Vector2i(0, 6))
+		game._bring_to_life()
+		game._life.remove(game._life.beings.duplicate())
+		game._arrive()
+		game.land.zoom = 28
+		await create_timer(2.0).timeout
+		await picture("gate_" + rank)
+		check("the sign at the gate says down", game._deed(gate) == "down")
+		game._visit()
+		check("the way to the gate is told", "lies in the mountain" in game._log[-1])
+		for k in range(6):
+			if game.land.depth == 0 and not game._busy:
+				game._step(Vector2i.UP)
+				await create_timer(0.1).timeout
+		await calm()
+		check("walking into the gate leads down", game.land.depth == 1)
+		await picture("halls_" + rank)
+		game.land.zoom = 10
+		game.land.enter(w, game.land.party + Vector2i(0, 25 - Halls.frame(s).size.y), 1)
+		await create_timer(4.0).timeout
+		await picture("halls_wide_" + rank)
+		game.land.enter(w, gate, 1)
+		game.land.zoom = 28
+		var inns := w.layout.of(s).filter(func(st: Layout.Structure) -> bool: return st.role == "inn")
+		game._go_in(inns[0])
+		for k in range(200):
+			await create_timer(0.1).timeout
+			if game._service.visible:
+				break
+		check("a tap leads through the streets into the inn", game._service.visible)
+		game._service.close()
+		await picture("street_" + rank)
+		if rank == fits[0].rank and game.party.members[0].skill("mining") >= 0:
+			for d in range(1, 80):
+				if game.land.is_solid(gate + Vector2i(d, 0)):
+					game.land.enter(w, gate + Vector2i(d - 1, 0), 1)
+					await create_timer(1.5).timeout
+					var before: int = game.minutes
+					var rock := gate + Vector2i(d, 0)
+					check("rock shows the pick", game._deed(rock) == "mine" and not game._step(Vector2i.RIGHT))
+					game._tap(rock)
+					await create_timer(0.8).timeout
+					check("a tap digs it away: " + game._log[-1], not game.land.is_solid(rock) and game.minutes >= before + 20 and game._step(Vector2i.RIGHT))
+					await picture("dug")
+					game._save()
+					check("the save keeps it", [posmod(rock.x, w.voxels()), rock.y] in game._load().dug.map(func(p: Array) -> Array: return [int(p[0]), int(p[1])]))
+					break
+		game.land.enter(w, gate + Vector2i(0, -2), 1)
+		game._house = null
+		game._go_in(game._stands(gate))
+		await create_timer(1.5).timeout
+		await calm()
+		check("the stair leads up again", game.land.depth == 0 and game.land.party == gate)
+	game._save()
+	game.queue_free()
+	await process_frame
+	game = load("res://main.tscn").instantiate()
+	root.add_child(game)
+	await calm()
+	check("the same world after loading", game.world.edition == World.EDITION and game.world.sites.size() == w.sites.size())
+
+
+## A search shows ore, a tap digs for it, and what nobody can carry is taken up later.
+func _ore() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var w: World = game.world
+	for m: Hero in game.party.members:
+		m.skills.mining = 60
+	for k in range(60):
+		var tile := Vector2i(rng.randi() % w.w, rng.randi() % w.h)
+		if w.f.ocean[tile.y * w.w + tile.x] or w.f.lake[tile.y * w.w + tile.x] >= 0:
+			continue
+		var at: Vector2i = game._dry_ground(tile)
+		if w.veins().seams(at, Gather.reach(game.party), 2, {}, game.land.ground_of).is_empty():
+			continue
+		game.land.enter(w, at)
+		game._bring_to_life()
+		game._life.remove(game._life.beings.duplicate())
+		await create_timer(2.0).timeout
+		await press(KEY_E)
+		await picture("ore_signs")
+		check("the search shows ore", game._seams.size() > 0)
+		print("      ", game._log)
+		var to: Vector2i = game._seams.values()[0]
+		var n: int = game._seams.size()
+		check("the sign for it is a pick", game._deed(to) == "mine" or game._being_near(to) != null)
+		game._life.remove(game._life.beings.duplicate())     # nobody shall come between
+		game._go_mine(to)
+		for i in range(60):
+			await create_timer(0.1).timeout
+			if game._seams.size() < n:
+				break
+		check("a tap digs it out: " + game._log[-1], game._seams.size() < n and game._mined.size() > 0)
+		var here: Vector2i = game.land.party
+		game._piles.lay(game._spot(here + Vector2i(3, 0)), "iron_ore", 2, game.minutes)
+		game._show_finds()
+		await picture("bundle")
+		check("things on the ground show a hand", game._deed(here + Vector2i(3, 0)) == "take")
+		await press(KEY_P)
+		await create_timer(1.5).timeout
+		check("they are picked up: " + game._log[-1], game._piles.places().is_empty())
+		return
+	check("there is ore somewhere", false)
+
+
 ## Creatures live around the party, move with the minutes, come for it and flee from it.
 func _creatures() -> void:
+	game.land.enter(game.world, _open_way(game.land.party))
+	game._bring_to_life()
+	game._arrive()
 	while game._life.awake().is_empty() or not game.land.ahead.is_empty():
 		await process_frame
 	print("      ", game._life.beings.size(), " creatures in ", game._life.awake().size(), " cells")

@@ -1,6 +1,6 @@
 class_name Gather
 extends RefCounted
-## Herbs, fibre, wood and food from the land. See ``worldgen/play/gather.py``; ore waits for the ground below.
+## Herbs, fibre, wood and food from the land, and ore from below. See ``worldgen/play/gather.py``.
 ##
 ##     var take := Gather.pick(party, plants, danger, world.seed_value, minutes)      # {text, minutes, items, used}
 ##
@@ -9,6 +9,9 @@ extends RefCounted
 const RADIUS := 3                    # columns from which herbs are gathered without moving
 const PICK_MINUTES := 5
 const FELL_MINUTES := 30
+const SHALLOW := 8                   # heights below the ground that anybody can dig; half a height more per point of Mining
+const DIG_MINUTES := 20
+const MINUTES_PER_LEVEL := 3
 const FORAGE_MINUTES := 30
 const RARE_HERB := 25                # percent per herb picked in dangerous land to be one of a higher grade
 const ATTEMPT_BELOW := 20            # a crafter can try what is at most this much too hard
@@ -114,3 +117,70 @@ static func forage(party: Party, at: Vector2i) -> Dictionary:
 		return _nothing("There is food here, but the packs are full.")
 	return {"text": "The party gathers food: one more portion of supplies (%s)." % Camp.supplies_text(party), "minutes": FORAGE_MINUTES,
 		"items": [[Rules.item("supplies"), 1, null]], "used": [at]}
+
+
+# ----------------------------------------------------------------- ore ----
+## How deep the best miner of the party can dig.
+static func reach(party: Party) -> int:
+	return SHALLOW + best(party, "mining").skill("mining") / 2
+
+
+static func ores_of(mineral: String) -> Array:
+	return Tables.of("veins").ore_of[mineral]
+
+
+## "hematite (Iron Ore)": a mineral with the name of what it gives, where the two differ.
+static func signs_of(mineral: String) -> String:
+	var called := mineral.replace("_", " ")
+	var ore: String = Rules.item(ores_of(mineral)[0]).name
+	return called if ore.to_lower() == called else "%s (%s)" % [called, ore]
+
+
+## Takes a column of rock away below the ground, and the ore that is in it.
+static func dig_wall(party: Party, mineral: String, at: Vector2i, seed_: int, minutes: int) -> Dictionary:
+	var who := best(party, "mining")
+	if not Tables.of("veins").ore_of.has(mineral):
+		return {"text": "%s cuts away the %s." % [who.name, mineral.replace("_", " ")], "minutes": DIG_MINUTES, "items": [], "used": [at]}
+	var ores := ores_of(mineral)
+	var level: int = Rules.item(ores[0]).level
+	if too_hard(who, "mining", level):
+		return _nothing("The %s is beyond the skill of %s." % [signs_of(mineral), who.name])
+	var rng := Lattice.rng(["wall", seed_, at.x, at.y, minutes])
+	var n := 1 + int(rng.randint(1, 100) <= who.skill("mining"))
+	var found := [[ores[0], n]]
+	if ores.size() > 1 and rng.randint(1, 3) == 1 and not too_hard(who, "mining", Rules.item(ores[1]).level):
+		found.append([ores[1], 1])
+	var learned := practise(who, "mining", level, rng)
+	var items := _share(party, found)
+	var text := "%s digs out %s: %s." % [who.name, mineral.replace("_", " "), _names(items)] if items else "%s digs out %s, but no pack has room for it." % [who.name, mineral.replace("_", " ")]
+	return {"text": text + (" %s improves in Mining." % who.name if learned else ""), "minutes": DIG_MINUTES, "items": items, "used": [at]}
+
+
+static func depth_words(depth: int) -> String:
+	return "at the surface" if depth == 0 else "%d level%s down" % [depth, "s" if depth > 1 else ""]
+
+
+## Digs for the first of the seams under the party that the miner is up to. ``used``: the id of the seam that is gone then.
+static func mine(party: Party, here: Array, seed_: int, minutes: int) -> Dictionary:
+	var who := best(party, "mining")
+	if here.is_empty():
+		return _nothing("There is no ore within reach under this ground. A search tells where to dig.")
+	var fits := here.filter(func(s: Veins.Seam) -> bool: return not too_hard(who, "mining", Rules.item(ores_of(s.mineral)[0]).level))
+	if fits.is_empty():
+		return _nothing("There is %s below, but it is beyond the skill of %s." % [signs_of(here[0].mineral), who.name])
+	var s: Veins.Seam = fits[0]
+	var rng := Lattice.rng(["mine", seed_, s.patch.x, s.patch.y, s.mineral, minutes])
+	var ores := ores_of(s.mineral)
+	var level: int = Rules.item(ores[0]).level
+	var n := 1 + mini(5, s.volume / 8) + rng.randint(0, 1 + who.skill("mining") / 25)
+	if rng.randint(1, 100) > chance_of(ability(who, "mining"), difficulty(level)):
+		n /= 2
+	var found := [[ores[0], n]]
+	for k: String in ores.slice(1):
+		if not too_hard(who, "mining", Rules.item(k).level):
+			found.append([k, n / 3])
+	var learned := practise(who, "mining", level, rng)
+	var items := _share(party, found)
+	var what := "%s %s" % [s.mineral.replace("_", " "), depth_words(s.depth)]
+	var text := "%s digs out %s: %s." % [who.name, what, _names(items)] if items else "%s digs for %s, but the seam crumbles to dust." % [who.name, what]
+	return {"text": text + (" %s improves in Mining." % who.name if learned else ""), "minutes": DIG_MINUTES + MINUTES_PER_LEVEL * s.depth, "items": items, "used": [s.id()]}

@@ -9,6 +9,9 @@ const YEARS := 250
 const NEVER := Records.NEVER
 const NOBODY := Records.NOBODY
 const HEREDITARY := ["monarchy", "clan", "hive"]
+## Where a people lives and nowhere else, in worlds of edition 2; others go where they please. Yao keep to the land of their kind.
+const HOMES := {"dwarf": ["mountain"], "elf": ["forest"], "dracon": ["mountain", "desert"], "felpurr": ["forest", "grassland"],
+	"rawulf": ["tundra", "forest", "hills"], "dane": ["hills", "grassland", "forest"], "helazoid": ["mountain"]}
 const WASTE := ["ocean", "lake", "glacier"]
 const SUDDEN := ["razed", "arcane_surge", "eruption", "earthquake"]
 
@@ -26,6 +29,7 @@ var truce := {}                         # pair of realms -> year
 var written := {}                       # realm -> subjects it has written about
 var vaults: Array[Records.Site] = []
 var strain_reason := {}
+var _homes := {}                        # people -> kinds of land it is bound to
 var stress_high := 0.0
 var plan := {}
 var _near := {}                         # tile -> neighbours, each as tile * 2, and 1 more for a diagonal step
@@ -182,11 +186,32 @@ func notable(civ: Records.Realm, role: String, year: int, site: int = NOBODY, re
 
 
 # ------------------------------------------------------------------ land ----
+## The kinds of land each people is bound to in this world: hills will do for dwarves where there are no mountains.
+func _find_homes() -> void:
+	var there := {}
+	for tile in range(_w * _h):
+		there[cat(tile)] = true
+	for r: Dictionary in Tables.of("peoples").races:
+		if HOMES.has(r.key):
+			var fits: Array = HOMES[r.key].filter(func(c: String) -> bool: return there.has(c))
+			if fits.is_empty():
+				fits = r.habitats.filter(func(c: String) -> bool: return there.has(c))
+			if fits:
+				_homes[r.key] = fits
+
+
 func suitability(race: Dictionary, tile: int) -> float:
 	var c := cat(tile)
 	if c in WASTE or occupied.has(tile):
 		return -1.0
 	var score := 2.0 if c in race.habitats else 0.2
+	if w.edition >= 2:
+		if race.key == "human":
+			score = maxf(score, 1.6)
+		elif _homes.has(race.key):
+			if c not in _homes[race.key]:
+				return -1.0
+			score = 2.0
 	score += 0.6 if river(tile) else 0.0
 	score += race.magic * w.f.arcane_flux[tile] / 100.0
 	return score - w.f.savagery[tile] / 200.0
@@ -414,6 +439,8 @@ func nearest_vault(x: int, y: int, within: int) -> Records.Site:
 
 # -------------------------------------------------------------- founding ----
 func plan_foundings() -> void:
+	if w.edition >= 2:
+		_find_homes()
 	var table: Dictionary = Tables.of("peoples")
 	var races: Array = table.races.filter(func(r: Dictionary) -> bool: return r.civilized)
 	rng.shuffle(races)
@@ -457,13 +484,22 @@ func found(race: Dictionary, year: int) -> void:
 	var capitals := w.sites.filter(func(s: Records.Site) -> bool: return s.original_kind == "capital")
 	var best := -1.0
 	var tile := -1
+	var home := PackedInt32Array()
+	if w.edition >= 2 and _homes.has(race.key):
+		for t_ in range(_w * _h):
+			if cat(t_) in _homes[race.key]:
+				home.append(t_)
 	for _k in range(500):
 		var x := rng.below(_w)
 		var y := rng.below(_h)
+		if home:
+			var pick := home[rng.below(home.size())]
+			x = pick % _w
+			y = pick / _w
 		var s := suitability(race, y * _w + x)
 		for c: Records.Site in capitals:
 			if dist2(x, y, c.x, c.y) < (_w / 9.0) ** 2:
-				s -= 3.0
+				s -= 1.5 if home else 3.0
 				break
 		if near_volcano(y * _w + x):
 			s -= 1.0

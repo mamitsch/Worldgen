@@ -55,6 +55,9 @@ static func run(world: World) -> void:
 			ext = rng.weighted(rocks.extrusive, [4, 3, 2, 2, 0.5])
 			intr = rng.weighted(rocks.intrusive, [6, 2, 2])
 		world.provinces.append({"oceanic": oceanic, "sedimentary": sed, "extrusive": ext, "metamorphic": meta, "intrusive": intr})
+	var span := World.Z_SEA - World.Z_MAGMA                 # [id, depth below the sea, height, how open, how wide the passages are]
+	world.caverns = [[1, int(span * 0.24), 16, Grid.dec(rng.uniform(0.25, 0.4), 2), 26.0], [2, int(span * 0.50), 18, Grid.dec(rng.uniform(0.3, 0.5), 2), 34.0],
+		[3, int(span * 0.76), 20, Grid.dec(rng.uniform(0.35, 0.55), 2), 44.0]]
 
 
 const SOIL := {"ocean": ["pelagic_ooze", 2], "lake": ["silt", 3], "glacier": ["gravel", 1], "tundra": ["frozen_soil", 2],

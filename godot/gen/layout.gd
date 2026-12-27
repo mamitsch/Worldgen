@@ -35,6 +35,9 @@ var w: World
 var _built := {}                        # site -> its structures
 var _tiles := {}                        # tile -> the first site in it
 var _cells := {}                        # chunk -> sites that touch it
+var _deep := {}                         # ... and those whose halls lie below it
+var _halls := {}                        # site -> its halls
+var _boxes := {}                        # site -> what stands in them
 
 
 func _init(world: World) -> void:
@@ -44,6 +47,11 @@ func _init(world: World) -> void:
 		for j in range(s.extent):
 			for i in range(s.extent):
 				_cells.get_or_add(Vector2i(posmod(s.rx + i, w.voxels() / S), s.ry + j), []).append(s.id)
+		if Halls.has(w, s):
+			var box := Halls.frame(s).grow(Below.WILD)
+			for y in range(floori(float(box.position.y) / S), floori(float(box.end.y - 1) / S) + 1):
+				for x in range(floori(float(box.position.x) / S), floori(float(box.end.x - 1) / S) + 1):
+					_deep.get_or_add(Vector2i(posmod(x, w.voxels() / S), y), []).append(s.id)
 
 
 func of(site: Records.Site) -> Array:
@@ -55,25 +63,45 @@ func of(site: Records.Site) -> Array:
 
 
 ## The structures on the ground of a chunk, those to be drawn first in front.
-func in_chunk(chunk: Vector2i) -> Array:
+func in_chunk(chunk: Vector2i, depth: int = 0) -> Array:
 	var around := Rect2i(Vector2i(posmod(chunk.x, w.voxels() / S), chunk.y) * S, Vector2i(S, S))
 	var out := []
-	for id: int in _cells.get(around.position / S, []):
+	for id: int in (_deep if depth else _cells).get(around.position / S, []):
 		for st: Structure in of(w.sites[id]):
-			if st.level == 0 and st.box.intersects(around):
+			if st.level == -depth and _seen_from(st, around.position.x).intersects(around):
 				out.append(st)
 	return Records.ordered(out, func(st: Structure) -> Array: return [st.kind, st.box.position.y])
 
 
 ## What stands on a column of the world: a house or a stair before a wall, a pond or a field, and those before the street; or null.
-func at(gx: int, gy: int) -> Structure:
+func at(gx: int, gy: int, depth: int = 0) -> Structure:
 	var spot := Vector2i(posmod(gx, w.voxels()), gy)
 	var best: Structure = null
-	for id: int in _cells.get(Vector2i(spot.x / S, floori(float(spot.y) / S)), []):
+	for id: int in (_deep if depth else _cells).get(Vector2i(spot.x / S, floori(float(spot.y) / S)), []):
 		for st: Structure in of(w.sites[id]):
-			if st.level == 0 and st.box.has_point(spot) and (best == null or RANKS[st.kind] < RANKS[best.kind]):
+			if st.level == -depth and _seen_from(st, spot.x).has_point(spot) and (best == null or RANKS[st.kind] < RANKS[best.kind]):
 				best = st
 	return best
+
+
+## The box of a structure on the same lap around the planet as a column.
+func _seen_from(st: Structure, gx: int) -> Rect2i:
+	var by := roundi(float(gx - st.box.position.x) / w.voxels()) * w.voxels()
+	return st.box if by == 0 else Rect2i(st.box.position + Vector2i(by, 0), st.box.size)
+
+
+## The halls that lie below a chunk or near it.
+func halls_near(chunk: Vector2i) -> Array:
+	return _deep.get(chunk, []).map(func(id: int) -> Halls: return halls_of(w.sites[id]))
+
+
+func halls_of(site: Records.Site) -> Halls:
+	of(site)
+	return _halls[site.id]
+
+
+func boxes_of(site: Records.Site) -> Array:
+	return _boxes[site.id]
 
 
 ## The way to the nearest house of a living place, those below the ground too; nothing for a place without houses.
@@ -138,6 +166,8 @@ func _put(out: Array, site: Records.Site, kind: int, label: String, x: int, y: i
 func _build(site: Records.Site) -> Array:
 	if site.kind == "lair":                                 # a hole in the ground; nobody built anything
 		return []
+	if Halls.has(w, site):
+		return _below(site)
 	var out := []
 	var plan := SitePlan.new(w, site)
 	var ox := plan.corner.x * S
@@ -146,15 +176,84 @@ func _build(site: Records.Site) -> Array:
 	var apart := _quarter(site, plan, roles)
 	if site.lives() and site.style != "grove":              # grove builders live among the trees
 		_put(out, site, YARD, "farmyard" if site.kind == "farm" else "pit head" if site.kind == "mine" else "streets", ox, oy, plan.size, plan.size)
+	var houses := _raised(plan, roles) if w.edition and site.lives() else {}
 	for r in plan.rooms:
-		_dress(_put(out, site, BUILDING, r.kind, ox + r.x, oy + r.y, r.w, r.h, r.level), r, roles, apart)
+		var box: Rect2i = houses.get(r.id, Rect2i(r.x, r.y, r.w, r.h))
+		_dress(_put(out, site, BUILDING, r.kind, ox + box.position.x, oy + box.position.y, box.size.x, box.size.y, 0 if houses.has(r.id) else r.level), r, roles, apart)
 	if site.style == "walled" and site.defenses:
 		_walls(out, site, ox, oy, plan.size)
-	if site.lives():
+	if site.lives() and w.edition == 0:
 		for e: Array in _entrances(plan, roles):
 			_dress(_put(out, site, ENTRANCE, e[0].kind, ox + e[1], oy + e[2], DOORSTEP, DOORSTEP), e[0], roles, apart)
 	if site.kind == "farm" and site.extent >= 3:
 		_fields(out, site, plan.corner)
+	return out
+
+
+## Rooms of a living place that get a house on the ground although the plan has them below it or upstairs: every inn, shop and temple,
+## and all burrows of the first level where a people digs. Room -> its box in the plan.
+func _raised(plan: SitePlan, roles: Dictionary) -> Dictionary:
+	var out := {}
+	var taken: Array[Rect2i] = []
+	for r in plan.rooms:
+		if r.level == 0:
+			taken.append(Rect2i(r.x, r.y, r.w, r.h))
+	var free := func(box: Rect2i, gap: int) -> bool: return not taken.any(func(t: Rect2i) -> bool: return box.grow(gap).intersects(t))
+	for r: SitePlan.Room in Records.ordered(plan.rooms, func(q: SitePlan.Room) -> Array: return [int(not roles.has(q.id)), q.id]):
+		var own := Rect2i(r.x, r.y, r.w, r.h)
+		if r.level == 0 or not (roles.has(r.id) or (plan.style == "warren" and r.level == -1)):
+			continue
+		if r.level == -1 and plan.style == "warren" and free.call(own, 1):
+			out[r.id] = own
+		elif roles.has(r.id):
+			var c := plan.size / 2
+			var spots := []
+			for y in range(2, plan.size - 7):
+				for x in range(2, plan.size - 7):
+					spots.append([(x + 2 - c) ** 2 + (y + 2 - c) ** 2, y, x])
+			spots.sort()
+			for gap: int in [1, 0]:
+				for q: Array in spots:
+					if free.call(Rect2i(q[2], q[1], 5, 5), gap):
+						out[r.id] = Rect2i(q[2], q[1], 5, 5)
+						break
+				if out.has(r.id):
+					break
+		if out.has(r.id):
+			taken.append(out[r.id])
+	return out
+
+
+## A place in the mountain: the gate on the ground, and below it streets, houses and great halls.
+func _below(site: Records.Site) -> Array:
+	var out := []
+	var plan := SitePlan.new(w, site)
+	var roles := _roles(site, plan)
+	var apart := _quarter(site, plan, roles)
+	var gate := Halls.gate_of(site)
+	var g := Halls.GATE
+	_put(out, site, YARD, "forecourt", gate.x - 8, gate.y + 2, 17, 7)
+	_put(out, site, ENTRANCE, "mountain gate", gate.x - g.x / 2, gate.y - g.y / 2, g.x, g.y)
+	_put(out, site, ENTRANCE, "stair to the gate", gate.x - 1, gate.y - 1, DOORSTEP, DOORSTEP, -1)
+	var h := Halls.new(w, site)
+	for r: Array in h.great_rooms(plan):
+		_put(out, site, YARD, r[0], h.corner.x + r[1].position.x, h.corner.y + r[1].position.y, r[1].size.x, r[1].size.y, -1)
+	var free := h.plots(Vector2i(6, 5))
+	var rooms := Records.ordered(plan.rooms.filter(func(r: SitePlan.Room) -> bool: return roles.has(r.id) or r.kind not in KEEP), func(r: SitePlan.Room) -> Array:
+		return [int(not roles.has(r.id)), r.id])
+	for r: SitePlan.Room in rooms.slice(0, free.size()):
+		var at: Vector2i = h.corner + free.pop_front()
+		_dress(_put(out, site, BUILDING, r.kind, at.x, at.y, 6, 5, -1), r, roles, apart)
+	_halls[site.id] = h
+	_boxes[site.id] = out.filter(func(st: Structure) -> bool: return st.level < 0 and st.kind != YARD).map(func(st: Structure) -> Rect2i: return st.box)
+	if site.kind == "farm" and site.extent >= 3:
+		_fields(out, site, plan.corner)
+		if site.subtype == "fungus caverns":                 # in the cave and not under the surface fields
+			out = out.filter(func(st: Structure) -> bool: return st.kind != FIELD)
+			var crops: Array = site.resources if site.resources else ["cave fungus"]
+			for p: Vector2i in free:
+				_put(out, site, FIELD, crops[(p.x / 8) % crops.size()], h.corner.x + p.x, h.corner.y + p.y, 6, 5, -1)
+				_boxes[site.id].append(out[-1].box)
 	return out
 
 
