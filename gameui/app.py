@@ -473,7 +473,7 @@ class App:
                 self.hits.append((area, lambda pos: g.delve_walk(*self.delveview.tile_at(pos))))
             clock_w = self.text(g.clock_label(), (rect.right - 10, rect.y + 6), "body", C.DIM, "right")
             used = self.text(v["dungeon"], (rect.x + 10, rect.y + 5), "bold", C.ACCENT, max_width=rect.w - clock_w - 200)
-            self.text(f"floor {v['depth']} of {v['floors']}, level {v['tier']}", (rect.x + 22 + used, rect.y + 6), "body", C.DIM,
+            self.text(f"floor {v['depth']} of {v['floors']}, level {v['tier']}{', magic light smothered' if v['smothered'] else ''}", (rect.x + 22 + used, rect.y + 6), "body", C.DIM,
                       max_width=max(0, rect.w - clock_w - used - 50))
             sign = v["stair_sign"]
             if sign is not None:
@@ -1322,7 +1322,7 @@ class App:
             self.text("Arrows/WASD move · Tab sheet · F6 look · F7 angle · F10 ink" + (" · PgUp/PgDn turn" if self.local is self.iso else " · F9 load"),
                       (x0, y), "small", C.DIM, max_width=inner.right - x0)
         if y + 34 <= inner.bottom:
-            self.text(f"Supplies for camping: {g.supplies_text()}", (x0, y + 18), "small", C.TEXT, max_width=inner.right - x0)
+            self.text(f"Camping: {g.supplies_text()}. Light: {g.light_text()}.", (x0, y + 18), "small", C.TEXT, max_width=inner.right - x0)
 
     def draw_delve_actions(self, inner: pygame.Rect, x0: int) -> None:
         """What can be done on this spot of the dungeon."""
@@ -1343,7 +1343,7 @@ class App:
                       f"Click a known tile to walk there.{' F8 first person.' if self.retro else ''}",
                       (x0, y), "small", C.DIM, max_width=inner.right - x0)
         if y + 34 <= inner.bottom:
-            self.text(f"Supplies for camping: {g.supplies_text()}", (x0, y + 18), "small", C.TEXT, max_width=inner.right - x0)
+            self.text(f"Camping: {g.supplies_text()}. Light: {g.light_text()}.", (x0, y + 18), "small", C.TEXT, max_width=inner.right - x0)
 
     def run_action(self, action: Action) -> None:
         self.log_scroll = 0

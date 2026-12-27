@@ -19,7 +19,8 @@ from ..core import py_rng
 from ..rpg import bags
 from ..rpg import items as catalogue
 from ..rpg.rules import clamp
-from . import supplies
+from ..words import count as counted
+from . import light, supplies
 
 _RANGED_SKILLS = ("bow", "sling", "throwing", "firearms")
 
@@ -51,6 +52,8 @@ def shop_kind_of(it) -> str:
     if it.kind in ("trophy", "material"):
         return it.trade or "general"
     if getattr(it, "magical", False) or it.kind in ("scroll", "wand", "accessory", "instrument"):
+        return "magic"
+    if it.key == light.LANTERN:
         return "magic"
     if it.kind == "ammo" or (it.kind == "weapon" and it.skill in _RANGED_SKILLS):
         return "fletcher"
@@ -99,7 +102,7 @@ def _sellable() -> list:
 
 def is_staple(it) -> bool:
     """Staples are always on the shelf and are refilled every day."""
-    return it.kind in ("potion", "ammo") or it.kind == "bag" or is_stackable(it) or item_level(it) <= BASICS_LEVEL
+    return it.kind in ("potion", "ammo") or it.kind in ("bag", "light") or is_stackable(it) or item_level(it) <= BASICS_LEVEL
 
 
 # --------------------------------------------------------------------- gold
@@ -345,7 +348,7 @@ class Shop:
                     "usable": bool(buyer.can_use(it)) if buyer is not None and hasattr(buyer, "can_use") else True,
                     "affordable": gold is None or gold >= price,
                     "needs_pool": own is not None and gold >= price > own})
-        return sorted(rows, key=lambda r: (r["kind"] != supplies.KIND, r["kind"] != "bag", r["kind"], r["price"], r["name"], r["second_hand"]))
+        return sorted(rows, key=lambda r: (r["kind"] not in (supplies.KIND, light.KIND), r["kind"] != "bag", r["kind"], r["price"], r["name"], r["second_hand"]))
 
     def buying(self, seller, party=None) -> list[dict]:
         """What the shop would pay for each thing the character carries (not what is worn).
@@ -385,7 +388,7 @@ class Shop:
         if cost > have:
             raise ShopError(f"{it.name} costs {cost} gold; {buyer.name if not pool else 'the party'} has {have}.")
         pieces = count * (1 if second_hand else bundle_of(it))
-        spread = it.kind == supplies.KIND and pool              # the whole party carries what it will eat
+        spread = (it.kind == supplies.KIND or it.key == light.TORCH) and pool      # the whole party carries what it will eat and burn
         if spread and supplies.room(party, it) < pieces:
             raise ShopError(f"The packs are full: no room for {_count_name(it, pieces)}.")
         if not spread and hasattr(buyer, "room_for") and buyer.room_for(it) < pieces:
@@ -404,7 +407,7 @@ class Shop:
         return Receipt("buy", key, it.name, pieces, cost, buyer.name,
                        f"{buyer.name} buys {_count_name(it, pieces)} for {cost} gold"
                        f"{shares_text(shares, buyer.name)}."
-                       + (f" The party has {supplies.text(party)}." if spread else ""), shares)
+                       + ("" if not spread else f" The party has {supplies.text(party) if it.kind == supplies.KIND else counted(light.have(party, it.key), 'torch')}."), shares)
 
     def sell(self, party, seller, key, count: int = 1) -> Receipt:
         """``seller`` sells ``count`` pieces of something carried (not worn) to the shop."""
