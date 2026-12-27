@@ -1,11 +1,15 @@
 extends Node
 ## A world is made, and the party walks it from town to town.
 ##
-## Keyboard: arrows, WASD or the number pad walk (two keys at once go diagonally), M the world map, + and - zoom,
-## L look around, N a new world. By touch: hold a finger where the party should go, and use the buttons.
+## Keyboard: arrows, WASD or the number pad walk (two keys at once go diagonally), M the world map, Z the danger zones on it,
+## + and - zoom, L look around, N a new world. By touch: hold a finger where the party should go, and use the buttons.
 
 const STEP_EVERY := 0.115            # seconds between steps while a key is held
 const FIRST_REPEAT := 0.17           # ... before the second one, so that a tap is one step
+const LIFE_BUDGET := 3500            # microseconds per frame for the creatures
+const WAKE_WITHIN := Vector2i(70, 46)      # columns: creatures this near to the party live ...
+const SLEEP_BEYOND := Vector2i(130, 110)   # ... and those farther away than this wait
+const LET_GO := 120.0                # minutes for which a pack leaves the party alone after it has met it
 const SAVE := "user://journey.json"
 const KEYS := {KEY_UP: Vector2i(0, -1), KEY_DOWN: Vector2i(0, 1), KEY_LEFT: Vector2i(-1, 0), KEY_RIGHT: Vector2i(1, 0),
 	KEY_W: Vector2i(0, -1), KEY_S: Vector2i(0, 1), KEY_A: Vector2i(-1, 0), KEY_D: Vector2i(1, 0),
@@ -27,6 +31,11 @@ var _region := ""                   # the name of where the party is
 var _house: Layout.Structure = null  # the one it stands in
 var _busy := true
 var _log: Array[String] = []
+var _start := Vector2i.ZERO          # the tile the journey began in
+var _fauna: Fauna
+var _life: Life
+var _lived := 0                      # minutes that passed without the creatures
+var _tier := 0                       # danger of the land the party is in
 
 var _place := Label.new()
 var _words := Label.new()
@@ -46,7 +55,7 @@ func _ready() -> void:
 	add_child(hud)
 	map.visible = false
 	map.theme = _theme()
-	map.picked.connect(func(t: Vector2i) -> void: _say(_describe_tile(t)))
+	map.picked.connect(_picked)
 	hud.add_child(map)
 	_build_hud(hud)
 	var top := CanvasLayer.new()
@@ -117,7 +126,7 @@ func _build_hud(hud: CanvasLayer) -> void:
 	_buttons.size_flags_vertical = Control.SIZE_SHRINK_END
 	_buttons.add_theme_constant_override("separation", 10)
 	frame.add_child(_buttons)
-	for b: Array in [["Look", _look], ["Map", _toggle_map], ["-", _zoom.bind(-1)], ["+", _zoom.bind(1)], ["New world", _ask]]:
+	for b: Array in [["Look", _look], ["Map", _toggle_map], ["Danger", _toggle_danger], ["-", _zoom.bind(-1)], ["+", _zoom.bind(1)], ["New world", _ask]]:
 		var button := Button.new()
 		button.text = b[0]
 		button.custom_minimum_size = Vector2(54, 50)
@@ -177,7 +186,7 @@ func _ask() -> void:
 func _begin(side: int) -> void:
 	_panel.visible = false
 	_side = side
-	_make(int(_seed.text) if _seed.text.is_valid_int() else randi_range(1, 99999), side, {})
+	_make(int(_seed.text) if _seed.text.is_valid_int() else randi_range(1, 99999), side, {"choose": true})
 
 
 func _make(seed_value: int, side: int, saved: Dictionary) -> void:
@@ -194,6 +203,12 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 		stage[1].call(made)
 	world = made
 	map.show_world(world)
+	_life = null
+	_start = Vector2i(int(saved.get("start_x", -1)), int(saved.get("start_y", -1)))
+	if saved.has("choose") and world.starts.size() > 1:
+		await _choose_start()
+	elif _start.x < 0 or _start.x >= world.w or _start.y < 0 or _start.y >= world.h:
+		_start = world.start_tile()
 	var at := Vector2i(int(saved.get("x", -1)), int(saved.get("y", -1)))
 	minutes = int(saved.get("minutes", 8 * 60))
 	_log.clear()
@@ -202,10 +217,11 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 	if at.x < 0:
 		at = Vector2i(-1, -1)
 		land.enter(world, Vector2i.ZERO)
-		at = _street(world.start_tile())
+		at = _street(_start)
 	land.enter(world, at)
 	if saved.has("zoom") and int(saved.zoom) in LandView.ZOOMS:
 		land.zoom = int(saved.zoom)
+	_bring_to_life()
 	_curtain_text.text = "The brush touches the paper ..."
 	land.hurry = true
 	while not land.ready_here():
@@ -218,6 +234,135 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 	var tween := create_tween()
 	tween.tween_property(_curtain, "modulate:a", 0.0, 0.8)
 	tween.tween_callback(func() -> void: _curtain.visible = _busy)
+
+
+## The map with a star on every place where a journey may begin, until one of them is chosen.
+func _choose_start() -> void:
+	map.choosing = true
+	map.visible = true
+	land.visible = false
+	_curtain.visible = false
+	_place.text = "World %d" % world.seed_value
+	_log.clear()
+	_say("Where does the story begin? Every starred town lies in a peaceful zone. Tap a star twice, or go from one to the next with the arrow keys and press Enter.")
+	_start = world.starts[0]
+	map.point_at(_start)
+	await _chosen
+	map.choosing = false
+	map.visible = false
+	land.visible = true
+	_curtain.visible = true
+
+
+signal _chosen
+
+
+func _picked(tile: Vector2i) -> void:
+	if not map.choosing:
+		_say(_describe_tile(tile))
+		return
+	var near: Array = world.starts.filter(func(s: Vector2i) -> bool: return maxi(absi(s.x - tile.x), absi(s.y - tile.y)) <= 1)
+	if near.is_empty():
+		_say(_describe_tile(tile))
+		return
+	var best: Vector2i = Records.smallest(near, func(s: Vector2i) -> float: return s.distance_squared_to(tile))
+	if best == _start:
+		_chosen.emit()
+	else:
+		_point_out(best)
+
+
+func _point_out(start: Vector2i) -> void:
+	_start = start
+	map.point_at(start)
+	_say(_describe_tile(start))
+
+
+## The creatures of this world, tamest around the place where the journey began.
+func _bring_to_life() -> void:
+	var from := _start * World.TILE + Vector2i.ONE * (World.TILE / 2)
+	var site := world.layout.site_in(_start.y * world.w + _start.x)
+	if site and site.stands():
+		for st: Layout.Structure in world.layout.of(site):
+			if st.role == "inn" and st.kind == Layout.BUILDING:
+				from = st.box.position + st.box.size / 2
+	_fauna = Fauna.new(world, from, land.ground_of)
+	_life = Life.new(world, _fauna, land.ground_of)
+	_life.time = minutes
+	_life.party_there = true
+	_lived = 0
+	_tier = 0
+	land.show_life(_life)
+
+
+## The cells around the party live, one more a frame; those far away wait.
+func _tend() -> void:
+	var here := land.party
+	var n := World.CELL / Ground.S
+	var needed: Array[Vector2i] = []
+	for y in range((here.y - WAKE_WITHIN.y) / World.CELL, (here.y + WAKE_WITHIN.y) / World.CELL + 1):
+		for x in range(floori(float(here.x - WAKE_WITHIN.x) / World.CELL), floori(float(here.x + WAKE_WITHIN.x) / World.CELL) + 1):
+			var cell := Vector2i(posmod(x, world.voxels() / World.CELL), y)
+			if y < 0 or y >= world.h * World.TILE / World.CELL or _life.is_awake(cell):
+				continue
+			var missing := false
+			for j in range(n):
+				for i in range(n):
+					var c := Vector2i(x, y) * n + Vector2i(i, j)
+					if not land.has_ground(c):
+						needed.append(c)
+						missing = true
+			if not missing and not _life.busy():
+				_life.wake(cell)
+				land.ahead = needed
+				return
+	land.ahead = needed
+	if _life.busy():
+		return
+	for cell: Vector2i in _life.awake():
+		var middle := cell * World.CELL + Vector2i.ONE * (World.CELL / 2)
+		var gap := Vector2i(absi(posmod(middle.x - here.x + world.voxels() / 2, world.voxels()) - world.voxels() / 2), absi(middle.y - here.y))
+		if gap.x > World.CELL / 2 + SLEEP_BEYOND.x or gap.y > World.CELL / 2 + SLEEP_BEYOND.y:
+			_life.sleep(cell)
+			return
+
+
+## A minute passes for the creatures, a little of it in every frame.
+func _live(budget: int = LIFE_BUDGET) -> void:
+	if not _life.busy():
+		_tend()
+		if _lived == 0:
+			return
+		_lived -= 1
+		_life.party = Vector2i(posmod(land.party.x, world.voxels()), land.party.y)
+		_life.night = minutes % 1440 < 5 * 60 or minutes % 1440 >= 21 * 60
+		_life.begin()
+	if _life.work(budget):
+		for dy in range(-1, 2):
+			for dx in range(-1, 2):
+				var b := _being_at(land.party + Vector2i(dx, dy))
+				if b and _life.attacks(b):
+					_meet(b)
+					return
+
+
+func _being_at(at: Vector2i) -> Life.Being:
+	return _life.spots.get(Vector2i(posmod(at.x, world.voxels()), at.y))
+
+
+func _called(b: Life.Being) -> String:
+	return b.species.name if b.aspect == "" else "%s %s" % [b.aspect, b.species.name]
+
+
+## Something comes at the party. Nobody can fight yet, so its pack lets the party go.
+func _meet(b: Life.Being) -> void:
+	var pack := _life.beings.filter(func(o: Life.Being) -> bool: return o.group == b.group)
+	for o: Life.Being in pack:
+		o.trail = 0.0
+		o.calm = _life.time + LET_GO
+	var name := _a(_called(b))
+	_say("%s (level %d)%s comes at the party and lets it go. Fights are not in this version yet." % [name.left(1).to_upper() + name.substr(1), b.level,
+		" with %d more" % (pack.size() - 1) if pack.size() > 1 else ""])
 
 
 ## Dry ground near the middle of a tile.
@@ -260,7 +405,7 @@ func _save() -> void:
 	var file := FileAccess.open(SAVE, FileAccess.WRITE)
 	if file:
 		file.store_string(JSON.stringify({"seed": world.seed_value, "side": world.w, "x": posmod(land.party.x, world.voxels()), "y": land.party.y,
-			"minutes": minutes, "zoom": land.zoom}))
+			"start_x": _start.x, "start_y": _start.y, "minutes": minutes, "zoom": land.zoom}))
 
 
 func _load() -> Dictionary:
@@ -288,6 +433,15 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if not event.pressed:
 		_held.erase(key)
 		return
+	if map.choosing:
+		var way: Vector2i = KEYS.get(key, Vector2i.ZERO)
+		if way != Vector2i.ZERO:
+			_point_out(world.starts[posmod(world.starts.find(_start) + (1 if way.x + way.y > 0 else -1), world.starts.size())])
+		elif event.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE] and not event.echo:
+			_chosen.emit()
+		elif char(event.unicode) in ["+", "=", "-"]:
+			_zoom(-1 if char(event.unicode) == "-" else 1)
+		return
 	if _busy or _panel.visible:
 		if event.keycode == KEY_ESCAPE:
 			_panel.visible = false
@@ -309,6 +463,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_zoom(-1)
 	elif event.keycode == KEY_L:
 		_look()
+	elif event.keycode == KEY_Z:
+		_toggle_danger()
 	elif event.keycode == KEY_N:
 		_ask()
 
@@ -345,6 +501,8 @@ func _way() -> Vector2i:
 func _process(delta: float) -> void:
 	if _busy or _panel.visible:
 		return
+	if not map.visible:
+		_live()
 	_wait -= delta
 	if _wait > 0:
 		return
@@ -379,10 +537,21 @@ func _step(d: Vector2i, quiet: bool = false) -> bool:
 			var gate: Variant = world.layout.gate_ahead(st.site, land.party)
 			_say("A wall blocks the way." + ("" if gate == null else " The nearest gate is %d steps %s." % [maxi(absi(gate.x), absi(gate.y)), _direction(gate)]))
 		return false
+	var other := _being_at(to)
+	if other:
+		if _life.attacks(other):
+			_meet(other)
+		elif not quiet:
+			var name := _a(_called(other))
+			_say("%s is in the way." % (name.left(1).to_upper() + name.substr(1)))
+		return false
+	while _life.busy():                                      # the last minute has to be over before the next one
+		_live(1 << 40)
 	land.party = to
 	if d.x:
 		land.facing = signi(d.x)
 	minutes += 1
+	_lived += 1
 	_arrive()
 	if minutes % 50 == 0:
 		_save()
@@ -413,7 +582,12 @@ func _arrive() -> void:
 	if st != _house and st:
 		_say(_about(st))
 	_house = st
-	_place.text = "%s\n%s, day %d, %02d:%02d" % [name, _biome(tile).capitalize(), minutes / 1440 + 1, minutes / 60 % 24, minutes % 60]
+	var tier: int = world.f.danger[tile]
+	if tier != _tier and not world.f.ocean[tile]:
+		if _tier:
+			_say("The land looks %s here: danger %d of %d, monsters around level %d." % [Danger.WORDS[tier - 1], tier, Danger.TIERS, roundi(world.f.wild_level[tile])])
+		_tier = tier
+	_place.text = "%s\n%s, %s (danger %d), day %d, %02d:%02d" % [name, _biome(tile).capitalize(), Danger.WORDS[tier - 1], tier, minutes / 1440 + 1, minutes / 60 % 24, minutes % 60]
 
 
 ## The name of the place in a tile and of the region around it.
@@ -453,7 +627,9 @@ static func _a(word: String) -> String:
 ## Who lives in a place, or how it fell, and the last thing the chronicle tells of it.
 func _story(site: Records.Site) -> String:
 	var text := ""
-	if site.kind == "precursor_vault":
+	if site.kind == "lair":
+		text = "%s is a lair, the %s." % [site.name, site.notes]
+	elif site.kind == "precursor_vault":
 		text = "%s is a vault of the Ancients, silent for %d years." % [site.name, History.YEARS - site.ruined]
 	elif not site.stands():
 		text = "%s was %s, founded in the year %d and %s in the year %d." % [site.name, _a(site.original_kind), site.founded,
@@ -509,6 +685,19 @@ func _toggle_map() -> void:
 		_say("World %d. Drag to move, + and - to zoom, tap a place to read its name." % world.seed_value)
 
 
+## The world map in the colours of danger, or as it was.
+func _toggle_danger() -> void:
+	if _busy:
+		return
+	if not map.visible:
+		_toggle_map()
+		map.show_danger(true)
+	else:
+		map.show_danger(not map.danger)
+	if map.danger:
+		_say("The paler and greener, the safer; the darkest land is apocalyptic. Each diamond is the heart of a zone with its danger from 1 to 9.")
+
+
 func _zoom(step: int) -> void:
 	if map.visible:
 		map.change_zoom(step)
@@ -534,13 +723,37 @@ func _look() -> void:
 					seen[p.key.replace("_", " ")] = seen.get(p.key.replace("_", " "), 0) + 1
 	var names := seen.keys()
 	names.sort_custom(func(a: String, b: String) -> bool: return seen[a] > seen[b])
+	var tracks := _tracks()
 	var here := world.layout.at(land.party.x, land.party.y)
 	if here:
 		_say(_about(here) + " " + _story(here.site))
+		if tracks:
+			_say(tracks)
 		return
 	var height := (g.surface[col[1]] - World.Z_SEA) * int(World.METERS_PER_Z)
 	_say("The ground is %s, about %d m above the sea. %s" % [g.top[col[1]].replace("_", " "), maxi(height, 0),
 		"Around here grow " + ", ".join(names.slice(0, 4)) + "." if names else "Nothing grows here."])
+	if tracks:
+		_say(tracks)
+
+
+## Who is near: the nearest of each kind, and what a creature of legend is.
+func _tracks() -> String:
+	var found := {}
+	for b in _life.beings:
+		var gap := Vector2i(posmod(b.x - land.party.x + world.voxels() / 2, world.voxels()) - world.voxels() / 2, b.y - land.party.y)
+		if gap.length() <= 30 and (not found.has(_called(b)) or gap.length() < found[_called(b)][0].length()):
+			found[_called(b)] = [gap, b]
+	var near := Records.ordered(found.values(), func(f: Array) -> float: return f[0].length()).slice(0, 4)
+	if near.is_empty():
+		return ""
+	var told: Array = near.map(func(f: Array) -> String:
+		return "%s (level %d), %d steps %s" % [_a(_called(f[1])), f[1].level, maxi(absi(f[0].x), absi(f[0].y)), _direction(f[0])])
+	var text := "Nearby: %s." % "; ".join(told)
+	for f: Array in near:
+		if f[1].species.about:
+			return text + " %s: %s." % [f[1].species.name.capitalize(), f[1].species.about]
+	return text
 
 
 func _describe_tile(t: Vector2i) -> String:
@@ -556,9 +769,13 @@ func _describe_tile(t: Vector2i) -> String:
 	for v in world.volcanoes:
 		if v.x == t.x and v.y == t.y:
 			text += ", at the foot of " + v.name
+	text += ". Danger %d of %d, %s: monsters around level %d" % [world.f.danger[i], Danger.TIERS, Danger.WORDS[world.f.danger[i] - 1], roundi(world.f.wild_level[i])]
 	var site := world.layout.site_in(i)
 	if site:
 		return text + ". " + _story(site)
+	for s in world.sites:
+		if s.kind == "lair" and s.x == t.x and s.y == t.y:
+			return text + ". " + _story(s)
 	if world.f.territory[i] >= 0:
 		text += ", land of " + _in_words(world.civilizations[world.f.territory[i]].name)
 	return text + "."

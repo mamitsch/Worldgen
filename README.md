@@ -1228,6 +1228,6 @@ Ebene und den vier Ebenen tiefer: mit der Ausrüstung von früher 45 bis 50 % un
 
 ## Godot-Version
 
-Unter `godot/` entsteht das Spiel neu in Godot, für iPad, Web und Desktop. Zwei Schritte sind spielbar: dieselben Welten mit
-ihrer Geschichte, ihren Städten und Ruinen, in Tusche gezeichnet und mit Tastatur oder Finger zu begehen, im Browser unter https://mamitsch.github.io/Worldgen/. Was schon übertragen ist
+Unter `godot/` entsteht das Spiel neu in Godot, für iPad, Web und Desktop. Drei Schritte sind spielbar: dieselben Welten mit
+ihrer Geschichte, ihren Städten und Ruinen, ihren Gefahrenzonen und lebenden Kreaturen, in Tusche gezeichnet und mit Tastatur oder Finger zu begehen, im Browser unter https://mamitsch.github.io/Worldgen/. Was schon übertragen ist
 und wie man es baut, steht in [godot/README.md](godot/README.md).

@@ -73,10 +73,15 @@ func _play() -> void:
 	await press(KEY_M)
 	check("M opens the map", game.map.visible)
 	await picture("map")
+	await press(KEY_Z)
+	check("Z shows the danger zones", game.map.danger)
+	await picture("danger")
+	await press(KEY_Z)
 	await press(KEY_M)
 	check("M closes it", not game.map.visible)
 	await press(KEY_L)
-	check("L looks around", "The ground is" in game._log[-1] or "people live here" in game._log[-1])
+	check("L looks around", "The ground is" in game._log[-1] or "people live here" in game._log[-1] or "Nearby" in game._log[-1])
+	await _creatures()
 	await press(KEY_PLUS)
 	await picture("close")
 	for k in range(3):
@@ -109,8 +114,15 @@ func _play() -> void:
 	check("the map tells about a town", "people live here" in game._log[-1])
 	await picture("map_story")
 	game._toggle_map()
-	game._make(3, 65, {})
+	game._make(3, 65, {"choose": true})
+	while not game.map.choosing:
+		await process_frame
+	await picture("choose")
+	await press(KEY_RIGHT)
+	await press(KEY_RIGHT)
+	await press(KEY_ENTER)
 	await calm()
+	check("the journey begins at the chosen star", game._tile() == game.world.starts[2].y * 65 + game.world.starts[2].x)
 	await _walls()
 	print("frames per second: ", Engine.get_frames_per_second())
 	print("all well" if bad == 0 else "%d WRONG" % bad)
@@ -159,3 +171,37 @@ func _walls() -> void:
 				await picture("walled")
 				return
 	print("      no walled town in this world")
+
+
+## Creatures live around the party, move with the minutes, come for it and flee from it.
+func _creatures() -> void:
+	while game._life.awake().is_empty() or not game.land.ahead.is_empty():
+		await process_frame
+	print("      ", game._life.beings.size(), " creatures in ", game._life.awake().size(), " cells")
+	var before := {}
+	for b: Life.Being in game._life.beings:
+		before[b.uid] = Vector2i(b.x, b.y)
+	await press(KEY_D, 3.0)
+	await create_timer(1.0).timeout
+	check("they move", game._life.beings.any(func(b: Life.Being) -> bool: return before.has(b.uid) and before[b.uid] != Vector2i(b.x, b.y)))
+	check("every step was a minute for them", game._life.time == game.minutes and game._lived == 0)
+	for kind: String in ["hostile", "shy"]:
+		for b: Life.Being in game._life.beings:
+			if b.domain == Life.LAND and b.species.temper == kind and game._life.attacks(b) == (kind == "hostile"):
+				game.land.enter(game.world, Vector2i(b.x + 5, b.y))
+				game._bring_to_life()
+				var start: float = game._life.time
+				game.land.zoom = 28
+				await create_timer(2.5).timeout
+				await picture(kind)
+				var log_: Array = game._log
+				for k in range(16):
+					game._lived += 1
+					game._life.time = maxf(game._life.time, start)
+					await create_timer(0.15).timeout
+					if game._log != log_:
+						break
+				print("      ", kind, " ", b.species.key, ": ", game._log[-1])
+				if kind == "hostile":
+					check("a hostile one comes", "comes at the party" in game._log[-1])
+				break

@@ -9,12 +9,15 @@ const WASH := {Biomes.GLACIER: [206, 220, 236, 0.55], Biomes.TUNDRA: [206, 212, 
 	Biomes.SHRUBLAND: [208, 212, 168, 0.8], Biomes.HILLS: [198, 212, 176, 0.8], Biomes.MARSH: [182, 208, 200, 0.85], Biomes.SWAMP: [166, 190, 178, 0.9],
 	Biomes.MANGROVE: [168, 200, 184, 0.9], Biomes.FOREST_CONIFER: [160, 188, 172, 0.9], Biomes.FOREST_BROADLEAF: [174, 204, 160, 0.9], Biomes.TAIGA: [180, 200, 194, 0.85],
 	Biomes.JUNGLE: [154, 196, 158, 0.95]}
+const TIERS := [[190, 212, 176], [216, 222, 170], [240, 224, 162], [242, 202, 148], [230, 176, 144], [216, 158, 168], [184, 138, 174], [142, 118, 164], [92, 86, 118]]
 const ROAD := Color8(150, 112, 84)
 const SEA := Color8(96, 128, 168)
 
 var world: World
 var party := Vector2.ZERO            # in tiles
 var cursor := Vector2i(-1, -1)
+var danger := false                  # the land in the colours of its danger, and the hearts of its zones
+var choosing := false                # stars mark the places where a journey may begin
 var _centre := Vector2.ZERO
 var _closer := 1.0
 var _wash := ShaderMaterial.new()
@@ -45,17 +48,39 @@ func show_world(new_world: World) -> void:
 	world = new_world
 	cursor = Vector2i(-1, -1)
 	_closer = 1.0
-	var washes := Image.create(world.w, world.h, false, Image.FORMAT_RGBA8)
+	danger = false
 	var lands := Image.create(world.w, world.h, false, Image.FORMAT_R8)
 	for i in range(world.w * world.h):
-		var c: Array = WASH.get(world.f.biome[i], [240, 240, 240, 0.0])
-		washes.set_pixel(i % world.w, i / world.w, Color(c[0] / 255.0, c[1] / 255.0, c[2] / 255.0, c[3]))
 		lands.set_pixel(i % world.w, i / world.w, Color(float(_dry(i)), 0, 0))
-	_wash.set_shader_parameter("washes", ImageTexture.create_from_image(washes))
+	_colour()
 	_wash.set_shader_parameter("lands", ImageTexture.create_from_image(lands))
 	_wash.set_shader_parameter("tiles", Vector2(world.w, world.h))
 	_strokes = _paint()
 	_sites = Records.ordered(world.sites, func(s: Records.Site) -> float: return {"city": 1.0, "town": 0.8, "village": 0.6, "hamlet": 0.4}.get(s.rank, 0.7))
+	refresh()
+
+
+## The washes of the land: its growth, or how dangerous it is.
+func _colour() -> void:
+	var washes := Image.create(world.w, world.h, false, Image.FORMAT_RGBA8)
+	for i in range(world.w * world.h):
+		var c: Array = WASH.get(world.f.biome[i], [240, 240, 240, 0.0])
+		if danger and _dry(i):
+			c = TIERS[world.f.danger[i] - 1] + [0.95]
+		washes.set_pixel(i % world.w, i / world.w, Color(c[0] / 255.0, c[1] / 255.0, c[2] / 255.0, c[3]))
+	_wash.set_shader_parameter("washes", ImageTexture.create_from_image(washes))
+
+
+func show_danger(on: bool) -> void:
+	danger = on
+	_colour()
+	refresh()
+
+
+## Moves the view and the cursor to a tile.
+func point_at(tile: Vector2i) -> void:
+	cursor = tile
+	_centre = Vector2(tile) + Vector2(0.5, 0.5)
 	refresh()
 
 
@@ -122,8 +147,8 @@ func _draw_signs() -> void:
 	var font := get_theme_default_font()
 	var names := []
 	for site: Records.Site in _sites:
-		var small := site.kind in ["farm", "mine"]
-		if (small and s < 12) or (s < 8 and (site.rank != "city" or not site.stands())):
+		var small := site.kind in ["farm", "mine", "lair"]
+		if (small and danger and site.stands()) or (small and s < 12) or (s < 8 and (site.rank != "city" or not site.stands())):
 			continue                                            # on a small planet the cities are enough
 		var at := Vector2(site.x + 0.5, site.y + 0.5) * s
 		var r := maxf(5, minf(s * (0.38 if small else 0.48), 30))
@@ -141,17 +166,46 @@ func _draw_signs() -> void:
 			_signs.draw_colored_polygon([at + Vector2(-6, 5), at + Vector2(0, -6), at + Vector2(6, 5)], Color8(150, 88, 40))
 			if _closer > 1.4:
 				_signs.draw_string(font, at + Vector2(9, 5), v.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color8(98, 95, 102))
-	var here := party * s
-	_signs.draw_circle(here, 9, InkMesh.SUMI)
-	_signs.draw_circle(here, 7, Color8(228, 184, 96))
-	_signs.draw_circle(here, 2.5, InkMesh.SUMI)
-	if cursor.x >= 0:
+	if danger:
+		_draw_hearts(s, font)
+	if choosing:
+		for i in range(world.starts.size() - 1, -1, -1):
+			_star(Vector2(world.starts[i]) * s + Vector2(s, s) / 2, clampf(s * 0.62, 8, 22))
+		if cursor.x >= 0:
+			_star(Vector2(cursor) * s + Vector2(s, s) / 2, clampf(s * 1.1, 15, 32))
+			_signs.draw_arc(Vector2(cursor) * s + Vector2(s, s) / 2, clampf(s * 1.3, 19, 40), 0, TAU, 32, InkMesh.SUMI, 3, true)
+	else:
+		var here := party * s
+		_signs.draw_circle(here, 9, InkMesh.SUMI)
+		_signs.draw_circle(here, 7, Color8(228, 184, 96))
+		_signs.draw_circle(here, 2.5, InkMesh.SUMI)
+	if cursor.x >= 0 and not choosing:
 		_signs.draw_rect(Rect2(Vector2(cursor) * s, Vector2(s, s)), InkMesh.SUMI, false, 2)
+
+
+## The peaks of danger with their tier. On a large planet only the great ones have room.
+func _draw_hearts(s: float, font: Font) -> void:
+	var r := clampf(s * 0.61, 8, 16)
+	for h in world.hearts:
+		if s < 9 and h.z < 7:
+			continue
+		var at := Vector2(h.x + 0.5, h.y + 0.5) * s
+		for part: Array in [[r + 2, Color8(250, 240, 214)], [r, Color8(24, 14, 20)]]:
+			_signs.draw_colored_polygon([at + Vector2(0, -part[0]), at + Vector2(part[0], 0), at + Vector2(0, part[0]), at + Vector2(-part[0], 0)], part[1])
+		_signs.draw_string(font, at + Vector2(-r, r * 0.42), str(h.z), HORIZONTAL_ALIGNMENT_CENTER, r * 2, int(r * 1.25), Color8(250, 240, 214))
+
+
+func _star(at: Vector2, r: float) -> void:
+	var points := PackedVector2Array()
+	for k in range(11):
+		points.append(at + Vector2.from_angle(-PI / 2 + k * PI / 5) * (r if k % 2 == 0 else r * 0.45))
+	_signs.draw_colored_polygon(points.slice(0, 10), Color8(228, 184, 96))
+	_signs.draw_polyline(points, InkMesh.SUMI, 2, true)
 
 
 ## The picture of a place on the map.
 static func _mark(site: Records.Site) -> String:
-	if site.kind in ["farm", "mine"]:
+	if site.kind in ["farm", "mine", "lair", "stronghold"] and site.stands():
 		return site.kind
 	if site.kind == "precursor_vault":
 		return "vault"
