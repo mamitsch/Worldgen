@@ -44,6 +44,7 @@ class Clash:
 
 var w: World
 var now := func() -> int: return 0          # the minute it is
+var keeps: Keeps = null                     # strongholds keep their own standing
 var watches := {}                           # site -> Watch, only where something has happened
 var regard := func(_site: Records.Site) -> float: return 0.0      # what its people adds to the standing of a place
 var heard := func(_site: Records.Site, _by: float) -> void: pass    # called with every change
@@ -65,22 +66,30 @@ func level(site: Records.Site) -> int:
 
 
 func ready(site: Records.Site) -> int:
+	if keeps and keeps.has(site) and keeps.can_fight(site):
+		return 0                                            # under attack or fallen: nobody is free for this
 	var r := _now(site)
 	return maxi(0, full(site) - (Rules.rounded(r.missing) if r else 0))
 
 
 func standing(site: Records.Site) -> int:
+	if keeps and keeps.has(site):
+		return keeps.standing(site)
 	return Rules.rounded(clampf(deeds(site) + regard.call(site), -100, 100))
 
 
 ## The part of the standing that the party has earned in this very place.
 func deeds(site: Records.Site) -> float:
+	if keeps and keeps.has(site):
+		return keeps.deeds(site)
 	var r := _now(site)
 	return r.standing if r else 0.0
 
 
 ## Why nobody serves the party here, or "".
 func refusal(site: Records.Site) -> String:
+	if keeps and keeps.has(site):
+		return keeps.refusal(site)
 	if standing(site) > Towns.CLOSED:
 		return ""
 	return ("%s does not serve those who led monsters to it." if deeds(site) < 0 else "%s does not serve the party: its people think too badly of it.") % site.name \
@@ -127,6 +136,8 @@ func _record(site: Records.Site) -> Watch:
 
 
 func change(site: Records.Site, by: float) -> void:
+	if keeps and keeps.has(site):
+		return keeps.change(site, int(by))
 	var r := _record(site)
 	var before := r.standing
 	r.standing = clampf(before + by, -100, 100)

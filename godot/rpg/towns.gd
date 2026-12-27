@@ -221,6 +221,8 @@ func rooms(t: Town) -> Array:
 
 ## Gold for the whole party for one night.
 func room_price(t: Town, room: Dictionary, party: Party) -> int:
+	if reputation and reputation.guards.keeps and reputation.guards.keeps.has(t.site) and reputation.guards.keeps.honoured(t.site):
+		return 0                                            # those who have held its walls sleep for nothing
 	return ceili(room.price * INN_MARKUP[t.tier] * t.terms.inn[0] - 1e-9) * party.members.size()
 
 

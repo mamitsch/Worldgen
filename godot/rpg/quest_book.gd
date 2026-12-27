@@ -78,6 +78,7 @@ class Quest:
 	var days := 0                        # urgent: days the party has once it takes the quest
 	var deadline := -1
 	var people := ""                     # the half people of who asks, where it is one
+	var assault := 0                     # defend: number of the host, see ``Keeps``
 	var faction := ""                    # the sect or organization whose hall gave it out
 
 	## The page of the town where it is paid.
@@ -110,6 +111,7 @@ var w: World
 var fauna: Fauna
 var dungeons: DungeonBook
 var reputation: Reputation = null        # who keeps halls where; may be missing
+var keeps: Keeps = null                  # what strongholds say of their sieges
 var minutes := 0                         # the clock; whoever owns it sets it before a call
 var news: Array = []                     # [quest, "taken", "found", "done", "paid", "failed" or "dropped"] nobody has read yet
 var open: Array[Quest] = []              # taken and not paid yet, oldest first
@@ -637,6 +639,26 @@ func take(id: int, party: Party) -> Dictionary:
 	return {"ok": false, "text": "That notice is gone."}
 
 
+## Hands the party a quest that hangs on no board. It is taken however many the party has.
+func give(q: Quest) -> void:
+	q.id = _next
+	_next += 1
+	open.append(q)
+	news.append([q, "taken"])
+
+
+## A quest is lost. What it costs is for the giver to say.
+func fail(q: Quest) -> void:
+	open.erase(q)
+	news.append([q, "failed"])
+
+
+## The deed is done and the reward is paid on the spot. Returns what to tell.
+func finish(q: Quest, party: Party) -> String:
+	advance(q, q.count)
+	return claim(q, w.sites[q.payer], party).text
+
+
 ## Gives a quest up. It does not go back on the board.
 func drop(q: Quest) -> void:
 	open.erase(q)
@@ -788,6 +810,8 @@ func beaten(q: Quest) -> void:
 # --------------------------------------------------------------- telling ----
 func payer_name(q: Quest) -> String:
 	var where: String = w.sites[q.payer].name
+	if q.kind == "defend":
+		return "the garrison of " + where
 	return "%s in %s" % [q.person.get_slice(",", 0), where] if q.person else "the hall of the %s in %s" % [Reputation.about(q.faction).name, where] if q.desk().begins_with("hall") else "the mission hall of " + where
 
 
@@ -795,6 +819,9 @@ func payer_name(q: Quest) -> String:
 func state(q: Quest, party: Party, at: Vector2i, below: bool) -> String:
 	var tile := Vector2i(posmod(at.x, w.voxels()), at.y) / World.TILE
 	var payer := w.sites[q.payer]
+	if q.kind == "defend":
+		var there := way(tile, q.tile)
+		return "%s%s" % [keeps.text(payer) if keeps else "", " Go %s." % there if there else " The party is there."]
 	if q.kind != "letter" and ready(q, party):
 		var home := way(tile, Vector2i(payer.x, payer.y))
 		return "%sCollect the reward %s %s, %s." % ["Done. " if q.done() else "The party has all %d. " % q.count,

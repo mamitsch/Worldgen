@@ -361,7 +361,7 @@ func _share_out() -> void:
 	xp_each = Rules.rounded(total / float(maxi(1, up.size())))
 	var alike := shares.values().all(func(n: int) -> bool: return n == shares.values()[0])
 	_say("victory", null, null, "The party is victorious and gains %s%d experience each." % ["" if alike else "about ", xp_each] if fallen else "The foes are gone.", xp_each)
-	var drop := Loot.of_fallen(fallen.filter(func(m: Monster) -> bool: return not was_tamed(m)), rng)
+	var drop := Loot.of_fallen(fallen.filter(func(m: Monster) -> bool: return not was_tamed(m)), rng, up)
 	gold = drop.gold
 	if gold and up:
 		var purses := Party.handy(up)
@@ -713,6 +713,10 @@ func _swing(a: Actor, t: Actor, prof: Dictionary, mode: String, how: Dictionary)
 	if prof.reach >= Rules.THROWN and a.legend("eagle_eye") > 1 and rng.random() < 0.25:
 		dmg *= 2
 	dmg = maxi(1, _blow(a, t, dmg))
+	var weak := Knowing.to_crit(a, t)
+	if weak and rng.randint(1, 100) <= weak:
+		dmg *= 2
+		_say("weak_spot", a, t, "A critical hit: %s knows where %s is weak." % [a.name, t.name])
 	_say("hit", a, t, "%s %s %s for %d." % [a.name, _verb(mode), t.name, dmg], dmg, mode)
 	if prof.skill and is_worthy(a, t) and a.use_skill(prof.skill, rng):
 		_say("skill", a, null, "%s improves in %s." % [a.name, prof.skill.replace("_", " ")], 1, prof.skill)

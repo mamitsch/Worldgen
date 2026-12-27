@@ -10,10 +10,12 @@ signal opened
 signal changed                       # gold, gear or life of the party
 signal told(line: String)
 signal night(room: Dictionary, until_morning: bool)      # a room is paid for
+signal served                         # the party has used an inn, a shop, a temple or a master
+signal defend                         # it climbs the walls of a stronghold
 signal left_over(items: Array)         # a reward nobody had room for
 signal sheet(hero: int)              # the party wants to look at its gear
 
-const COMMON := ["inn", "temple", "board", "people", "guards"]      # no single hero deals here, nor in the halls of factions
+const COMMON := ["inn", "temple", "board", "people", "guards", "keep"]      # no single hero deals here, nor in the halls of factions
 const GROUPS := [["Supplies and light", ["supply", "light"]], ["Pouches", ["bag"]], ["Weapons", ["weapon"]], ["Ammunition", ["ammo"]], ["Armour", ["armor", "shield"]], ["Jewellery", ["accessory"]],
 	["Pills, talismans and tools", ["potion", "bomb", "scroll", "wand", "instrument", "treasure"]], ["Trophies and materials", ["trophy", "material"]]]
 
@@ -143,8 +145,12 @@ func _say(text: String, bought: Dictionary = {}) -> void:
 ## What there is in this place: its services, and where work is to be had. Who is not served any more still finds work.
 func doors() -> Array:
 	var all := town.services().filter(func(s: String) -> bool: return refusal(s) == "")
+	if keeps() and keeps().has(town.site):
+		if keeps().refusal(town.site):
+			return ["keep", "guards"]                          # it gives no work either
+		all.push_front("keep")
 	if quests and QuestBook.has_board(town.site):
-		all.insert(mini(1, all.size()), "board")
+		all.insert(mini(all.find("inn") + 1, all.size()), "board")
 		if quests.people(town.site, party) or quests.due(town.site, party).any(func(q: QuestBook.Quest) -> bool: return q.person != ""):
 			all.insert(all.find("board") + 1, "people")
 	if reputation:
@@ -152,6 +158,10 @@ func doors() -> Array:
 		if Guards.full(town.site):
 			all.append("guards")
 	return all
+
+
+func keeps() -> Keeps:
+	return reputation.guards.keeps if reputation else null
 
 
 ## Why a house is closed to the party, or "".
@@ -221,6 +231,11 @@ func _gear() -> void:
 
 
 # -------------------------------------------------------------- page ----
+func _focus_first() -> void:
+	if _choices and _choices[0].is_inside_tree() and not _choices[0].is_queued_for_deletion():      # the page may have been drawn anew by now
+		_choices[0].grab_focus()
+
+
 func show_page() -> void:
 	town = towns.at(town.site, party, now.call())              # its prices follow what the party has done
 	InkTheme.clear(_tabs)
@@ -258,10 +273,11 @@ func show_page() -> void:
 		"school": _show_masters()
 		"board", "people": _show_work()
 		"guards": _show_guards()
+		"keep": _show_keep()
 		var hall when hall.begins_with("hall:"): _show_hall(hall.trim_prefix("hall:"))
 		_: _show_shop(town.shop(service))
 	if _choices:
-		_choices[0].grab_focus.call_deferred()
+		_focus_first.call_deferred()
 	Pages.to_top(_roll)
 
 
@@ -270,7 +286,7 @@ func _door(s: String) -> String:
 	if s.begins_with("hall:"):
 		return Reputation.about(s.trim_prefix("hall:")).name
 	var shop := town.shop(s)
-	return {"guards": "Town guard", "inn": "Inn", "temple": "Temple", "school": "Masters", "board": "Mission hall", "people": "People"}.get(s, "") if shop == null else "Corner market" if shop.quarter else shop.about().name
+	return {"guards": "Garrison" if keeps() and keeps().has(town.site) else "Town guard", "keep": "The walls", "inn": "Inn", "temple": "Temple", "school": "Masters", "board": "Mission hall", "people": "People"}.get(s, "") if shop == null else "Corner market" if shop.quarter else shop.about().name
 
 
 ## The page once more after a deed, with the keys where they were.
@@ -367,6 +383,8 @@ func _done(r: Dictionary, bought: Dictionary = {}) -> void:
 	_say(r.text, bought)
 	if r.ok:
 		told.emit(r.text)
+		if not _is_common() or service == "temple":
+			served.emit()
 		changed.emit()
 	_again()
 
@@ -384,6 +402,7 @@ func _show_inn() -> void:
 			if not r.ok:
 				return _done(r)
 			told.emit(r.text)
+			served.emit()                                   # before the night, in which a rider may come
 			night.emit(room, until_morning)
 			for line: String in r.cured:
 				told.emit(line), cost <= Purse.total(party))
@@ -470,6 +489,26 @@ func _show_hall(key: String) -> void:
 func _faction(ok: bool) -> void:
 	if ok:
 		_done({"ok": true, "text": " ".join(reputation.read_news())})
+
+
+## The yard of a stronghold: how things stand, what the party owes, and the way onto the walls.
+func _show_keep() -> void:
+	var site := town.site
+	var k := keeps()
+	var fight := k.can_fight(site)
+	_head("Danger zone %d" % k.danger(site))
+	_rows.add_child(InkTheme.label(k.text(site), 17, InkTheme.TEXT if k.state(site) == Keeps.CALM else InkTheme.RED, true))
+	if k.duty(site):
+		_rows.add_child(InkTheme.label(k.duty(site), 17, InkTheme.RED if k.bound(site) else InkTheme.TEXT, true))
+	if k.refusal(site) and not fight:
+		_rows.add_child(InkTheme.label(k.refusal(site), 17, InkTheme.RED, true))
+	if fight:
+		_choice("Storm the gate" if k.state(site) == Keeps.FALLEN else "Meet the wave",
+			"Between two waves the healers patch the party up, and it can leave this page to cast and to use pills. The next wave does not wait for a night's sleep.",
+			"wave %d of %d" % [k.waves_beaten(site) + 1, k.waves(site)], func() -> void: defend.emit())
+	_tell("A host comes in %d waves with monsters up to level %d and a warlord at the end. Recommended from level %d." % [k.waves(site), k.top_level(site), k.top_level(site) + 2])
+	_tell("A defence pays %d gold and raises the reputation of the party here. A broken promise lowers it, and at %d the gates stay closed. From %d on the beds are free. Every pack beaten nearby delays the next host." % [
+		k.reward(site), Keeps.CLOSED, Keeps.HONOURED])
 
 
 ## Who keeps watch over the place, and what it thinks of the party.

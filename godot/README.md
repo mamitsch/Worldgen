@@ -14,7 +14,7 @@ The party fights in three ranks of two (`rpg/ranks.gd`, unlike the Python game w
 and spells of medium range, the back with bows, slings and spells of long range. Bows and bursting spells are bad at arm's length. `tests/ranks.gd` tries it out.
 
 Villages, towns and cities have a mission hall with quests, and now and then somebody there needs help (`rpg/quest_book.gd`, the rules of `worldgen/quests.py`; `gen/roads.gd` finds the
-way of letters). Q shows what the party has taken; red flags mark the places on the map and in the land, golden ones where a reward waits. Strongholds, workshops and the paths of
+way of letters). Q shows what the party has taken; red flags mark the places on the map and in the land, golden ones where a reward waits. Workshops and the paths of
 level 50 are still missing. `tests/quest_walk.gd` does one quest of each kind, `tests/quest_reference.py` and `tests/quest_compare.gd` compare the boards with the Python game.
 
 Wild wolves, big cats, foxes, snakes, birds, apes, tortoises and dragons can be tamed in a fight once they are worn down to half their life (`Beast.chance`), dire ones with more trouble.
@@ -31,17 +31,25 @@ serves it. Sects and organizations keep halls in towns, with work, ranks, a bene
 that follow the party into a place; the fight is played out at once (`rpg/skirmish.gd`), and every guard who falls costs the party its good name there.
 `tests/repute_walk.gd` does all of it, `tests/reputation_reference.py` and `tests/reputation_compare.gd` compare it with the Python game.
 
+Strongholds (`rpg/keeps.gd`) stand near the hearts of danger. Whoever sleeps, trades or heals there owes them a defence for a week. Monsters gather
+around them until a host marches; it comes in waves with a warlord at the end, and healers patch the party up in between. A garrison left alone falls
+the second time and can be retaken. `tests/keep_walk.gd` does all of it, `tests/keeps_reference.py` and `tests/keeps_compare.gd` compare it with the
+Python game.
+
+What a hero knows of a creature (`rpg/knowing.gd`) makes it easier to tame, brings more hides, trophies and essence, and makes critical hits
+(double damage) more likely, never the hit itself. The Python game does not have this.
+
 Fights in rounds with everything the Python game knows: rows and ranges, spells, breath, hiding, leaders and their commands, running
 away and being followed; experience, loot with made and enchanted pieces, choosing what a new level brings, spells and potions outside
 of a fight, nights in the open with supplies and ambushes. Inns, shops, temples and masters (`rpg/towns.gd`, `rpg/shop.gd`, `view/service_view.gd`):
-walk into the house, tap it or press T; prices follow how the peoples of the place and of the party like each other. A beaten party goes on from where it was last saved.
+walk into the house, tap it or press T; prices follow how the peoples of the place and of the party like each other. A journey is saved at array stones only (F5 or the page of the stone), and a beaten party goes back to that save. Beside it the game always keeps the present place (`user://pause.json`), to go on from after it was left or ended by the system; it is gone when the party falls.
 
 Ore, gems, clay and river gold lie in the ground as in the Python game (`gen/veins.gd`): a search shows where, a tap or B digs. What no pack has room
 for stays on the ground for a day (`rpg/piles.gd`), a tap or P takes it.
 
 Dungeons lie under towns, ruins and lairs (`gen/dungeons.gd`, `rpg/delve.gd`, `rpg/dungeon_book.gd`): a stair on the land leads down, Enter or a tap on it
 shows how deep and how dangerous it is. Below, the party sees through its own eyes (`view/crawl_view.gd`): the arrows walk and turn, or a tap ahead, left or
-right; M or a tap on the small plan opens the whole one, where a tap walks to a place. Torches burn down (`rpg/light.gd`). A journey can be saved anywhere below.
+right; M or a tap on the small plan opens the whole one, where a tap walks to a place. Torches burn down (`rpg/light.gd`).
 
 Knowledge of creatures is earned (`rpg/knowing.gd`, `rpg/lore.gd`, only in the Godot game): each hero gets to know families (`data/families.json`) and kinds
 by inspecting and defeating them, up to the tier of the skill Inspect. In a fight the hero whose turn it is inspects, elsewhere the one who knows the creature best, and only that one
@@ -56,7 +64,7 @@ Natural caves open to the surface, mostly in mountains and hills, and one near e
 What lives there (`gen/cave_life.gd`) comes for the party along the tunnels, and what sees in the dark notices it from far away; its eyes glow. Twelve dire animals (`data/dire.json`) are
 larger, darker and much stronger than their kin, and each has an attack of its own: a party of the same level loses about one fight in three (`tests/dire_fights.gd -- 60 tune` sets their numbers). `tests/caves.gd`, `tests/dire_fights.gd` and `tests/cave_walk.gd` try all this out.
 
-**Not carried over yet:** strongholds and their sieges, workshops, and the paths of level 50. Ruined halls stay shut. Wounds and
+**Not carried over yet:** workshops, and the paths of level 50. Ruined halls stay shut. Wounds and
 trails of creatures are forgotten when a saved journey is opened, the dead stay dead for three days. Creatures steeped in an element are only tinted, not
 painted with its signs.
 

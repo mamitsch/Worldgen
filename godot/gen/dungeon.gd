@@ -359,9 +359,9 @@ static func boss_edge(tier: float) -> float:
 
 
 ## A titan stands alone, a warlord behind guards and lieutenants, a queen behind a swarm.
-static func make_boss(rng: PyRandom, id: int, room: int, tier: int, of: String) -> Pack:
+static func make_boss(rng: PyRandom, id: int, room: int, tier: int, of: String, variant_: String = "") -> Pack:
 	var t := theme_table(of)
-	var variant: String = rng.weighted(t.bosses.keys(), t.bosses.values())
+	var variant: String = variant_ if variant_ else rng.weighted(t.bosses.keys(), t.bosses.values())
 	var s := _species(rng, tier - 1, tier + BOSS_LEVELS_ABOVE, of, true)
 	var name_ := unique_name(rng, s.key)
 	var early := int(tier <= EARLY)

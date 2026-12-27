@@ -81,6 +81,28 @@ static func of_kind(h: Hero, key: String) -> float:
 	return h.lore.get("kinds", {}).get(key, 0.0) if learns(h) else 0.0
 
 
+# --------------------------------------------- what the knowledge is good for ----
+## Percent on top of the chance to tame such a creature.
+static func to_tame(h: Hero, key: String, kinds: Array) -> float:
+	return (of_kind(h, key) / 5 + of_family(h, family_of(key, kinds)) / 10) if Ranks.on else 0.0
+
+
+## Percent chance that a blow which hits finds a weak spot and does double damage. Knowledge never makes a hit itself more likely.
+static func to_crit(a: Actor, m: Actor) -> int:
+	if not Ranks.on or not a is Hero or not m is Monster or m.crit_immune():
+		return 0
+	return Rules.rounded(of_kind(a, m.template.key) / 10 + of_family(a, family_of(m.template.key, m.template.kinds)) / 25)
+
+
+## Factor on the chance to get hides, trophies and essence out of a creature: 1 to 2, by the one who knows it best.
+static func to_harvest(who: Array, m: Monster) -> float:
+	var best := 0.0
+	for h: Variant in who if Ranks.on else []:
+		if h is Hero and h.alive():
+			best = maxf(best, of_kind(h, m.template.key) + of_family(h, family_of(m.template.key, m.template.kinds)) / 2)
+	return 1 + minf(1.0, best / 150)
+
+
 ## A lesson. ``how``: SEEN on the land, STUDIED in a fight, BEATEN. ``share``: how much of a full lesson. Returns lines for the log.
 static func teach(h: Hero, key: String, kinds: Array, how: int, share: float = 1.0) -> Array:
 	if not learns(h) or not h.alive() or share <= 0:

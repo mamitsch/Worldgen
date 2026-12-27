@@ -5,7 +5,7 @@ extends Node
 ## click the right button, for a menu.
 
 const PACES := {"Slow": [0.32, 0.35], "Calm": [0.21, 0.5], "Brisk": [0.115, 1.0]}      # seconds between steps, and how much creatures move about for themselves
-const HELP := [["Walking", [["Arrows, W A S D", "walk, two keys at once go diagonally"], ["L", "look around"], ["F", "attack a creature next to you"], ["G", "gather herbs, food or wood"], ["T", "inn, mission hall, shops and temple"], ["Q", "the quests of the party"], ["K", "spirit beasts, at your side and in the beast pouch"], ["O", "what others think of the party"], ["E", "search the ground"], ["B", "dig for ore, or into rock"], ["P", "pick up what lies near"], ["R", "camp for the night"], ["0", "put the light out or kindle it"], ["Enter", "stairs, caves and array stones"], ["M, then T", "travel to a place on the map"],
+const HELP := [["Walking", [["Arrows, W A S D", "walk, two keys at once go diagonally"], ["L", "look around"], ["F", "attack a creature next to you"], ["G", "gather herbs, food or wood"], ["T", "inn, mission hall, shops and temple"], ["Q", "the quests of the party"], ["K", "spirit beasts, at your side and in the beast pouch"], ["O", "what others think of the party"], ["F5", "save the journey, at an array stone"], ["E", "search the ground"], ["B", "dig for ore, or into rock"], ["P", "pick up what lies near"], ["R", "camp for the night"], ["0", "put the light out or kindle it"], ["Enter", "stairs, caves and array stones"], ["M, then T", "travel to a place on the map"],
 	["X", "menu for where you stand"], ["+  -", "closer, farther"]]],
 	["Heroes", [["C or 1 to 6", "sheet of a hero; hold or right click one to change places"], ["V", "take a new level, spend points"], ["left, right", "on a sheet: next hero"], ["Tab", "on a sheet: next page"], ["I", "making a hero: about a choice"], ["Enter", "put on, take off, use, choose"]]],
 	["World", [["M", "map of the world"], ["Z", "danger zones on the map"], ["N", "a new world"], ["H", "this page, and the size of the text"], ["Page up, Page down", "scroll a long page"], ["Escape", "close what is open"]]],
@@ -25,7 +25,9 @@ const TOWN_REACH := 30               # steps from the nearest house within which
 const SEARCH_MINUTES := 10
 const SEARCH_RADIUS := 10            # columns
 const GRACE := 6                     # steps after a flight during which nobody pounces
-const SAVE := "user://journey.json"
+const SAVE := "user://journey.json"         # written at array stones only; a fallen party goes back to it
+const PAUSE := "user://pause.json"          # where the party is right now, to go on from there after leaving the game; gone when it falls
+const PAUSES := 20.0                        # seconds between two of them, because a browser or a phone may end the game without a word
 const SETTINGS := "user://settings.json"
 const KEYS := {KEY_UP: Vector2i(0, -1), KEY_DOWN: Vector2i(0, 1), KEY_LEFT: Vector2i(-1, 0), KEY_RIGHT: Vector2i(1, 0),
 	KEY_W: Vector2i(0, -1), KEY_S: Vector2i(0, 1), KEY_A: Vector2i(-1, 0), KEY_D: Vector2i(1, 0),
@@ -107,7 +109,10 @@ var _deeds := HFlowContainer.new()   # what can be done in a dungeon, in place o
 var _stair_site: Records.Site = null # the place whose stair the party stands on
 var _descend: Button
 var _stones: Waystones
+var _paused := 0.0
 var _guards: Guards
+var _keeps: Keeps
+var _siege: Records.Site = null          # the stronghold on whose walls the party fights right now
 var _repute: Reputation
 var _stone: Waystones.Stone = null    # the array stone the party stands at
 var _plan: Journey = null             # the way to the place picked on the map
@@ -249,6 +254,10 @@ func _build_hud(hud: CanvasLayer) -> void:
 			_read_news())
 	_service.changed.connect(_heroes_changed)
 	_service.night.connect(_night_at_inn)
+	_service.defend.connect(_defend)
+	_service.served.connect(func() -> void:                  # in a stronghold that is a promise
+		_keeps.used(_service.town.site)
+		_on_time())
 	_service.sheet.connect(_open_sheet)
 	_service.left_over.connect(_lay_down)
 	_heroes.beast.connect(_show_beast)
@@ -273,7 +282,7 @@ func _build_hud(hud: CanvasLayer) -> void:
 	_end.offset_top = 90
 	_end.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_end.add_theme_constant_override("separation", 12)
-	for b: Array in [["Back to where it was saved", _again], ["A new world", func() -> void:
+	for b: Array in [["Back to the last array stone", _again], ["A new world", func() -> void:
 			_end.visible = false
 			_side = world.w
 			_make(randi_range(1, 99999), _side, {"choose": true})]]:
@@ -489,6 +498,11 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 	_guards = Guards.new(world)
 	_guards.now = func() -> int: return minutes
 	_guards.load_from(saved.get("guards", {}))
+	_siege = null
+	_keeps = Keeps.new(world, _quests)
+	_keeps.now = _guards.now
+	_guards.keeps = _keeps
+	_quests.keeps = _keeps
 	_repute = Reputation.new(world, _guards, party)
 	_repute.now = _guards.now
 	_repute.load_from(saved.get("reputation", {}))
@@ -496,6 +510,7 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 	_towns.reputation = _repute
 	_stones.discount = _repute.toll
 	_quests.load_from(saved.get("quests", {}))
+	_keeps.load_from(saved.get("keeps", {}))
 	_quests.minutes = minutes
 	_service.quests = _quests
 	_service.reputation = _repute
@@ -517,7 +532,10 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 	var under := int(saved.get("below", -1))
 	if under >= 0 and under < world.sites.size() and Dungeons.has(world.sites[under]):
 		_under(world.sites[under])
-	_save()
+	if saved.has("party"):
+		_save()
+	else:                                                   # it sets out: even an early defeat has something to go back to
+		_save_at_stone()
 	var tween := create_tween()
 	tween.tween_property(_curtain, "modulate:a", 0.0, 0.8)
 	tween.tween_callback(func() -> void: _curtain.visible = _busy)
@@ -746,6 +764,7 @@ func _meet_den(q: QuestBook.Quest) -> void:
 
 func _begin_fight(foes: Array, intro: String, surprised: bool = false) -> void:
 	_still()
+	_save()                                                 # a game that ends in the fight goes on before it
 	_fights += 1
 	var seed_ := Lattice.mix([world.seed_value, posmod(land.party.x, world.voxels()), land.party.y, _fights]) & 0x7FFFFFFF
 	var caved := land.depth > 0 and not _in_city()
@@ -781,6 +800,14 @@ func _settle() -> void:
 		if beast in party.members and party.members.find(beast) >= Ranks.WIDE and not beast.nature().gentle:
 			_fight.tell(["%s stands at the back and reaches nobody from there. Hold or right-click a hero to change places." % beast.name])
 	_pass(b.enc.round_no)
+	if _siege and state != Battle.LOST:
+		_keeps.after_wave(_siege, party, state == Battle.WON)
+	elif state == Battle.WON:                               # that thins out what gathers around a stronghold nearby
+		_keeps.beaten(_tile_at(), "land" if _delve == null else "boss" if _delve.fight_pack and _delve.fight_pack.kind == "boss" else "dungeon")
+	for line: String in _keeps.read_news():
+		_fight.tell([line])
+		_say(line)
+	_fight.tell(_read_news())
 	if state == Battle.FLED:
 		_life.forget(rest)
 		_life.follow(chase)
@@ -822,12 +849,18 @@ func _leave_fight() -> void:
 	_heroes.refresh()
 	if _journey:
 		_halt()
+	if _siege:                                              # back to the yard, where the next wave can be met
+		var site := _siege
+		_siege = null
+		_grace = 0
+		_open_town(site, "keep")
 
 
-## The whole party is beaten: only what was saved before goes on.
+## The whole party is beaten: only what was saved at an array stone goes on.
 func _fall() -> void:
 	_busy = true
-	_curtain_text.text = "The party has fallen in %s.\nIts story ends here." % (_delve.dungeon.name if _delve else _in_words(_name(_tile())))
+	_drop_pause()
+	_curtain_text.text = "The party has fallen in %s.\nThe array stone where it was saved last still remembers it." % (_delve.dungeon.name if _delve else _in_words(_name(_tile())))
 	_curtain.visible = true
 	_curtain.modulate.a = 1.0
 	_end.visible = true
@@ -836,6 +869,7 @@ func _fall() -> void:
 
 func _again() -> void:
 	_end.visible = false
+	_drop_pause()
 	var saved := _load()
 	await _make(world.seed_value, world.w, saved)
 
@@ -999,7 +1033,7 @@ func _visit() -> void:
 		if gate != null:
 			_say("%s lies behind its wall. The nearest gate is %d steps %s." % [site.name, maxi(absi(gate.x), absi(gate.y)), _direction(gate)])
 		else:
-			_open_town(site, "inn")
+			_open_town(site, "keep" if _keeps.has(site) else "inn")
 
 
 func _open_town(site: Records.Site, service: String) -> void:
@@ -1013,8 +1047,8 @@ func _open_town(site: Records.Site, service: String) -> void:
 		_say(why)
 		if not QuestBook.has_board(site):
 			return
-	if shut or service in town.services():
-		_service.open(town, _towns, party, "board" if shut else service)
+	if shut or service in town.services() or service == "keep":
+		_service.open(town, _towns, party, "keep" if _keeps.has(site) and shut else "board" if shut else service)
 		if not shut:
 			_look_at_board(site)
 
@@ -1063,9 +1097,35 @@ func _hour(what: String) -> void:
 ## The clock has moved: what cannot wait any longer is lost.
 func _on_time() -> void:
 	_quests.minutes = minutes
+	_keeps.arrive(_tile_at())
+	_keeps.tick()
 	_quests.expire()
-	if _quests.news:
+	for line: String in _keeps.read_news():
+		_say(line)
+		if _service.visible:
+			_service.say_more(line)
+	if _quests.news or _repute.news:
 		_read_news()
+
+
+## Climbs the walls of the open stronghold and meets the next wave.
+func _defend() -> void:
+	var site: Records.Site = _service.town.site
+	if _busy or _fight.battle or not _keeps.can_fight(site):
+		return
+	if not party.members.any(func(h: Hero) -> bool: return h.can_act()):
+		return _service.say("Nobody can fight.")
+	_service.close()
+	_still()
+	_save()
+	_siege = site
+	_fights += 1
+	var enc := _keeps.wave(site, party, _darkness())
+	_heroes.close()
+	_heroes.visible = false
+	var said := " ".join(_keeps.read_news())
+	_say(said)
+	_fight.begin(Battle.of(party, enc), Biomes.KEYS[world.f.biome[_tile()]], _is_night(), "%s, %s" % [site.name, _clock()], said)
 
 
 ## Tells what became of quests, and moves their marks. Returns the lines.
@@ -1074,11 +1134,11 @@ func _read_news() -> Array:
 	for n: Array in _quests.news:
 		var q: QuestBook.Quest = n[0]
 		match n[1]:
-			"done": lines.append("%s: done. %s pays for it." % [q.title, Words.upper(_quests.payer_name(q))])
+			"done" when q.kind != "defend": lines.append("%s: done. %s pays for it." % [q.title, Words.upper(_quests.payer_name(q))])
 			"found": lines.append("The party finds %s and three friends, starved but alive. Now lead them out." % q.name)
 			"failed": lines.append("%s: too late. The quest is lost." % q.title)
 			"dropped": lines.append("The party gives up a quest: %s." % q.title)
-		if n[1] == "paid":
+		if n[1] == "paid" and q.kind != "defend":               # what a defence is worth the garrison has said itself
 			_repute.paid(q)
 		elif n[1] in ["failed", "dropped"]:
 			_repute.lost(q)
@@ -1114,7 +1174,7 @@ func _show_reputation() -> void:
 			parts.append(InkTheme.line(f.name + (" (%s)" % _repute.title(f.key) if _repute.rank(f.key) else ""), "%s. %s" % [Words.upper(Reputation.name_of(f.people)),
 				"Hall in %s, %s." % [near.name, way if way else "right here"] if near else "No hall in this world."], word.call(_repute.faction(f.key))))
 	var towns := {}
-	for id: int in _guards.watches:
+	for id: int in _guards.watches.keys() + _keeps.holds.keys():
 		if absf(_guards.deeds(world.sites[id])) >= 0.5:
 			towns[id] = true
 	for s: Waystones.Stone in _stones.known():
@@ -1160,7 +1220,7 @@ func _show_quests() -> void:
 		var title := InkTheme.label(q.title, 19, InkTheme.RED if _quests.ready(q, party) and q.kind != "letter" else InkTheme.TEXT, true)
 		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		head.add_child(title)
-		if not q.done():
+		if not q.done() and q.kind != "defend":
 			var b := InkTheme.button("Give up", _ask_drop.bind(q))
 			b.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 			head.add_child(b)
@@ -1189,7 +1249,7 @@ func _feel_stones() -> void:
 	if s and _stones.touch(s, minutes):
 		_say("The party touches %s. From now on it can come back here from any array stone." % s.called())
 	if s and s != _stone:
-		_say("Lay hands on the stone with Enter or a tap to travel.")
+		_say("Lay hands on the stone with Enter or a tap to save or to travel.")
 	_stone = s
 	if s and _stair_site == null and _mouth == null:
 		_descend.visible = true
@@ -1226,6 +1286,9 @@ func _open_stone(s: Waystones.Stone) -> void:
 	_still()
 	var rows := []
 	var gold := Purse.total(party)
+	var saving := InkTheme.choice("Save the journey", "Here a fallen party finds itself again. It can be saved at array stones only.", "F5", func() -> void:
+		_scroll.close()
+		_save_here())
 	for r: Array in _stones.destinations(s):
 		var o: Waystones.Stone = r[0]
 		var where := "%s, %s" % [Words.count(roundi(_stones.distance(s, o)), "tile"), _direction(Vector2i(posmod(o.tile.x - s.tile.x + world.w / 2, world.w) - world.w / 2, o.tile.y - s.tile.y))]
@@ -1237,7 +1300,16 @@ func _open_stone(s: Waystones.Stone) -> void:
 				_say("The stone stays silent. It asks for %d gold, and the party has %d." % [r[1], Purse.total(party)]), r[1] <= gold))
 	if rows.is_empty():
 		rows = ["No other stone answers yet. Every village, town and city has one near its inn, and some stand in the wild. The party must find and touch them."]
-	_scroll.tell(s.name, ["Its sign shines blue under your hands. The toll is for the whole party, which has %d gold." % gold] + rows, 560)
+	_scroll.tell(s.name, ["Its sign shines blue under your hands. The toll is for the whole party, which has %d gold." % gold, saving] + rows, 560)
+
+
+func _save_here() -> void:
+	if _busy or _fight.battle:
+		return
+	if _stone == null or _delve or land.depth:
+		return _say("The journey can only be saved at an array stone. The game remembers this place when you leave it, but not for a party that falls.")
+	_save_at_stone()
+	_say("The stone will remember the party. The journey is saved.")
 
 
 func _leap(from: Waystones.Stone, to: Waystones.Stone) -> void:
@@ -1966,21 +2038,40 @@ func _street(tile: Vector2i) -> Vector2i:
 	return from
 
 
-func _save() -> void:
-	var file := FileAccess.open(SAVE, FileAccess.WRITE)
+## Keeps the place of the party, for when the game is left. This is no save to go back to: it always holds the present, and ends with the party.
+func _save(where: String = PAUSE) -> void:
+	_paused = 0.0
+	var file := FileAccess.open(where, FileAccess.WRITE)
 	if file:
 		file.store_string(JSON.stringify({"seed": world.seed_value, "side": world.w, "x": posmod(land.party.x, world.voxels()), "y": land.party.y,
 			"start_x": _start.x, "start_y": _start.y, "minutes": minutes, "zoom": land.zoom, "party": party.to_list(),
 			"fed": _fed, "quiet": _quiet, "fights": _fights, "lost": _life.lost, "gathered": land.gathered_places(), "towns": _towns.to_dict(),
 			"edition": world.edition, "depth": land.depth, "dug": land.dug_places(), "mined": _mined.keys(), "piles": _piles.to_list(),
-			"light": [party.lit, party.lamp, party.fuel], "dungeons": _book.to_dict(), "below": _below.id if _below else -1, "quests": _quests.to_dict(), "knowing": true, "places": true, "stones": _stones.to_dict(), "guards": _guards.to_dict(), "reputation": _repute.to_dict(),
+			"light": [party.lit, party.lamp, party.fuel], "dungeons": _book.to_dict(), "below": _below.id if _below else -1, "quests": _quests.to_dict(), "knowing": true, "places": true, "stones": _stones.to_dict(), "guards": _guards.to_dict(), "keeps": _keeps.to_dict(), "reputation": _repute.to_dict(),
 			"pouch": party.pouch.map(func(b: Hero) -> Dictionary: return b.to_dict()), "waiting": party.waiting.map(func(h: Hero) -> Dictionary: return h.to_dict())}))
 
 
+## The player saves, or the party sets out.
+func _save_at_stone() -> void:
+	_save(SAVE)
+	_save()
+
+
+func _drop_pause() -> void:
+	if FileAccess.file_exists(PAUSE):
+		DirAccess.remove_absolute(PAUSE)
+
+
+## What the game goes on with: the place where it was left, else the last save at an array stone.
 func _load() -> Dictionary:
-	if not FileAccess.file_exists(SAVE):
+	var left := _read(PAUSE)
+	return left if left else _read(SAVE)
+
+
+func _read(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
 		return {}
-	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(SAVE))
+	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 	if not d is Dictionary or not d.has_all(["seed", "side", "x", "y"]):
 		return {}
 	d.seed = int(d.seed)
@@ -2072,6 +2163,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_visit()
 	elif event.keycode == KEY_Q:
 		_show_quests()
+	elif event.keycode == KEY_F5:
+		_save_here()
 	elif event.keycode == KEY_O:
 		_show_reputation()
 	elif event.keycode == KEY_K:
@@ -2725,6 +2818,9 @@ func _point() -> void:
 
 
 func _process(delta: float) -> void:
+	_paused += delta
+	if _paused > PAUSES and world and not _busy and _fight.battle == null and party and not _creation.visible:
+		_save()
 	_rest = maxi(0, _rest - 1)
 	if _quests and _rest == 0 and not _busy and _delve == null and land.depth == 0 and _fight.battle == null:
 		var began := Time.get_ticks_usec()
@@ -3082,7 +3178,7 @@ func _describe_tile(t: Vector2i) -> String:
 	text += ". Danger %d of %d, %s: monsters around level %d" % [world.f.danger[i], Danger.TIERS, Danger.WORDS[world.f.danger[i] - 1], roundi(world.f.wild_level[i])]
 	var site := world.layout.site_in(i)
 	if site:
-		return text + ". " + _story(site)
+		return text + ". " + _story(site) + (" " + _keeps.text(site) if _keeps.holds.has(site.id) else "")
 	for s in world.sites:
 		if s.kind == "lair" and s.x == t.x and s.y == t.y:
 			return text + ". " + _story(s)
