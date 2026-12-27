@@ -119,6 +119,7 @@ class Waystones:
                        if tier >= rules.dungeon_danger and (x, y) in lairs and (x, y) not in self._homes}
         self._stones: dict[tuple[int, int], Waystone | None] = {}
         self._told: dict[int, list[int]] = {}
+        self.discount = lambda: 1.0                        # factor on every toll, see ``reputation.Reputation.toll``
 
     # ------------------------------------------------------------- where ----
     def has_stone(self, tx: int, ty: int) -> bool:
@@ -283,7 +284,7 @@ class Waystones:
 
     def toll(self, a: Waystone, b: Waystone) -> int:
         """Gold the whole party pays."""
-        price = self.rules.base_toll + self.rules.toll_per_tile * self.distance(a, b)
+        price = (self.rules.base_toll + self.rules.toll_per_tile * self.distance(a, b)) * self.discount()
         return math.ceil(price * (1.0 if b.id in self.touched else self.rules.told_factor))
 
     def destinations(self, origin: Waystone, party=None) -> list[dict]:

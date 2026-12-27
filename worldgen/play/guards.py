@@ -31,6 +31,7 @@ from ..words import count
 from .clock import MINUTES_PER_DAY, GameClock
 from .services import CITY, TOWN, VILLAGE, settlement_tier
 from .shops import ShopError
+from .standing import word
 
 
 @dataclass(frozen=True)
@@ -83,17 +84,14 @@ class Clash:
     log: list[str] = field(default_factory=list)
 
 
-def word(standing: float) -> str:
-    return "turned away" if standing <= GUARD_RULES.closed else "distrusted" if standing < 0 else \
-        "trusted" if standing > 0 else "unknown"
-
-
 class Guards:
     """The guards of all places of one game."""
 
     def __init__(self, world, clock: GameClock | None = None, keeps=None, rules: GuardRules = GUARD_RULES):
         self.world, self.clock, self.keeps, self.rules = world, clock or GameClock(), keeps, rules
         self.watches: dict[int, Watch] = {}               # only places where something has happened
+        self.regard = lambda site: 0.0                    # what its people adds to the standing of a place, see ``reputation``
+        self.heard = lambda site, by: None                # called with every change of a standing
 
     # -------------------------------------------------------------- facts ----
     def _keep(self, site: int) -> bool:
@@ -120,8 +118,14 @@ class Guards:
     def standing(self, site: int) -> int:
         if self._keep(site):
             return self.keeps.standing(site)
+        return round(max(-100.0, min(100.0, self.deeds(site) + self.regard(site))))
+
+    def deeds(self, site: int) -> float:
+        """The part of the standing that the party has earned in this very place."""
+        if self._keep(site):
+            return self.keeps.deeds(site)
         w = self._now(site)
-        return round(w.standing) if w is not None else 0
+        return w.standing if w is not None else 0.0
 
     def refusal(self, site: int) -> str | None:
         """Why nobody serves the party here, or None."""
@@ -129,7 +133,9 @@ class Guards:
             return self.keeps.refusal(site)
         if self.standing(site) > self.rules.closed:
             return None
-        return f"{self.world.sites[site].name} does not serve those who led monsters to it. Work from the mission hall or time may mend that."
+        name = self.world.sites[site].name
+        return (f"{name} does not serve those who led monsters to it." if self.deeds(site) < 0 else
+                f"{name} does not serve the party: its people think too badly of it.") + " Work from the mission hall or time may mend that."
 
     def admit(self, site: int) -> None:
         """Raises ``ShopError`` if the party gets no service here."""
@@ -167,7 +173,8 @@ class Guards:
             self.keeps.change_standing(site, by)
         else:
             w = self._record(site)
-            w.standing = max(-100.0, min(100.0, w.standing + by))
+            before, w.standing = w.standing, max(-100.0, min(100.0, w.standing + by))
+            self.heard(site, w.standing - before)
 
     def helped(self, site: int) -> None:
         """The party has done a quest for the place."""

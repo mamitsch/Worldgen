@@ -14,9 +14,13 @@ from .look import C
 from .mapview import BattleView, DelveView, LocalMap, WorldMap, creature_colour
 from worldgen import generate_world, rpg
 from worldgen.data.aspects import BY_ASPECT
+from worldgen.data.factions import FACTION_BY_KEY, FACTIONS, ORGANIZATION, RANKS, SECT
 from worldgen.data.lore import PEOPLES, called, folk
+from worldgen.data.relations import quarter_name
+from worldgen.play.reputation import name_of as people_name, people_of
+from worldgen.play.standing import word as standing_word
 from worldgen.stages.danger import LEVELS
-from worldgen.words import count
+from worldgen.words import a, count
 
 from .creation import ALLOCATABLE, PARTY_SIZE
 from .party import ATTRIBUTE_NAMES, ATTRIBUTES, EQUIP_SLOTS, GROUPS, REALMS, SKILL_CATEGORIES, group_of
@@ -26,7 +30,7 @@ KIND_WORDS = {"potion": "pill", "scroll": "talisman", "bag": "pouch"}           
 SHORT_CLASS = {"Talisman Master": "Talisman", "Daoist Priest": "Daoist", "Shadow Hand": "Shadow", "Pill Alchemist": "Pills", "Qin Player": "Qin",
                "Soul Cultivator": "Soul", "Heavenly Guard": "Guard", "Celestial Master": "Master",
                "Sword Cultivator": "Sword", "Shadow Assassin": "Assassin"}      # on the narrow cards of the party
-TABS = ("Character", "Inventory", "Spellbook", "Skills", "Journal", "Quests")
+TABS = ("Character", "Inventory", "Spellbook", "Skills", "Journal", "Quests", "Reputation")
 ROW_H = 23                                       # of the lists in the sheet
 DETAIL = 3                                       # lines kept free below them for the words on the picked row, so that the list never jumps
 MIN_SIZE = (960, 600)
@@ -99,6 +103,7 @@ class App:
         self.log_scroll = 0
         self.sheet_scroll = 0                             # rows scrolled past in the pack or the spellbook
         self._sheet_seen: tuple = ()                      # the choice that list was last drawn for
+        self.rep_scroll = 0                               # lines scrolled past in the list of standings
         self.quest_scroll = 0                             # quests scrolled past in the quest log
         self.dialog: Dialog | None = None                 # a question that has to be answered first
         self.running = True
@@ -728,10 +733,12 @@ class App:
             self.bar(pygame.Rect(cell.x + 6 + side, cell.y + 48, cell.w - 12 - side, 5), c.stamina, c.stamina_max, C.STAMINA)
             self.hits.append((cell, lambda _pos, i=i: self.select_character(i)))
         y = rect.y + pad + 58 + pad
-        tab_w = (rect.w - pad * 2) // len(TABS)
-        for i, name in enumerate(TABS):
-            self.button(pygame.Rect(rect.x + pad + i * tab_w, y, tab_w - 4, 28), name,
+        widths = [self.fonts["bold"].size(name)[0] for name in TABS]
+        spare, x = (rect.w - pad * 2 - sum(widths)) / len(TABS), float(rect.x + pad)
+        for i, name in enumerate(TABS):                      # each as wide as its word needs, and an equal share of the rest
+            self.button(pygame.Rect(round(x), y, round(widths[i] + spare) - 4, 28), name,
                         lambda _pos, i=i: setattr(self, "tab", i), active=i == self.tab)
+            x += widths[i] + spare
         body = pygame.Rect(rect.x + pad, y + 36, rect.w - pad * 2, rect.bottom - y - 36 - pad)
         clip = self.screen.get_clip()
         self.screen.set_clip(body)
@@ -740,7 +747,7 @@ class App:
                            body.x, body.y, body.w, "body", C.DIM)
         else:
             (self.tab_character, self.tab_inventory, self.tab_spellbook, self.tab_skills, self.tab_journal,
-             self.tab_quests)[self.tab](body)
+             self.tab_quests, self.tab_reputation)[self.tab](body)
         self.screen.set_clip(clip)
 
     def portrait(self, c, x: int, y: int, size: int) -> bool:
@@ -1193,6 +1200,49 @@ class App:
             y = self.paragraph(f"Level {q.level}. Reward: {g.quests.reward(q, g.rpg)}, paid by {g.payer_name(q)[:1].lower() + g.payer_name(q)[1:] if not q.person else g.payer_name(q)}.",
                                r.x, y, r.w, "small", C.DIM) + 12
 
+    def standing_text(self, value: float, right: int, y: int, font: str = "body") -> int:
+        """A standing as number and word, flush right. Returns its width."""
+        colour = C.GRIM if value < -0.5 else C.ACCENT if value >= 25 else C.TEXT
+        return self.text(f"{round(value):+d}  {standing_word(value)}" if round(value) else "0  neutral", (right, y), font, colour, "right")
+
+    def tab_reputation(self, r: pygame.Rect) -> None:
+        """What peoples, sects, organizations and towns think of the party. The mouse wheel turns the pages."""
+        g, rep = self.game, self.game.reputation
+        self.text("Reputation", (r.x, r.y), "title", C.ACCENT)
+        self.text(", ".join(rep.title(k) for k in rep.joined.values()), (r.right, r.y + 3), "body", C.TEXT, "right", max_width=r.w - 150)
+        rows: list[tuple] = [("head", "Peoples", "birth and deeds")]
+        for p in rep.known_peoples():
+            born, deeds = round(rep.blood(p)), round(rep.people(p) - rep.blood(p))
+            rows.append(("row", people_name(p), rep.people(p), f"birth {born:+d}, deeds {deeds:+d}"))
+        for kind, title in ((SECT, "Sects"), (ORGANIZATION, "Organizations")):
+            rows.append(("head", title, "people, nearest hall"))
+            for f in sorted((f for f in FACTIONS if f.kind == kind), key=lambda f: (f.key not in rep.joined.values(), -rep.faction(f.key))):
+                near = min(rep.halls_of(f.key), key=lambda s: g.tiles_to(s), default=None)
+                rows.append(("row", f.name + (f", {rep.title(f.key)}" if rep.rank(f.key) else ""), rep.faction(f.key),
+                             f"{people_name(f.people)}. " + (f"Hall in {g._whereabouts(near)}" if near is not None else "No hall in this world")))
+        towns = {s for s in g.guards.watches if g.guards.deeds(s)} | {s for s in g.keeps.holds if g.keeps.deeds(s)} | {stone.site for stone in g.stones.known if not stone.wild and stone.site is not None}
+        rows.append(("head", "Towns the party knows", "people"))
+        for s in sorted((g.world.sites[i] for i in towns), key=lambda s: g.tiles_to(s)):
+            rows.append(("row", s.name, rep.town(s.id), f"{people_name(people_of(s.race))}, {g._whereabouts(s).split(', ', 1)[1]}"))
+            if s.quarter:
+                rows.append(("row", f"Half people of {s.name}", rep.quarter(s.id), quarter_name(s)))
+        body, small = self.fonts["body"].get_linesize(), self.fonts["small"].get_linesize()
+        height = {"head": body + 12, "row": body + small + 3}
+        self.rep_scroll = max(0, min(self.rep_scroll, len(rows) - 1))
+        y = r.y + 32
+        for k, row in enumerate(rows[self.rep_scroll:]):
+            if y + height[row[0]] > r.bottom - small:
+                self.text(f"{len(rows) - self.rep_scroll - k} more, turn the mouse wheel", (r.right, r.bottom - small), "small", C.ACCENT, "right")
+                break
+            if row[0] == "head":
+                self.text(row[1], (r.x, y + 6), "bold", C.ACCENT)
+                self.text(row[2], (r.right, y + 8), "small", C.DIM, "right")
+            else:
+                used = self.standing_text(row[2], r.right, y)
+                self.text(row[1], (r.x, y), "body", C.TEXT, max_width=r.w - used - 12)
+                self.text(row[3], (r.x + 10, y + body), "small", C.DIM, max_width=r.w - 12)
+            y += height[row[0]]
+
     def ask_drop(self, q) -> None:
         self.ask("Give up this quest?", f"{q.title}. It does not go back on the board.",
                  [("Give it up", pygame.K_g, lambda: self.game.drop_quest(q.id)), ("Keep it", pygame.K_k, None)])
@@ -1414,12 +1464,14 @@ class App:
                 self.log_scroll += event.y * 2
             elif self.rects["sheet"].collidepoint(pos) and TABS[self.tab] == "Quests":
                 self.quest_scroll = max(0, self.quest_scroll - event.y)
+            elif self.rects["sheet"].collidepoint(pos) and TABS[self.tab] == "Reputation":
+                self.rep_scroll = max(0, self.rep_scroll - event.y * 3)
             elif self.rects["sheet"].collidepoint(pos) and TABS[self.tab] in ("Inventory", "Spellbook"):
                 self.sheet_scroll = max(0, self.sheet_scroll - event.y * 3)
             elif g.workshop is not None:
                 g.workshop.scroll -= event.y * 3
             elif g.town is not None or g.stone is not None:
-                self.shop_scroll = max(0, getattr(self, "shop_scroll", 0) - event.y * (1 if g.town_service in ("quests", "people") else 3))
+                self.shop_scroll = max(0, getattr(self, "shop_scroll", 0) - event.y * (1 if g.town_service in ("quests", "people") or g.hall() else 3))
             elif self.rects["map"].collidepoint(pos) and g.delve is None:
                 self.change_zoom(1 if event.y > 0 else -1)
         elif event.type == pygame.KEYDOWN and self.dialog is not None:
@@ -1645,7 +1697,11 @@ class App:
         watch = None if keep else g.guards.report(town.settlement)
         if watch:
             places.insert(0, ("guards", "Town guard", f"Reputation {watch['standing']}"))
-        if g.callers() or any(q.person for q in g.quests.due(town.settlement, g.rpg)):
+        for key in g.town_halls():
+            f = FACTION_BY_KEY[key]
+            places.append(("hall:" + key, f.name, g.reputation.title(key) or f.kind.capitalize()))
+        due = {g.desk(q) for q in g.quests.due(town.settlement, g.rpg)}      # where a reward waits
+        if g.callers() or "people" in due:
             places.append(("people", "People", "Somebody needs help"))
         places += [(sh.id, sh.name, sh.quarter[:1].upper() + sh.quarter[1:] or sh.kind_name) for sh in town.shops]
         if town.temple:
@@ -1655,7 +1711,6 @@ class App:
         if stone is not None:
             places.append(("stone", "Array Stone", "Save the game, travel"))
         step = min(40, (area.bottom - yy - 4) // len(places))              # a city has many, a small window little room
-        due = {"people" if q.person else "quests" for q in g.quests.due(town.settlement, g.rpg)}      # where a reward waits
         for key, name, what in places:
             row = pygame.Rect(x, yy, side, step - 2)
             self.list_row(row, key == g.town_service, lambda _pos, key=key: self.open_service(key))
@@ -1667,7 +1722,14 @@ class App:
         if keep and (g.town_service == "keep" or keep["refusal"] and g.town_service != "stone"):
             self.draw_keep(keep, pygame.Rect(x2, y, w2, area.bottom - y - 10))
             return
-        if watch and (g.town_service == "guards" or watch["refusal"] and g.town_service not in ("quests", "people", "stone")):
+        if g.hall():
+            self.draw_hall(pygame.Rect(x2, y, w2, area.bottom - y - 10))
+            return
+        door = g.town_shop() or getattr(town, g.town_service, None) if g.town_service not in ("quests", "people", "stone", "guards") else None
+        if watch and (g.town_service == "guards" or door is not None and g.reputation.refusal(door)):
+            if door is not None and g.reputation.in_quarter(door):
+                self.paragraph(g.reputation.refusal(door), x2, y, w2, "body", C.GRIM)
+                return
             self.draw_guards(watch, pygame.Rect(x2, y, w2, area.bottom - y - 10))
             return
         if g.town_service == "inn":
@@ -1780,13 +1842,38 @@ class App:
         else:
             self.game.town_service = key
 
+    def draw_hall(self, r: pygame.Rect) -> None:
+        """The hall of a sect or an organization: what it thinks of the party, what a member gets, and its work."""
+        g, rep, key = self.game, self.game.reputation, self.game.hall()
+        f, rank, small = FACTION_BY_KEY[key], rep.rank(key), self.fonts["small"].get_linesize()
+        used = self.standing_text(rep.faction(key), r.right, r.y)
+        self.text(f.name, (r.x, r.y), "bold", C.ACCENT, max_width=r.w - used - 12)
+        y = self.paragraph(f"{f.text} {a(f.kind).capitalize()} of the {'half people' if f.people == 'half' else people_name(f.people)}."
+                           + (f" Rival: {FACTION_BY_KEY[f.rival].called}." if f.rival else ""), r.x, r.y + 24, r.w, "small", C.DIM) + 4
+        why, wage = rep.obstacle(key), rep.wage(key)
+        if rank:
+            nxt = rep.rules.ranks[rank] if rank < len(rep.rules.ranks) else None
+            text = f"{rep.title(key)}: {rep.benefit(key)}." + (
+                f" Next rank, {RANKS[f.kind][rank]}, at a standing of {nxt[0]} and party level {nxt[1]}." if nxt else " There is no higher rank.")
+        else:
+            text = f"Members: {rep.benefit(key)}, more with every rank, and a weekly wage. {why or 'The party may join.'}"
+        y = self.paragraph(text, r.x, y, r.w, "small", C.TEXT) + 4
+        if rank or why is None:
+            self.button(pygame.Rect(r.x, y, 150, 26), f"Wage: {wage} gold" if rank else "Join", lambda _pos: g.join_faction(), dim=bool(rank and not wage))
+            if rank:
+                self.button(pygame.Rect(r.x + 158, y, 80, 26), "Leave", lambda _pos: self.ask(
+                    f"Leave {f.called}?", f"The benefits end, and the standing there falls by {-rep.rules.left}.",
+                    [("Leave", pygame.K_l, g.leave_faction), ("Stay", pygame.K_s, None)]))
+            y += 32
+        self.draw_board(g.town, False, pygame.Rect(r.x, y + 2, r.w, r.bottom - y - 2))
+
     def draw_board(self, town, people: bool, r: pygame.Rect) -> None:
-        """The quest board, or the people who need help: rewards to collect first, then the notices. A click takes one."""
+        """The quest board, the people who need help or the work of a hall: rewards to collect first, then the notices. A click takes one."""
         g = self.game
-        self.text(f"People of {town.name}" if people else f"Mission hall of {town.name}", (r.x, r.y), "bold", C.ACCENT, max_width=r.w - 90)
+        self.text("Work" if g.hall() else f"People of {town.name}" if people else f"Mission hall of {town.name}", (r.x, r.y), "bold", C.ACCENT, max_width=r.w - 90)
         self.text(f"{len(g.quests.open)} taken", (r.right, r.y), "body", C.DIM, "right")
-        rows = [(q, True) for q in g.quests.due(town.settlement, g.rpg) if bool(q.person) == people] \
-            + [(q, False) for q in (g.callers() if people else g.notices())]
+        rows = [(q, True) for q in g.quests.due(town.settlement, g.rpg) if g.desk(q) == g.town_service] \
+            + [(q, False) for q in (g.hall_work() if g.hall() else g.callers() if people else g.notices())]
         y = r.y + 26
         if not rows:
             y = self.paragraph("Nobody needs help just now." if people else "Nothing hangs here today.", r.x, y, r.w, "body", C.DIM)
@@ -1844,9 +1931,18 @@ class App:
             y = self.paragraph(f"{watch['full'] - watch['guards']} of {watch['full']} have fallen and are still to be replaced.", r.x, y, r.w, "body", red) + 6
         if watch["refusal"]:
             y = self.paragraph(watch["refusal"], r.x, y, r.w, "body", red) + 6
+        site, rep = self.game.town.settlement, self.game.reputation
+        race = self.game.world.sites[site].race
+        if race:
+            regard, deeds = round(rep.regard_in(site)), round(self.game.guards.deeds(site))
+            (buy, _), who = rep.factors(watch["standing"]), people_name(people_of(race))
+            pct = round((buy - 1) * 100)
+            y = self.paragraph(f"{who}: {regard:+d} for what they think of the party. Deeds for this place: {deeds:+d}. "
+                               + (f"Prices here are {abs(pct)} % {'higher' if pct > 0 else 'lower'}." if pct else "Prices here are ordinary."),
+                               r.x, y, r.w, "body", C.TEXT) + 6
         self.paragraph(f"The guards attack monsters that follow the party into town, one squad of {rules.squad} after the other. Every guard who dies or is "
                        f"badly wounded lowers the reputation of the party. At {rules.closed} only the mission hall and the array stone are left to it. "
-                       "Quests done for the town raise it, and a bad name fades with time.", r.x, y, r.w, "small", C.DIM)
+                       "Quests done for the town raise it, please its people and may annoy their foes. A bad name fades with time.", r.x, y, r.w, "small", C.DIM)
 
     def draw_stone(self, stone, r: pygame.Rect) -> None:
         """A waystone: save the game, or pick where to go."""

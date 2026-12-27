@@ -8,6 +8,7 @@ that every skill has a trainer in every world, in at least two places where ther
 """
 from __future__ import annotations
 
+import math
 from collections import defaultdict
 from dataclasses import dataclass
 
@@ -97,6 +98,10 @@ class School:
     skills: tuple[str, ...]
     settlement: object = None
     fee: int = FEE
+    terms: object = None                # function(school) -> (factor on prices, ...), see ``reputation``
+
+    def price(self) -> int:
+        return self.fee if self.terms is None else math.ceil(self.fee * self.terms(self)[0] - 1e-9)
 
     def listing(self, party, ch) -> list[dict]:
         """What is taught here and what ``ch`` still lacks for it; ``obstacle`` None: the lesson can begin."""
@@ -107,7 +112,7 @@ class School:
             why = ch.tier_obstacle(key, trainer=True) if ch.may_learn(key) else f"not for {a(ch.cls.name)}"
             if why is None and t is not None and not t.trainer:
                 why = "beyond any trainer" if t.insight else "needs no trainer yet"
-            rows.append({"key": key, "name": SKILL_BY_KEY[key].name, "price": self.fee, "affordable": self.fee <= gold,
+            rows.append({"key": key, "name": SKILL_BY_KEY[key].name, "price": self.price(), "affordable": self.price() <= gold,
                          "points": ch.tier_price(key), "tier": t.name if t else TIERS[-1].name, "obstacle": why})
         return rows
 
@@ -119,9 +124,9 @@ class School:
         if row["obstacle"]:
             raise ShopError(f"{ch.name}, {row['name']}: {row['obstacle']}.")
         if not row["affordable"]:
-            raise ShopError(f"The lesson costs {self.fee} gold; the party has {total_gold(party)}.")
-        shares = pay(party, self.fee, ch)
+            raise ShopError(f"The lesson costs {row['price']} gold; the party has {total_gold(party)}.")
+        shares = pay(party, row["price"], ch)
         tier = ch.open_tier(skill, trainer=True)
-        return Receipt("service", "lesson", f"{tier.name} lesson", 1, self.fee, ch.name,
-                       f"{ch.name} becomes {a(tier.name)} of {row['name']} for {self.fee} gold{shares_text(shares, ch.name)}.",
+        return Receipt("service", "lesson", f"{tier.name} lesson", 1, row["price"], ch.name,
+                       f"{ch.name} becomes {a(tier.name)} of {row['name']} for {row['price']} gold{shares_text(shares, ch.name)}.",
                        shares)

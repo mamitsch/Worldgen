@@ -724,6 +724,25 @@ guards.report(site_id)                      # alles für die Anzeige
 * Festungen haben auch Wachen. Ihr Ruf ist der, den `Strongholds` führt. Während einer Belagerung sind sie nicht frei.
 * Höfe, Minen und Ruinen haben keine Wachen.
 
+## Ruf bei Völkern, Städten, Sekten und Organisationen
+
+`worldgen/play/reputation.py` (Zahlen in `ReputationRules`, Tabellen `BLOOD` und `ECHO`), Sekten und Organisationen in
+`worldgen/data/factions.py`, Tests in `tests/test_reputation.py`. Jeder Ruf läuft von -100 bis 100:
+
+    Ruf = Herkunft der Gruppe (Mittel über alle Mitglieder) + Taten für das Volk + Taten für den Ort, die Sekte, die Organisation
+
+* **Herkunft**: Zwerge und Elfen hassen sich (-40), Halbe verlieren überall 20 und gewinnen unter sich 20, bei Halben verlieren
+  alle anderen 20. Menschen und Yao -10, Elfen und Yao +10, Zwerge und Menschen +10, das eigene Volk +10, sonst 0.
+* **Nebenwirkungen**: Jeder Ort, jede Sekte und jede Organisation gehört zu einem Volk. Das Volk rechnet 30 % jeder Tat an, und
+  davon spüren Freunde und Feinde einen Teil (Elfen +10: Zwerge -6, Yao +3). Allein dadurch bewegt sich kein Ruf über 40 hinaus.
+* **Wirkung**: Preise (`Reputation.terms`, hängt als `terms` an Gasthaus, Laden, Tempel und Lehrern), ab -50 geschlossene Türen.
+  Neue Dienste mit `Game.reputation.admit(service)` prüfen. Arbeit gibt es immer, schlechter Ruf verblasst.
+* **Sekten und Organisationen**: Hallen folgen aus der Welt (`halls(world)`) und stehen in keinem Spielstand. Arbeit über
+  `QuestBook.work`, Beitritt ab 25, vier Ränge nach Ruf und Stufe, Vorteil je Rang und Wochenlohn. Eine Sekte und eine Organisation zugleich.
+* **Viertel der Halben**: Ein Laden, dessen `race` ein halbes Volk ist, zählt mit eigenem Ruf (`Reputation.quarter`); Aufträge von
+  dort tragen `data={"people": "half_elf"}`.
+* Die Taten für Orte führen weiter `Guards` und `Strongholds` (`deeds`); `standing` enthält das Volk schon.
+
 ## Fauna und Monsterstufe
 
 - **Kreaturen.** Jede Art hat eine Stufe von 1 (Hase, Nuppeppo) bis 20 (Bronzekoloss), Lebensräume

@@ -1515,9 +1515,10 @@ def test_the_masters_of_a_city_teach_on_the_town_screen(game):
     game.refresh()
     app = App(game)
     app.draw()
+    fee = town.school.price()                             # the masters look at the reputation of the party
     game.lesson(key)
     app.draw()
-    assert m.skill_ceiling(key) == 100 and m.gold == 4000
+    assert m.skill_ceiling(key) == 100 and m.gold == 5000 - fee and 750 <= fee <= 1250
     game.town = None
 
 
