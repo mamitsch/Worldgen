@@ -90,14 +90,14 @@ def _professions(app, c, r: pygame.Rect) -> None:
     for cls in rpg.CLASSES:
         row = pygame.Rect(r.x, y, r.w, rh - 2)
         app.list_row(row, cls.key == c.fate.cls, lambda _pos, key=cls.key: c.set_class(key))
-        app.text(cls.name, (row.x + 6, row.y + 2), "body", C.TEXT if fate.allows(cls.key) else C.FAINT, max_width=row.w - 12)
-        if cls.key == advice:
-            app.text("suits", (row.right - 6, row.y + 4), "small", C.ACCENT, "right")
+        app.text(cls.name, (row.x + 6, row.y + 2), "body",
+                 C.ACCENT if cls.key == advice else C.TEXT if fate.allows(cls.key) else C.FAINT, max_width=row.w - 12)
         y += rh
     cls = rpg.CLASS_BY_KEY[c.fate.cls]
     needs = ", ".join(f"{ATTRIBUTE_NAMES[k]} {v}" for k, v in cls.requirements.items()) or "nothing"
     books = ", ".join(rpg.BOOK_NAMES[b] for b in cls.spellbooks) or "no spells"
     y = app.paragraph(f"{cls.name} needs {needs}. Hit die {cls.hit_die}, {books}.", r.x, y + 6, r.w, "small", C.DIM)
+    y = app.paragraph(f"{rpg.CLASS_BY_KEY[advice].name} suits this roll best.", r.x, y + 4, r.w, "small", C.ACCENT)
     if c.fate.wish and c.fate.wish != c.fate.cls:
         app.paragraph(f"You wish for: {rpg.CLASS_BY_KEY[c.fate.wish].name}.", r.x, y + 4, r.w, "small", C.ACCENT)
 
