@@ -21,7 +21,7 @@ sys.path.insert(0, str(ROOT))
 import numpy as np  # noqa: E402
 import pygame  # noqa: E402
 
-from gameui import art, brush, folk, ink  # noqa: E402
+from gameui import art, brush, folk, ink, mapview  # noqa: E402
 from worldgen import language as L  # noqa: E402
 from worldgen.data import flora as F  # noqa: E402
 from worldgen.data import materials as M  # noqa: E402
@@ -86,8 +86,21 @@ def peoples() -> None:
     write("ores.json", ores)
 
 
+def houses() -> None:
+    """Colours of roofs and fields."""
+    roof = lambda colour: brush.pale(colour, 0.55, 0.66)
+    meadows = ("pasture", "livestock", "fallow", "honey")
+    colours = mapview._FIELD_COLOUR | {"": (150, 160, 80)}      # "": any other crop
+    write("houses.json", {
+        "roofs": {r.key: roof(mapview._HOME_ROOFS[sum(map(ord, r.key)) % len(mapview._HOME_ROOFS)]) for r in RACES},
+        "roles": {k: roof(v) for k, v in mapview.ROLE_COLOUR.items()}, "quarters": {k: roof(v) for k, v in mapview.QUARTER_ROOFS.items()},
+        "ruin": ink.tint((120, 110, 100)),
+        "fields": {k: {"tint": ink.tint(v), "crop": brush.pale(v, 0.6, 0.56), "grows": k not in meadows} for k, v in colours.items()}})
+
+
 def main() -> None:
     peoples()
+    houses()
     pygame.init()
     pygame.display.set_mode((8, 8))
     art.set_ink(True)
@@ -128,6 +141,14 @@ def main() -> None:
         for k in range(6):
             keep(f"mark/{kind}/{k}", ink._mark(kind, CELL, k))
     keep("shadow", art.fit(art.shadow(96), CELL))
+    stair = pygame.Surface((CELL, CELL), pygame.SRCALPHA)
+    ink.stair(stair, stair.get_rect(), True, (0, -1), True)
+    keep("stair", stair)
+    for role in art.SIGNS:
+        keep(f"sign/{role}", art.sign(role, CELL))
+    for name, kind, rank, ruined in [("farm", "farm", "hamlet", False), ("mine", "mine", "hamlet", False), ("ruin", "town", "", True), ("vault", "precursor_vault", "", False)] + [
+            (f"{what}/{rank}", kind, rank, False) for what, kind in (("capital", "capital"), ("place", "town")) for rank in ("city", "town", "village")]:
+        keep(f"site/{name}", ink.site_mark(kind, rank, ruined, CELL))
     keep("figure", folk.figure("human", False, "fighter", CELL))
 
     rows = -(-len(pictures) // COLUMNS)

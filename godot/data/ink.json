@@ -137,6 +137,26 @@
   "mark/glow/4": 132,
   "mark/glow/5": 133,
   "shadow": 134,
-  "figure": 135
+  "stair": 135,
+  "sign/inn": 136,
+  "sign/shop_general": 137,
+  "sign/shop_weapons": 138,
+  "sign/shop_armor": 139,
+  "sign/shop_alchemist": 140,
+  "sign/shop_fletcher": 141,
+  "sign/shop_magic": 142,
+  "sign/temple": 143,
+  "sign/shop_quarter": 144,
+  "site/farm": 145,
+  "site/mine": 146,
+  "site/ruin": 147,
+  "site/vault": 148,
+  "site/capital/city": 149,
+  "site/capital/town": 150,
+  "site/capital/village": 151,
+  "site/place/city": 152,
+  "site/place/town": 153,
+  "site/place/village": 154,
+  "figure": 155
  }
 }

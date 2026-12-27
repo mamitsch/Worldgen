@@ -6,6 +6,7 @@ extends RefCounted
 
 enum { YARD, FIELD, POND, GATE, WALL, ENTRANCE, BUILDING }
 const WORDS := ["yard", "field", "pond", "gate", "wall", "entrance", "building"]
+const RANKS := [4, 3, 2, 1, 1, 0, 0]       # what one meets first on a column, by kind
 const S := World.CHUNK
 const DOORSTEP := 3                     # columns per side of a stair
 const SLANT := 8                        # how far beside its room a stair may start
@@ -31,12 +32,14 @@ class Structure:
 
 var w: World
 var _built := {}                        # site -> its structures
+var _tiles := {}                        # tile -> the first site in it
 var _cells := {}                        # chunk -> sites that touch it
 
 
 func _init(world: World) -> void:
 	w = world
 	for s in w.sites:
+		_tiles.get_or_add(s.y * w.w + s.x, s.id)
 		for j in range(s.extent):
 			for i in range(s.extent):
 				_cells.get_or_add(Vector2i(posmod(s.rx + i, w.voxels() / S), s.ry + j), []).append(s.id)
@@ -59,6 +62,39 @@ func in_chunk(chunk: Vector2i) -> Array:
 			if st.level == 0 and st.box.intersects(around):
 				out.append(st)
 	return Records.ordered(out, func(st: Structure) -> Array: return [st.kind, st.box.position.y])
+
+
+## What stands on a column of the world: a house or a stair before a wall, a pond or a field, and those before the street; or null.
+func at(gx: int, gy: int) -> Structure:
+	var spot := Vector2i(posmod(gx, w.voxels()), gy)
+	var best: Structure = null
+	for id: int in _cells.get(Vector2i(spot.x / S, floori(float(spot.y) / S)), []):
+		for st: Structure in of(w.sites[id]):
+			if st.level == 0 and st.box.has_point(spot) and (best == null or RANKS[st.kind] < RANKS[best.kind]):
+				best = st
+	return best
+
+
+## The way to the nearest gate of a walled place, for somebody who stands outside its wall; nothing for others.
+func gate_ahead(site: Records.Site, from: Vector2i) -> Variant:
+	var ring := Rect2i()
+	var gates := []
+	for st: Structure in of(site):
+		if st.kind == WALL:
+			ring = st.box if ring.size == Vector2i.ZERO else ring.merge(st.box)
+		elif st.kind == GATE:
+			gates.append(st.box.get_center())
+	var spot := Vector2i(posmod(from.x, w.voxels()), from.y)
+	if gates.is_empty() or ring.has_point(spot):
+		return null
+	return Records.smallest(gates.map(func(g: Vector2i) -> Vector2i:
+		var d := g - spot
+		d.x = posmod(d.x + w.voxels() / 2, w.voxels()) - w.voxels() / 2
+		return d), func(d: Vector2i) -> int: return maxi(absi(d.x), absi(d.y)))
+
+
+func site_in(tile: int) -> Records.Site:
+	return w.sites[_tiles[tile]] if _tiles.has(tile) else null
 
 
 ## Whether wild plants are kept off its ground. Grove builders leave the trees standing in their fields.

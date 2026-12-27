@@ -9,6 +9,7 @@ const WASH := {Biomes.GLACIER: [206, 220, 236, 0.55], Biomes.TUNDRA: [206, 212, 
 	Biomes.SHRUBLAND: [208, 212, 168, 0.8], Biomes.HILLS: [198, 212, 176, 0.8], Biomes.MARSH: [182, 208, 200, 0.85], Biomes.SWAMP: [166, 190, 178, 0.9],
 	Biomes.MANGROVE: [168, 200, 184, 0.9], Biomes.FOREST_CONIFER: [160, 188, 172, 0.9], Biomes.FOREST_BROADLEAF: [174, 204, 160, 0.9], Biomes.TAIGA: [180, 200, 194, 0.85],
 	Biomes.JUNGLE: [154, 196, 158, 0.95]}
+const ROAD := Color8(150, 112, 84)
 const SEA := Color8(96, 128, 168)
 
 var world: World
@@ -18,9 +19,10 @@ var _centre := Vector2.ZERO
 var _closer := 1.0
 var _wash := ShaderMaterial.new()
 var _strokes: ArrayMesh
+var _sites: Array                    # the largest last
 var _sheet := Control.new()
 var _ink := Node2D.new()
-var _signs := Control.new()
+var _signs := Node2D.new()
 var _dragged := 0.0
 
 
@@ -34,7 +36,6 @@ func _init() -> void:
 	for part: CanvasItem in [_sheet, _ink, _signs]:
 		add_child(part)
 	_sheet.mouse_filter = MOUSE_FILTER_IGNORE
-	_signs.mouse_filter = MOUSE_FILTER_IGNORE
 	_sheet.draw.connect(func() -> void: _sheet.draw_rect(Rect2(Vector2.ZERO, _sheet.size), Color.WHITE))
 	_ink.draw.connect(_draw_ink)
 	_signs.draw.connect(_draw_signs)
@@ -54,6 +55,7 @@ func show_world(new_world: World) -> void:
 	_wash.set_shader_parameter("lands", ImageTexture.create_from_image(lands))
 	_wash.set_shader_parameter("tiles", Vector2(world.w, world.h))
 	_strokes = _paint()
+	_sites = Records.ordered(world.sites, func(s: Records.Site) -> float: return {"city": 1.0, "town": 0.8, "village": 0.6, "hamlet": 0.4}.get(s.rank, 0.7))
 	refresh()
 
 
@@ -78,18 +80,22 @@ func change_zoom(step: int) -> void:
 
 
 func pan(by: Vector2) -> void:
-	_centre += by / _scale()
+	_centre = _held() + by / _scale()
 	refresh()
+
+
+## The middle of the picture, moved as far as needed to leave no empty margin.
+func _held() -> Vector2:
+	var half := size / 2 / _scale()
+	return Vector2(clampf(_centre.x, half.x, world.w - half.x) if half.x * 2 < world.w else world.w / 2.0,
+		clampf(_centre.y, half.y, world.h - half.y) if half.y * 2 < world.h else world.h / 2.0)
 
 
 func refresh() -> void:
 	if world == null or size.x < 2:
 		return
 	var s := _scale()
-	var half := size / 2 / s
-	_centre.x = clampf(_centre.x, half.x, world.w - half.x) if half.x * 2 < world.w else world.w / 2.0
-	_centre.y = clampf(_centre.y, half.y, world.h - half.y) if half.y * 2 < world.h else world.h / 2.0
-	var corner := size / 2 - _centre * s
+	var corner := size / 2 - _held() * s
 	_sheet.position = corner
 	_sheet.size = Vector2(world.w, world.h) * s
 	_ink.position = corner
@@ -114,6 +120,21 @@ func _draw_signs() -> void:
 		return
 	var s := _scale()
 	var font := get_theme_default_font()
+	var names := []
+	for site: Records.Site in _sites:
+		var small := site.kind in ["farm", "mine"]
+		if (small and s < 12) or (s < 8 and (site.rank != "city" or not site.stands())):
+			continue                                            # on a small planet the cities are enough
+		var at := Vector2(site.x + 0.5, site.y + 0.5) * s
+		var r := maxf(5, minf(s * (0.38 if small else 0.48), 30))
+		var part := Pictures.part("site/" + _mark(site))
+		var whole := Vector2(Pictures.ATLAS.get_size())
+		_signs.draw_texture_rect_region(Pictures.ATLAS, Rect2(at - Vector2(r, r), Vector2(r, r) * 2), Rect2(part.position * whole, part.size * whole))
+		if site.stands() and (s > 110 or (s > 45 and not small) or (s > 20 and site.rank == "city") or (s > 12 and site.kind == "capital")):
+			names.append([at + Vector2(r + 3, 5), site.name])
+	for n: Array in names:                                  # above all the signs
+		_signs.draw_string_outline(font, n[0], n[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 6, Color.WHITE)
+		_signs.draw_string(font, n[0], n[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, InkMesh.SUMI)
 	for v in world.volcanoes:
 		if not world.f.ocean[v.y * world.w + v.x]:
 			var at := Vector2(v.x + 0.5, v.y + 0.5) * s
@@ -126,6 +147,15 @@ func _draw_signs() -> void:
 	_signs.draw_circle(here, 2.5, InkMesh.SUMI)
 	if cursor.x >= 0:
 		_signs.draw_rect(Rect2(Vector2(cursor) * s, Vector2(s, s)), InkMesh.SUMI, false, 2)
+
+
+## The picture of a place on the map.
+static func _mark(site: Records.Site) -> String:
+	if site.kind in ["farm", "mine"]:
+		return site.kind
+	if site.kind == "precursor_vault":
+		return "vault"
+	return "ruin" if not site.stands() else ("capital/" if site.kind == "capital" else "place/") + site.rank
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -142,7 +172,7 @@ func _gui_input(event: InputEvent) -> void:
 			elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 				change_zoom(-1)
 		elif event.button_index == MOUSE_BUTTON_LEFT and _dragged < 12:
-			var t := Vector2i(((event.position - size / 2) / _scale() + _centre).floor())
+			var t := Vector2i(((event.position - size / 2) / _scale() + _held()).floor())
 			if t.x >= 0 and t.x < world.w and t.y >= 0 and t.y < world.h:
 				cursor = t
 				picked.emit(t)
@@ -173,6 +203,18 @@ func _paint() -> ArrayMesh:
 			if (river or not _dry(j)) and (way.x + way.y > 0 or not river):
 				var bend: Vector2 = (mids[i] + mids[j]) / 2 + Vector2(u.call(-0.18, 0.18), u.call(-0.18, 0.18))
 				ink.stroke([mids[i], (mids[i] + bend) / 2, bend, (mids[j] + bend) / 2, mids[j]], 0.19, 0.19, 0.0, SEA, 0.82)
+	for r in world.trade_routes:                           # trade roads over land, while they are open
+		if r.closed != Records.NEVER or r.mode == "sea":
+			continue
+		var line := []
+		for tile in r.path:
+			var at := Vector2(tile % w + 0.5, tile / w + 0.5)
+			if line and (not _dry(tile) or absf(line[-1].x - at.x) > 1.5):      # a ferry, or over the edge of the map
+				ink.stroke(line, 0.11, 0.11, 0.5, ROAD, 0.8)
+				line = []
+			if _dry(tile):
+				line.append(at)
+		ink.stroke(line, 0.11, 0.11, 0.5, ROAD, 0.8)
 	for i in range(w * h):                                 # from the far edge to the near one: peaks stand before peaks
 		var b := biome[i]
 		var c := Vector2(i % w + 0.5, i / w + 0.5)

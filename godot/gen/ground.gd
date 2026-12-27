@@ -2,7 +2,7 @@ class_name Ground
 extends RefCounted
 ## The surface of one chunk of 48 x 48 columns: height, material, water and plants. See ``worldgen/voxel.py``.
 ##
-## This is what the party walks on. Caves, ore, surface lenses, volcano vents and buildings are not carried over yet, so
+## This is what the party walks on. Caves, ore, surface lenses, and volcano vents are not carried over yet, so
 ## a column that shows one of those in the Python game shows plain ground here. A chunk depends on the world and its place only.
 
 const S := World.CHUNK
@@ -26,6 +26,7 @@ var _grove_seed: int
 var _plant_seed: int
 var _species_seed: int
 var _segs: Array
+var _clear := PackedByteArray()         # columns that people keep free of wild plants, or have built on
 var _columns := {}
 var _flora := {}
 
@@ -48,6 +49,15 @@ func _init(world: World, chunk_x: int, chunk_y: int) -> void:
 	_plant_seed = world.seeded(["plant"])
 	_species_seed = world.seeded(["plant_species"])
 	_segs = _segments(world, cx * S, cy * S)
+	_clear.resize(n)
+	if world.layout:
+		var own := Rect2i(cx * S, cy * S, S, S)
+		for st: Layout.Structure in world.layout.in_chunk(Vector2i(cx, cy)):
+			if Layout.clears(st):
+				var part := st.box.intersection(own)
+				for y in range(part.position.y - own.position.y, part.end.y - own.position.y):
+					for x in range(part.position.x - own.position.x, part.end.x - own.position.x):
+						_clear[y * S + x] = 1
 
 
 ## Works out the next rows, until all are done or ``budget`` microseconds have passed. Returns whether the chunk is finished.
@@ -101,7 +111,7 @@ func work(budget: int = 1 << 60) -> bool:
 					ice[i] = 1
 				else:
 					wet[i] = 1
-			elif not is_lake and not (river and river.channel):
+			elif not _clear[i] and not is_lake and not (river and river.channel):
 				_sprout(world, i, gx, gy, tile, c)
 	return _row == S
 
