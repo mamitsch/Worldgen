@@ -97,8 +97,10 @@ var fed := 0.0
 var quiet := 0
 var depth := 1
 var pos: Vector2i
+const BOSS_BEYOND := 4                  # levels a boss is worth more than its own
 ## [level of the floor, how hard the second floor of a block is, the third, its boss]
-static var HARD := [[1, 1.0, 1.0, 1.0], [60, 1.0, 1.0, 1.0]]
+static var HARD := [[3, 2.0, 1.6, 0.47], [7, 1.9, 1.7, 0.47], [11, 2.2, 2.2, 0.77], [16, 1.6, 1.85, 0.87], [22, 1.7, 1.75, 1.05],
+	[30, 2.4, 2.45, 1.25], [38, 2.45, 2.45, 1.22], [46, 2.5, 2.6, 1.25]]
 
 var prev: Vector2i
 var state := {}                         # floor -> Known
@@ -206,6 +208,8 @@ static func spawn_pack(pack: Dungeon.Pack, dice: PyRandom, living: int, members:
 		if hard != 1.0:
 			_scaled(t, hard, hard)
 			t.xp = Rules.rounded(t.xp * maxf(1.0, hard))
+		if Ranks.on:
+			t.beyond = maxi(0, roundi(4 * log(hard))) + (BOSS_BEYOND if pack.kind == "boss" and i == 0 else 0)
 		groups.append(range(n).map(func(k: int) -> Monster: return Monster.spawn(t, dice, "%s %d" % [t.name, k + 1] if n > 1 else t.name)))
 	return groups.slice(1) + groups.slice(0, 1) if pack.variant else groups
 

@@ -35,6 +35,7 @@ func _init() -> void:
 	h.level = 3
 	h.highest_level = 3
 	h.skill_points = 5
+	h.realm = 3                                              # tiers belong to realms
 	check("the next tier opens for points", h.tier_obstacle("mythology") == "" and h.open_tier("mythology") and Knowing.ceiling(h) == 50)
 	for n in range(400):
 		Knowing.teach(h, "wolf", [], Knowing.STUDIED)

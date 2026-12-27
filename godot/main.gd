@@ -26,6 +26,7 @@ const SEARCH_MINUTES := 10
 const SEARCH_RADIUS := 10            # columns
 const GRACE := 6                     # steps after a flight during which nobody pounces
 const SAVE := "user://journey.json"         # written at array stones only; a fallen party goes back to it
+const RULES := 2                      # raised when older saves cannot be opened any more
 const PAUSE := "user://pause.json"          # where the party is right now, to go on from there after leaving the game; gone when it falls
 const PAUSES := 20.0                        # seconds between two of them, because a browser or a phone may end the game without a word
 const SETTINGS := "user://settings.json"
@@ -469,6 +470,9 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 	elif saved.has("x"):                                    # a journey from before there were heroes
 		party = Party.ready_made(seed_value)
 	else:
+		if _outdated:
+			_outdated = false
+			_scroll.tell.call_deferred("A new journey", ["The rules of the game have changed so much that the last journey cannot be opened any more. Its save is kept, but this version cannot read it. A new party has to set out."], 520)
 		party = await _creation.form()
 		Ranks.arrange(party)
 	if not saved.has("fed"):                                # it sets out, or comes from before anybody had to eat
@@ -2125,7 +2129,7 @@ func _save(where: String = PAUSE) -> void:
 	_paused = 0.0
 	var file := FileAccess.open(where, FileAccess.WRITE)
 	if file:
-		file.store_string(JSON.stringify({"seed": world.seed_value, "side": world.w, "x": posmod(land.party.x, world.voxels()), "y": land.party.y,
+		file.store_string(JSON.stringify({"rules": RULES, "seed": world.seed_value, "side": world.w, "x": posmod(land.party.x, world.voxels()), "y": land.party.y,
 			"start_x": _start.x, "start_y": _start.y, "minutes": minutes, "zoom": land.zoom, "party": party.to_list(), "made": party.made, "works": _works, "raising": party.raising,
 			"fed": _fed, "quiet": _quiet, "fights": _fights, "lost": _life.lost, "gathered": land.gathered_places(), "towns": _towns.to_dict(),
 			"edition": world.edition, "depth": land.depth, "dug": land.dug_places(), "mined": _mined.keys(), "piles": _piles.to_list(),
@@ -2144,6 +2148,9 @@ func _drop_pause() -> void:
 		DirAccess.remove_absolute(PAUSE)
 
 
+var _outdated := false               # a save was found that this version cannot open
+
+
 ## What the game goes on with: the place where it was left, else the last save at an array stone.
 func _load() -> Dictionary:
 	var left := _read(PAUSE)
@@ -2155,6 +2162,10 @@ func _read(path: String) -> Dictionary:
 		return {}
 	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 	if not d is Dictionary or not d.has_all(["seed", "side", "x", "y"]):
+		return {}
+	if int(d.get("rules", 1)) < RULES:                     # kept, but no longer read
+		DirAccess.rename_absolute(path, path.replace(".json", "_old.json"))
+		_outdated = true
 		return {}
 	d.seed = int(d.seed)
 	d.side = clampi(int(d.side), 17, 129)
@@ -3234,7 +3245,7 @@ func _tracks() -> String:
 	var told: Array = near.map(func(name: String) -> String:
 		var gap: Vector2i = found[name][0]
 		var b: Life.Being = found[name][1]
-		return "%s (%s), %d steps %s" % [Words.a(name), Lore.level_words(b.level, _facts(b), party.level()), maxi(absi(gap.x), absi(gap.y)), _direction(gap)])
+		return "%s (%s), %d steps %s" % [Words.a(name), Lore.level_words(b.level, _facts(b), party.level(), Lore.beyond(b.species)), maxi(absi(gap.x), absi(gap.y)), _direction(gap)])
 	var text := "Nearby: %s." % "; ".join(told)
 	for name: String in near:
 		if found[name][1].species.about:

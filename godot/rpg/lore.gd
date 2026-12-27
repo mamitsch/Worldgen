@@ -11,6 +11,7 @@ const NEEDS := {"level_about": [8, 5], "blows": [15, 5], "wounds": [15, 8], "lif
 	"numbers": [75, 45], "life_close": [90, 60], "special": [1000, 20], "never": [1000, 40], "life_exact": [1000, 100]}
 const AFAR := ["level_about", "level"]                      # what can be told from far away
 const SPREAD := {"life_rough": 0.5, "life_near": 0.25, "life_close": 0.1}
+const DIRE := 3                         # levels a dire animal is worth more, measured by ``tests/dire_fights.gd``
 const ELDER := 3                     # levels above the usual one of its kind at which it stands out
 
 const TEMPERS := {"hostile": "It attacks whoever comes near.", "shy": "It runs from people."}
@@ -39,19 +40,24 @@ static func called(c: Variant) -> String:
 	return "%s %s" % [c.aspect, c.species.name] if c.aspect else c.species.name
 
 
+## How many levels stronger than its own something fights: dire animals, and what dwells on the hard floors of a dungeon. ``t``: its stat block, or {}.
+static func beyond(species: Dictionary, t: Dictionary = {}) -> int:
+	return (DIRE if species.has("dire") else 0) + t.get("beyond", 0)
+
+
 static func strength(level: int, of_party: float) -> String:
 	var gap := level - roundi(of_party)
 	return "far stronger than the party, keep away" if gap >= 5 else "stronger than one of the party" if gap >= 2 else "about as strong as one of the party" if gap >= -2 else "weaker than one of the party"
 
 
 ## "level 7", "level 5 to 9" or "stronger".
-static func level_words(level: int, known: Dictionary, of_party: float) -> String:
+static func level_words(level: int, known: Dictionary, of_party: float, more: int = 0) -> String:
 	if known.has("level"):
-		return "level %d" % level
+		return "level %d" % level + (", fights like %d" % (level + more) if more else "")
 	if known.has("level_about"):
 		var from := maxi(1, level - 1 - level % 3)           # so that the middle does not give it away
 		return "level %d to %d" % [from, from + 4 + level / 10]
-	return strength(level, of_party).get_slice(",", 0).replace(" than one of the party", "").replace(" than the party", "").replace(" as one of the party", "")
+	return strength(level + more, of_party).get_slice(",", 0).replace(" than one of the party", "").replace(" than the party", "").replace(" as one of the party", "")
 
 
 static func life_words(life: float, beside: float, whom: String) -> String:
@@ -102,10 +108,11 @@ static func tells(c: Variant, known: Dictionary, party: Party, whom: Hero, mood:
 	if sp.has("dire"):
 		out.append("A dire beast: larger and stronger than its kin. " + {"dark": "It sees in total darkness.", "low": "A glimmer is enough for its eyes."}[sp.sight])
 	out.append(("%s %s" % [TEMPERS.get(sp.temper, "It leaves people alone."), MOODS.get(mood, "")]).strip_edges())
-	var level := Words.upper(strength(c.level, party.level())) + "."
+	var more := beyond(sp, foes[0].template if foes else {})
+	var level := Words.upper(strength(c.level + more, party.level())) + "."
 	if known.has("level") and c.level - int(sp.level) >= ELDER:
 		level += " A mighty one: its kind is usually level %d." % sp.level
-	out.append([Words.upper(level_words(c.level, known, party.level())) if known.has("level_about") else "Strength", level])
+	out.append([Words.upper(level_words(c.level, known, party.level(), more)) if known.has("level_about") else "Strength", level])
 	var t: Dictionary = foes[0].template if foes else Monster.template_of(sp, c.level, c.aspect)
 	var beside := [whom.max_hp, whom.name]
 	out.append(["Life", _life(t, known, foes, beside) + (" " + wounds(c.hurt) if foes.is_empty() and known.has("wounds") and c.hurt > 0.02 else "")])

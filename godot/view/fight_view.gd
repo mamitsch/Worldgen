@@ -464,7 +464,7 @@ func _show_groups() -> void:
 			if a.key == g.aspect and known.has("magic"):
 				for r: String in a.resist:
 					weak = ", weak to " + r if a.resist[r] < 0 else weak
-		var l := InkTheme.label("%d  %s, %s%s" % [k + 1, g.name, Lore.level_words(g.level, known, battle.party.level()), weak], 14 if Pages.slim or Pages.low else 17)
+		var l := InkTheme.label("%d  %s, %s%s" % [k + 1, g.name, Lore.level_words(g.level, known, battle.party.level(), Lore.beyond(Dungeon.species(g.species), g.members[0].template)), weak], 14 if Pages.slim or Pages.low else 17)
 		l.add_theme_color_override("font_outline_color", Color.WHITE)
 		l.add_theme_constant_override("outline_size", 8)
 		_packs.add_child(l)

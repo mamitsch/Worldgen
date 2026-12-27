@@ -13,12 +13,23 @@ with growing treasures and spirit beasts, a scroll that explains every choice (`
 The party fights in three ranks of two (`rpg/ranks.gd`, unlike the Python game with its two rows of three): the front with everything, the middle with long weapons
 and spells of medium range, the back with bows, slings and spells of long range. Bows and bursting spells are bad at arm's length. `tests/ranks.gd` tries it out.
 
+**Rules of fighting and growing that only the Godot game has** (all behind `Ranks.on`; the comparisons turn them off):
+- Realms (`rpg/realms.gd`): a breakthrough takes a level, a ritual and a medicine; a foundation can be broken, for a price. `tests/realm_walk.gd`
+- Weapon qi (`rpg/qi.gd`): from Expert on a blow reaches further than the weapon, for stamina. The minor Dao and the second Dao of pure humans (`rpg/minor.gd`). `tests/qi_walk.gd`
+- Talismans in four ranks, the barrier and formations (`rpg/talisman.gd`). `tests/talisman_walk.gd`
+- Treasures bound to a soul, fed and raised, independent from bond 5 on (`rpg/treasure.gd`). `tests/treasure_walk.gd`
+- A spirit beast or a familiar at the side of a hero (`rpg/companion.gd`, `rpg/familiar.gd`). `tests/beast_walk.gd`
+- 38 skills (`rpg/skill_list.gd`) and unknown finds (`rpg/unknown.gd`). `tests/skill_walk.gd`
+- Dungeons in blocks of three floors, each harder than the one before (`Delve.hardness`). `tests/blocks.gd` measures it: a party with three companions, of the level
+  at which the block begins, gets through in about one of three tries.
+
+Saves of older rules (`RULES` in `main.gd`) are not converted: the game says so and keeps the file.
+
 Villages, towns and cities have a mission hall with quests, and now and then somebody there needs help (`rpg/quest_book.gd`, the rules of `worldgen/quests.py`; `gen/roads.gd` finds the
-way of letters). Q shows what the party has taken; red flags mark the places on the map and in the land, golden ones where a reward waits. Workshops and the paths of
-level 50 are still missing. `tests/quest_walk.gd` does one quest of each kind, `tests/quest_reference.py` and `tests/quest_compare.gd` compare the boards with the Python game.
+way of letters). Q shows what the party has taken; red flags mark the places on the map and in the land, golden ones where a reward waits. `tests/quest_walk.gd` does one quest of each kind, `tests/quest_reference.py` and `tests/quest_compare.gd` compare the boards with the Python game.
 
 Wild wolves, big cats, foxes, snakes, birds, apes, tortoises and dragons can be tamed in a fight once they are worn down to half their life (`Beast.chance`), dire ones with more trouble.
-A tamed beast takes a free place in the party or rests in the beast pouch (K); heroes can stay at an inn to make room. `tests/beast_walk.gd` does all of it, and
+A tamed beast stands by its hero or rests in the beast pouch (K). `tests/beast_walk.gd` does all of it, and
 `tests/fight_reference.py OUT.json 7 200 tame` writes fights with taming for `tests/fight_compare.gd`.
 
 A tap on the map shows the way to a place, T sets out (`rpg/journey.gd`): hours on the road, nights in camp and whom the party meets there.
