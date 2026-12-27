@@ -153,8 +153,7 @@ func _menu(spot: Vector2, i: int) -> void:
 	var entries := range(PAGES.size()).map(func(k: int) -> Array: return [PAGES[k] + (" (something to choose)" if k == GROWTH and owes(h) else ""), func() -> void:
 		page = k
 		open(i)])
-	if party.members.size() > 1:
-		entries.append(["Change places with ...", _places.bind(spot, i)])
+	entries.append(["Change places ...", _places.bind(spot, i)])
 	scroll.menu(spot, "%s, level %d %s" % [h.name, h.level, h.cls().name], entries)
 
 
@@ -288,7 +287,7 @@ func _show_hero(h: Hero) -> void:
 		_pair(_left, "Gold", str(h.gold))
 		_pair(_left, "Load", "%.0f of %.0f" % [h.load_felt(), h.carrying_capacity()], InkTheme.RED if h.encumbrance() else InkTheme.TEXT)
 		_pair(_left, "Pack", "%d of %d slots" % [space.used, space.slots])
-	_pair(_left, "Place", "%d, %s" % [at + 1, Ranks.NAMES[Ranks.of(at)]])
+	_pair(_left, "Place", "%d, %s" % [h.place + 1, Ranks.NAMES[Ranks.of(h.place)]])
 	var order := HBoxContainer.new()
 	order.add_theme_constant_override("separation", 6)
 	for b: Array in [["Change places", func() -> void: _places(_left.get_global_rect().get_center(), at)], ["Best order", _arrange]]:
@@ -301,16 +300,16 @@ func _show_hero(h: Hero) -> void:
 ## Who may stand elsewhere: outside a fight it costs nothing.
 func _places(spot: Vector2, i: int) -> void:
 	var entries := []
-	for k in range(party.members.size()):
-		if k != i:
-			entries.append(["%d, %s: %s" % [k + 1, Ranks.NAMES[Ranks.of(k)], party.members[k].name], func() -> void:
-				var h := party.members[i]
-				party.members[i] = party.members[k]
-				party.members[k] = h
-				at = k
+	var h := party.members[i]
+	for k in range(Party.SIZE):
+		if k != h.place:
+			var there := party.at_place(k)
+			entries.append(["%d, %s: %s" % [k + 1, Ranks.NAMES[Ranks.of(k)], there.name if there else "free"], func() -> void:
+				party.put(h, k)
+				at = party.members.find(h)
 				_moved()])
 	entries.append(["Best order for all", _arrange])
-	scroll.menu(spot, "%s, place %d (%s), changes with" % [party.members[i].name, i + 1, Ranks.NAMES[Ranks.of(i)]], entries)
+	scroll.menu(spot, "%s, place %d (%s), goes to" % [h.name, h.place + 1, Ranks.NAMES[Ranks.of(h.place)]], entries)
 
 
 func _arrange() -> void:

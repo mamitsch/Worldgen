@@ -4,7 +4,8 @@ extends RefCounted
 ##
 ## From the front, places 1 and 2, everything reaches. From the middle, 3 and 4, long weapons such as spears and spells of medium range still do. From the
 ## back, 5 and 6, only what is thrown or shot, and spells of long range. Foes on foot reach the front only; what flies and what is huge reaches the middle.
-## Whoever stands behind moves up when somebody in front falls.
+## Places may stay empty, and nobody moves by itself: one hero is enough to hold a rank. When nobody stands in front any more, the foes come to the
+## next rank that is held; its weapons reach no further for that.
 ##
 ## The range of a spell follows from what it is: a palm has to be laid on the foe, powder, silk, flasks and seals fly as far as an arm throws them, sparks,
 ## arrows, storms and thoughts go anywhere. And some things need room: a bow is hard to draw with a foe at arm's length, and what bursts singes whoever
@@ -67,8 +68,19 @@ static func best(h: Hero) -> int:
 
 
 ## A good order: short weapons in front, the toughest first, then long ones, then those who shoot, and behind them those who only cast from afar.
+## The front is always held; in a small party other places stay empty.
 static func arrange(party: Party) -> void:
 	var sorted_ := Records.ordered(party.members, func(h: Hero) -> Array:
 		var near: int = h.spells.keys().filter(func(k: String) -> bool: return TOUCH.has(k) or MEDIUM.has(k)).size()
 		return [best(h), -mini(near, 1) if best(h) == 2 else 0, -h.max_hp])
 	party.members.assign(sorted_)
+	var left := sorted_.size()
+	var at := 0
+	for h: Hero in sorted_:
+		var wish := best(h) * WIDE if at else 0
+		if h.spells.keys().any(func(k: String) -> bool: return MEDIUM.has(k)):
+			wish = mini(wish, WIDE)                          # flasks and seals do not fly from the back
+		at = clampi(maxi(at, wish), at, Party.SIZE - left)   # room for all who follow
+		h.place = at
+		at += 1
+		left -= 1

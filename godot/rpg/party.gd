@@ -27,8 +27,36 @@ func add(h: Hero) -> bool:
 	if h == null or members.size() >= SIZE:
 		return false
 	members.append(h)
+	settle()
 	_count()
 	return true
+
+
+# ------------------------------------------------------------- places ----
+## Everybody has a place of its own, and the members are kept in their order.
+func settle() -> void:
+	var held := {}
+	for m in members:
+		if m.place < 0 or m.place >= SIZE or held.has(m.place):
+			m.place = range(SIZE).filter(func(k: int) -> bool: return not members.any(func(o: Hero) -> bool: return o.place == k))[0]
+		held[m.place] = true
+	members.sort_custom(func(a: Hero, b: Hero) -> bool: return a.place < b.place)
+
+
+func at_place(k: int) -> Hero:
+	for m in members:
+		if m.place == k:
+			return m
+	return null
+
+
+## Puts a hero into a place; whoever stands there takes the old one.
+func put(h: Hero, k: int) -> void:
+	var there := at_place(k)
+	if there:
+		there.place = h.place
+	h.place = k
+	settle()
 
 
 func remove(h: Hero) -> void:
@@ -57,6 +85,7 @@ func call_out(b: Beast, instead: Beast = null) -> bool:
 	if instead:
 		pouch[pouch.find(b)] = instead
 		members[members.find(instead)] = b
+		b.place = instead.place
 		_count()
 		return true
 	if not add(b):
@@ -125,15 +154,6 @@ func _mean(of: Callable) -> float:
 	for m: Hero in up:
 		sum += of.call(m)
 	return sum / up.size() if up else 1.0
-
-
-## The hero of a place changes places with the one ``by`` further back.
-func move(at: int, by: int) -> int:
-	var to := clampi(at + by, 0, members.size() - 1)
-	var h := members[at]
-	members[at] = members[to]
-	members[to] = h
-	return to
 
 
 func leader() -> Hero:

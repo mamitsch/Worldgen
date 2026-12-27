@@ -41,6 +41,7 @@ var roots: Array = [""]              # the strong element, "" for humans, and th
 var element := ""                    # the Dao
 var path := ""
 var fed := {}                        # experience its treasures have taken in for their next shape, see ``Treasure``
+var place := -1                      # 0 to 5 in the order of march, see ``Ranks``
 var bound := ""                      # the treasure its soul is bound to, without the shape: "fate_sword_fire"
 var news := []                       # lines for the log, not kept
 var lore := {}                       # what it knows of creatures, see ``Knowing``
@@ -1345,6 +1346,8 @@ func to_dict() -> Dictionary:
 		out.fed = fed
 	if bound:
 		out.bound = bound
+	if place >= 0:
+		out.place = place
 	out.equipment = {}
 	for slot: String in equipment:
 		if equipment[slot]:
@@ -1362,6 +1365,7 @@ static func from_dict(d: Dictionary) -> Hero:
 	h.lore = knows
 	h.fed = d.get("fed", {})
 	h.bound = d.get("bound", "")
+	h.place = d.get("place", -1)
 	for s: String in Rules.SLOTS:
 		h.equipment[s] = Rules.item(d.equipment[s]) if d.equipment.has(s) else null
 	h.inventory = d.inventory.map(Rules.item)

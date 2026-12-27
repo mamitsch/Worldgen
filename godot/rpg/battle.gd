@@ -26,6 +26,7 @@ class Pending:
 	var max_power := 1
 	var groups: Array = []              # those that can be picked
 	var allies: Array = []               # with "ally": only these, if there are any
+	var free: Array = []                # with "swap": the ranks with a free place
 	var aim := ""                       # whom the order is for, by the rules
 
 
@@ -118,7 +119,7 @@ func verbs() -> Array:
 		return []
 	var o := options()
 	var have := {"fight": o.attack_groups, "parry": true, "spell": o.spells or o.far, "use": o.items, "run": true, "switch": o.equip, "hide": o.hide,
-		"berserk": o.berserk and o.attack_groups, "breathe": o.breathe, "dispel": o.dispel, "inspect": true, "swap": o.swap, "tame": o.tame}
+		"berserk": o.berserk and o.attack_groups, "breathe": o.breathe, "dispel": o.dispel, "inspect": true, "swap": o.swap or o.step, "tame": o.tame}
 	return VERBS.filter(func(v: String) -> bool: return true if have[v] else false)
 
 
@@ -266,8 +267,7 @@ func choose(verb: String, what: String = "") -> Array:
 			p.label = "Change places"
 			p.ask = "ally"
 			p.allies = o.swap
-			if p.allies.size() == 1:
-				return _finish(p, p.allies[0])
+			p.free = o.step
 			pending = p
 			return []
 		"switch":
@@ -319,6 +319,15 @@ func ally(member: int) -> Array:
 		return []
 	pending = null
 	return _finish(p, party.members[member])
+
+
+## Walks to a free place in another rank.
+func step(rank_: int) -> Array:
+	var p := pending
+	if p == null or p.verb != "swap" or rank_ not in p.free:
+		return []
+	pending = null
+	return _accept("To the " + Ranks.NAMES[rank_], Order.of(Order.STEP, rank_))
 
 
 ## ``at``: the index of a group, a hero, or null.
@@ -413,20 +422,16 @@ func play() -> Array:
 			break
 		texts.append("Nobody in the party can act.")
 	if state() != ONGOING:                                  # who has changed places keeps the new one
-		for s: Array in enc.swaps:
-			var i := party.members.find(s[0])
-			var k := party.members.find(s[1])
-			if i >= 0 and k >= 0:
-				party.members[i] = s[1]
-				party.members[k] = s[0]
-		enc.swaps = []
+		if enc.swaps:
+			party.settle()
+			enc.swaps = []
 		habits = {}
 	return texts
 
 
 ## The rank a member stands in now, from 0 for the front.
 func rank(h: Hero) -> int:
-	return mini(enc.heroes.row_of(h), Ranks.NAMES.size() - 1)
+	return enc.rank_of(h)
 
 
 ## The numbers of the members as they stand, front first, the fallen where they lie.

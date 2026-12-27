@@ -90,6 +90,7 @@ var loot: Array = []                 # [item, count, hero or null for no room]
 var _ev: Array = []
 var _struck := {}                    # foe -> {who has hit it this round}
 var _stoned := {}
+var _held := 0                       # the first rank that somebody holds
 var _riposted := {}
 var _volleyed := {}
 var _fled_round := 0
@@ -130,8 +131,15 @@ func _init(of: Array, foes: Array, seed_: int, with: Dictionary = {}) -> void:
 	rng = with.rng if with.has("rng") else Lattice.rng(["encounter", seed_, of.size()])
 	members = Array(of, TYPE_NIL, "", null)
 	ranks = Ranks.on
-	heroes = Host.new(range(0, members.size(), Ranks.WIDE).map(func(i: int) -> Array: return members.slice(i, i + Ranks.WIDE)) if ranks
-		else [members.slice(0, Party.FRONT), members.slice(Party.FRONT)])
+	heroes = Host.new([members.slice(0, Party.FRONT), members.slice(Party.FRONT)])
+	if ranks:                                               # empty ranks count too
+		var held := {}
+		heroes.groups = Ranks.NAMES.map(func(_n: String) -> Array: return [])
+		for m: Hero in members:
+			var at := m.place if m.place >= 0 and not held.has(m.place) else range(Party.SIZE).filter(func(k: int) -> bool: return not held.has(k) and not members.any(func(o: Hero) -> bool: return o.place == k))[0] as int
+			held[at] = true
+			m.place = at
+			heroes.groups[Ranks.of(at)].append(m)
 	monsters = Host.new(foes)
 	var levels := 0
 	for m: Hero in members:
@@ -147,6 +155,8 @@ func _init(of: Array, foes: Array, seed_: int, with: Dictionary = {}) -> void:
 			if m.can_act() and m.stealth() >= (IN_DARKNESS if dark else BEFORE_COMBAT):
 				_hide(m, true)
 		_ambush(unlit)
+	if ranks:
+		_held = maxi(0, heroes.groups.find_custom(func(g: Array) -> bool: return not g.is_empty()))
 	opening = _ev
 
 
@@ -201,13 +211,24 @@ func distance(a: Actor, b: Actor) -> int:
 		return Rules.SHORT if b in mine.group_of(a) else Rules.EXTENDED
 	var row := monsters.row_of(b if mine == heroes else a)
 	if ranks:
-		var rank := heroes.row_of(a if mine == heroes else b)
+		var rank := rank_of(a) if mine == heroes else heroes.row_of(b)       # the foes come up to the first rank that is held
 		if rank == 1 and mine == monsters and a is Monster and ("flying" in a.kinds or a.template.size == "huge"):
 			rank = 0                                        # it comes over the front, or reaches past it
 		return maxi([Rules.SHORT, Rules.EXTENDED, Rules.THROWN][mini(rank, 2)], Rules.SHORT if row < 2 else Rules.THROWN if row == 2 else Rules.LONG)
 	if row >= 2:
 		return Rules.LONG if row >= 3 else Rules.THROWN
 	return Rules.SHORT if heroes.row_of(a if mine == heroes else b) == 0 else Rules.EXTENDED
+
+
+## The rank somebody of the party stands in, whether the ones before it are held or not.
+func rank_of(a: Actor) -> int:
+	var g := heroes.group_of(a)
+	return heroes.groups.find(g) if g else 99
+
+
+## Ranks other than its own with room for one more. The fallen hold no place.
+func free_ranks(h: Actor) -> Array:
+	return range(heroes.groups.size()).filter(func(r: int) -> bool: return ranks and r != rank_of(h) and heroes.groups[r].filter(func(m: Actor) -> bool: return m is Hero and m.in_fight()).size() < Ranks.WIDE)
 
 
 ## Are these two at arm's length?
@@ -262,7 +283,7 @@ func options(h: Hero) -> Dictionary:
 		"spells": spells, "far": far, "items": items.values(), "equip": _spare_weapons(h), "hide": h.stealth() >= (HIDE_AND_STRIKE if h.has("hidden") else IN_COMBAT),
 		"breathe": _can_breathe(h), "dispel": "dispel" in h.abilities, "berserk": "berserk" in h.abilities,
 		"tame": range(groups.size()).filter(func(i: int) -> bool: return not tameable(h, groups[i]).is_empty()),
-		"swap": heroes.actors().filter(func(m: Actor) -> bool: return ranks and m is Hero and m.in_fight() and heroes.row_of(m) != heroes.row_of(h))}
+		"swap": heroes.actors().filter(func(m: Actor) -> bool: return ranks and m is Hero and m.in_fight() and rank_of(m) != rank_of(h)), "step": free_ranks(h)}
 
 
 static func usable(it: Dictionary) -> bool:
@@ -418,19 +439,36 @@ func _act(a: Actor, order: Order) -> void:
 		Order.INSPECT: _inspect(a, order)
 		Order.SWAP: _swap(a, order.target)
 		Order.TAME: _tame(a, order)
+		Order.STEP: _step(a, order.target)
 
 
 ## Two heroes change places, for the turn of the first.
 func _swap(a: Actor, b: Variant) -> void:
-	if not b is Hero or not b.in_fight() or heroes.row_of(a) == heroes.row_of(b):
+	if not b is Hero or not b.in_fight() or rank_of(a) == rank_of(b):
 		return _say("lost", a, null, "%s stays in place." % a.name)
 	_exchange(a, b)
 	swaps.append([a, b])
 	_say("swap", a, b, "%s and %s change places. %s stands in %s now." % [a.name, b.name, a.name, _where(a)])
 
 
+## A hero walks to a free place of another rank, for its turn.
+func _step(a: Actor, rank: int) -> void:
+	if rank not in free_ranks(a):
+		return _say("lost", a, null, "%s stays in place." % a.name)
+	var there: Array = heroes.groups[rank]
+	var fallen := there.filter(func(m: Actor) -> bool: return m is Hero and not m.in_fight())
+	if fallen and there.filter(func(m: Actor) -> bool: return m is Hero).size() >= Ranks.WIDE:
+		_exchange(a, fallen[0])
+	else:
+		heroes.group_of(a).erase(a)
+		there.append(a)
+		a.place = range(rank * Ranks.WIDE, (rank + 1) * Ranks.WIDE).filter(func(k: int) -> bool: return not there.any(func(m: Actor) -> bool: return m != a and m is Hero and m.place == k))[0]
+	swaps.append([a, null])
+	_say("swap", a, null, "%s walks to %s." % [a.name, _where(a)])
+
+
 func _where(a: Actor) -> String:
-	return ["front", "the middle", "the back"][mini(heroes.row_of(a), 2)]
+	return ["front", "the middle", "the back"][mini(rank_of(a), 2)]
 
 
 func _exchange(a: Actor, b: Actor) -> void:
@@ -440,18 +478,17 @@ func _exchange(a: Actor, b: Actor) -> void:
 	var k := h.find(b)
 	g[i] = b
 	h[k] = a
+	var at: int = a.place
+	a.place = b.place
+	b.place = at
 
 
-## Whoever stands behind steps into the place of the fallen.
-func _close_ranks() -> void:
-	for r in range(heroes.groups.size() - 1):
-		for gone: Actor in heroes.groups[r].filter(func(m: Actor) -> bool: return m is Hero and not m.in_fight()):
-			for behind: Array in heroes.groups.slice(r + 1):
-				var next := behind.filter(func(m: Actor) -> bool: return m is Hero and m.in_fight())
-				if next:
-					_exchange(gone, next[0])
-					_say("step_up", next[0], null, "%s steps up into the %s rank." % [next[0].name, Ranks.NAMES[mini(r, 2)]])
-					break
+## Nobody moves up by itself. When the last hero of the first held rank has fallen, the foes come to the next one.
+func _mind_the_gap() -> void:
+	var held := heroes.groups.find_custom(func(g: Array) -> bool: return g.any(func(m: Actor) -> bool: return m.in_fight()))
+	if held > _held:
+		_say("gap", null, null, "Nobody holds %s any more. The foes press on to %s." % [["the front", "the middle"][held - 1], ["", "the middle", "the back"][held]])
+	_held = held
 
 
 ## Gives up a turn to learn all about a group. Only in the Godot game, see ``Lore``.
@@ -1293,7 +1330,7 @@ func _end_of_round() -> void:
 				_say("recover", a, null, "%s is no longer %s." % [a.name, cond], 0, cond)
 	_notice()
 	if ranks:
-		_close_ranks()
+		_mind_the_gap()
 
 
 ## What the blood of a hero does by itself at the end of each round.
@@ -1401,6 +1438,10 @@ func auto_order(a: Actor) -> Order:
 					if dry or it.reach > (w.reach if w else Rules.SHORT):
 						return Order.equip(it)
 					break
+		if ranks and not can_hit and spells.is_empty():      # to where its weapon reaches
+			var nearer := free_ranks(a).filter(func(k: int) -> bool: return k < rank_of(a) and k >= Ranks.best(a))
+			if nearer:
+				return Order.of(Order.STEP, nearer[-1])
 		if caster_type and spells.is_empty() and a.spells:
 			for it: Dictionary in a.inventory:
 				if it.effect == "mana":
