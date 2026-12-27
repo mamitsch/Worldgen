@@ -6,7 +6,7 @@ for the rules: a seed must give the same world in both.
 **Done:** plates, erosion, climate, rivers, biomes, spirit veins, rock provinces, names, the ground with rivers, lakes, coasts
 and plants, 250 years of history (realms, rulers, faiths, trade, wars, works, books, ruins), towns, villages, farms and mines with
 their houses, walls, gates, fields and floor plans, danger zones with their hearts and strongholds, the choice of a starting place,
-220 kinds of creatures on land, in the air and in the water that graze, hunt, flee and come for the party, the ink look for land and world map, walking by keyboard and touch, saving where
+220 kinds of creatures on land, in the air and in the water that graze, hunt, flee and come for the party, the ink look for land and world map, walking by keyboard and touch, a help page (H), a menu by right click or long touch that pauses the game, saving where
 the party stands. The rules of the heroes: seven peoples with their bloodlines, 14 professions, skills and their tiers, the Dao, spells,
 641 pieces of gear, growing by levels; a ready-made party or heroes of one's own, and a sheet for each with gear to put on and off.
 Fights in rounds with everything the Python game knows: rows and ranges, spells, breath, hiding, leaders and their commands, running

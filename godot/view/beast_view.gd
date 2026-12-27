@@ -70,7 +70,7 @@ func show_near(shown: Vector2, half: Vector2, delta: float) -> void:
 			from = at
 		elif absf(gap.x) > 0.3:
 			old[1] = gap.x > 0
-		now[b] = [from + (at - from) * minf(1.0, delta * 12), old[1]]
+		now[b] = [LandView.glide(from, at, delta), old[1]]
 		there.get_or_add(floori(at.y / World.CHUNK), []).append(b)
 	_seen = now
 	for row: int in _rows.keys():

@@ -14,6 +14,7 @@ var party := Vector2i.ZERO           # x may leave the map to the east or west; 
 var shown := Vector2.ZERO            # where the party is drawn, on its way to ``party``
 var zoom := 28
 var facing := 1
+static var step_time := 0.2          # seconds the party takes for a step
 var hurry := false                   # nothing is shown yet, so that frames may take longer
 
 var ahead: Array[Vector2i] = []      # chunks somebody will need soon; worked out when nothing else is to be done
@@ -120,11 +121,18 @@ func ready_here() -> bool:
 	return _chunks.has(chunk_of(party)) and _to_build.is_empty()
 
 
+## On the way from one column to the next: even, and there just before the next step.
+static func glide(from: Vector2, to: Vector2, delta: float) -> Vector2:
+	var gap := (to - from).abs()
+	var by := delta / step_time * 1.1 * maxf(1.0, maxf(gap.x, gap.y))
+	return Vector2(move_toward(from.x, to.x, by), move_toward(from.y, to.y, by))
+
+
 func _process(delta: float) -> void:
 	if world == null or not is_visible_in_tree():
 		return
 	var gap := Vector2(party) - shown
-	shown = Vector2(party) if gap.length() > 3 else shown + gap * minf(1.0, delta * 22)
+	shown = Vector2(party) if gap.length() > 3 else glide(shown, party, delta)
 	position = _middle()
 	scale = Vector2(zoom, zoom)
 	var half := _middle() / zoom + Vector2(3, 3)

@@ -1,11 +1,17 @@
 extends Node
 ## A world is made, and the party walks it from town to town.
 ##
-## Keyboard: arrows, WASD or the number pad walk (two keys at once go diagonally), M the world map, Z the danger zones on it,
-## C or 1 to 6 the sheets of the heroes, V what a new level brings, R camps for the night, F attacks who stands next to the party, + and - zoom, L look around, N a new world. By touch: hold a finger where the party should go, and use the buttons.
+## Keyboard: see ``HELP``, or press H in the game. By touch: tap where the party should go, or drag the finger to lead it; hold it still, or
+## click the right button, for a menu.
 
-const STEP_EVERY := 0.115            # seconds between steps while a key is held
-const FIRST_REPEAT := 0.17           # ... before the second one, so that a tap is one step
+const PACES := {"Slow": [0.32, 0.35], "Calm": [0.21, 0.5], "Brisk": [0.115, 1.0]}      # seconds between steps, and how much creatures move about for themselves
+const HELP := [["Walking", [["Arrows, W A S D", "walk, two keys at once go diagonally"], ["L", "look around"], ["F", "attack a creature next to you"], ["R", "camp for the night"],
+	["X", "menu for where you stand"], ["+  -", "closer, farther"]]],
+	["Heroes", [["C or 1 to 6", "sheet of a hero"], ["V", "take a new level, spend points"], ["left, right", "on a sheet: next hero"], ["Tab", "on a sheet: next page"], ["Enter", "put on, take off, use, choose"]]],
+	["World", [["M", "map of the world"], ["Z", "danger zones on the map"], ["N", "a new world"], ["H", "this page"], ["Escape", "close what is open"]]],
+	["In a fight", [["Enter", "everybody as before"], ["F  P  S  U", "fight, parry, spell, use a thing"], ["R", "run, with Shift: all run"], ["W  H", "switch weapon, hide"], ["B  A  D", "berserk, breath, dispel"],
+		["1 to 9", "pick a target or a power"], ["Backspace", "take the last order back"]]],
+	["By touch or mouse", [["Tap", "walk there"], ["Drag", "lead the party"], ["Hold, or right click", "menu of a place, a creature or a hero"]]]]
 const LIFE_BUDGET := 3500            # microseconds per frame for the creatures
 const WAKE_WITHIN := Vector2i(70, 46)      # columns: creatures this near to the party live ...
 const SLEEP_BEYOND := Vector2i(130, 110)   # ... and those farther away than this wait
@@ -13,6 +19,7 @@ const JOIN_PACKS := 2                # most packs in one fight; the others keep 
 const JOIN_FOES := 12
 const GRACE := 6                     # steps after a flight during which nobody pounces
 const SAVE := "user://journey.json"
+const SETTINGS := "user://settings.json"
 const KEYS := {KEY_UP: Vector2i(0, -1), KEY_DOWN: Vector2i(0, 1), KEY_LEFT: Vector2i(-1, 0), KEY_RIGHT: Vector2i(1, 0),
 	KEY_W: Vector2i(0, -1), KEY_S: Vector2i(0, 1), KEY_A: Vector2i(-1, 0), KEY_D: Vector2i(1, 0),
 	KEY_KP_8: Vector2i(0, -1), KEY_KP_2: Vector2i(0, 1), KEY_KP_4: Vector2i(-1, 0), KEY_KP_6: Vector2i(1, 0),
@@ -26,9 +33,12 @@ var minutes := 8 * 60
 var party: Party
 var _held := {}                      # physical key -> true
 var _taps: Array[Vector2i] = []      # keys that went down: each is a step, however short it was
-var _finger: Variant = null          # where the ground is held
+var _finger: Variant = null          # where the finger leads the party
+var _down := false                   # a finger is on the ground, and may still be a tap or a long touch
+var _goal: Variant = null            # the column the party walks to after a tap
+var _pace := "Calm"
+var _scroll := ScrollView.new()
 var _wait := 0.0
-var _going := false
 var _region := ""                   # the name of where the party is
 var _house: Layout.Structure = null  # the one it stands in
 var _busy := true
@@ -59,6 +69,9 @@ var _creation := CreationView.new()
 
 func _ready() -> void:
 	Tables.warm()
+	var kept: Variant = JSON.parse_string(FileAccess.get_file_as_string(SETTINGS)) if FileAccess.file_exists(SETTINGS) else null
+	_pace = kept.pace if kept is Dictionary and kept.get("pace") in PACES else "Calm"
+	LandView.step_time = PACES[_pace][0]
 	add_child(land)
 	var hud := CanvasLayer.new()
 	hud.layer = 5
@@ -110,7 +123,7 @@ func _build_hud(hud: CanvasLayer) -> void:
 	_buttons.size_flags_vertical = Control.SIZE_SHRINK_END
 	_buttons.add_theme_constant_override("separation", 10)
 	frame.add_child(_buttons)
-	for b: Array in [["Look", _look], ["Map", _toggle_map], ["Danger", _toggle_danger], ["Heroes", func() -> void: _open_sheet(_heroes.at)], ["Camp", _camp], ["-", _zoom.bind(-1)], ["+", _zoom.bind(1)], ["New world", _ask]]:
+	for b: Array in [["Look", _look], ["Map", _toggle_map], ["Danger", _toggle_danger], ["Heroes", func() -> void: _open_sheet(_heroes.at)], ["Camp", _camp], ["-", _zoom.bind(-1)], ["+", _zoom.bind(1)], ["New world", _ask], ["Help", _help]]:
 		var button := Button.new()
 		button.text = b[0]
 		button.custom_minimum_size = Vector2(54, 50)
@@ -118,6 +131,7 @@ func _build_hud(hud: CanvasLayer) -> void:
 		button.pressed.connect(b[1])
 		_buttons.add_child(button)
 
+	_heroes.scroll = _scroll
 	_heroes.visible = false
 	_heroes.opened.connect(_still)
 	_heroes.changed.connect(_heroes_changed)
@@ -155,6 +169,8 @@ func _build_hud(hud: CanvasLayer) -> void:
 	hud.add_child(_curtain)
 	hud.add_child(_creation)
 
+	_scroll.visibility_changed.connect(_still)
+
 	_panel.theme = InkTheme.make()
 	_panel.visible = false
 	var middle := CenterContainer.new()
@@ -162,6 +178,7 @@ func _build_hud(hud: CanvasLayer) -> void:
 	middle.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	middle.add_child(_panel)
 	hud.add_child(middle)
+	hud.add_child(_scroll)
 	var rows := VBoxContainer.new()
 	rows.add_theme_constant_override("separation", 14)
 	_panel.add_child(rows)
@@ -258,7 +275,7 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 		await get_tree().process_frame
 	land.hurry = false
 	_arrive()
-	_say("The party stands in %s. Walk with the arrow keys, or hold a finger on the ground." % _in_words(_name(_tile())))
+	_say("The party stands in %s. Walk with the arrow keys, or tap where to go. H or Help shows all keys." % _in_words(_name(_tile())))
 	_busy = false
 	_heroes.visible = true
 	_save()
@@ -320,6 +337,7 @@ func _bring_to_life() -> void:
 	_fauna = Fauna.new(world, from, land.ground_of)
 	_life = Life.new(world, _fauna, land.ground_of)
 	_life.time = minutes
+	_life.leisure = PACES[_pace][1]
 	_life.party_there = true
 	_measure()
 	_lived = 0
@@ -352,6 +370,8 @@ func _still() -> void:
 	_held.clear()
 	_taps.clear()
 	_finger = null
+	_down = false
+	_goal = null
 
 
 ## The cells around the party live, one more a frame; those far away wait.
@@ -693,11 +713,12 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		elif char(event.unicode) in ["+", "=", "-"]:
 			_zoom(-1 if char(event.unicode) == "-" else 1)
 		return
-	if _busy or _panel.visible or _heroes.is_open() or _fight.battle:
+	if _busy or _panel.visible or _heroes.is_open() or _fight.battle or _scroll.visible:
 		if event.keycode == KEY_ESCAPE:
 			_panel.visible = false
 		return
 	if KEYS.has(key):
+		_goal = null
 		if not event.echo:
 			_held[key] = true
 			if _taps.size() < 4:
@@ -727,20 +748,178 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_camp()
 	elif event.keycode == KEY_F:
 		_attack()
+	elif event.keycode == KEY_X and not map.visible:
+		_menu(land.get_viewport_rect().size / 2)
+	elif event.keycode in [KEY_H, KEY_F1] or sign == "?":
+		_help()
 	elif event.keycode == KEY_N:
 		_ask()
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _busy or map.visible or _heroes.is_open() or _fight.battle or _scroll.visible:
+		return
 	if event is InputEventMouseButton:                      # touches arrive as mouse events too
 		if event.button_index == MOUSE_BUTTON_LEFT:
-			_finger = event.position if event.pressed else null
+			if event.pressed:
+				_still()
+				_down = true
+				_scroll.hold(event.position, func(at: Vector2) -> void:
+					if _down and _finger == null:
+						_menu(at))
+			else:
+				_scroll.let_go()
+				_goal = _column_at(event.position) if _down and _finger == null else null
+				_finger = null
+				_down = false
+		elif event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
+			_menu(event.position)
 		elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			_zoom(1)
 		elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			_zoom(-1)
-	elif event is InputEventMouseMotion and _finger != null:
+	elif event is InputEventMouseMotion and _down and (_finger != null or _scroll.moved(event.position)):
 		_finger = event.position
+
+
+## The column of the world under a place on the screen.
+func _column_at(at: Vector2) -> Vector2i:
+	return Vector2i(((at - land.get_viewport_rect().size / 2) / land.zoom + Vector2(land.party)).round())
+
+
+## What can be done with what lies under a place on the screen.
+func _menu(at: Vector2) -> void:
+	if _busy or map.visible or _fight.battle:
+		return
+	_still()
+	var to := _column_at(at)
+	var here := to == land.party
+	var b: Life.Being = null if here else _being_near(to)
+	var st := world.layout.at(to.x, to.y)
+	var entries := []
+	var title := "The party"
+	if b:
+		title = "%s, level %d" % [CreationView._upper(_called(b)), b.level]
+		entries.append(["What is it?", _tell_being.bind(b)])
+		if maxi(absi(posmod(b.x - land.party.x + world.voxels() / 2, world.voxels()) - world.voxels() / 2), absi(b.y - land.party.y)) <= 1:
+			entries.push_front(["Attack", _meet.bind(b, true)])
+	elif not here:
+		title = _short_name(to, st)
+	if not here:
+		entries.append(["Walk here", func() -> void: _goal = to])
+	if st:
+		entries.append(["About %s" % st.site.name, func() -> void: _scroll.tell(st.site.name, [_about(st), _story(st.site)])])
+	if not b:
+		entries.append(["What is here?", func() -> void: _scroll.tell(title if not here else _name(_tile()), _tell_ground(to))])
+	if here:
+		entries += [["Camp for the night", _camp], ["Heroes", func() -> void: _open_sheet(_heroes.at)]]
+	entries += [["Map", _toggle_map], ["Help", _help]]
+	_scroll.menu(at, title, entries)
+
+
+## The creature whose picture covers a column.
+func _being_near(at: Vector2i) -> Life.Being:
+	for d: Vector2i in [Vector2i(0, 0), Vector2i(0, 1), Vector2i(1, 0), Vector2i(-1, 0), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(0, -1)]:
+		var b := _being_at(at + d)
+		if b:
+			return b
+	return null
+
+
+func _short_name(at: Vector2i, st: Layout.Structure) -> String:
+	if st:
+		return CreationView._upper(st.label)
+	var col := land.column(at)
+	if col.is_empty():
+		return "The edge of the world"
+	var p: Variant = col[0].plants.get(Vector2i(posmod(at.x, 48), posmod(at.y, 48)))
+	return "Water" if col[0].wet[col[1]] else CreationView._upper((p.key if p != null else col[0].top[col[1]]).replace("_", " "))
+
+
+func _tell_ground(at: Vector2i) -> Array:
+	var col := land.column(at)
+	if col.is_empty():
+		return ["Nobody has ever come back from there."]
+	var g: Ground = col[0]
+	var out := ["The ground is %s, about %d m above the sea." % [g.top[col[1]].replace("_", " "), maxi((g.surface[col[1]] - World.Z_SEA) * int(World.METERS_PER_Z), 0)]]
+	var p: Variant = g.plants.get(Vector2i(posmod(at.x, 48), posmod(at.y, 48)))
+	if p != null:
+		out.append("Here grows %s." % _a(p.key.replace("_", " ")))
+	if g.wet[col[1]]:
+		out = ["Deep water. The party cannot cross it."]
+	var tile := at.y / World.TILE * world.w + posmod(at.x, world.voxels()) / World.TILE
+	out.append(["The land around", "%s, %s: danger %d of %d, monsters around level %d." % [_biome(tile).capitalize(), Danger.WORDS[world.f.danger[tile] - 1], world.f.danger[tile], Danger.TIERS,
+		roundi(world.f.wild_level[tile])]])
+	return out
+
+
+const TEMPERS := {"hostile": "It attacks whoever comes near.", "shy": "It runs from people.", "calm": "It leaves people alone."}
+const MOODS := {"chase": "It is after the party.", "flee": "It is running away.", "graze": "It is grazing.", "hunt": "It is hunting.", "rest": "It is resting."}
+
+
+func _tell_being(b: Life.Being) -> void:
+	var lives: String = {"grazer": " that lives on grass and leaves", "hunter": " that lives on what it catches"}.get(b.species.diet, "")
+	lives += {"day": ", awake by day", "night": ", awake by night"}.get(b.species.active, "")
+	var out := [CreationView._upper(b.species.about if b.species.about else _a(b.species.kind.replace("_", " ")) + lives) + "."]
+	if b.aspect:
+		for a: Dictionary in Tables.of("fauna").aspects:
+			if a.key == b.aspect:
+				out.append([CreationView._upper(b.aspect), CreationView._upper(a.about) + "."])
+	var gap := b.level - roundi(party.level())
+	out.append(["Level %d" % b.level, "Far above the party. Keep away." if gap >= 5 else "Stronger than the party." if gap >= 2 else "About as strong as one of the party." if gap >= -2 else "Weaker than the party."])
+	out.append(["Temper", TEMPERS.get(b.species.temper, TEMPERS.calm)])
+	if b.hurt > 0:
+		out.append(["Wounds", "It has lost %d %% of its life." % roundi(b.hurt * 100)])
+	_scroll.tell(CreationView._upper(_called(b)), out)
+
+
+## All keys, and how fast the world goes.
+func _help() -> void:
+	if _busy:
+		return
+	_still()
+	var columns := HBoxContainer.new()
+	columns.add_theme_constant_override("separation", 36)
+	for part: Array in [[HELP[0], HELP[1]], [HELP[3]], [HELP[2], HELP[4]]]:
+		var column := VBoxContainer.new()
+		column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		for group: Array in part:
+			column.add_child(InkTheme.label(group[0], 19, InkTheme.RED))
+			var grid := GridContainer.new()
+			grid.columns = 2
+			grid.add_theme_constant_override("h_separation", 12)
+			for row: Array in group[1]:
+				var key := InkTheme.label(row[0], 15, InkTheme.TEXT, true)
+				key.custom_minimum_size.x = 128
+				grid.add_child(key)
+				var does := InkTheme.label(row[1], 15, InkTheme.DIM, true)
+				does.custom_minimum_size.x = 200
+				grid.add_child(does)
+			column.add_child(grid)
+		columns.add_child(column)
+	var pace := HBoxContainer.new()
+	pace.add_theme_constant_override("separation", 8)
+	pace.add_child(InkTheme.label("Pace of the world", 17))
+	var buttons := {}
+	for name: String in PACES:
+		buttons[name] = InkTheme.button(name, func() -> void:
+			_set_pace(name)
+			for k: String in buttons:
+				buttons[k].set_pressed_no_signal(k == name), true)
+		buttons[name].toggle_mode = true
+		buttons[name].set_pressed_no_signal(name == _pace)
+		pace.add_child(buttons[name])
+	_scroll.tell("Help", [columns, pace], 1060)
+
+
+func _set_pace(name: String) -> void:
+	_pace = name
+	LandView.step_time = PACES[name][0]
+	if _life:
+		_life.leisure = PACES[name][1]
+	var file := FileAccess.open(SETTINGS, FileAccess.WRITE)
+	if file:
+		file.store_string(JSON.stringify({"pace": name}))
 
 
 func _way() -> Vector2i:
@@ -748,20 +927,24 @@ func _way() -> Vector2i:
 	for k: int in _held:
 		d += KEYS[k]
 	d = d.clamp(-Vector2i.ONE, Vector2i.ONE)
-	if d != Vector2i.ZERO:
-		_taps.clear()
-	elif _taps.size():
+	if _taps.size() and (d == Vector2i.ZERO or _taps.size() > _held.size()):      # quick taps wait their turn
 		d = _taps.pop_front()
+	elif d != Vector2i.ZERO:
+		_taps.clear()
 	if d == Vector2i.ZERO and _finger != null and not map.visible:
 		var to: Vector2 = _finger - land.get_viewport_rect().size / 2
 		if to.length() > land.zoom * 0.8:
 			var a := roundi(to.angle() / (PI / 4))
 			d = Vector2i(roundi(cos(a * PI / 4)), roundi(sin(a * PI / 4)))
+	if d == Vector2i.ZERO and _goal != null and not map.visible:
+		d = (_goal - land.party).sign()
+		if d == Vector2i.ZERO:
+			_goal = null
 	return d
 
 
 func _process(delta: float) -> void:
-	if _busy or _panel.visible or _heroes.is_open() or _fight.battle:
+	if _busy or _panel.visible or _heroes.is_open() or _fight.battle or _scroll.visible:
 		return
 	if not map.visible:
 		_live()
@@ -770,17 +953,17 @@ func _process(delta: float) -> void:
 		return
 	var d := _way()
 	if d == Vector2i.ZERO:
-		_going = false
 		return
 	if map.visible:
 		map.pan(Vector2(d) * 18)
 		_wait = 0.016
 		return
-	_wait = STEP_EVERY if _going or _held.is_empty() else FIRST_REPEAT
-	_going = true
-	if not _step(d) and d.x and d.y:                        # along the bank instead of into the water
-		if not _step(Vector2i(d.x, 0), true):
-			_step(Vector2i(0, d.y), true)
+	_wait = LandView.step_time
+	var moved := _step(d)
+	if not moved and d.x and d.y:                           # along the bank instead of into the water
+		moved = _step(Vector2i(d.x, 0), true) or _step(Vector2i(0, d.y), true)
+	if not moved:
+		_goal = null
 
 
 func _step(d: Vector2i, quiet: bool = false) -> bool:
