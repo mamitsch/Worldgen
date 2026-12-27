@@ -6,7 +6,7 @@ extends RefCounted
 ## strays far from home, and whoever notices the party flees from it or comes for it. Every decision is a hash of creature and
 ## minute. A minute is worked out in small portions, see ``work``, so that no frame has to wait for it.
 ##
-## Only the surface is carried over yet, and packs that were lost do not come back.
+## Only the surface is carried over yet. A beaten pack is back some days later, once the party has been far away.
 
 const GRID := 4                         # columns per side of a patch of grass or scent
 const PATCHES := World.CELL / GRID
@@ -31,6 +31,10 @@ const HUNT_SUCCESS := 0.5
 const BIRTH_RATE := 0.006
 const HUNT_MINUTES := 1440.0
 const LOST_AT := 60.0
+const FOLLOW_MINUTES := 60.0            # normal and territorial creatures stay on it no longer, and keep to their range
+const HEAD_START := 6.0                 # minutes the party has before anybody sets out
+const CALM_MINUTES := 120.0             # who let the party go leaves it alone for so long
+const RESPAWN_DAYS := 3.0               # after its last loss until a beaten pack is back
 const PACE_PER_SPEED := 0.06
 const HEAL_HOURS := 12.0
 const UNFIT := {"normal": 0.5, "territorial": 0.6, "timid": 0.0, "hunter": 2.0}
@@ -85,6 +89,7 @@ var tick := 0
 var time := 0.0
 var beings: Array[Being] = []           # by uid
 var spots := {}                         # column of the world -> who is there; the one on foot where a bird flies over it
+var lost := {}                          # uid -> when it died
 var _seed: int
 var _awake := {}                        # cell -> Cell, on the canvas
 var _dormant := {}
@@ -137,6 +142,7 @@ func wake(cell: Vector2i) -> void:
 	if _dormant.has(cell):
 		_awake[cell] = _dormant[cell]
 		_dormant.erase(cell)
+		_refill(_awake[cell], cell)
 	else:
 		_awake[cell] = _derive(cell)
 	beings.append_array(_awake[cell].asleep)
@@ -184,6 +190,35 @@ func _derive(cell: Vector2i) -> Cell:
 				var green := Relief.between(w.f.vegetation, lie.corners(gx + GRID / 2, gy + GRID / 2)) / 100.0
 				c.capacity[px * PATCHES + py] = (0.15 + 0.85 * green) * (open / float(GRID * GRID))
 	c.forage = c.capacity.duplicate()
+	for b in _born(cell):
+		_full[b.group] = _full.get(b.group, 0) + 1
+		if not _is_lost(b.uid):
+			c.asleep.append(b)
+	return c
+
+
+func _is_lost(uid: int) -> bool:
+	return lost.has(uid) and time - lost[uid] < RESPAWN_DAYS * 1440
+
+
+## Those of a cell that died long enough ago are back.
+func _refill(c: Cell, cell: Vector2i) -> void:
+	var due := lost.keys().filter(func(uid: int) -> bool: return not _is_lost(uid))
+	if due.is_empty():
+		return
+	var here := {}
+	for b in c.asleep + beings:
+		here[b.uid] = true
+	for b in _born(cell):
+		if b.uid in due:
+			lost.erase(b.uid)
+			if not here.has(b.uid):
+				c.asleep.append(b)
+
+
+## Everybody who lives in a cell, as the generator puts them.
+func _born(cell: Vector2i) -> Array[Being]:
+	var out: Array[Being] = []
 	for f in fauna.populate(cell):
 		var b := Being.new()
 		b.uid = _uid([_seed, f.species.key, f.x, f.y, f.z])
@@ -198,9 +233,8 @@ func _derive(cell: Vector2i) -> Cell:
 		b.hunger = 0.6 * Lattice.point(b.uid, 0, 99, _seed)
 		b.aspect = aspect_of(b.group, b.species)
 		_dress(b)
-		_full[b.group] = _full.get(b.group, 0) + 1
-		c.asleep.append(b)
-	return c
+		out.append(b)
+	return out
 
 
 static func _dress(b: Being) -> void:
@@ -215,14 +249,87 @@ static func _uid(keys: Array) -> int:
 
 
 ## What a pack of legend is steeped in, or nothing: it goes by the name of the pack, so all of it have the same.
-func aspect_of(pack: String, species: Dictionary) -> String:
-	if species.level < 3 or not species.steeped:
+func aspect_of(pack: String, species: Dictionary, level: int = -1) -> String:
+	if level < 0:
+		level = species.level
+	if level < 3 or not species.steeped:
 		return ""
 	var rng := Lattice.rng(["aspect", w.seed_value, pack])
-	if rng.random() * 100 >= minf(45, 25 + (species.level - 3)):
+	if rng.random() * 100 >= minf(45, 25 + (level - 3)):
 		return ""
-	var pool: Array = Tables.of("fauna").aspects.filter(func(a: Dictionary) -> bool: return species.level >= a.level)
+	var pool: Array = Tables.of("fauna").aspects.filter(func(a: Dictionary) -> bool: return level >= a.level)
 	return rng.weighted(pool, pool.map(func(a: Dictionary) -> float: return a.weight)).key
+
+
+# ----------------------------------------------------- after a fight ----
+## All of these only between two minutes.
+func remove(dead: Array) -> void:
+	for b: Being in dead:
+		b.dead = true
+		lost[b.uid] = time
+	beings = beings.filter(func(b: Being) -> bool: return not b.dead)
+	_find_spots()
+
+
+## The party got away from these, and they go after it: hunters wherever it goes, others within their range.
+func follow(who: Array) -> void:
+	for b: Being in who:
+		b.trail = time + (HUNT_MINUTES if b.stalker else FOLLOW_MINUTES)
+		b.calm = time + HEAD_START
+
+
+## These let the party go.
+func forget(who: Array) -> void:
+	for b: Being in who:
+		b.trail = 0.0
+		b.calm = time + CALM_MINUTES
+
+
+## [distance, being] of those within a radius of the party, the nearest first.
+func near(radius: float) -> Array:
+	var out := []
+	for b in beings:
+		var gap := _far(_short(b.x - party.x), b.y - party.y)
+		if gap <= radius:
+			out.append([gap, b])
+	return Records.ordered(out, func(r: Array) -> Array: return [r[0], r[1].uid])
+
+
+## The packs on the trail of the party, the nearest first: [distance, [being, ...]].
+func followers() -> Array:
+	var packs := {}
+	for r: Array in near(1e9):
+		if r[1].trail > time:
+			packs.get_or_add(r[1].group, [r[0], []])[1].append(r[1])
+	return packs.values().filter(func(p: Array) -> bool: return p[0] <= LOST_AT)
+
+
+## Wandering monsters of a tile that were not on the map before. See ``wandering_pack`` in ``worldgen/play/rest.py``.
+func wanderers(tile: int, level: float, dark: bool, rng: PyRandom) -> Array:
+	var pool := []
+	for r: Array in fauna.shares(tile, maxf(1, level), "land"):
+		if not r[0].benign:
+			pool.append([r[0], r[1] * (3.0 if dark and r[0].kind in Camp.NIGHT_KINDS else 1.0)])
+	if pool.is_empty():
+		return []
+	var sp := Fauna._pick(pool, rng.random())
+	var heads := rng.randint(int(sp.group[0]), int(sp.group[1]))
+	var u := rng.random()
+	if level >= Danger.LEVELS[Danger.HEADS_FROM - 1]:
+		heads = maxi(heads, mini(Fauna.MAX_HEADS, int(Fauna.between(level, Danger.LEVELS, Danger.HEADS) + u)))
+	heads = clampi(heads, 1, Camp.MAX_PACK)
+	var out := []
+	var aspect := aspect_of("wanderers:%d,%d:%d" % [tile % w.w, tile / w.w, heads], sp, Fauna._level_of(sp, level))
+	for _k in range(heads):
+		var b := Being.new()
+		b.species = sp
+		b.level = Fauna._level_of(sp, level)
+		b.aspect = aspect
+		_dress(b)
+		if _overawed(b):
+			return []
+		out.append(b)
+	return out
 
 
 # -------------------------------------------------------------- canvas ----
@@ -461,6 +568,7 @@ func _kill() -> void:
 			if victim and victim.kin <= b.kin:
 				if not victim.dead:
 					victim.dead = true
+					lost[victim.uid] = time
 					b.hunger = 0.0
 				break
 
@@ -812,9 +920,14 @@ func _way_home(b: Being) -> PackedFloat64Array:
 
 
 func _note() -> void:
-	spots.clear()
 	for b in beings:
 		b.hurt = maxf(0.0, b.hurt - 1.0 / (60 * HEAL_HOURS)) if b.hurt else 0.0
+	_find_spots()
+
+
+func _find_spots() -> void:
+	spots.clear()
+	for b in beings:
 		var at := Vector2i(b.x, b.y)
 		if b.domain == LAND or not spots.has(at):
 			spots[at] = b

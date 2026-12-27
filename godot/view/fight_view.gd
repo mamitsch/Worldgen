@@ -1,0 +1,495 @@
+class_name FightView
+extends Control
+## The fight seen from the party: the groups of monsters on the ground of the land, the orders and what came of them, the heroes below.
+##
+## Keys: the letter on a button gives that order, a number picks a power, a group or a friend, Enter lets everybody do what they did last,
+## Shift and R makes all run, Backspace takes an order back. By touch: the buttons, the groups and the heroes themselves.
+
+signal decided                      # the fight is over; whoever listens settles it and may ``tell`` more
+signal left                         # the player goes on
+
+const KEYS := {KEY_F: "fight", KEY_P: "parry", KEY_S: "spell", KEY_U: "use", KEY_R: "run", KEY_W: "switch", KEY_H: "hide", KEY_B: "berserk", KEY_A: "breathe", KEY_D: "dispel"}
+const ALWAYS := ["fight", "parry", "spell", "use", "run"]
+const TITLES := {"won": "Victory", "lost": "Defeat", "fled": "Escaped"}
+const BLOOD := Color8(168, 32, 38)
+const PIXELS := {"tiny": 90.0, "small": 112.0, "medium": 136.0, "large": 184.0, "huge": 250.0}      # height of a picture in the front row
+const RANKS := [1.0, 0.84, 0.7, 0.6]
+const HORIZON := 0.36
+const SHAKE := 0.45                 # seconds a wounded figure shows it
+
+var battle: Battle = null
+var _ground: Texture2D = null
+var _list := ""                     # what is picked from a list now: "spell", "use" or "switch"
+var _boxes := {}                    # index of a group -> where it stands
+var _stood := {}                    # ... -> [the middle of its feet, size of a picture], also when nobody is left
+var _hurt := {}                     # actor -> seconds left
+var _before := {}                   # actor -> hit points when the round began
+
+var _stage := Control.new()
+var _title := InkTheme.label("", 24, BLOOD)
+var _where := InkTheme.label("", 16, InkTheme.DIM)
+var _packs := VBoxContainer.new()
+var _tale := RichTextLabel.new()
+var _orders := VBoxContainer.new()
+var _strip := HBoxContainer.new()
+
+
+func _init() -> void:
+	visible = false
+	theme = InkTheme.choices()
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	var paper := ColorRect.new()
+	paper.color = Color.WHITE
+	paper.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(paper)
+	var all := VBoxContainer.new()
+	all.set_anchors_preset(Control.PRESET_FULL_RECT)
+	all.add_theme_constant_override("separation", 0)
+	add_child(all)
+	_stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_stage.clip_contents = true
+	_stage.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_stage.draw.connect(_draw_stage)
+	_stage.gui_input.connect(_touched)
+	all.add_child(_stage)
+	for l: Array in [[_title, Control.PRESET_TOP_LEFT, 58, 14], [_where, Control.PRESET_TOP_RIGHT, -18, 18]]:
+		l[0].set_anchors_and_offsets_preset(l[1])
+		l[0].position = Vector2(l[2], l[3])
+		l[0].grow_horizontal = Control.GROW_DIRECTION_BEGIN if l[2] < 0 else Control.GROW_DIRECTION_END
+		l[0].add_theme_color_override("font_outline_color", Color.WHITE)
+		l[0].add_theme_constant_override("outline_size", 8)
+		_stage.add_child(l[0])
+	_packs.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 12)
+	_packs.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_packs.add_theme_constant_override("separation", 3)
+	_packs.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_stage.add_child(_packs)
+	var frame := MarginContainer.new()
+	for side: String in ["left", "right", "top", "bottom"]:
+		frame.add_theme_constant_override("margin_" + side, 12)
+	all.add_child(frame)
+	var low := VBoxContainer.new()
+	low.add_theme_constant_override("separation", 10)
+	frame.add_child(low)
+	var columns := HBoxContainer.new()
+	columns.add_theme_constant_override("separation", 18)
+	columns.custom_minimum_size.y = 244
+	low.add_child(columns)
+	_tale.custom_minimum_size.x = 400
+	_tale.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_tale.size_flags_stretch_ratio = 0.6
+	_tale.scroll_following = true
+	_tale.add_theme_color_override("default_color", InkTheme.TEXT)
+	_tale.add_theme_font_size_override("normal_font_size", 15)
+	columns.add_child(_tale)
+	_orders.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_orders.add_theme_constant_override("separation", 8)
+	columns.add_child(_orders)
+	_strip.add_theme_constant_override("separation", 8)
+	low.add_child(_strip)
+
+
+## Opens the screen. ``ground``: the kind of land, "grassland"; ``where``: words for the corner.
+func begin(b: Battle, ground: String, night: bool, where: String, intro: String) -> void:
+	battle = b
+	var file := "res://art/grounds/%s%s.jpg" % [ground, "_night" if night else ""]
+	_ground = load(file if ResourceLoader.exists(file) else "res://art/grounds/grassland%s.jpg" % ("_night" if night else ""))
+	_where.text = where
+	_tale.clear()
+	_hurt.clear()
+	_stood.clear()
+	_list = ""
+	visible = true
+	tell([intro] + Battle.told(b.enc.opening))
+	_after([])
+
+
+func close() -> void:
+	visible = false
+	battle = null
+
+
+func tell(lines: Array) -> void:
+	for line: String in lines:
+		_tale.add_text(line + "\n")
+
+
+# ------------------------------------------------------------- orders ----
+## Something was ordered: tells what a round brought, or shows what is asked next.
+func _after(lines: Array) -> void:
+	_list = ""
+	if lines and battle.orders.is_empty() and battle.pending == null:
+		for a: Actor in _before:
+			if a.hp < _before[a]:
+				_hurt[a] = SHAKE
+	tell(lines)
+	if battle.state() == Battle.ONGOING and battle.current() < 0:
+		var more := battle.play()                           # nobody can take an order: the round plays itself
+		if more:
+			return _after(more)
+	if battle.state() != Battle.ONGOING and not battle.settled:
+		battle.settled = true
+		decided.emit()
+	_show()
+
+
+func _do(call: Callable) -> void:
+	_before = {}
+	for a: Actor in battle.enc.heroes.actors() + battle.enc.monsters.actors():
+		_before[a] = a.hp
+	var round_ := battle.enc.round_no
+	var lines: Array = call.call()
+	if battle.enc.round_no > round_:
+		_tale.push_color(BLOOD)
+		_tale.add_text("Round %d\n" % battle.enc.round_no)
+		_tale.pop()
+	_after(lines)
+
+
+func _order(verb: String) -> void:
+	if verb not in battle.verbs():
+		return
+	var o := battle.options()
+	if verb == "spell" or (verb == "use" and o.items.size() > 1) or (verb == "switch" and o.equip.size() > 1):
+		_list = verb
+		_show()
+	else:
+		_do(battle.choose.bind(verb, o.items[0].key if verb == "use" else ""))
+
+
+func _back() -> void:
+	if _list:
+		_list = ""
+	else:
+		battle.back()
+	_show()
+
+
+func _pick(n: int) -> void:
+	var p := battle.pending
+	if p == null:
+		return
+	match p.ask:
+		"power": _do(battle.power.bind(n))
+		"ally": _do(battle.ally.bind(n - 1))
+		"group":
+			var there := battle.groups()
+			if n <= there.size():
+				_do(battle.target.bind(there[n - 1].index))
+
+
+func _input(event: InputEvent) -> void:
+	if battle == null or not event is InputEventKey or not event.pressed:
+		return
+	var key: Key = event.keycode
+	if battle.state() != Battle.ONGOING:
+		if key in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE] and not event.echo:
+			left.emit()
+	elif key in [KEY_BACKSPACE, KEY_ESCAPE]:
+		_back()
+	elif _list:
+		if key in [KEY_UP, KEY_DOWN, KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, KEY_TAB]:
+			return                                           # the list has the keys
+	elif event.echo:
+		pass
+	elif battle.pending:
+		if key >= KEY_1 and key <= KEY_9:
+			_pick(key - KEY_1 + 1)
+	elif key in [KEY_ENTER, KEY_KP_ENTER]:
+		_do(battle.repeat)
+	elif key == KEY_R and event.shift_pressed:
+		_do(battle.run_all)
+	elif KEYS.has(key):
+		_order(KEYS[key])
+	get_viewport().set_input_as_handled()
+
+
+func _touched(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and battle and battle.pending and battle.pending.ask == "group":
+		for i: int in _boxes:
+			if i in battle.pending.groups and _boxes[i].has_point(event.position):
+				return _do(battle.target.bind(i))
+
+
+# ------------------------------------------------------------ showing ----
+func _show() -> void:
+	var state := battle.state()
+	_title.text = TITLES[state] if TITLES.has(state) else "Round %d" % (battle.enc.round_no + 1)
+	_show_groups()
+	_show_heroes()
+	InkTheme.clear(_orders)
+	if state != Battle.ONGOING:
+		_show_end(state)
+	elif battle.current() >= 0:
+		var h := battle.party.members[battle.current()]
+		var p := battle.pending
+		var said: String = {"spell": "which spell?", "use": "use what?", "switch": "which weapon?"}.get(_list, "what now?")
+		if p:
+			said = "%s: %s" % [p.label, {"power": "how much power?", "group": "at which group?", "ally": "for whom?"}[p.ask]]
+		_orders.add_child(InkTheme.label("%s, %s" % [h.name, said], 20))
+		if _list:
+			_show_list(h)
+		elif p:
+			_show_pending(p)
+		else:
+			_show_verbs(h)
+	_stage.queue_redraw()
+
+
+func _flow() -> HFlowContainer:
+	var f := HFlowContainer.new()
+	f.add_theme_constant_override("h_separation", 8)
+	f.add_theme_constant_override("v_separation", 8)
+	_orders.add_child(f)
+	return f
+
+
+func _wide(text: String, does: Callable, into: Control) -> Button:
+	var b := InkTheme.button(text, does)
+	b.custom_minimum_size = Vector2(112, 50)
+	into.add_child(b)
+	return b
+
+
+func _show_verbs(h: Hero) -> void:
+	var can := battle.verbs()
+	var flow := _flow()
+	for v: String in Battle.VERBS:
+		if v in can or v in ALWAYS:
+			var words := "%s  (%s)" % [v.capitalize(), OS.get_keycode_string(KEYS.find_key(v))]
+			_wide(words + ("  %d %%" % battle.run_chance() if v == "run" else ""), _order.bind(v), flow).disabled = v not in can
+	_wide("Back", _back, flow).disabled = battle.orders.is_empty()
+	_wide("All as before  (Enter)" if battle.habits else "All fight  (Enter)", func() -> void: _do(battle.repeat), flow)
+	_wide("All run", func() -> void: _do(battle.run_all), flow)
+	var ways := h.attack_profiles().map(func(p: Dictionary) -> String: return "%s, %s damage" % [p.name, Rules.dice_text(p.dice)])
+	var shots := h.shots_left()
+	_orders.add_child(InkTheme.label("Attack: %s%s." % ["; ".join(ways), ", %d shots left" % shots if shots >= 0 else ""], 14, InkTheme.DIM, true))
+	_orders.add_child(InkTheme.label(battle.run_note(), 14, InkTheme.DIM, true))
+
+
+func _show_pending(p: Battle.Pending) -> void:
+	var flow := _flow()
+	match p.ask:
+		"power":
+			for n in range(1, p.max_power + 1):
+				_wide("%d  (%d %s)" % [n, n * p.spell.cost, p.spell.realm], _pick.bind(n), flow)
+		"group":
+			var there := battle.groups()
+			for k in range(there.size()):
+				if there[k].index in p.groups:
+					_wide("%d  %s" % [k + 1, there[k].name], _pick.bind(k + 1), flow)
+		"ally":
+			for k in range(battle.party.members.size()):
+				_wide("%d  %s" % [k + 1, battle.party.members[k].name], _pick.bind(k + 1), flow)
+	_wide("Back", _back, flow)
+
+
+func _show_list(h: Hero) -> void:
+	var o := battle.options()
+	var rows := []
+	match _list:
+		"spell":
+			for s: Array in Records.ordered(o.spells, func(s: Array) -> Array: return [int(not Magic.hostile(s[0])), -s[0].level, s[0].name]):
+				rows.append([s[0].key, s[0].name, s[0].about, "%s %d of %d" % [s[0].realm, s[0].cost, h.sp[s[0].realm][0]]])
+		"use":
+			for it: Dictionary in o.items:
+				rows.append([it.key, it.name, it.about, "%d left" % h.count(it.key)])
+		"switch":
+			for it: Dictionary in o.equip:
+				rows.append([it.key, it.name, it.about, ""])
+	var roll := ScrollContainer.new()
+	roll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	roll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	roll.follow_focus = true
+	_orders.add_child(roll)
+	var rim := MarginContainer.new()
+	rim.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for side: String in ["left", "right", "top", "bottom"]:
+		rim.add_theme_constant_override("margin_" + side, 5)
+	roll.add_child(rim)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 4)
+	rim.add_child(box)
+	var verb := _list
+	for r: Array in rows:
+		var b := InkTheme.button("", func() -> void: _do(battle.choose.bind(verb, r[0])), true)
+		b.custom_minimum_size.y = 46
+		var line := HBoxContainer.new()
+		line.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 8)
+		line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		line.add_theme_constant_override("separation", 10)
+		var word := InkTheme.label(r[1], 16)
+		word.custom_minimum_size.x = 190
+		line.add_child(word)
+		var about := InkTheme.label(r[2], 13, InkTheme.DIM)
+		about.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		about.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		about.clip_text = true
+		line.add_child(about)
+		line.add_child(InkTheme.label(r[3], 14))
+		b.add_child(line)
+		box.add_child(b)
+	box.get_child(0).grab_focus.call_deferred()
+	_wide("Back", _back, _orders)
+
+
+func _show_end(state: String) -> void:
+	_orders.add_child(InkTheme.label({"won": "The fight is won.", "lost": "The party has fallen. Its story ends here.", "fled": "The party got away."}[state], 20))
+	var spoils := battle.spoils()
+	var roll := ScrollContainer.new()
+	roll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_orders.add_child(roll)
+	roll.add_child(InkTheme.label("\n".join(spoils), 16))
+	_wide("Go on  (Enter)", left.emit, _orders)
+
+
+func _show_groups() -> void:
+	InkTheme.clear(_packs)
+	var there := battle.groups()
+	for k in range(there.size()):
+		var g: Dictionary = there[k]
+		var weak := ""
+		for a: Dictionary in Rules.table("aspects"):
+			if a.key == g.aspect:
+				for r: String in a.resist:
+					weak = ", weak to " + r if a.resist[r] < 0 else weak
+		var l := InkTheme.label("%d  %s, level %d%s" % [k + 1, g.name, g.level, weak], 17)
+		l.add_theme_color_override("font_outline_color", Color.WHITE)
+		l.add_theme_constant_override("outline_size", 8)
+		_packs.add_child(l)
+
+
+func _show_heroes() -> void:
+	InkTheme.clear(_strip)
+	var now := battle.current()
+	for i in range(battle.party.members.size()):
+		var h := battle.party.members[i]
+		var cell := InkTheme.button("", _tapped.bind(i))
+		cell.custom_minimum_size = Vector2(0, 86)
+		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cell.size_flags_stretch_ratio = 1.0
+		if i == now:
+			var rim := InkTheme.box(Color8(250, 246, 234), 8)
+			rim.border_color = InkTheme.GOLD
+			rim.set_border_width_all(4)
+			cell.add_theme_stylebox_override("normal", rim)
+			cell.add_theme_stylebox_override("hover", rim)
+		var line := HBoxContainer.new()
+		line.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 6)
+		line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		line.add_theme_constant_override("separation", 6)
+		var figure := InkTheme.picture(h.look(), 64)
+		figure.modulate.a = 1.0 if h.alive() else 0.3
+		line.add_child(figure)
+		var words := VBoxContainer.new()
+		words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		words.alignment = BoxContainer.ALIGNMENT_CENTER
+		words.add_theme_constant_override("separation", 3)
+		words.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		line.add_child(words)
+		for t: Array in [[h.name, 15, InkTheme.TEXT], [_note(h, i), 12, BLOOD if _ailing(h) and not battle.orders.has(i) else InkTheme.DIM]]:
+			var l := InkTheme.label(t[0], t[1], t[2])
+			l.clip_text = true
+			l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			words.add_child(l)
+		words.add_child(InkTheme.bar(h.hp / float(h.max_hp), InkTheme.RED, 7))
+		words.add_child(InkTheme.bar(h.stamina / float(maxi(1, h.max_stamina)), Color8(110, 140, 96), 5))
+		cell.add_child(line)
+		_strip.add_child(cell)
+
+
+static func _ailing(h: Hero) -> Array:
+	return h.conditions.keys().filter(func(c: String) -> bool: return c in Rules.AILMENTS or c == "dead")
+
+
+## Under the name of a hero: its order, what ails it, or how much life it has.
+func _note(h: Hero, i: int) -> String:
+	if not h.alive():
+		return "dead"
+	if battle.orders.has(i):
+		return battle.orders[i][0]
+	var ails := _ailing(h)
+	return "%d of %d%s" % [h.hp, h.max_hp, ", " + ", ".join(ails) if ails else ""]
+
+
+func _tapped(i: int) -> void:
+	if battle.pending and battle.pending.ask == "ally":
+		_do(battle.ally.bind(i))
+
+
+# -------------------------------------------------------------- stage ----
+func _process(delta: float) -> void:
+	if battle == null or _hurt.is_empty():
+		return
+	for a: Actor in _hurt.keys():
+		_hurt[a] -= delta
+		if _hurt[a] <= 0:
+			_hurt.erase(a)
+	_stage.queue_redraw()
+
+
+func _draw_stage() -> void:
+	if battle == null:
+		return
+	var size_ := _stage.size
+	var much := maxf(size_.x / _ground.get_width(), size_.y / _ground.get_height())
+	var whole := Vector2(_ground.get_size()) * much
+	_stage.draw_texture_rect(_ground, Rect2(Vector2((size_.x - whole.x) / 2, 0), whole), false)
+	var horizon := whole.y * HORIZON
+	var there := battle.groups()
+	var floor_ := size_.y - 34.0
+	_boxes.clear()
+	for i: int in _stood:
+		var n: float = _stood[i][1]
+		for k in range(battle.enc.monsters.groups[i].filter(func(m: Actor) -> bool: return not m.alive()).size()):
+			_blot(_stood[i][0] + Vector2((k * 0.8 - 0.4) * n * 0.7 * (1 if k % 2 else -1), k % 3 * 5), n * 0.16, i * 17 + k, 0.55)
+	for rank in range(there.size() - 1, -1, -1):            # the back rows first, the front one last and largest
+		var g: Dictionary = there[rank]
+		var deep := rank / maxf(1, there.size() - 1)
+		var base := lerpf(floor_, horizon + size_.y * 0.10, deep * (0.9 if there.size() > 2 else 0.7))
+		var side := 0.0 if there.size() == 1 else size_.x * (0.12 if rank % 2 == 0 else -0.13)
+		_draw_pack(g, rank, base, side)
+
+
+func _draw_pack(g: Dictionary, rank: int, base: float, side: float) -> void:
+	var wide := _stage.size.x
+	var count: int = g.members.size()
+	var n: float = minf(PIXELS[g.members[0].template.size] * RANKS[mini(rank, 3)] * _stage.size.y / 430.0, (wide - 16) * 1.25 / count)
+	var step := minf(n * 0.98, (wide - 16 - n) / maxf(1, count - 1))
+	var from := clampf(wide / 2 + side - (n + step * (count - 1)) / 2, 8, wide - 8 - n - step * (count - 1)) + n / 2
+	var box := Rect2(from - n / 2, base - n, n + step * (count - 1), n + 14)
+	_boxes[g.index] = box
+	_stood[g.index] = [Vector2(clampf(wide / 2 + side, n, wide - n), base), n]
+	if battle.pending and battle.pending.ask == "group" and g.index in battle.pending.groups:
+		_stage.draw_set_transform(Vector2(box.get_center().x, base), 0, Vector2(1, minf(0.3, n * 0.36 / box.size.x)))
+		_stage.draw_circle(Vector2.ZERO, box.size.x * 0.52, Color(InkTheme.GOLD, 0.55), false, 5, true)
+		_stage.draw_set_transform(Vector2.ZERO)
+	var bird: bool = g.flying and (("animal" not in g.kinds and "giant" not in g.kinds) or "bat" in g.species)
+	for k in range(count):
+		var m: Monster = g.members[k]
+		var at := Vector2(from + k * step, base)
+		if _hurt.has(m):
+			at.x += sin(_hurt[m] * 60) * 7 * _hurt[m] / SHAKE
+		if bird:
+			_stage.draw_set_transform(at, 0, Vector2(1, 0.22))
+			_stage.draw_circle(Vector2.ZERO, n * 0.3, Color(InkMesh.SUMI, 0.2), true, -1, true)
+			_stage.draw_set_transform(Vector2.ZERO)
+		var tint := BeastView.tint(g.aspect)
+		if m.has("hidden"):
+			tint.a = 0.4
+		_stage.draw_texture_rect_region(BeastView.ATLAS, Rect2(at.x - n / 2, base - n + (-n / 14 if bird else n / 8), n, n), BeastView.place(g.species), tint)
+		var wound := 1 - m.hp / float(m.max_hp)
+		if wound > 0.02:
+			_blot(at + Vector2(n * 0.05, -n * 0.38), n * 0.1 * sqrt(wound), k * 31 + g.index, 0.75)
+		var bar := Rect2(at.x - n / 4, base + 9, n / 2, 6)
+		_stage.draw_rect(bar, Color.WHITE)
+		_stage.draw_rect(Rect2(bar.position, Vector2(maxf(1, bar.size.x * (1 - wound)), bar.size.y)), BLOOD)
+		_stage.draw_rect(bar.grow(1), InkMesh.SUMI, false, 1.5)
+
+
+## A splash of blood: one drop and some smaller ones around it.
+func _blot(at: Vector2, r: float, key: int, thick: float) -> void:
+	_stage.draw_circle(at, r, Color(BLOOD, thick), true, -1, true)
+	for j in range(5):
+		var a := key * 1.7 + j * 1.31
+		_stage.draw_circle(at + Vector2(cos(a), sin(a) * 0.6) * r * (1.2 + 0.35 * (j * 7 + key) / 5.0 - 0.35 * floorf((j * 7 + key) / 5.0)), r * (0.4 - 0.05 * j), Color(BLOOD, thick), true, -1, true)

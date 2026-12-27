@@ -2,13 +2,19 @@ class_name PartyView
 extends Control
 ## The party while it travels: a strip with everybody, and a sheet for each hero with gear, skills, spells and body.
 ##
+## On the last page a hero takes a new level and spends what it brought.
+##
 ## Keys on a sheet: left and right go to the next hero, Tab to the next page, up and down along it, Enter puts something on or takes
 ## it off, Escape or C closes. On a touch screen everything has a button.
 
 signal changed                       # somebody put something on, or the order of the party is another one
 signal opened
+signal spent(lines: Array)            # a spell or a potion took a minute, and this came of it
+signal told(line: String)            # somebody has grown
 
-const PAGES := ["Gear", "Skills", "Spells", "Body"]
+const PAGES := ["Gear", "Skills", "Spells", "Body", "Growth"]
+const GROWTH := 4
+const HELPS := ["heal", "cure", "stamina", "resurrect"]      # kinds of spells that are of use outside a fight
 const GROUPS := [["Pouches", ["bag"]], ["Weapons and ammunition", ["weapon", "ammo"]], ["Armour", ["armor", "shield"]], ["Jewellery", ["accessory"]],
 	["Pills, talismans and tools", ["potion", "bomb", "scroll", "wand", "instrument", "treasure"]], ["Supplies and light", ["supply", "light"]],
 	["Trophies and materials", ["trophy", "material"]]]
@@ -17,6 +23,7 @@ var party: Party
 var at := 0
 var page := 0
 
+var _choices: Array[Button] = []      # of the page, from top to bottom
 var _strip := HBoxContainer.new()
 var _sheet := PanelContainer.new()
 var _left := VBoxContainer.new()
@@ -116,6 +123,9 @@ func refresh() -> void:
 		var name_ := InkTheme.label(h.name, 13)
 		name_.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		name_.clip_text = true
+		if owes(h):
+			name_.text = "Level!" if h.can_level_up() else "Grow!"
+			name_.add_theme_color_override("font_color", InkTheme.RED)
 		box.add_child(name_)
 		box.add_child(InkTheme.bar(h.hp / float(h.max_hp), InkTheme.RED, 6))
 		b.add_child(box)
@@ -141,6 +151,23 @@ func open(i: int) -> void:
 func close() -> void:
 	_sheet.visible = false
 	_strip.visible = true
+
+
+## Whether a hero has something to choose on the page of growth.
+func owes(h: Hero) -> bool:
+	return h.alive() and (h.can_level_up() or (h.spell_picks > 0 and not h.learnable_spells().is_empty()) or (h.element == "" and not h.element_options().is_empty())
+		or h.body_obstacle(party.members) == "" or h.skills.keys().any(func(k: String) -> bool: return not h.branch_options(k).is_empty())
+		or (h.skill_points > 0 and Rules.table("skills").any(func(s: Dictionary) -> bool: return _can_study(h, s) or h.tier_obstacle(s.key) == "")))
+
+
+static func _can_study(h: Hero, s: Dictionary) -> bool:
+	return s.by_study and h.may_learn(s.key) and h.skill(s.key) < h.skill_ceiling(s.key)
+
+
+func open_growth() -> void:
+	var waits := range(party.members.size()).filter(func(i: int) -> bool: return owes(party.members[i]))
+	page = GROWTH
+	open(waits[0] if waits else at)
 
 
 func turn_to(i: int) -> void:
@@ -181,9 +208,12 @@ func _show() -> void:
 		_tabs[i].set_pressed_no_signal(i == page)
 	InkTheme.clear(_left)
 	InkTheme.clear(_rows)
+	_choices.clear()
 	_show_hero(h)
-	[_show_gear, _show_skills, _show_spells, _show_body][page].call(h)
+	[_show_gear, _show_skills, _show_spells, _show_body, _show_growth][page].call(h)
 	_roll.scroll_vertical = 0
+	if _choices:
+		_choices[0].grab_focus.call_deferred()
 
 
 func _pair(into: Control, what: String, value: String, colour: Color = InkTheme.TEXT) -> void:
@@ -269,15 +299,13 @@ func _show_gear(h: Hero) -> void:
 		var often: int = p.attacks * p.swings
 		_rows.add_child(_line(p.name, "%s damage, %d %% to hit%s" % [Rules.dice_text(p.dice), roundi(h.to_hit_base() + p.to_hit), ", up to %d times a round" % often if often > 1 else ""]))
 	_head("Worn")
-	var first: Button = null
 	var bare := []
 	for slot: String in Rules.SLOTS:
 		var it: Variant = h.equipment[slot]
 		if it == null:
 			bare.append(slot.replace("accessory2", "second accessory"))
 			continue
-		var b := _thing(it, slot.replace("2", "").capitalize() + ": " + it.name + _times(h.ammo.get(it.key, 1)), "take off", _take_off.bind(h, slot))
-		first = first if first else b
+		_choice(slot.replace("2", "").capitalize() + ": " + it.name + _times(h.ammo.get(it.key, 1)), it.about, "take off", _take_off.bind(h, slot))
 	if bare:
 		_rows.add_child(InkTheme.label("Nothing on: %s." % ", ".join(bare), 14, InkTheme.DIM, true))
 	var things := Bags.carried(h)
@@ -289,25 +317,27 @@ func _show_gear(h: Hero) -> void:
 			if not said:
 				_head(group[0])
 				said = true
-			var b := _thing(t[0], t[0].name + _times(t[1]), "" if not t[0].slot else "put on" if h.can_use(t[0]) else "cannot use", _put_on.bind(h, t[0]))
-			first = first if first else b
-	if first:
-		first.grab_focus.call_deferred()
+			var it: Dictionary = t[0]
+			if h.alive() and Encounter.usable(it) and (it.effect == "mana" or (it.spell and Rules.entry("spells", it.spell).kind in HELPS)):
+				_choice(it.name + _times(t[1]), it.about, "use", _use.bind(h, it))
+			else:
+				_choice(it.name + _times(t[1]), it.about, "" if not it.slot else "put on" if h.can_use(it) else "cannot use", _put_on.bind(h, it))
 
 
 static func _times(n: int) -> String:
 	return " x%d" % n if n > 1 else ""
 
 
-func _thing(it: Dictionary, called: String, does: String, on_press: Callable) -> Button:
+## A line that can be pressed. Without ``does`` it only tells about itself.
+func _choice(called: String, about: String, does: String, on_press: Callable) -> void:
 	var b := Button.new()
-	b.pressed.connect(on_press if does else func() -> void: _note.text = it.about)
-	var line := _line(called, it.about, does, 270)
+	b.pressed.connect(on_press if does else func() -> void: _note.text = about)
+	var line := _line(called, about, does, 270)
 	line.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 8)
 	b.add_child(line)
-	b.custom_minimum_size.y = 58 if it.about.length() > 62 else 42
+	b.custom_minimum_size.y = 24 + 20 * ceilf(about.length() / 62.0) if about.length() > 62 else 42.0
 	_rows.add_child(b)
-	return b
+	_choices.append(b)
 
 
 func _put_on(h: Hero, it: Dictionary) -> void:
@@ -357,7 +387,10 @@ func _show_spells(h: Hero) -> void:
 		if known:
 			_head("%s, %d of %d points" % [realm.capitalize(), h.sp[realm][0], h.sp[realm][1]])
 			for s: Dictionary in known:
-				_rows.add_child(_line(s.name, CreationView._upper(s.about) + ".", "level %d, %d points" % [s.level, s.cost]))
+				if h.alive() and s.kind in HELPS and h.max_power(s) > 0:
+					_choice(s.name, CreationView._upper(s.about) + ".", "cast, %d points" % s.cost, _cast.bind(h, s))
+				else:
+					_rows.add_child(_line(s.name, CreationView._upper(s.about) + ".", "level %d, %d points" % [s.level, s.cost]))
 
 
 func _show_body(h: Hero) -> void:
@@ -384,3 +417,125 @@ func _show_body(h: Hero) -> void:
 		_rows.add_child(_line("Roots", "Strong in %s; %s %s." % [called.call(h.roots[0]), " and ".join(h.roots.slice(1).map(called)), "closed" if h.closed_elements() else "half as easy to learn"]))
 	_rows.add_child(_line("Element", "%s: %s." % [called.call(h.element), Rules.entry("elements", h.element).text] if h.element else "To be chosen at level %d." % Hero.ELEMENT_LEVEL))
 	_rows.add_child(_line("Path", Rules.entry("paths", h.path).name + "." if h.path else "To be chosen at level %d." % Hero.PATH_LEVEL))
+
+
+# ------------------------------------------------- spells and potions ----
+## Who needs a spell or a potion most.
+func _needy(h: Hero, kind: String) -> Hero:
+	var all := party.members
+	var share := func(m: Hero) -> float: return m.hp / float(m.max_hp)
+	match kind:
+		"resurrect":
+			all = all.filter(func(m: Hero) -> bool: return not m.alive())
+			return all[0] if all else h
+		"cure":
+			var ill := all.filter(func(m: Hero) -> bool: return m.alive() and m.conditions.keys().any(func(c: String) -> bool: return c in Rules.AILMENTS))
+			return Records.smallest(ill, share) if ill else h
+		"stamina":
+			share = func(m: Hero) -> float: return m.stamina / float(maxi(1, m.max_stamina))
+		"mana":                                             # the drinker, if a caster; else whoever is driest
+			share = func(m: Hero) -> float:
+				var now := 0
+				var most := 0
+				for r: String in m.sp:
+					now += m.sp[r][0]
+					most += m.sp[r][1]
+				return now / float(most) if most else 2.0
+			if share.call(h) < 2:
+				return h
+	return Records.smallest(all.filter(func(m: Hero) -> bool: return m.alive()), share)
+
+
+func _cast(h: Hero, s: Dictionary) -> void:
+	_done(Magic.cast_in_camp(h, s, 1, _needy(h, s.kind), party))
+
+
+func _use(h: Hero, it: Dictionary) -> void:
+	_done(Magic.use_in_camp(h, it, _needy(h, "mana" if it.effect == "mana" else Rules.entry("spells", it.spell).kind), party))
+
+
+func _done(events: Array) -> void:
+	var lines := Battle.told(events)
+	spent.emit(lines)
+	_again(" ".join(lines))
+
+
+## The page once more after a choice, with the keys where they were.
+func _again(note: String) -> void:
+	var held := _choices.find(get_viewport().gui_get_focus_owner())
+	var down := _roll.scroll_vertical
+	refresh()
+	_note.text = note
+	if held >= 0 and _choices:
+		_choices[mini(held, _choices.size() - 1)].grab_focus.call_deferred()
+		_roll.set_deferred("scroll_vertical", down)
+
+
+# ------------------------------------------------------------- growth ----
+func _show_growth(h: Hero) -> void:
+	if not h.alive():
+		_rows.add_child(InkTheme.label("%s is dead." % h.name, 16))
+		return
+	if h.can_level_up():
+		_choice("Reach level %d" % (h.level + 1), "More life, a better attribute, skill points and for some a new spell.", "take", _level.bind(h))
+	else:
+		_rows.add_child(InkTheme.label("%d more experience for level %d." % [maxi(0, h.xp_for(h.level + 1) - h.xp), h.level + 1], 16, InkTheme.DIM))
+	if owes(h) and not h.can_level_up():
+		_choice("Decide for me", "%s spends points and picks spells as an experienced player would." % h.name, "do it", _decide.bind(h))
+	if h.spell_picks > 0 and h.learnable_spells():
+		_head("New spells: %d to learn" % h.spell_picks)
+		for s: Dictionary in h.learnable_spells():
+			_choice(s.name, CreationView._upper(s.about) + ".", "%s, level %d" % [s.realm, s.level], _grow.bind(h, func() -> bool: return h.learn_spell(s.key), "%s learns %s." % [h.name, s.name]))
+	if h.element == "" and h.element_options():
+		_head("The Dao: which element?")
+		for e: Dictionary in h.element_options():
+			_choice(e.name, CreationView._upper(e.text) + ".", "follow", _grow.bind(h, func() -> bool: return h.choose_element(e.key), "%s follows the Dao of %s." % [h.name, e.name]))
+	for k: String in h.skills:
+		for b: Dictionary in h.branch_options(k):
+			if b == h.branch_options(k)[0]:
+				_head("%s: which way?" % Rules.entry("skills", k).name)
+			_choice(b.name, CreationView._upper(b.text) + ".", "become", _grow.bind(h, func() -> bool: return h.choose_branch(b.key), "%s becomes %s." % [h.name, Rules.a(b.name)]))
+	if h.body_options() and h.highest_level >= Rules.table("steps")[h.body_steps][0]:
+		var why := h.body_obstacle(party.members)
+		_head("The body, %d points" % h.body_price())
+		for o: Dictionary in h.body_options():
+			if why:
+				_rows.add_child(_line(o.name, CreationView._upper(o.text) + ".", why))
+			else:
+				_choice(o.name, CreationView._upper(o.text) + ".", "take", _grow.bind(h, func() -> bool: return h.train_body(o.key, party.members), "%s breaks through." % h.name))
+	_head("Skills: %d points to spend" % h.skill_points)
+	for s: Dictionary in Rules.table("skills"):
+		var t := h.next_tier(s.key)
+		if h.tier_obstacle(s.key) == "":
+			_choice("%s, %d" % [s.name, h.skill(s.key)], "Full. The next tier is %s." % t.name, "open for %d" % h.tier_price(s.key),
+				_grow.bind(h, func() -> bool: return h.open_tier(s.key), "%s is now %s in %s." % [h.name, t.name, s.name]))
+		elif h.skill_points > 0 and _can_study(h, s):
+			_choice("%s, %d of %d" % [s.name, h.skill(s.key), h.skill_ceiling(s.key)], s.use, "+%d" % mini(Rules.rule("study_per_point"), h.skill_ceiling(s.key) - h.skill(s.key)),
+				_grow.bind(h, func() -> bool: return h.train(s.key) > 0, ""))
+		elif h.may_learn(s.key) and h.skill(s.key) and h.skill(s.key) >= h.skill_ceiling(s.key) and t:
+			_rows.add_child(_line("%s, %d" % [s.name, h.skill(s.key)], "Full. The next tier, %s, %s." % [t.name, h.tier_obstacle(s.key)]))
+
+
+func _level(h: Hero) -> void:
+	var up := h.level_up(null, false)
+	var line := "%s reaches %s." % [h.name, Hero.gains_text(up)]
+	told.emit(line)
+	changed.emit()
+	_again(line)
+
+
+func _decide(h: Hero) -> void:
+	var rng := Lattice.rng(["decide", h.name, h.level, h.xp])
+	for key: String in h._pick_spells(h.learnable_spells(), mini(h.spell_picks, h.learnable_spells().size()), rng) if h.spell_picks else []:
+		h.learn_spell(key)
+	h.auto_train(rng)
+	changed.emit()
+	_again("%s has decided." % h.name)
+
+
+func _grow(h: Hero, does: Callable, line: String) -> void:
+	if does.call():
+		if line:
+			told.emit(line)
+		changed.emit()
+		_again(line if line else "%d points left." % h.skill_points)

@@ -34,6 +34,11 @@ static func choices() -> Theme:
 		b.content_margin_left = 12
 		b.content_margin_right = 12
 		t.set_stylebox(look[0], "Button", b)
+	var shut := box(Color(1, 1, 1, 0), 8)
+	shut.border_color = Color8(205, 202, 198)
+	shut.set_border_width_all(1)
+	t.set_stylebox("disabled", "Button", shut)
+	t.set_color("font_disabled_color", "Button", Color8(170, 167, 165))
 	var rim := box(Color(1, 1, 1, 0), 8)
 	rim.border_color = GOLD
 	rim.set_border_width_all(4)
@@ -61,6 +66,15 @@ static func box(colour: Color, room: int = 12) -> StyleBoxFlat:
 	b.set_border_width_all(2)
 	b.set_corner_radius_all(3)
 	b.set_content_margin_all(room)
+	return b
+
+
+static func button(text: String, does: Callable, keys: bool = false) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(54, 44)
+	b.focus_mode = Control.FOCUS_ALL if keys else Control.FOCUS_NONE
+	b.pressed.connect(does)
 	return b
 
 

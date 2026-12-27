@@ -32,11 +32,14 @@ from worldgen.data.cultures import CULTURES  # noqa: E402
 from worldgen.data.aspects import ASPECTS, STEEPED  # noqa: E402
 from worldgen.data.lore import about, called  # noqa: E402
 from worldgen.data.lore import folk as folk_name  # noqa: E402
+from worldgen.data import reagents  # noqa: E402
 from worldgen.data.reagents import GRADES  # noqa: E402
+from worldgen.data.trophies import PURSE_KINDS, PURSES  # noqa: E402
 from worldgen.data.races import COURTS, RACES, REALM_FOUNDERS, RETIRED  # noqa: E402
 from worldgen.history import sim as H  # noqa: E402
-from worldgen import rpg  # noqa: E402
-from worldgen.rpg import bags, branches, character, classes, dao, items, legends, lineage, rules, skills, spells, tiers  # noqa: E402
+from worldgen import rpg, words  # noqa: E402
+from worldgen.play import rest  # noqa: E402
+from worldgen.rpg import bags, branches, character, classes, dao, forge, items, legends, lineage, loot, monsters, rally, rules, skills, spells, tiers  # noqa: E402
 from worldgen.rpg.monsters import MonsterTemplate  # noqa: E402
 from worldgen.stages.settlements import PASTURES, PONDS  # noqa: E402
 
@@ -123,7 +126,7 @@ def creatures() -> None:
     for c in A.FAUNA:
         if all(h.startswith("cavern") for h in c.habitats):
             continue
-        species.append(asdict(c) | {"name": called(c.key), "about": about(c.key), "nature": B.nature_of(c.key), "steeped": c.key in STEEPED,
+        species.append(asdict(c) | {"name": called(c.key), "about": about(c.key), "title": called(c.key).title(), "nature": B.nature_of(c.key), "steeped": c.key in STEEPED,
                                     "speed": MonsterTemplate.from_creature(c).speed} | asdict(B.behavior_of(c.key)))
         places[c.key] = len(pictures)
         pictures.append(art.creature(c.key, CELL))
@@ -143,6 +146,18 @@ def plain(o) -> dict:
             return {k: one(x) for k, x in v.items()}
         return [one(x) for x in v] if isinstance(v, (tuple, list)) else v
     return {f: one(getattr(o, f)) for f in o.__dataclass_fields__}
+
+
+def fights() -> None:
+    """What a fight takes besides the heroes: the kinds of monsters, aspects, commands of leaders, made gear and what the fallen leave."""
+    write("fight.json", {
+        "kinds": {k: {f: str(v) if isinstance(v, rules.Dice) else v for f, v in row.items()} for k, row in monsters._KIND.items()},
+        "size_words": monsters._SIZE_WORDS, "aspects": [plain(a) for a in ASPECTS], "commands": [plain(c) for c in rally.COMMANDS.values()],
+        "modes": rules.ATTACK_MODES, "kind_weights": loot.KIND_WEIGHTS, "essence_kinds": sorted(loot._ESSENCE_KINDS),
+        "trophies": {species: it.key for species, it in items.TROPHY_OF.items()}, "purses": sorted(PURSES), "purse_kinds": sorted(PURSE_KINDS),
+        "bloodlines": [b.key for b in lineage.BLOODLINES], "grades": [plain(g) for g in GRADES], "grade_reach": reagents.REACH, "runes": [plain(r) for r in forge.RUNES],
+        "wooden": forge._WOODEN, "mod_names": party.MOD_NAMES, "same": sorted(words._SAME), "maladies": spells.RANDOM_MALADIES,
+        "mana_regen": rest.MANA_REGEN})
 
 
 def heroes() -> None:
@@ -175,6 +190,17 @@ def heroes() -> None:
                 sheet.blit(art.figure((who, sex, c.key), CELL), (i * CELL, j * CELL))
         pygame.image.save(sheet, str(OUT / "art/heroes" / f"{who.replace(':', '_')}.png"))
     print(len(looks), "peoples of heroes")
+
+
+def battle_grounds() -> None:
+    """Where fights take place: a picture for every kind of land, by day and by night."""
+    (OUT / "art/grounds").mkdir(exist_ok=True)
+    for biome, colour in mapview._BIOME_COLOUR.items():
+        if biome.name.startswith(("OCEAN", "LAKE")):
+            continue
+        for night in (False, True):
+            ground = ink.battle_ground((1280, 500), 180, colour, biome, night, 7 * int(biome) + 3)
+            pygame.image.save(ground, str(OUT / "art/grounds" / f"{biome.name.lower()}{'_night' * night}.jpg"))
 
 
 def main() -> None:
@@ -233,6 +259,8 @@ def main() -> None:
     atlas("ink", pictures, places)
     creatures()
     heroes()
+    fights()
+    battle_grounds()
 
     # four grains of the paper in one repeating picture: fine, wide, blotches, and the evenly spread patches of snow and pools
     grain = np.stack([brush.noise(3), brush.noise(12), brush.noise(40)], -1)

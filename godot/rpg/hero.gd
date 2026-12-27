@@ -346,6 +346,7 @@ func _settle_body() -> void:
 
 
 func _refresh() -> void:
+	kinds = ["humanoid", race]
 	abilities = cls().abilities.duplicate()
 	if gift("wings"):
 		abilities.append("flying")
@@ -548,7 +549,93 @@ func ammo_for(weapon: Dictionary) -> Variant:
 	return null
 
 
+## Attacks the weapon in hand, or another one, can still make; -1 for those that need no ammunition.
+func shots_left(weapon: Variant = equipment.weapon) -> int:
+	if not weapon:
+		return -1
+	if weapon.ammo:
+		var n := 0
+		for k: String in ammo:
+			var it := Rules.item(k)
+			if it.kind == "ammo" and it.ammo == weapon.ammo:
+				n += ammo[k]
+		return n
+	return ammo.get(weapon.key, 0) if weapon.stackable else -1
+
+
+## Uses up one arrow, stone or thrown weapon. False when there was none left.
+func spend_shot(key: String) -> bool:
+	var n: int = ammo.get(key, 0)
+	if n <= 0:
+		return false
+	if n > 1:
+		ammo[key] = n - 1
+		return true
+	ammo.erase(key)
+	for slot: String in ["weapon", "offhand"]:              # the last thrown weapon has left the hand
+		if equipment[slot] and equipment[slot].key == key:
+			equipment[slot] = null
+	return true
+
+
+func weapon_modes() -> Array:
+	var w: Variant = equipment.weapon
+	if w and w.ammo and ammo_for(w) == null:
+		w = null
+	return w.modes if w else ["punch", "kick"]
+
+
+func initiative(rng: PyRandom) -> int:
+	return super(rng) - 3 * encumbrance() + body_mod("initiative")
+
+
+func branch(key: String) -> String:
+	return branches.get(key, "")
+
+
+func dao_strike() -> Array:
+	var h := _higher()
+	return h.strike if h and h.strike[0] and higher_dao() else [null, 0]
+
+
+func wound() -> String:
+	return Rules.entry("elements", element).wound if element else "weakened"
+
+
 # --------------------------------------------------------------- magic ----
+func mixes(spell: Dictionary) -> bool:
+	return "alchemy" in spell.books and ([cls_key] + past_classes.map(func(c: Array) -> String: return c[0])).any(
+		func(c: String) -> bool: return "alchemy" in Rules.entry("classes", c).spellbooks)
+
+
+func max_power(spell: Dictionary) -> int:
+	return mini(power_limit(spell), sp[spell.realm][0] / spell.cost)
+
+
+func castable() -> Array:
+	var known := spells.keys()
+	known.sort()
+	return known.map(func(k: String) -> Dictionary: return Rules.entry("spells", k)).filter(func(s: Dictionary) -> bool: return sp[s.realm][0] >= s.cost)
+
+
+func spell_points(realm: String) -> int:
+	return sp[realm][0]
+
+
+func pay(spell: Dictionary, power: int) -> void:
+	sp[spell.realm][0] = maxi(0, sp[spell.realm][0] - spell.cost * power)
+
+
+## Gives back up to so many spell points in every realm. Returns the total.
+func restore_spell_points(amount: int) -> int:
+	var total := 0
+	for r: String in sp:
+		var n := mini(amount, sp[r][1] - sp[r][0])
+		sp[r][0] += n
+		total += n
+	return total
+
+
 ## The spell families the class can learn, as skills.
 func families() -> Array:
 	return Rules.families().filter(func(f: String) -> bool: return f in cls().learns)
@@ -944,11 +1031,11 @@ func can_level_up() -> bool:
 
 
 ## Adds experience. With ``auto`` the hero levels up at once. Returns what each level brought.
-func gain_xp(amount: int, auto: bool = true) -> Array:
+func gain_xp(amount: int, auto: bool = true, rng: PyRandom = null) -> Array:
 	xp += maxi(0, amount)
 	var ups := []
 	while auto and alive() and can_level_up():
-		ups.append(level_up(null))
+		ups.append(level_up(rng))
 	return ups
 
 
@@ -993,6 +1080,16 @@ func level_up(rng: PyRandom, auto: bool = true, trainer: bool = false) -> Dictio
 	_settle_body()
 	stamina = max_stamina
 	return {"level": level, "hp": more, "attributes": gains, "points": points, "spells": learned}
+
+
+## What a level brought, for the log.
+static func gains_text(up: Dictionary) -> String:
+	var parts := ["level %d" % up.level, "+%d hit points" % up.hp]
+	for k: String in up.attributes:
+		parts.append("%s +%d" % [Rules.ATTRIBUTE_NAMES[k], up.attributes[k]])
+	for k: String in up.spells:
+		parts.append("learned %s" % Rules.entry("spells", k).name)
+	return ", ".join(parts)
 
 
 func _pick_spells(options: Array, n: int, rng: PyRandom) -> Array:
@@ -1121,6 +1218,23 @@ func rest() -> void:
 		heal(maxi(1, max_hp / 4 + attributes.vit / 3))
 	for r: String in sp:
 		sp[r][0] = sp[r][1]
+
+
+## Back from the dead. Each death costs vitality.
+func revive(to: int = 1) -> void:
+	conditions.erase("dead")
+	hp = clampi(to, 1, max_hp)
+	attributes.vit = maxi(1, attributes.vit - 1)
+
+
+## Every cursed thing the hero wears crumbles. Returns what is gone.
+func remove_curse() -> Array:
+	var gone := []
+	for slot: String in equipment:
+		if equipment[slot] and equipment[slot].cursed:
+			gone.append(equipment[slot])
+			equipment[slot] = null
+	return gone
 
 
 # --------------------------------------------------------------- saving ----
