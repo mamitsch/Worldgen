@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 import pygame
 
 from .game import Action, Game, default_actions, delve_actions, direction, nice, road_actions
-from . import art, combat, craftview, ink, save
+from . import art, combat, craftview, fateview, ink, save
 from .crawl import CrawlView
 from .iso import IsoMap
 from .look import C
@@ -1567,7 +1567,11 @@ class App:
     # ------------------------------------------------- creation, level up ----
     def draw_creation(self, rect: pygame.Rect, area: pygame.Rect) -> None:
         c = self.game.creation
-        self.text("Create a character", (rect.x + 10, rect.y + 5), "bold", C.ACCENT)
+        tx = rect.x + 24 + self.text("Create a character", (rect.x + 10, rect.y + 5), "bold", C.ACCENT)
+        for label, on in (("Choose", False), ("Roll by fate", True)):
+            bw = self.fonts["bold"].size(label)[0] + 20
+            self.button(pygame.Rect(tx, rect.y + 3, bw, 24), label, lambda _pos, on=on: c.by_fate(on), active=(c.fate is not None) == on)
+            tx += bw + 6
         self.text(f"{len(c.members)} of {PARTY_SIZE} in the party", (rect.right - 10, rect.y + 6), "body", C.DIM, "right")
         x, y, w = area.x + 12, area.y + 10, area.w - 24
         self.text("Name", (x, y + 4), "body", C.DIM)
@@ -1580,6 +1584,9 @@ class App:
             self.button(pygame.Rect(x + w - 180 + k * 92, y, 88, 26), sex.capitalize(),
                         lambda _pos, sex=sex: c.set_sex(sex), active=c.sex == sex)
         y += 40
+        if c.fate is not None:
+            fateview.draw(self, area, y)
+            return
         col_r, col_c = int(w * 0.37), int(w * 0.29)
         xc, xa = x + col_r + 6, x + col_r + col_c + 14
         self.text("People", (x, y), "bold", C.ACCENT)
@@ -1645,6 +1652,9 @@ class App:
         self.panel(rect)
         inner = rect.inflate(-20, -20)
         self.text(c.message, (inner.x, inner.y), "body", C.TEXT, max_width=inner.w)
+        if c.fate is not None:
+            fateview.draw_actions(self, inner)
+            return
         buttons = (("Roll bonus", "F2", c.reroll, False), ("Create", "ENTER", self.creation_create, c.full),
                    ("Companions", "F3", c.fill, c.full), ("Dismiss", "F4", self.creation_dismiss, not c.members), ("Begin", "F5", g.begin_adventure, not c.members))
         bw = (inner.w - 24) // 5
@@ -1652,13 +1662,14 @@ class App:
             self.button(pygame.Rect(inner.x + k * (bw + 6), inner.y + 30, bw, 52), label, lambda _pos, run=run: run(),
                         hint=key, dim=dim)
         self.text(c.advice, (inner.x, inner.y + 92), "small", C.TEXT, max_width=inner.w)
-        self.text("Type to change the name. Companions fills empty places, Dismiss removes one.",
+        self.text("Type to change the name. Companions fills empty places, Dismiss removes one. F1: let fate roll the character.",
                   (inner.x, inner.y + 110), "small", C.DIM, max_width=inner.w)
 
     def creation_create(self) -> None:
         c = self.game.creation
-        if c.create() is not None:
-            self.game.active = len(c.members) - 1
+        made = c.create()
+        if made is not None:
+            self.game.active = c.members.index(made)
 
     def creation_dismiss(self) -> None:
         self.game.creation.dismiss(self.game.active)
@@ -1668,6 +1679,10 @@ class App:
         c = self.game.creation
         if event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
             self.creation_create()
+        elif event.key == pygame.K_F1:
+            c.by_fate(c.fate is None)
+        elif c.fate is not None and fateview.key(self, event):
+            pass
         elif event.key == pygame.K_F2:
             c.reroll()
         elif event.key == pygame.K_F3:
@@ -1679,9 +1694,9 @@ class App:
         elif event.key == pygame.K_TAB:
             self.tab = (self.tab + 1) % len(TABS)
         elif event.key == pygame.K_BACKSPACE:
-            c.name = c.name[:-1]
+            c.type_name(c.name[:-1])
         elif getattr(event, "unicode", "") and event.unicode.isprintable() and len(c.name) < 16:
-            c.name += event.unicode
+            c.type_name(c.name + event.unicode)
 
     def draw_town(self, rect: pygame.Rect, area: pygame.Rect) -> None:
         g, town = self.game, self.game.town
