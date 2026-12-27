@@ -26,10 +26,10 @@ const TECHNIQUES := {
 	"thunder_tempering": "The nerves are hardened in lightning. Who has them acts first.", "still_heart": "Years of sitting still. Fear and illusions find no hold."}
 const CLASSES := {
 	"fighter": "The one in front. Lives longest, uses every weapon and any armour, and knows no magic. A good first hero.",
-	"mage": "Writes talismans that burn whole groups of foes. Frail, so keep them in the back row.",
+	"mage": "Writes talismans that burn whole groups of foes. Frail, so keep them in the back.",
 	"priest": "Heals the party, blesses it and drives out the undead. No party goes far without healing.",
 	"thief": "Strikes from hiding, opens locks and finds traps.",
-	"ranger": "Shoots from the back row, finds the way, and learns some pill arts later.",
+	"ranger": "Shoots from the back, finds the way, and learns some pill arts later.",
 	"alchemist": "Brews and throws. The spells are mixed and not spoken, so silence does not stop them.",
 	"bard": "Plays the qin: songs that put foes to sleep or give courage cost no mana. Learns talismans later.",
 	"psionic": "Fights with the mind: sleep, fear and madness, and healing for a troubled soul.",

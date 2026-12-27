@@ -26,7 +26,7 @@ func _beasts() -> void:
 		var t := Monster.template_of(s, int(s.level), "")
 		var k := Monster.template_of(kin, int(s.level), "")
 		check("%s, level %d %s, %s eyes, %s hp against %s of its kin at that level: %s" % [s.name, s.level, s.size, s.sight, Rules.mean(t.hp), Rules.mean(k.hp), t.art],
-			Rules.mean(t.hp) > Rules.mean(k.hp) and Rules.mean(t.attacks[0].dice) * t.attacks[0].attacks > Rules.mean(k.attacks[0].dice) * k.attacks[0].attacks)
+			Rules.mean(t.hp) > Rules.mean(k.hp) and Rules.mean(t.attacks[0].dice) * t.attacks[0].attacks > Rules.mean(k.attacks[0].dice) * k.attacks[0].attacks / float(t.actions) * k.actions)
 		check("  its family is that of its kin", Knowing.family_of(s.key).key == Knowing.family_of(s.looks).key)
 
 

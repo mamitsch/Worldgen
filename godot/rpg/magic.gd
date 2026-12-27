@@ -129,7 +129,7 @@ static func cast(caster: Actor, spell: Dictionary, power: int, targets: Array, r
 	var divine: bool = not free and caster.legend(spell.family) > 1
 	match spell.kind:
 		"damage", "drain":
-			_harm(caster, spell, power, targets, splash, mods, worn * BOOK_POWER if divine else 1.0, rng, ev)
+			_harm(caster, spell, power, targets, splash, mods, (worn * BOOK_POWER if divine else 1.0) * (Ranks.PALM if fight and fight.ranks and caster is Hero and not free and Ranks.TOUCH.has(spell.key) else 1.0), rng, ev)
 		"condition":
 			for t: Actor in targets:
 				if not t.alive():

@@ -10,6 +10,8 @@ their houses, walls, gates, fields and floor plans, danger zones with their hear
 the party stands. The rules of the heroes: seven peoples with their bloodlines, 14 professions, skills and their tiers, the Dao, spells,
 641 pieces of gear, growing by levels; a ready-made party, heroes of one's own or heroes rolled by fate
 with growing treasures and spirit beasts, a scroll that explains every choice (`view/guide.gd`), and a sheet for each with gear to put on and off.
+The party fights in three ranks of two (`rpg/ranks.gd`, unlike the Python game with its two rows of three): the front with everything, the middle with long weapons
+and spells of medium range, the back with bows, slings and spells of long range. Bows and bursting spells are bad at arm's length. `tests/ranks.gd` tries it out.
 Fights in rounds with everything the Python game knows: rows and ranges, spells, breath, hiding, leaders and their commands, running
 away and being followed; experience, loot with made and enchanted pieces, choosing what a new level brings, spells and potions outside
 of a fight, nights in the open with supplies and ambushes. Inns, shops, temples and masters (`rpg/towns.gd`, `rpg/shop.gd`, `view/service_view.gd`):
@@ -33,7 +35,7 @@ Journeys saved before that keep their places (edition 1), but get the houses and
 
 Natural caves open to the surface, mostly in mountains and hills, and one near every start (`gen/caves.gd`). They are dark: the party sees as far as its light reaches, `0` puts it out.
 What lives there (`gen/cave_life.gd`) comes for the party along the tunnels, and what sees in the dark notices it from far away; its eyes glow. Twelve dire animals (`data/dire.json`) are
-larger, darker and stronger than their kin, and each has an attack of its own. `tests/caves.gd`, `tests/dire_fights.gd` and `tests/cave_walk.gd` try all this out.
+larger, darker and much stronger than their kin, and each has an attack of its own: a party of the same level loses about one fight in three (`tests/dire_fights.gd -- 60 tune` sets their numbers). `tests/caves.gd`, `tests/dire_fights.gd` and `tests/cave_walk.gd` try all this out.
 
 **Not carried over yet:** taming of
 wild beasts, lights on the surface at night, quests, sieges of strongholds, workshops,

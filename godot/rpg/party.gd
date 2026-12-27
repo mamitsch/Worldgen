@@ -1,9 +1,9 @@
 class_name Party
 extends RefCounted
-## Up to six heroes in marching order; the first three stand in front. See ``Party`` in ``worldgen/rpg/character.py``.
+## Up to six heroes in marching order, see ``Ranks`` for who stands where. See ``Party`` in ``worldgen/rpg/character.py``.
 
 const SIZE := 6
-const FRONT := 3
+const FRONT := 3                     # by the rules of the Python game
 
 var members: Array[Hero] = []
 var lit := true                      # whether the light is on, see ``Light``
