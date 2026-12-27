@@ -7,7 +7,7 @@ extends Node
 const PACES := {"Slow": [0.32, 0.35], "Calm": [0.21, 0.5], "Brisk": [0.115, 1.0]}      # seconds between steps, and how much creatures move about for themselves
 const HELP := [["Walking", [["Arrows, W A S D", "walk, two keys at once go diagonally"], ["L", "look around"], ["F", "attack a creature next to you"], ["R", "camp for the night"],
 	["X", "menu for where you stand"], ["+  -", "closer, farther"]]],
-	["Heroes", [["C or 1 to 6", "sheet of a hero"], ["V", "take a new level, spend points"], ["left, right", "on a sheet: next hero"], ["Tab", "on a sheet: next page"], ["Enter", "put on, take off, use, choose"]]],
+	["Heroes", [["C or 1 to 6", "sheet of a hero"], ["V", "take a new level, spend points"], ["left, right", "on a sheet: next hero"], ["Tab", "on a sheet: next page"], ["I", "making a hero: about a choice"], ["Enter", "put on, take off, use, choose"]]],
 	["World", [["M", "map of the world"], ["Z", "danger zones on the map"], ["N", "a new world"], ["H", "this page"], ["Escape", "close what is open"]]],
 	["In a fight", [["Enter", "everybody as before"], ["F  P  S  U", "fight, parry, spell, use a thing"], ["R", "run, with Shift: all run"], ["W  H", "switch weapon, hide"], ["B  A  D", "berserk, breath, dispel"],
 		["1 to 9", "pick a target or a power"], ["I", "study a group: all about it, for a turn"], ["Backspace", "take the last order back"]]],
@@ -172,6 +172,7 @@ func _build_hud(hud: CanvasLayer) -> void:
 		_end.add_child(InkTheme.button(b[0], b[1], true))
 	_curtain.add_child(_end)
 	hud.add_child(_curtain)
+	_creation.build(_scroll)
 	hud.add_child(_creation)
 
 	_scroll.visibility_changed.connect(_still)
@@ -500,7 +501,8 @@ func _settle() -> void:
 		var ready := []
 		for m: Hero in party.members:
 			if m.alive():
-				m.gain_xp(b.enc.shares.get(m, 0), false)
+				for up: Dictionary in m.gain_xp(b.enc.shares.get(m, 0), false):      # a beast grows by itself
+					ready.append("%s reaches %s." % [m.name, Hero.gains_text(up)])
 				if m.can_level_up():
 					ready.append("%s can reach level %d." % [m.name, m.level + 1])
 		_fight.tell(ready)

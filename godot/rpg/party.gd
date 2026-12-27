@@ -28,10 +28,17 @@ func remove(h: Hero) -> void:
 	_count()
 
 
-## Tells the members how many share the packing: in a small party each packs more.
+## Tells the members how many share the packing: in a small party each packs more. Beasts carry nothing.
 func _count() -> void:
+	var packing := members.filter(func(m: Hero) -> bool: return not m is Beast).size()
 	for m in members:
-		m.party_of = members.size()
+		m.party_of = maxi(1, packing)
+
+
+## Those with hands, a pack and a purse. If only beasts are left, they must do.
+static func handy(of: Array) -> Array:
+	var out := of.filter(func(m: Hero) -> bool: return not m is Beast)
+	return out if out else of
 
 
 ## Mean level of the living.
@@ -61,9 +68,8 @@ func move(at: int, by: int) -> int:
 
 
 func leader() -> Hero:
-	for m in members:
-		if m.alive():
-			return m
+	for m: Hero in handy(members.filter(func(h: Hero) -> bool: return h.alive())):
+		return m
 	return members[0]
 
 

@@ -108,6 +108,7 @@ static func bar(share: float, colour: Color, height: int = 8) -> ProgressBar:
 static func picture(look: String, size: int) -> TextureRect:
 	var t := TextureRect.new()
 	t.texture = Pictures.hero(look)
+	t.self_modulate = Pictures.tint(look)
 	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	t.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS

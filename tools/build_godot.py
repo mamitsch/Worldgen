@@ -39,7 +39,7 @@ from worldgen.data.races import COURTS, RACES, REALM_FOUNDERS, RETIRED  # noqa: 
 from worldgen.history import sim as H  # noqa: E402
 from worldgen import rpg, words  # noqa: E402
 from worldgen.play import rest  # noqa: E402
-from worldgen.rpg import bags, branches, character, classes, dao, forge, items, legends, lineage, loot, monsters, rally, rules, skills, spells, tiers  # noqa: E402
+from worldgen.rpg import bags, beasts, branches, character, classes, dao, fate, forge, items, legends, lineage, loot, monsters, rally, rules, skills, spells, tiers, treasures  # noqa: E402
 from worldgen.rpg.monsters import MonsterTemplate  # noqa: E402
 from worldgen.stages.settlements import PASTURES, PONDS  # noqa: E402
 
@@ -192,6 +192,24 @@ def heroes() -> None:
     print(len(looks), "peoples of heroes")
 
 
+def fates() -> None:
+    """What fate rolls a hero from, the gifts it brings, and the spirit beasts among them."""
+    shapes = range(1, len(treasures.GROWTH) + 1)
+    keys = [f"fate_{w}_{e.key}_{n}" for w in treasures.WEAPONS for e in dao.ELEMENTS for n in shapes] + [f"fate_pearl_{e.key}_{n}" for e in dao.ELEMENTS for n in shapes] \
+        + [f"fate_ring_{n}" for n in shapes] + [f"fate_blood_{b.key}" for b in lineage.BLOODLINES]
+    looks = {k: [[s, ""] if isinstance(s, str) else s for s in ages] for k, ages in art.SPIRIT_BEASTS.items()}
+    looks["dragon"][0] = ["dragon_puppy", ""]                   # the hatchling lives in caverns and has no picture here yet
+    looks["tortoise"][2] = ["desert_tortoise", ""]
+    write("fate.json", {
+        "people_weight": fate.PEOPLE_WEIGHT, "rare_bloods": fate.RARE_BLOODS, "gifts": fate.GIFTS, "human_blood": fate.HUMAN_BLOOD, "gift_words": fate.GIFT_WORDS,
+        "growth": treasures.GROWTH, "fate_weapons": list(treasures.WEAPONS), "least": fate.LEAST, "most": fate.MOST,
+        "fated": [plain(i) | {"stackable": i.stackable, "about": party.describe_item(i), "sort": bags.sort_of(i), "stack": bags.stack_of(i), "each": bags.slots_each(i)}
+                  for i in map(items.ITEM_BY_KEY.__getitem__, keys)],
+        "beasts": [plain(k) | {"element": k.element, "gentle": k.gentle, "looks": looks[k.key], "class": plain(beasts._CLASS[k.key]) | {"learns": []}} for k in beasts.SPIRIT_BEASTS],
+        "arts": [plain(a) for a in beasts.ARTS], "curves": {"hide": beasts.HIDE, "aim": beasts.AIM, "might": beasts.MIGHT}, "gentle": beasts.GENTLE, "blows": beasts.BLOWS,
+        "art_levels": beasts.ART_LEVELS, "core_pieces": beasts.CORE_PIECES, "core": beasts.CORE, "ages": beasts.AGES})
+
+
 def battle_grounds() -> None:
     """Where fights take place: a picture for every kind of land, by day and by night."""
     (OUT / "art/grounds").mkdir(exist_ok=True)
@@ -260,6 +278,7 @@ def main() -> None:
     creatures()
     heroes()
     fights()
+    fates()
     battle_grounds()
 
     # four grains of the paper in one repeating picture: fine, wide, blotches, and the evenly spread patches of snow and pools

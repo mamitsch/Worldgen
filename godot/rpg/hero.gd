@@ -5,7 +5,7 @@ extends Actor
 ##     var h := Hero.create("Vi", "yao:tiger", "samurai", {"seed": 7})
 ##     h.gain_xp(5000)                                      # levels up, opens skill tiers, learns spells
 ##
-## Not carried over: heroes of the older peoples of saved Python games, and the treasures of fate.
+## Not carried over: heroes of the older peoples of saved Python games.
 
 const CONDITION_REALM := {"poisoned": "air", "stoned": "earth", "paralyzed": "water", "blinded": "fire", "afraid": "mental", "insane": "mental", "asleep": "mental"}
 const PRACTICE := {"weapon": 45, "shield": 35, "spell": 35, "oratory": 45, "other": 6}      # successes a level usually brings
@@ -59,18 +59,24 @@ var party_of := 6                    # members of the party: decides the slots o
 
 # ------------------------------------------------------------ creation ----
 ## A hero of level 1. ``race``: a people, for Yao and half-Yao with their blood, "yao:fox"; without one a fitting blood is drawn.
-## ``with``: seed or rng, sex, bonus (points), allocate ({"str": 3}), element (strong root of an ancestry), technique, kit (false: no gear).
+## ``with``: attributes (all eight, instead of bonus points), blood, seed or rng, sex, bonus (points), allocate ({"str": 3}), element (strong root of an ancestry), technique, kit (false: no gear).
 ## Returns null when the choices do not fit together.
 static func create(name_: String, people: String, cls_: String, with: Dictionary = {}) -> Hero:
 	var h := Hero.new()
 	var sex_: String = with.get("sex", "female")
 	var rng: PyRandom = with.rng if with.has("rng") else Lattice.rng(["character", name_, people, cls_, sex_, with.get("seed", 0)])
-	h._begin(name_, people, cls_, sex_, with.get("element", ""), with.get("technique", ""))
+	h._begin(name_, people, cls_, sex_, with.get("element", ""), with.get("technique", ""), with.get("blood", ""))
 	var c := h.cls()
 	if c.sex and c.sex != sex_:
 		return null
 	var need := Rules.points_needed(h.race, cls_, h.blood)
 	var bonus: int = with.get("bonus", -1)
+	var fixed: Dictionary = with.get("attributes", {})
+	if fixed:
+		if c.requirements.keys().any(func(a: String) -> bool: return fixed[a] < c.requirements[a]):
+			return null
+		bonus = 0
+		need = 0
 	if bonus < 0:
 		bonus = Rules.roll_bonus_points(rng)
 		for _k in range(200):
@@ -82,6 +88,7 @@ static func create(name_: String, people: String, cls_: String, with: Dictionary
 		return null
 	h.bonus_points = bonus
 	h.attributes.kar = rng.randint(3, 15)
+	h.attributes.merge(fixed, true)
 	if not h._spend(bonus, with.get("allocate", {})):
 		return null
 	for s: String in c.primary:
@@ -113,14 +120,14 @@ static func create(name_: String, people: String, cls_: String, with: Dictionary
 	return h
 
 
-func _begin(name_: String, people: String, cls_: String, sex_: String, element_: String, technique: String) -> void:
+func _begin(name_: String, people: String, cls_: String, sex_: String, element_: String, technique: String, told: String = "") -> void:
 	name = name_
 	cls_key = cls_
 	sex = sex_
 	race = people.get_slice(":", 0)
 	var p := Rules.entry("peoples", race)
 	if p.blood:
-		var told := people.get_slice(":", 1) if ":" in people else ""
+		told = people.get_slice(":", 1) if ":" in people else told
 		blood = p.blood if p.blood != "any" else told if told else _fitting_blood(Lattice.rng(["blood", name, race, cls_, sex]))
 		blood_stage = p.start
 	attributes = Rules.starting_attributes(race, blood)
@@ -327,6 +334,37 @@ func train_body(key: String = "blood", party: Array = [], trainer: bool = false)
 		techniques[key] = techniques.get(key, 0) + 1
 	_refresh()
 	_settle_body()
+	return true
+
+
+## A gift of fate: the blood of a half is awake from birth and stays a stage ahead.
+func wake_blood() -> void:
+	blood_stage = maxi(blood_stage, 1)
+	_refresh()
+	_settle_body()
+
+
+const TREASURE_LEVEL := 40
+
+
+## Why a human cannot take in the blood of a great beast, "" when it is possible.
+func blood_obstacle() -> String:
+	return "only humans can take in blood" if race != "human" else "carries a bloodline already" if blood else "sealed until level %d" % TREASURE_LEVEL if highest_level < TREASURE_LEVEL else ""
+
+
+## The treasure of a human: the blood of a great beast. Every Dao stays open.
+func take_in_blood(which: String) -> bool:
+	if blood_obstacle():
+		return false
+	var b := Rules.entry("bloods", which)
+	blood = which
+	blood_stage = 1
+	roots = [b.elements[0]]
+	for a: String in b.up:
+		attributes[a] = clampi(attributes[a] + 1, 1, maxi(attributes[a], Rules.rule("attribute_cap")))
+	for a: String in b.down:
+		attributes[a] = maxi(1, attributes[a] - 1)
+	_refresh()
 	return true
 
 
@@ -690,6 +728,12 @@ func learn_spell(key: String) -> bool:
 	if spell_picks < 1 or not learnable_spells().any(func(s: Dictionary) -> bool: return s.key == key):
 		return false
 	spell_picks -= 1
+	_take_in(key)
+	return true
+
+
+## The first spell of a realm brings spell points of that realm.
+func _take_in(key: String) -> void:
 	var s := Rules.entry("spells", key)
 	var first := not spells.keys().any(func(k: String) -> bool: return Rules.entry("spells", k).realm == s.realm)
 	spells[key] = true
@@ -697,7 +741,6 @@ func learn_spell(key: String) -> bool:
 		var gain: int = s.cost + 2 + Rules.stat_bonus(attributes.pie)
 		sp[s.realm][0] += gain
 		sp[s.realm][1] += gain
-	return true
 
 
 func _known() -> Array:
@@ -998,8 +1041,9 @@ func _seasoned(rng: PyRandom) -> void:
 
 
 ## Raises the hero to a level with the practice and lessons that usually brings.
-func rise_to(to: int) -> void:
-	var rng := Lattice.rng(["rise", name, race, cls_key, to])
+func rise_to(to: int, rng: PyRandom = null) -> void:
+	if rng == null:
+		rng = Lattice.rng(["rise", name, race, cls_key, to])
 	while level < mini(to, Rules.rule("max_level")):
 		_seasoned(rng)
 		xp = maxi(xp, xp_for(level + 1))
@@ -1079,7 +1123,7 @@ func level_up(rng: PyRandom, auto: bool = true, trainer: bool = false) -> Dictio
 	_refresh()
 	_settle_body()
 	stamina = max_stamina
-	return {"level": level, "hp": more, "attributes": gains, "points": points, "spells": learned}
+	return {"level": level, "hp": more, "attributes": gains, "points": points, "spells": learned, "grown": Fate.grow(self), "news": ""}
 
 
 ## What a level brought, for the log.
@@ -1089,6 +1133,10 @@ static func gains_text(up: Dictionary) -> String:
 		parts.append("%s +%d" % [Rules.ATTRIBUTE_NAMES[k], up.attributes[k]])
 	for k: String in up.spells:
 		parts.append("learned %s" % Rules.entry("spells", k).name)
+	for k: String in up.grown:
+		parts.append("the %s grows" % k)
+	if up.news:
+		parts.append(up.news)
 	return ", ".join(parts)
 
 
@@ -1243,9 +1291,13 @@ const KEPT := ["name", "race", "cls_key", "sex", "level", "xp", "hp", "max_hp", 
 	"spell_picks", "bonus_points", "miss_chance", "highest_level", "past_classes"]
 
 
+func _kept() -> Array:
+	return KEPT
+
+
 func to_dict() -> Dictionary:
 	var out := {}
-	for k: String in KEPT:
+	for k: String in _kept():
 		out[k] = get(k)
 	out.equipment = {}
 	for slot: String in equipment:
@@ -1257,8 +1309,8 @@ func to_dict() -> Dictionary:
 
 static func from_dict(d: Dictionary) -> Hero:
 	d = Rules.whole(d)
-	var h := Hero.new()
-	for k: String in KEPT:
+	var h: Hero = Beast.new() if d.race == Beast.KIND else Hero.new()
+	for k: String in h._kept():
 		h.set(k, d[k])
 	for s: String in Rules.SLOTS:
 		h.equipment[s] = Rules.item(d.equipment[s]) if d.equipment.has(s) else null

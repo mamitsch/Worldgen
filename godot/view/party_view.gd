@@ -170,6 +170,8 @@ func close() -> void:
 
 ## Whether a hero has something to choose on the page of growth.
 func owes(h: Hero) -> bool:
+	if h is Beast:
+		return h.alive() and (h.open_arts() or h.meal(party.members) > 0)
 	return h.alive() and (h.can_level_up() or (h.spell_picks > 0 and not h.learnable_spells().is_empty()) or (h.element == "" and not h.element_options().is_empty())
 		or h.body_obstacle(party.members) == "" or h.skills.keys().any(func(k: String) -> bool: return not h.branch_options(k).is_empty())
 		or (h.skill_points > 0 and Rules.table("skills").any(func(s: Dictionary) -> bool: return _can_study(h, s) or h.tier_obstacle(s.key) == "")))
@@ -268,9 +270,10 @@ func _show_hero(h: Hero) -> void:
 		grid.add_child(cell)
 	var space := Bags.space(h)
 	_pair(_left, "Armour class (low is good)", str(h.armor_class()))
-	_pair(_left, "Gold", str(h.gold))
-	_pair(_left, "Load", "%.0f of %.0f" % [h.load_felt(), h.carrying_capacity()], InkTheme.RED if h.encumbrance() else InkTheme.TEXT)
-	_pair(_left, "Pack", "%d of %d slots" % [space.used, space.slots])
+	if not h is Beast:
+		_pair(_left, "Gold", str(h.gold))
+		_pair(_left, "Load", "%.0f of %.0f" % [h.load_felt(), h.carrying_capacity()], InkTheme.RED if h.encumbrance() else InkTheme.TEXT)
+		_pair(_left, "Pack", "%d of %d slots" % [space.used, space.slots])
 	_pair(_left, "Place", "%s row, %s" % ["front" if at < Party.FRONT else "back", ["first", "second", "third", "fourth", "fifth", "sixth"][at]])
 	var order := HBoxContainer.new()
 	order.add_theme_constant_override("separation", 6)
@@ -313,6 +316,9 @@ func _show_gear(h: Hero) -> void:
 	for p: Dictionary in h.attack_profiles():
 		var often: int = p.attacks * p.swings
 		_rows.add_child(_line(p.name, "%s damage, %d %% to hit%s" % [Rules.dice_text(p.dice), roundi(h.to_hit_base() + p.to_hit), ", up to %d times a round" % often if often > 1 else ""]))
+	if h is Beast:
+		_rows.add_child(InkTheme.label("A beast wears nothing and carries nothing. Its arts are on the page Growth.", 15, InkTheme.DIM, true))
+		return
 	_head("Worn")
 	var bare := []
 	for slot: String in Rules.SLOTS:
@@ -336,6 +342,15 @@ func _show_gear(h: Hero) -> void:
 			if h.alive() and Encounter.usable(it) and (it.effect == "mana" or (it.spell and Rules.entry("spells", it.spell).kind in HELPS)):
 				_choice(it.name + _times(t[1]), it.about, "use", _use.bind(h, it))
 			else:
+				if it.effect and it.effect.begins_with("blood:"):
+					var why := h.blood_obstacle()
+					_choice(it.name, it.about, why if why else "take in", func() -> void:
+						if h.take_in_blood(it.effect.get_slice(":", 1)):
+							h.take(it.key)
+							_tell("", "%s takes in the blood." % h.name)
+						else:
+							_tell(why, ""))
+					continue
 				_choice(it.name + _times(t[1]), it.about, "" if not it.slot else "put on" if h.can_use(it) else "cannot use", _put_on.bind(h, it))
 
 
@@ -370,6 +385,9 @@ func _tell(why: String, else_: String) -> void:
 
 
 func _show_skills(h: Hero) -> void:
+	if h is Beast:
+		_rows.add_child(InkTheme.label("A beast has no skills. It learns arts, on the page Growth.", 15, InkTheme.DIM, true))
+		return
 	if h.skill_points:
 		_rows.add_child(InkTheme.label("%d skill points to spend." % h.skill_points, 16))
 	var groups := {}
@@ -426,6 +444,8 @@ func _show_body(h: Hero) -> void:
 	for r: String in Rules.REALMS:
 		names.append("%s %d" % [r, h.resist(r)])
 	_rows.add_child(InkTheme.label(CreationView._upper(", ".join(names)) + ".", 16, InkTheme.TEXT, true))
+	if h is Beast:
+		return
 	_head("The Dao")
 	var called := func(e: String) -> String: return Rules.entry("elements", e).name
 	if h.roots[0]:
@@ -495,6 +515,8 @@ func _show_growth(h: Hero) -> void:
 		_choice("Reach level %d" % (h.level + 1), "More life, a better attribute, skill points and for some a new spell.", "take", _level.bind(h))
 	else:
 		_rows.add_child(InkTheme.label("%d more experience for level %d." % [maxi(0, h.xp_for(h.level + 1) - h.xp), h.level + 1], 16, InkTheme.DIM))
+	if h is Beast:
+		return _show_beast(h)
 	if owes(h) and not h.can_level_up():
 		_choice("Decide for me", "%s spends points and picks spells as an experienced player would." % h.name, "do it", _decide.bind(h))
 	if h.spell_picks > 0 and h.learnable_spells():
@@ -529,6 +551,30 @@ func _show_growth(h: Hero) -> void:
 				_grow.bind(h, func() -> bool: return h.train(s.key) > 0, ""))
 		elif h.may_learn(s.key) and h.skill(s.key) and h.skill(s.key) >= h.skill_ceiling(s.key) and t:
 			_rows.add_child(_line("%s, %d" % [s.name, h.skill(s.key)], "Full. The next tier, %s, %s." % [t.name, h.tier_obstacle(s.key)]))
+
+
+## The arts of a spirit beast and what its core asks for.
+func _show_beast(b: Beast) -> void:
+	_rows.add_child(InkTheme.label("%s, %s. It grows by itself; you choose its arts and feed its core." % [b.people_name(), b.nature().text], 15, InkTheme.DIM, true))
+	_head("Arts: %d point%s to spend" % [b.art_points(), "" if b.art_points() == 1 else "s"])
+	for a: Dictionary in b.art_choices():
+		var deep: int = b.arts.get(a.key, 0)
+		var why := b.art_obstacle(a.key)
+		var what: String = "%s, depth %d" % [a.name, deep] if deep else a.name
+		var next := CreationView._upper(b.art_words(a.key, mini(deep + 1, 3))) + "."
+		if why:
+			_rows.add_child(_line(what, next, why))
+		else:
+			_choice(what, next, "learn", _grow.bind(b, func() -> bool: return b.learn_art(a.key), "%s learns %s." % [b.name, a.name]))
+	_head("The core")
+	if b.core:
+		_rows.add_child(InkTheme.label(CreationView._upper(b.core_words(b.core)) + ".", 15, InkTheme.TEXT, true))
+	var meal := b.meal(party.members)
+	if meal:
+		_choice("Feed on " + Rules.item(Rules.table("grades")[meal - 1].essence).name, CreationView._upper(b.core_words(meal)) + ".", "feed",
+			_grow.bind(b, func() -> bool: return b.feed(party.members), "The core of %s is refined." % b.name))
+	else:
+		_rows.add_child(InkTheme.label(b.hunger() + ".", 15, InkTheme.DIM, true))
 
 
 func _level(h: Hero) -> void:

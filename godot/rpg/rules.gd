@@ -39,6 +39,7 @@ static func table(name: String) -> Variant:
 	if not _maps.has("="):
 		_maps["="] = whole(Tables.of("rpg"))
 		_maps["="].merge(whole(Tables.of("fight")))
+		_maps["="].merge(whole(Tables.of("fate")))
 	return _maps["="][name]
 
 
@@ -54,6 +55,8 @@ static func entry(name: String, key: String) -> Dictionary:
 
 ## An item of the catalogue, or a made piece, whose key says how it was made, see ``Forge``.
 static func item(key: String) -> Dictionary:
+	if key.begins_with("fate_"):                            # a gift of fate, see ``Fate``
+		return entry("fated", key)
 	if "~" not in key:
 		return entry("items", key)
 	if not _made.has(key):

@@ -4,12 +4,15 @@ extends Control
 ##
 ##     var party: Party = await view.form()
 ##
+## A hero is either chosen point by point or rolled by fate, see ``FateView``. A long touch, a right click or the key I tells about a choice.
 ## Everything can be tapped; with a keyboard the arrow keys go from choice to choice and Enter takes one.
 
 signal _done
 
 const BUYABLE := ["str", "int", "pie", "vit", "dex", "spd", "per"]      # karma is rolled, never bought
 
+var scroll: ScrollView
+var by_fate := false
 var party := Party.new()
 var rng: PyRandom
 # what is chosen for the next hero
@@ -25,17 +28,24 @@ var extra := {}
 var _message := InkTheme.label("", 17, InkTheme.DIM, true)
 var _slots := VBoxContainer.new()
 var _name := LineEdit.new()
+var _named := false                  # by the player: then rolling keeps the name
 var _choices := {}                   # what is chosen -> {key: Button}
 var _rows := {}                      # ... -> the lines on the screen
 var _figure := InkTheme.picture("human/fighter/female", 190)
 var _points := InkTheme.label("", 17)
 var _values := {}                    # attribute -> Label
 var _about := VBoxContainer.new()
+var _ways := {}                      # false: chosen, true: by fate -> Button
+var _made: Array[Control] = []       # what is only there for a hero made by hand
+var _fate := FateView.new()
+var _told := {}                      # button -> what to tell about it
+var _with_beast := {}                # hero -> its spirit beast, and the other way around
 var _fill := Button.new()
 var _go := Button.new()
 
 
-func _init() -> void:
+func build(with: ScrollView) -> void:
+	scroll = with
 	visible = false
 	theme = InkTheme.choices()
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -62,8 +72,28 @@ func _init() -> void:
 	columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	all.add_child(columns)
 	_build_party(columns)
-	_build_choices(columns)
-	_build_hero(columns)
+	var body := VBoxContainer.new()
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation", 10)
+	columns.add_child(body)
+	_build_name(body)
+	var made := HBoxContainer.new()
+	made.add_theme_constant_override("separation", 24)
+	made.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_child(made)
+	_build_choices(made)
+	_build_hero(made)
+	_made = [made]
+	_fate.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_fate.build(scroll)
+	_fate.said.connect(func(text: String) -> void: _message.text = text)
+	_fate.changed.connect(func() -> void:
+		if not _named:
+			_name.text = Names.make(rng))
+	body.add_child(_fate)
+	var join := _button("Join the party", join_party)
+	join.custom_minimum_size.y = 50
+	body.add_child(join)
 
 
 func _build_party(into: Control) -> void:
@@ -81,6 +111,57 @@ func _build_party(into: Control) -> void:
 		left.add_child(b[0])
 
 
+## Name and sex, and whether the hero is chosen or rolled.
+func _build_name(into: Control) -> void:
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", 6)
+	into.add_child(line)
+	for w: Array in [[false, "Choose a hero"], [true, "Roll by fate"]]:
+		_ways[w[0]] = _button(w[1], set_way.bind(w[0]))
+		_ways[w[0]].toggle_mode = true
+		line.add_child(_ways[w[0]])
+	_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_name.max_length = 16
+	_name.placeholder_text = "Name"
+	_name.text_changed.connect(func(text: String) -> void: _named = text != "")
+	line.add_child(_name)
+	line.add_child(_button("Other name", rename))
+	_choices.sex = {}
+	for s: String in ["female", "male"]:
+		_choices.sex[s] = _button(s.capitalize(), _choose.bind("sex", s))
+		_explained(_choices.sex[s], "sex", s)
+		line.add_child(_choices.sex[s])
+	var ask := _button("?", _ask)
+	ask.custom_minimum_size.x = 44
+	line.add_child(ask)
+
+
+## A button that tells about its choice.
+func _explained(b: Button, what: String, key: String) -> void:
+	b.tooltip_text = Guide.short(what, key)
+	_told[b] = [what, key]
+	scroll.listen(b, func(_at: Vector2) -> void: _tell(what, key))
+
+
+func _tell(what: String, key: String) -> void:
+	scroll.tell(Guide.title(what, key), Guide.parts(what, key), 540, [["Choose this", _choose.bind(what, key)]] if what in Guide.TABLES else [])
+
+
+func _ask() -> void:
+	scroll.tell("Making a hero", ["Hold a choice, right click it, or press I on it, and a scroll tells what it means.",
+		["Choose a hero", "Pick the people, then a profession, and spend the bonus points. Roll the points again as often as you like. Pale professions need more points."],
+		["Roll by fate", "People, blood, root, values and sometimes a gift are rolled together. You pick the profession and decide which value goes where. Roll as often as you like, and keep up to four."],
+		["Which party?", "Up to six. Two or three who stand in front, somebody who heals, and somebody with talismans go far. If in doubt, take the ready-made party."]])
+
+
+func set_way(fate: bool) -> void:
+	by_fate = fate
+	_message.text = "Fate decides who you are. You choose the profession and the place of each value." if fate else "Choose a people, then a profession, and spend the points."
+	_show()
+	if fate:
+		_fate.first.grab_focus()
+
+
 func _build_choices(into: Control) -> void:
 	var roll := ScrollContainer.new()
 	roll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -95,18 +176,6 @@ func _build_choices(into: Control) -> void:
 	var middle := VBoxContainer.new()
 	middle.add_theme_constant_override("separation", 5)
 	rim.add_child(middle)
-	var line := HBoxContainer.new()
-	line.add_theme_constant_override("separation", 6)
-	middle.add_child(line)
-	_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_name.max_length = 16
-	_name.placeholder_text = "Name"
-	line.add_child(_name)
-	line.add_child(_button("Other name", rename))
-	_choices.sex = {}
-	for s: String in ["female", "male"]:
-		_choices.sex[s] = _button(s.capitalize(), _choose.bind("sex", s))
-		line.add_child(_choices.sex[s])
 	for row: Array in [["race", "People", "peoples"], ["blood", "Blood", "bloods"], ["element", "Strong element", "elements"],
 			["technique", "Technique of the body", "techniques"], ["cls", "Profession", "classes"]]:
 		var part := VBoxContainer.new()
@@ -124,6 +193,7 @@ func _build_choices(into: Control) -> void:
 				continue
 			var b := _button(Hero.titled(o.name), _choose.bind(row[0], o.key))
 			_choices[row[0]][o.key] = b
+			_explained(b, row[0], o.key)
 			flow.add_child(b)
 
 
@@ -147,8 +217,11 @@ func _build_hero(into: Control) -> void:
 	grid.add_theme_constant_override("v_separation", 3)
 	right.add_child(grid)
 	for a: String in BUYABLE:
-		var word := InkTheme.label(Rules.ATTRIBUTE_NAMES[a])
+		var word := _button(Rules.ATTRIBUTE_NAMES[a], _tell.bind("attribute", a))
+		word.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		word.custom_minimum_size.y = 34
 		word.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_explained(word, "attribute", a)
 		grid.add_child(word)
 		_values[a] = InkTheme.label("", 18)
 		_values[a].custom_minimum_size.x = 30
@@ -164,9 +237,6 @@ func _build_hero(into: Control) -> void:
 	_about.add_theme_constant_override("separation", 3)
 	roll.add_child(_about)
 	right.add_child(roll)
-	var join := _button("Join the party", join_party)
-	join.custom_minimum_size.y = 50
-	right.add_child(join)
 
 
 func _button(text: String, does: Callable) -> Button:
@@ -181,8 +251,11 @@ func _button(text: String, does: Callable) -> Button:
 func form() -> Party:
 	rng = PyRandom.new(randi())
 	party = Party.new()
+	_with_beast.clear()
+	by_fate = false
+	_fate.start(PyRandom.new(randi()))
 	_new_hero()
-	_message.text = "Take the ready-made party, or make up to six heroes of your own."
+	_message.text = "Take the ready-made party, or make up to six heroes of your own. Hold or right click a choice to read about it."
 	visible = true
 	_fill.grab_focus()
 	await _done
@@ -200,6 +273,10 @@ func _set_out() -> void:
 # ------------------------------------------------------------- choices ----
 func _new_hero() -> void:
 	_name.text = Names.make(rng)
+	_named = false
+	if by_fate:
+		_show()
+		return
 	race = "human"
 	blood = ""
 	element = ""
@@ -252,7 +329,9 @@ func _choose(what: String, key: String) -> void:
 			_fit_class()
 		"sex":
 			sex = key
-			_fit_class()
+			_fate.sex = key
+			if not by_fate:
+				_fit_class()
 		"element", "technique":
 			set(what, key)
 		"cls":
@@ -271,6 +350,7 @@ func _choose(what: String, key: String) -> void:
 
 func rename() -> void:
 	_name.text = Names.make(rng)
+	_named = false
 
 
 func reroll() -> void:
@@ -311,6 +391,8 @@ func join_party() -> void:
 	if called == "" or party.members.any(func(m: Hero) -> bool: return m.name == called):
 		_message.text = "Give the hero a name that nobody else in the party has."
 		return
+	if by_fate:
+		return _join_fated(called)
 	var gives := {}
 	for a: String in BUYABLE:
 		if _value(a) > _base(a):
@@ -320,6 +402,25 @@ func join_party() -> void:
 	party.add(h)
 	_new_hero()
 	_message.text = "%s joins the party. %s" % [called, _advice()]
+
+
+func _join_fated(called: String) -> void:
+	var why := _fate.obstacle()
+	var g := _fate.fate().gift
+	if why == "" and g and g.kind == "beast" and party.members.size() + 2 > Party.SIZE:
+		why = "A spirit beast takes a place of its own. Send somebody away first."
+	if why:
+		_message.text = why
+		return
+	var made := _fate.fate().create(called, _fate.cls(), _fate.order(), sex, rng.below(1 << 30))
+	party.add(made[0])
+	if made[1]:
+		party.add(made[1])
+		_with_beast[made[0]] = made[1]
+		_with_beast[made[1]] = made[0]
+	_fate.used()
+	_new_hero()
+	_message.text = "%s joins the party%s. %s" % [called, ", and %s with them" % made[1].name if made[1] else "", _advice()]
 
 
 ## Completes the party with ready-made companions.
@@ -333,8 +434,11 @@ func fill() -> void:
 
 
 func _dismiss(h: Hero) -> void:
-	party.remove(h)
-	_message.text = "%s leaves the party." % h.name
+	var gone := [h] + ([_with_beast[h]] if _with_beast.has(h) else [])      # hero and spirit beast go together
+	for m: Hero in gone:
+		party.remove(m)
+		_with_beast.erase(m)
+	_message.text = " and ".join(gone.map(func(m: Hero) -> String: return m.name)) + (" leaves the party." if gone.size() == 1 else " leave the party.")
 	_show()
 	_fill.grab_focus()
 
@@ -352,6 +456,13 @@ func _show() -> void:
 			var b: Button = _choices[what][key]
 			b.toggle_mode = true
 			b.set_pressed_no_signal(now[what] == key)
+	for way: bool in _ways:
+		_ways[way].set_pressed_no_signal(way == by_fate)
+	for part in _made:
+		part.visible = not by_fate
+	_fate.visible = by_fate
+	if by_fate:
+		_fate.show_roll()
 	_rows.blood.visible = blood != ""
 	_rows.element.visible = roots().size() > 1
 	_rows.technique.visible = trains()
@@ -391,6 +502,21 @@ func _show() -> void:
 	_go.modulate.a = 0.4 if party.members.is_empty() else 1.0
 
 
+func _input(event: InputEvent) -> void:
+	if not is_visible_in_tree() or scroll.visible or not event is InputEventKey or not event.pressed or event.echo or _name.has_focus():
+		return
+	var on := get_viewport().gui_get_focus_owner()
+	if event.keycode == KEY_I and _told.has(on):
+		_tell(_told[on][0], _told[on][1])
+	elif event.keycode == KEY_I or event.keycode == KEY_H:
+		_ask()
+	elif event.keycode == KEY_ESCAPE and not by_fate:
+		_fill.grab_focus()
+	elif not (by_fate and _fate.press(event.keycode)):
+		return
+	get_viewport().set_input_as_handled()
+
+
 static func _upper(text: String) -> String:
 	return text.left(1).to_upper() + text.substr(1)
 
@@ -407,16 +533,10 @@ func _explain() -> Array:
 		var changes := Rules.blood_attributes(race, blood)
 		if changes.is_empty():
 			changes = p.attributes
-		var called := func(e: String) -> String: return Rules.entry("elements", e).name
-		out.append([b.name, "%s. Strong root %s; %s%s%s" % [", ".join(changes.keys().map(func(a: String) -> String: return "%s %+d" % [Rules.ATTRIBUTE_NAMES[a], changes[a]])),
-			called.call(element if element else b.elements[0]), " and ".join(b.opposed.map(called)), " half as easy to learn." if p.half else " closed.",
-			{"day": "", "night": " Sees by moonlight.", "dark": " Sees in total darkness."}[b.sight]]])
-		if p.half:
-			out.append(["At birth", _upper(Rules.stage_words(b, 0)) + "."])
-		var stages := [[20, 1], [40, 2]] if p.half else [[1, 1], [20, 2], [40, 3]]
-		for st: Array in stages:                             # resistances grow evenly and are only named once
-			var said := Array(Rules.stage_words(b, st[1]).split("; ")).filter(func(w: String) -> bool: return st == stages[0] or not " resistance " in w)
-			out.append(["Level %d" % st[0], _upper("; ".join(said)) + "."])
+		out.append([b.name, Guide.changes(changes) + "."])
+		if element:
+			out.append(["Strong root", Rules.entry("elements", element).name + "."])
+		out += Guide.blood(b, 0, p.half).filter(func(row: Array) -> bool: return row[0] != "Roots")
 	if trains():
 		var t := Rules.entry("techniques", technique)
 		out.append([t.name, _upper(t.texts[0]) + "." + ("" if p.blood else " Deepen it or begin another at levels 20 and 40.")])
