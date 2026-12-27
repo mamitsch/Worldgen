@@ -113,7 +113,8 @@ var _danger: Danger = null
 var _grounds := {}                       # chunk -> Ground of the surface, worked out for the boards and dens
 var _making: Ground = null               # ... the one in work
 var _trying := false                     # a rehearsal: nothing is worked out, what is missing is noted
-var _missing: Variant = null             # Vector2i of the first chunk a rehearsal could not do without
+var _missing := []                       # what a rehearsal could not do without: [chunk, how deep to look for ore, or -1]
+var _finds := {}                         # [chunk, depth] -> {material: how often it was seen}
 var _tried := {}                         # what is ready
 var _lands := {}                         # site -> the land that can be reached from it on foot
 
@@ -129,8 +130,8 @@ func _init(world: World, of: Fauna, dungeons_: DungeonBook) -> void:
 func _ground(c: Vector2i) -> Ground:
 	if not _grounds.has(c):
 		if _trying:
-			if _missing == null:
-				_missing = c
+			if _missing.is_empty():
+				_missing.append([c, -1])
 			return null
 		var g := Ground.new(w, c.x, c.y)
 		g.work()
@@ -146,6 +147,15 @@ func prepare(site: Records.Site, tile: Vector2i, party: Party, budget: int) -> A
 			_grounds[Vector2i(_making.cx, _making.cy)] = _making
 			_making = null
 		return []
+	if _missing:
+		var m: Array = _missing[-1]
+		if not _grounds.has(m[0]):
+			_making = Ground.new(w, m[0].x, m[0].y)
+			return []
+		_missing.pop_back()
+		if m[1] >= 0:
+			_look(m[0], m[1])
+		return []
 	for q: Quest in dens(tile):
 		if q.den == null:
 			var at: Variant = _rehearse(func() -> Variant: return _dig(q))
@@ -158,23 +168,19 @@ func prepare(site: Records.Site, tile: Vector2i, party: Party, budget: int) -> A
 		_rehearse(func() -> Variant: return board(site, party))
 		_next = next
 		boards.erase("board %d" % site.id)
-		if _missing == null:
+		if _missing.is_empty():
 			_tried[[site.id, week()]] = true
 	elif _grounds.size() > 60:
 		_grounds.clear()
-		_tried.clear()
 	return []
 
 
 func _rehearse(what: Callable) -> Variant:
 	_trying = true
-	_missing = null
+	_missing.clear()
 	var out: Variant = what.call()
 	_trying = false
-	if _missing != null:
-		_making = Ground.new(w, _missing.x, _missing.y)
-		return null
-	return out
+	return out if _missing.is_empty() else null
 
 
 func _dry(at: Vector2i) -> bool:
@@ -250,7 +256,7 @@ func _write(site: Records.Site, party: Party, rng: PyRandom, order: Array, wante
 	var land: PackedByteArray = _lands[site.id]
 	var out: Array = []
 	for k in range(2 * wanted):                             # where one kind finds nothing the next takes its place
-		if out.size() == wanted or _missing != null and _trying:
+		if out.size() == wanted or _trying and _missing:
 			break
 		var kind: String = order[k % order.size()]
 		var q: Quest = _material(kind, site, party, level, land, rng, out) if CRAFT.has(kind) else call("_" + kind, site, party, level, land, rng, out)
@@ -462,16 +468,27 @@ func found_in(tile: Vector2i, deep: int) -> Array:
 	var seen := {}
 	for at: Vector2i in [Vector2i(n / 4, n / 4), Vector2i(3 * n / 4, n / 4), Vector2i(n / 4, 3 * n / 4), Vector2i(3 * n / 4, 3 * n / 4)]:
 		var c := tile * n + at
-		var g := _ground(c)
-		if g == null:
-			return []
+		if _trying and not _finds.has([c, deep]):
+			_missing.append([c, deep])
+			continue
+		var here := _look(c, deep)
+		for key: String in here:
+			seen[key] = seen.get(key, 0) + here[key]
+	return Records.ordered(seen.keys(), func(k: String) -> Array: return [-seen[k], k]).map(func(k: String) -> Array: return [k, seen[k]])
+
+
+## What the ground of a chunk holds and what grows on it.
+func _look(c: Vector2i, deep: int) -> Dictionary:
+	if not _finds.has([c, deep]):
+		var seen := {}
 		for s: Veins.Seam in w.veins().seams(c * World.CHUNK + Vector2i.ONE * (World.CHUNK / 2), deep, World.CHUNK / Veins.PATCH / 2 - 1, {}, _ground):
 			var key: String = Gather.ores_of(s.mineral)[0]
 			seen[key] = seen.get(key, 0) + 1
-		for p: Dictionary in g.plants.values():
+		for p: Dictionary in _ground(c).plants.values():
 			if p.gives and p.gives != "wood":
 				seen[p.gives] = seen.get(p.gives, 0) + 1
-	return Records.ordered(seen.keys(), func(k: String) -> Array: return [-seen[k], k]).map(func(k: String) -> Array: return [k, seen[k]])
+		_finds[[c, deep]] = seen
+	return _finds[[c, deep]]
 
 
 ## Something that lies or grows in a tile nearby and that the best gatherer of the party is up to.
@@ -488,7 +505,7 @@ func _material(kind: String, site: Records.Site, party: Party, level: float, lan
 		var total := 0
 		for r: Array in found:
 			total += r[1]
-		if _trying and _missing != null:
+		if _trying and _missing:
 			return null
 		var pool := found.filter(func(r: Array) -> bool: return r[1] >= COMMON * total and r[0] not in taken and not Gather.too_hard(who, skill, Rules.item(r[0]).level))
 		if pool.is_empty():

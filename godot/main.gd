@@ -63,6 +63,7 @@ var _start := Vector2i.ZERO          # the tile the journey began in
 var _quests: QuestBook
 var _quest_land := Vector2i(-1, -1)   # the tile whose quests were told of
 var _quest_button: Button
+var _rest := 0                       # frames until the quest book may work ahead again
 var _hunted: QuestBook.Quest = null  # whose monster the party fights
 var _fauna: Fauna
 var _life: Life                      # of the surface or of the caves, wherever the party is
@@ -2227,10 +2228,14 @@ func _point() -> void:
 
 
 func _process(delta: float) -> void:
-	if _quests and not _busy and _delve == null and land.depth == 0 and _fight.battle == null:
+	_rest = maxi(0, _rest - 1)
+	if _quests and _rest == 0 and not _busy and _delve == null and land.depth == 0 and _fight.battle == null:
+		var began := Time.get_ticks_usec()
 		for q: QuestBook.Quest in _quests.prepare(world.layout.site_in(_tile()), _tile_at(), party, 2500):
 			_say("%s: %s" % [q.title, _quests.state(q, party, land.party, false)])
 			_show_marks()
+		if Time.get_ticks_usec() - began > 6000:             # a long frame now and then, but never two in a row
+			_rest = 10
 	_hint.visible = not (_delve or _busy or _panel.visible or _heroes.is_open() or _service.visible or _fight.battle or _scroll.visible or map.visible)
 	if _hint.visible:
 		_point()
