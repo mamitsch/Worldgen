@@ -11,7 +11,7 @@ from worldgen.core import fbm, mix, py_rng  # noqa: E402
 from worldgen.data import materials as M  # noqa: E402
 
 out, seed, size = Path(sys.argv[1]), int(sys.argv[2]), sys.argv[3]
-w = generate_world(WorldConfig.preset(size, seed=seed), until="settlements")
+w = generate_world(WorldConfig.preset(size, seed=seed), until=None)
 f = w.fields
 r = py_rng(seed, "test")
 doc = {"seed": seed, "side": w.config.width, "mix": str(mix(seed, "a", -3)), "fbm": float(fbm(1.3, -2.7, 0.4, 99, 4)),

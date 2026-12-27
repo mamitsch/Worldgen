@@ -29,7 +29,7 @@ def lists(w) -> dict:
 
 def towns(w) -> dict:
     """The settled land: places with their ground and people, borders, and all that stands on the ground."""
-    plans = [w.site_plan(s.id) for s in w.sites]
+    plans = [w.site_plan(s.id) for s in w.sites if s.kind != "lair"]
     return {
         "places": [[s.name, s.kind, s.subtype, s.rank, s.x, s.y, s.rx, s.ry, s.extent, s.civ_id, s.founded, s.population, s.parent, s.resources,
                     [[k, v] for k, v in s.residents.items()], s.mixed, s.quarter] for s in w.sites],
@@ -39,6 +39,13 @@ def towns(w) -> dict:
                        for s in w.sites]}
 
 
+def zones(w) -> dict:
+    """The danger zones and what stands in them."""
+    return towns(w) | {"danger": w.fields["danger"].tolist(), "hearts": w.hearts, "starts": w.starts,
+                       "realms": [[c.population, c.peak_population, len(c.sites)] for c in w.civilizations], "faiths": [r.sites for r in w.religions]}
+
+
 doc = {"seed": seed, "side": WorldConfig.preset(size).width, "history": lists(generate_world(WorldConfig.preset(size, seed=seed), until="history")),
-       "towns": towns(generate_world(WorldConfig.preset(size, seed=seed), until="settlements"))}
+       "towns": towns(generate_world(WorldConfig.preset(size, seed=seed), until="settlements")),
+       "zones": zones(generate_world(WorldConfig.preset(size, seed=seed)))}
 out.write_text(json.dumps(doc))

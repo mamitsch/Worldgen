@@ -53,6 +53,8 @@ var trade_routes: Array[Records.Route] = []
 var wars: Array[Records.War] = []
 var events: Array[Records.Event] = []
 var layout: Layout                  # what stands on the ground; there once the land is settled
+var hearts: Array[Vector3i] = []     # x, y and tier of every peak of danger
+var starts: Array[Vector2i] = []     # tiles a new party can begin in, the best first
 var timings := {}
 var _languages := {}
 
@@ -89,7 +91,8 @@ func fbm(key: String, cells: float, octaves: int) -> PackedFloat64Array:
 ## What happens to a world, in this order, and the words for it.
 static var STAGES := [["The plates drift", Tectonics.run], ["Rain carves the valleys", Hydrology.erode], ["Fire mountains rise", Tectonics.place_volcanoes],
 	["The winds find their way", Climate.run], ["Rivers run to the sea", Hydrology.run], ["Forests spread", Biomes.run], ["Stone settles in layers", Geology.run],
-	["Peoples rise and fall", History.run], ["Fields are ploughed", Settlements.run]]
+	["Peoples rise and fall", History.run], ["Fields are ploughed", Settlements.run],
+	["The wilds grow dangerous", Danger.run], ["Garrisons hold the edge", Strongholds.run]]
 
 
 func generate() -> void:
@@ -114,8 +117,10 @@ func region_name(tile: int) -> String:
 	return regions[f.region[tile]].name
 
 
-## Where a journey begins: the first capital, or else a town or a fortress, in a mild land. In an empty world it is a mild, dry place.
+## Where a journey begins: the best starting place, or in a world without one the first capital, or else a town or a fortress, in a mild land. In an empty world it is a mild, dry place.
 func start_tile() -> Vector2i:
+	if starts:
+		return starts[0]
 	var best := []
 	for s in sites:
 		var order := ["capital", "town", "fortress"].find(s.kind)

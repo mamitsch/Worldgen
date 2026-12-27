@@ -12,6 +12,7 @@ const DOORSTEP := 3                     # columns per side of a stair
 const SLANT := 8                        # how far beside its room a stair may start
 const ROLES := {"village": ["inn", "shop_general"],
 	"town": ["inn", "shop_general", "shop_weapons", "shop_armor", "shop_alchemist", "temple"],
+	"stronghold": ["inn", "shop_general", "shop_weapons", "shop_armor", "shop_alchemist", "temple"],
 	"city": ["inn", "shop_general", "shop_weapons", "shop_armor", "shop_alchemist", "shop_fletcher", "shop_magic", "temple"]}
 const KEEP := ["throne hall", "keep", "sanctum", "temple", "treasury", "crypt", "royal tomb", "ley tap", "engine hall", "reliquary", "brood chamber", "command post"]
 const SPARE := ["armory", "forge", "barracks", "library", "cloister", "shrine", "refectory", "well"]
@@ -115,6 +116,8 @@ func _put(out: Array, site: Records.Site, kind: int, label: String, x: int, y: i
 
 
 func _build(site: Records.Site) -> Array:
+	if site.kind == "lair":                                 # a hole in the ground; nobody built anything
+		return []
 	var out := []
 	var plan := SitePlan.new(w, site)
 	var ox := plan.corner.x * S
