@@ -135,6 +135,8 @@ func _ready() -> void:
 	_pace = kept.pace if kept is Dictionary and kept.get("pace") in PACES else "Calm"
 	LandView.step_time = PACES[_pace][0]
 	_pages.text_size = kept.text if kept is Dictionary and kept.get("text") in Pages.SIZES else "Normal"
+	Studio.off = kept is Dictionary and kept.get("fixed", false)
+	Studio.me().warm()
 	add_child(land)
 	var hud := CanvasLayer.new()
 	hud.layer = 5
@@ -506,7 +508,7 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 	_grace = 0
 	_heroes.show_party(party)
 	_set_place.call_deferred()
-	land.figure = Pictures.hero(party.leader().look())
+	land.figure = party.leader().look()
 	var at := Vector2i(int(saved.get("x", -1)), int(saved.get("y", -1)))
 	minutes = int(saved.get("minutes", 8 * 60))
 	_companions_at = minutes
@@ -729,7 +731,7 @@ func _measure() -> void:
 
 
 func _heroes_changed() -> void:
-	land.figure = Pictures.hero(party.leader().look())
+	land.figure = party.leader().look()
 	_measure()
 	_save()
 
@@ -2959,7 +2961,20 @@ func _help() -> void:
 		buttons[name].toggle_mode = true
 		buttons[name].set_pressed_no_signal(name == _pace)
 		pace.add_child(buttons[name])
-	_scroll.tell("Help", [letters, pace, columns], 1060)
+	var brush := InkTheme.flow(8)
+	brush.add_child(InkTheme.label("Creatures and heroes", 17))
+	for way: Array in [["Painted here", false], ["Fixed pictures", true]]:
+		var b := InkTheme.button(way[0], func() -> void:
+			Studio.off = way[1]
+			_keep_settings()
+			_help(), true)
+		b.toggle_mode = true
+		b.set_pressed_no_signal(Studio.off == way[1])
+		brush.add_child(b)
+	var told := InkTheme.label(Studio.me().report(), 15, InkTheme.DIM, true)
+	told.custom_minimum_size.x = 260
+	brush.add_child(told)
+	_scroll.tell("Help", [letters, pace, brush, columns], 1060)
 
 
 func _set_pace(name: String) -> void:
@@ -2974,7 +2989,7 @@ func _set_pace(name: String) -> void:
 func _keep_settings() -> void:
 	var file := FileAccess.open(SETTINGS, FileAccess.WRITE)
 	if file:
-		file.store_string(JSON.stringify({"pace": _pace, "text": _pages.text_size}))
+		file.store_string(JSON.stringify({"pace": _pace, "text": _pages.text_size, "fixed": Studio.off}))
 
 
 func _way() -> Vector2i:

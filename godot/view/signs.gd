@@ -1,6 +1,6 @@
 class_name Signs
 extends RefCounted
-## The signs of an element on a creature that is steeped in it: flames along its back, ice, lightning, dripping poison, plates of iron, ghost fire,
+## Creatures with their element. The signs here are those on the fixed pictures, of a creature that is steeped in it: flames along its back, ice, lightning, dripping poison, plates of iron, ghost fire,
 ## blood, or an old sun behind it and moss on its back. They lie on the plain picture, along the edge of the creature, see ``data/edges.json``.
 ## See ``_signs`` in ``gameui/yaoguai.py``.
 
@@ -16,8 +16,16 @@ var colours := PackedColorArray()
 var indices := PackedInt32Array()
 
 
-## Draws the picture of a species with its signs. ``box``: where the whole picture lies.
-static func draw(on: CanvasItem, species: String, aspect: String, box: Rect2, tint: Color, part: Rect2) -> void:
+## Draws a species, behind it the layer of its element, which is the same for all. ``box``: where the whole picture lies, ``dots``: how many
+## pixels of the screen that is wide. As long as nothing is painted, the fixed picture with its signs is there.
+static func draw(on: CanvasItem, species: String, aspect: String, box: Rect2, tint: Color, part: Rect2, dots: float) -> void:
+	var painted := Studio.picture(BeastView.strokes(species), dots)
+	if painted:
+		var layer := Studio.picture("element/" + aspect, dots) if aspect else null
+		if layer:
+			on.draw_texture_rect(layer, box, false, Color(1, 1, 1, tint.a))
+		on.draw_texture_rect(painted, box, false, tint)
+		return
 	var signs := of(species, aspect)
 	var at := Transform2D(0, box.size, 0, box.position)
 	var veil := Color(1, 1, 1, tint.a)

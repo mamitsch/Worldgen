@@ -38,7 +38,7 @@ var _low := Node2D.new()
 var _town := Node2D.new()
 var _high := Node2D.new()
 var _beasts := BeastView.new()
-var figure: AtlasTexture:             # who leads the party
+var figure := "":                     # who leads the party, see ``Hero.look``
 	set(v):
 		figure = v
 		_figure.queue_redraw()
@@ -558,7 +558,7 @@ func _draw_eyes() -> void:
 
 
 func _draw_figure() -> void:
-	if figure == null or not ready_here():
+	if figure == "" or not ready_here():
 		return
 	_figure.z_index = 4000
 	var loop := PackedVector2Array()
@@ -613,7 +613,10 @@ func _draw_figure() -> void:
 	var size := Vector2(Pictures.ATLAS.get_size())
 	var bob := -absf(sin((shown.x + shown.y) * PI)) * 0.10
 	_figure.draw_set_transform(Vector2.ZERO, 0, Vector2(facing, 1))
-	_figure.draw_texture_rect_region(figure.atlas, Rect2(-1.05, -1.55 + bob, 2.1, 2.1), figure.region)
+	var painted := Studio.picture(Pictures.strokes(figure), Studio.pixels(_figure, 2.1))
+	if painted == null:
+		painted = Pictures.hero(figure)
+	_figure.draw_texture_rect(painted, Rect2(-1.05, -1.55 + bob, 2.1, 2.1), false)
 	_figure.draw_set_transform(Vector2.ZERO)
 	for dy in range(1, 4):
 		for dx in range(-2, 3):

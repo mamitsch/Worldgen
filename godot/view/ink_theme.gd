@@ -162,29 +162,8 @@ static func bar(share: float, colour: Color, height: int = 8) -> ProgressBar:
 	return p
 
 
-static func picture(look: String, size: int) -> TextureRect:
-	var t := TextureRect.new()
-	t.texture = Pictures.hero(look)
-	t.self_modulate = Pictures.tint(look)
-	var steeped := Pictures.steeped(look)
-	if steeped:                                             # the signs of its element lie over it
-		var signs := Signs.of(steeped[0], steeped[1])
-		if signs and signs[1]:
-			var over := MeshInstance2D.new()
-			over.mesh = signs[1]
-			over.texture = Signs.soft()
-			over.scale = Vector2(size, size)
-			t.resized.connect(func() -> void:
-				var n := minf(t.size.x, t.size.y)
-				over.scale = Vector2(n, n)
-				over.position = (t.size - over.scale) / 2)
-			t.add_child(over)
-	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	t.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	t.custom_minimum_size = Vector2(size, size)
-	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return t
+static func picture(look: String, size: int) -> Portrait:
+	return Portrait.new(look, size)
 
 
 ## Buttons beside each other, on as many lines as they take.

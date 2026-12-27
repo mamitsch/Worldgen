@@ -486,7 +486,7 @@ func _show() -> void:
 		_choices.element[key].visible = key in roots()
 	for key: String in _choices.cls:
 		_choices.cls[key].modulate.a = 1.0 if eligible(key) else 0.4
-	_figure.texture = Pictures.hero("%s/%s/%s" % [race + (":" + blood if blood else ""), cls, sex])
+	_figure.look = "%s/%s/%s" % [race + (":" + blood if blood else ""), cls, sex]
 	_points.text = "%d of %d\npoints left" % [remaining(), bonus]
 	for a: String in BUYABLE:
 		_values[a].text = str(_value(a))
