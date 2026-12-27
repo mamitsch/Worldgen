@@ -5,6 +5,7 @@ extends RefCounted
 ## Two things grow, both by inspecting creatures and by defeating them: how well a hero knows a family, such as wolves and dogs, and how well it knows
 ## the very kind, such as the ice wolf. The skill Inspect grows along with them. The tier of the skill is the ceiling of both: when a hero has learnt all
 ## it can at its tier, the same creatures teach nothing more until the next tier is opened. Everybody can learn it, but most classes are slow. A bloodline
+## Each hero knows only what it has learnt itself: who inspects sees by its own knowledge and is the only one to learn, a victory teaches all. A bloodline
 ## or a Dao that is related to a family makes for a head start and for quick learning. ``Lore`` tells what the knowledge reveals.
 
 const SKILL := "inspect"
@@ -78,31 +79,6 @@ static func of_family(h: Hero, f: Dictionary) -> float:
 
 static func of_kind(h: Hero, key: String) -> float:
 	return h.lore.get("kinds", {}).get(key, 0.0) if learns(h) else 0.0
-
-
-## The best knowledge in the party, for its members tell one another: [of the family, of the kind, who knows most].
-static func of_party(party: Party, key: String, kinds: Array = []) -> Array:
-	var f := family_of(key, kinds)
-	var out := [0.0, 0.0, null]
-	var most := -1.0
-	for h: Hero in party.members:
-		if h.alive() and learns(h):
-			var a := of_family(h, f)
-			var b := of_kind(h, key)
-			out[0] = maxf(out[0], a)
-			out[1] = maxf(out[1], b)
-			if a + b > most:
-				most = a + b
-				out[2] = h
-	return out
-
-
-static func best_skill(party: Party) -> int:
-	var best := 0
-	for h: Hero in party.members:
-		if h.alive() and learns(h):
-			best = maxi(best, h.skill(SKILL))
-	return best
 
 
 ## A lesson. ``how``: SEEN on the land, STUDIED in a fight, BEATEN. ``share``: how much of a full lesson. Returns lines for the log.

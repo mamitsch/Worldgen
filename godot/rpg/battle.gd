@@ -28,6 +28,7 @@ class Pending:
 	var aim := ""                       # whom the order is for, by the rules
 
 
+var _eyes: Hero
 var party: Party
 var enc: Encounter
 var sources := {}                       # monster -> the creature of the land it stands for
@@ -38,7 +39,7 @@ var settled := false
 
 
 ## ``creatures``: things with species, level, aspect and hurt, such as ``Life.Being``.
-func _init(of: Party, creatures: Array, seed_: int, dark: int = 0, surprised: bool = false) -> void:
+func _init(of: Party, creatures: Array, seed_: int, dark: int = 0, surprised: bool = false, light: Dictionary = {}) -> void:
 	party = of
 	var kept := []
 	var heads := {}
@@ -47,7 +48,7 @@ func _init(of: Party, creatures: Array, seed_: int, dark: int = 0, surprised: bo
 		if (heads.has(kin) or heads.size() < MAX_GROUPS) and heads.get(kin, 0) < MAX_PER_GROUP:
 			heads[kin] = heads.get(kin, 0) + 1
 			kept.append(c)
-	enc = Encounter.against(party, kept.map(func(c: Variant) -> Array: return [c.species, c.level, c.aspect]), seed_, {"dark": dark, "surprised": surprised})
+	enc = Encounter.against(party, kept.map(func(c: Variant) -> Array: return [c.species, c.level, c.aspect]), seed_, {"dark": dark, "surprised": surprised}.merged(light))
 	enc.award_xp = false                                    # a level waits until the player takes it
 	var by_kin := {}
 	for g: Array in enc.monsters.groups:
@@ -138,19 +139,30 @@ func run_note() -> String:
 		" and others" if names.size() > 2 else ""]
 
 
-## How much the party knows about a group, see ``Lore``.
-func facts(index: int) -> Dictionary:
+## By whose knowledge the foes are judged: that of the hero whose turn it is, or was last.
+func eyes() -> Hero:
+	if current() >= 0:
+		_eyes = party.members[current()]
+	return _eyes if _eyes else party.members[0]
+
+
+## How often a hero has studied a group.
+func times(index: int, h: Hero) -> int:
+	return enc.studied.get(index, {}).get(h, 0)
+
+
+## How much a hero knows about a group, see ``Lore``.
+func facts(index: int, h: Hero = eyes()) -> Dictionary:
 	var t: Dictionary = enc.monsters.groups[index][0].template
-	return Lore.facts(party, t.key, t.kinds)
+	return Lore.facts(h, t.key, t.kinds)
 
 
-## What it knows, for a scroll.
-func tells(index: int) -> Array:
+## What this hero knows, for a scroll.
+func tells(index: int, h: Hero = eyes()) -> Array:
 	var foes: Array = enc.monsters.groups[index].filter(func(m: Actor) -> bool: return m.in_fight())
 	if foes.is_empty():
 		return ["None of them is left."]
-	var who := party.members[current()] if current() >= 0 else null
-	return Lore.tells(sources[foes[0]] if sources.has(foes[0]) else Shape.new(foes[0].template), facts(index), party, -1, foes, who)
+	return Lore.tells(sources[foes[0]] if sources.has(foes[0]) else Shape.new(foes[0].template), facts(index, h), party, h, -1, foes)
 
 
 ## A monster of a dungeon, as something one can look at.
@@ -178,7 +190,7 @@ func _learn(events: Array) -> Array:
 	for e: FightEvent in events:
 		if e.kind == "inspect" and e.actor is Hero:
 			var t: Dictionary = enc.monsters.groups[e.amount][0].template
-			var more := Knowing.share(enc.studied[e.amount] - 1)
+			var more := Knowing.share(times(e.amount, e.actor) - 1)
 			out += Knowing.teach(e.actor, t.key, t.kinds, Knowing.STUDIED, more)
 			if more == 0:
 				out.append("%s sees nothing new in them." % e.actor.name)

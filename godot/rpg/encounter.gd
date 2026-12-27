@@ -114,7 +114,7 @@ static func against(party: Party, creatures: Array, seed_: int, with: Dictionary
 	return Encounter.new(party.members, groups.values(), seed_, with)
 
 
-var studied := {}                    # number of a group of monsters that somebody has inspected -> how often
+var studied := {}                    # number of a group of monsters that somebody has inspected -> {who: how often}
 
 
 ## ``with``: dark (1 by moonlight, 2 in total darkness), unlit (the party has no light), faint (its light only glimmers),
@@ -152,6 +152,8 @@ func _ambush(unlit: bool) -> void:
 			ambushed = true
 			_say("ambush", m, null, "%s leads the party into an ambush. The foes are taken unawares." % m.name)
 			return
+	if monsters.actors().any(func(t: Actor) -> bool: return t is Monster and t.template.get("sight", "") == "dark"):
+		return                                              # these see without any light
 	if unlit and gloom and members.all(func(m: Hero) -> bool: return not m.alive() or BLINDNESS[m.sight()][gloom] == 0):
 		if rng.randint(1, 100) <= UNSEEN[int(monsters.actors().any(_is_keen))]:
 			ambushed = true
@@ -381,7 +383,8 @@ func _inspect(a: Actor, order: Order) -> void:
 	for i in range(monsters.groups.size()):
 		var g: Array = monsters.groups[i]
 		if order.target in g and g.any(func(m: Actor) -> bool: return m.in_fight()):
-			studied[i] = studied.get(i, 0) + 1
+			var by: Dictionary = studied.get_or_add(i, {})
+			by[a] = by.get(a, 0) + 1
 			return _say("inspect", a, null, "%s studies the %s." % [a.name, Words.plural(g[0].template.name).to_lower()], i)
 	_say("lost", a, null, "%s finds nobody left to study." % a.name)
 
@@ -762,6 +765,12 @@ func _area_attack(a: Actor, prof: Dictionary, wanted: Variant) -> void:
 			group = groups[clampi(wanted if wanted is int else rng.below(groups.size()), 0, groups.size() - 1)]
 	var victims := _fighting(group)
 	if victims.is_empty():
+		return
+	if prof.has("cry"):                                     # of a dire animal: no wound, but nobody is the same after it
+		_say("breath", a, null, "%s %s!" % [a.name, prof.cry], 0, prof.realm)
+		for t: Actor in victims:
+			if t.alive() and rng.randint(1, 100) <= prof.chance and rng.randint(1, 100) > clampi(t.resist(prof.realm), 0, 90):
+				Magic.inflict(t, prof.condition, 2, 1, a, _ev)
 		return
 	_say("breath", a, null, "%s breathes %s!" % [a.name, BREATHS.get(prof.realm, prof.realm)], 0, prof.realm)
 	for t: Actor in victims:

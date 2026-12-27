@@ -13,7 +13,7 @@ const HELP := [["Walking", [["Arrows, W A S D", "walk, two keys at once go diago
 	["In a fight", [["Enter", "everybody as before"], ["F  P  S  U", "fight, parry, spell, use a thing"], ["R", "run, with Shift: all run"], ["W  H", "switch weapon, hide"], ["B  A  D", "berserk, breath, dispel"],
 		["1 to 9", "pick a target or a power"], ["I", "study a group for a turn, to know them better"], ["Backspace", "take the last order back"]]],
 	["By touch or mouse", [["Drag a page", "scroll it; a small arrow shows that there is more"], ["Tap", "walk there, attack what is hostile, look at what is not, gather a herb or food nearby, dig where ore shows, take what lies there, enter a door or gate"], ["Drag", "lead the party"], ["Hold, or right click", "menu; the world waits meanwhile"]]],
-	["In a dungeon", [["Enter", "go down where a stair is"], ["Up, down", "walk ahead or back"], ["Left, right", "turn"], ["M", "plan of the floor; tap a place on it to walk there"], ["F", "search for secret doors and traps"], ["0", "put out or kindle the light"],
+	["In a dungeon", [["Enter", "go down where a stair or a cave is, and up again"], ["Up, down", "walk ahead or back"], ["Left, right", "turn"], ["M", "plan of the floor; tap a place on it to walk there"], ["F", "search for secret doors and traps"], ["0", "put out or kindle the light, also in a cave"],
 		["L", "what is around"], ["Tap", "the middle goes ahead, the sides turn, the lower edge goes back"]]]]
 const LOSE_SIGHT := 40               # columns at which the party gives up going after a creature
 const LIFE_BUDGET := 3500            # microseconds per frame for the creatures
@@ -60,7 +60,10 @@ var _busy := true
 var _log: Array[String] = []
 var _start := Vector2i.ZERO          # the tile the journey began in
 var _fauna: Fauna
-var _life: Life
+var _life: Life                      # of the surface or of the caves, wherever the party is
+var _outside: Life
+var _caves: CaveLife
+var _mouth: Variant = null           # Vector2i of the mouth of a cave the party stands at, on either side
 var _lived := 0                      # minutes that passed without the creatures
 var _tier := 0                       # danger of the land the party is in
 
@@ -182,7 +185,7 @@ func _build_hud(hud: CanvasLayer) -> void:
 	_more = InkTheme.button("More", func() -> void:
 		_scroll.menu(null, "More", [["Danger zones on the map", _toggle_danger], ["A new world", _ask], ["Size of the text", _choose_size], ["Help", _help]]))
 	_buttons.add_child(_more)
-	_descend = InkTheme.button("Go down", func() -> void: _ask_stair(_stair_site))
+	_descend = InkTheme.button("Go down", func() -> void: _ask_stair(_stair_site) if _stair_site else _use_mouth(_mouth))
 	_descend.visible = false
 	_buttons.add_child(_descend)
 	_buttons.move_child(_descend, 0)
@@ -505,10 +508,14 @@ func _bring_to_life() -> void:
 			if st.role == "inn" and st.kind == Layout.BUILDING:
 				from = st.box.position + st.box.size / 2
 	_fauna = Fauna.new(world, from, land.ground_of)
-	_life = Life.new(world, _fauna, land.ground_of)
-	_life.time = minutes
-	_life.leisure = PACES[_pace][1]
-	_life.party_there = true
+	_outside = Life.new(world, _fauna, land.ground_of)
+	_caves = CaveLife.new(world, _fauna, land.ground_of)
+	_caves.lost = _outside.lost
+	for l: Life in [_outside, _caves]:
+		l.time = minutes
+		l.leisure = PACES[_pace][1]
+		l.party_there = true
+	_life = _caves if land.depth else _outside
 	_measure()
 	_lived = 0
 	_tier = 0
@@ -517,8 +524,9 @@ func _bring_to_life() -> void:
 
 ## What the creatures make of the party: its level and its pace.
 func _measure() -> void:
-	_life.party_level = party.level()
-	_life.party_speed = party.speed()
+	for l: Life in [_outside, _caves]:
+		l.party_level = party.level()
+		l.party_speed = party.speed()
 
 
 func _heroes_changed() -> void:
@@ -549,6 +557,8 @@ func _still() -> void:
 ## The cells around the party live, one more a frame; those far away wait.
 func _tend() -> void:
 	if land.depth:
+		_caves.lit = party.lit
+		land.ahead = _caves.tend(land.party, land.has_ground)
 		return
 	var here := land.party
 	var n := World.CELL / Ground.S
@@ -582,8 +592,6 @@ func _tend() -> void:
 
 ## A minute passes for the creatures, a little of it in every frame.
 func _live(budget: int = LIFE_BUDGET) -> void:
-	if land.depth and not _life.busy():
-		return
 	if not _life.busy():
 		_tend()
 		if _lived == 0:
@@ -602,7 +610,7 @@ func _live(budget: int = LIFE_BUDGET) -> void:
 
 
 func _being_at(at: Vector2i) -> Life.Being:
-	return null if land.depth else _life.spots.get(Vector2i(posmod(at.x, world.voxels()), at.y))
+	return _life.spots.get(Vector2i(posmod(at.x, world.voxels()), at.y))
 
 
 func _called(b: Life.Being) -> String:
@@ -637,11 +645,12 @@ func _begin_fight(foes: Array, intro: String, surprised: bool = false) -> void:
 	_still()
 	_fights += 1
 	var seed_ := Lattice.mix([world.seed_value, posmod(land.party.x, world.voxels()), land.party.y, _fights]) & 0x7FFFFFFF
-	var b := Battle.new(party, foes, seed_, _darkness(), surprised)
+	var caved := land.depth > 0 and not _in_city()
+	var b := Battle.new(party, foes, seed_, 2 if caved else 0 if land.depth else _darkness(), surprised, {"unlit": not party.lit} if caved else {})
 	var who := b.groups().map(func(g: Dictionary) -> String: return g.name)
 	_heroes.close()
 	_heroes.visible = false
-	_fight.begin(b, Biomes.KEYS[world.f.biome[_tile()]], _is_night(), "%s, %s" % [_name(_tile()), _clock()], "%s %s." % [intro, ", ".join(who)])
+	_fight.begin(b, "cave" if land.depth else Biomes.KEYS[world.f.biome[_tile()]], _is_night() and land.depth == 0, "%s, %s" % ["A cave" if caved else _name(_tile()), _clock()], "%s %s." % [intro, ", ".join(who)])
 
 
 ## The fight is over: time has passed, the dead are gone, and the living remember.
@@ -722,7 +731,11 @@ func _pass(n: int) -> void:
 		_delve.minutes = minutes
 		_delve.embers += Light.burn(party, n, _delve.smothered())
 	else:
-		_lived += 0 if land.depth else n
+		_lived += n
+		if land.depth and not _in_city():
+			for line: String in Light.burn(party, n):
+				_say(line)
+			_see()
 	if cured:
 		_say("The poison has left %s." % ", ".join(cured))
 
@@ -730,7 +743,7 @@ func _pass(n: int) -> void:
 func _attack() -> void:
 	if _busy or map.visible:
 		return
-	for r: Array in [] if land.depth else _life.near(1.5):
+	for r: Array in _life.near(1.5):
 		if r[0] > 0:
 			return _meet(r[1], true)
 	_say("No creature within reach. Step next to one first.")
@@ -754,6 +767,13 @@ func _leads(st: Layout.Structure) -> bool:
 
 ## Down into the mountain or up again: both ends of a stair lie above each other.
 func _use_stair(st: Layout.Structure) -> void:
+	var down := land.depth == 0
+	await _pass_through(Halls.gate_of(st.site), "Down into the mountain ..." if down else "Up to the light ...",
+		"%s opens before the party: a cave with streets and houses, and halls cut into the rock. T leads to the inn." % st.site.name if down else "The party stands before the gate of %s." % st.site.name)
+
+
+## Between the surface and what lies below it, in the same column.
+func _pass_through(gate: Vector2i, text: String, then: String) -> void:
 	_still()
 	while _life.busy():
 		_live(1 << 40)
@@ -761,21 +781,23 @@ func _use_stair(st: Layout.Structure) -> void:
 	var down := land.depth == 0
 	_curtain.visible = true
 	_curtain.modulate.a = 0.0
-	_curtain_text.text = "Down into the mountain ..." if down else "Up to the light ..."
+	_curtain_text.text = text
 	await create_tween().tween_property(_curtain, "modulate:a", 1.0, 0.3).finished
 	_pass(2)
-	var gate := Halls.gate_of(st.site)
 	gate.x += roundi(float(land.party.x - gate.x) / world.voxels()) * world.voxels()
 	land.enter(world, gate, int(down))
-	if not down:
-		_life.time = minutes
+	_life = _caves if down else _outside
+	_life.time = minutes
+	_lived = 0
+	land.show_life(_life)
+	_grace = GRACE
 	_house = _stands(gate)
 	land.hurry = true
 	while not land.ready_here():
 		await get_tree().process_frame
 	land.hurry = false
 	_arrive()
-	_say("%s opens before the party: a cave with streets and houses, and halls cut into the rock. T leads to the inn." % st.site.name if down else "The party stands before the gate of %s." % st.site.name)
+	_say(then)
 	_busy = false
 	_save()
 	var tween := create_tween()
@@ -876,7 +898,7 @@ func _night_at_inn(room: Dictionary, until_morning: bool) -> void:
 ## An hour goes by behind the curtain, for the creatures as well.
 func _hour(what: String) -> void:
 	minutes += 60
-	_lived += 0 if land.depth else 60
+	_lived += 60
 	_curtain_text.text = "%s, %02d:%02d ..." % [what, minutes / 60 % 24, minutes % 60]
 	await get_tree().process_frame
 	while _lived or _life.busy():
@@ -893,6 +915,50 @@ const WHO := {"inspect chest": "Who looks for a trap?", "disarm chest": "Who dis
 	"disarm trap": "Who clears the trap?", "pick door": "Who picks the lock of the door?", "force door": "Who breaks the door?"}
 
 
+## Is this column below the ground part of a city, or of its stair?
+func _in_city() -> bool:
+	return CaveLife.city_at(world, land.party)
+
+
+## How far the party sees where it is: everywhere on the surface and in the cities, by its light in the caves.
+func _see() -> void:
+	land.sight = 0.0 if land.depth == 0 or _in_city() else 2.5 + 2.0 * Light.reach(party) if party.lit else 9.0 if party.sees_in(2) else 3.5
+
+
+## The mouth of a cave on a column or next to it, or null.
+func _mouth_near(at: Vector2i) -> Variant:
+	var found := world.caves().around(at, 1)
+	return found[0] if found else null
+
+
+func _go_mouth(at: Vector2i) -> void:
+	_still()
+	if at == land.party or _mouth == at:
+		_use_mouth(at)
+		return
+	_goal = at
+	_work = _use_mouth.bind(at)
+	_work_reach = 1
+	_deed_sign = "up" if land.depth else "down"
+	_entering = false
+
+
+func _use_mouth(at: Vector2i) -> void:
+	if _busy:
+		return
+	var down := land.depth == 0
+	if down and not party.lit and not party.sees_in(2):
+		Light.kindle(party)
+	await _pass_through(at, "Into the cave ..." if down else "Up to the light ...",
+		"A cave. It is dark, and the party has only its light: %s. Something may live here." % Light.text(party) if down else "Daylight. The party stands at the mouth of the cave." if not _is_night() else "The party stands at the mouth of the cave, under the stars.")
+
+
+func _cave_light() -> void:
+	_say(Light.toggle(party, 2))
+	_see()
+	_arrive()
+
+
 ## The place whose stair lies on a column or next to it, or null.
 func _stair_near(at: Vector2i) -> Records.Site:
 	return _book.at(_on_map(at), land.depth) if _book else null
@@ -901,12 +967,17 @@ func _stair_near(at: Vector2i) -> Records.Site:
 ## The stairs around the party, for the land to show.
 func _show_stairs() -> void:
 	land.stairs = _book.dungeons.around(_on_map(land.party), 60).map(func(s: Records.Site) -> Vector3i: return _book.stair(s))
+	land.mouths = world.caves().around(land.party, 60)
 
 
-## Where the nearest stair into the depths lies.
+## Where the nearest stair into the depths and the nearest cave lie.
 func _tell_stairs() -> void:
 	if land.depth:
 		return
+	var mouths := world.caves().around(land.party, World.TILE * 3 / 2)
+	if mouths:
+		var m: Vector2i = Records.smallest(mouths, func(p: Vector2i) -> int: return (p - land.party).length_squared())
+		_say("The mouth of a cave lies %s." % _where(m - land.party))
 	var site := _book.dungeons.nearest(_on_map(land.party))
 	if site == null:
 		return
@@ -1183,14 +1254,14 @@ func _camp() -> void:
 	else:
 		night = Camp.new(party, minutes, _fed)
 	var place: float = world.f.wild_level[_tile()]
-	var settled := world.layout.site_in(_tile()) != null and world.layout.site_in(_tile()).stands()
+	var settled := _in_city() if land.depth else world.layout.site_in(_tile()) != null and world.layout.site_in(_tile()).stands()
 	while foes.is_empty() and night.slept < Camp.HOURS:
 		trail = _hunters()
 		if trail:
 			foes = trail
 			hunted = true
 			break
-		if minutes >= _quiet and land.depth == 0:            # nothing hunts in the halls and caves yet
+		if minutes >= _quiet and not (land.depth and settled):       # the cities in the mountains are guarded
 			var close := _life.near(Camp.NEAR).filter(func(r: Array) -> bool: return r[1].trail > _life.time or not r[1].species.benign).map(func(r: Array) -> Life.Being: return r[1])
 			if night.disturbed(place, _is_night(), not close.is_empty(), settled):
 				var pack := close.filter(func(o: Life.Being) -> bool: return o.group == close[0].group) if close else _life.wanderers(_tile(), place, _is_night(), night.rng)
@@ -1223,8 +1294,6 @@ func _camp() -> void:
 
 ## The pack on the trail of the party that is close enough to find a camp.
 func _hunters() -> Array:
-	if land.depth:
-		return []
 	_life.party = Vector2i(posmod(land.party.x, world.voxels()), land.party.y)
 	for p: Array in _life.followers():
 		if p[0] <= Camp.NEAR:
@@ -1378,6 +1447,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_visit()
 	elif event.keycode in [KEY_ENTER, KEY_KP_ENTER] and _stair_site and not map.visible:
 		_ask_stair(_stair_site)
+	elif event.keycode in [KEY_ENTER, KEY_KP_ENTER] and _mouth != null and not map.visible:
+		_use_mouth(_mouth)
+	elif event.keycode == KEY_0 and land.depth:
+		_cave_light()
 	elif event.keycode == KEY_X and not map.visible:
 		_menu(land.get_viewport_rect().size / 2)
 	elif event.keycode in [KEY_H, KEY_F1] or sign == "?":
@@ -1430,24 +1503,24 @@ func _gap(b: Life.Being) -> Vector2i:
 
 
 ## Near enough to inspect?
-func _close(gap: Vector2i) -> bool:
-	return maxi(absi(gap.x), absi(gap.y)) <= Lore.reach(party)
+func _close(gap: Vector2i, b: Life.Being = null) -> bool:
+	return maxi(absi(gap.x), absi(gap.y)) <= Lore.reach(_scout(b))
 
 
 func _facts(b: Life.Being) -> Dictionary:
-	return Lore.facts(party, b.species.key, [b.species.kind], _close(_gap(b)))
+	return Lore.facts(_scout(b), b.species.key, [b.species.kind], _close(_gap(b), b))
 
 
 ## What a tap on a column does: a sign of ``HintView``.
 func _deed(to: Vector2i) -> String:
 	if to == land.party:
 		var here := _stands(to)
-		if _stair_site:
-			return "down"
+		if _stair_site or _mouth != null:
+			return "down" if land.depth == 0 or _stair_site else "up"
 		return _way_sign(here) if _serves(here) or _leads(here) else "take" if _piles.here(_spot(to)) else "mine" if _seam_at(to) else "inspect"
 	var b := _being_near(to)
 	if b:
-		return "attack" if b.species.temper == "hostile" or _life.attacks(b) else "inspect" if _close(_gap(b)) else "look"
+		return "attack" if b.species.temper == "hostile" or _life.attacks(b) else "inspect" if _close(_gap(b), b) else "look"
 	var col := land.column(to)
 	var st := _stands(to)
 	if not col.is_empty() and land.is_solid(to):
@@ -1458,6 +1531,8 @@ func _deed(to: Vector2i) -> String:
 		return _way_sign(st)
 	if _stair_near(to):
 		return "down"
+	if _mouth_near(to) != null:
+		return "up" if land.depth else "down"
 	if _piles.here(_spot(to)):
 		return "take"
 	if _seam_at(to):
@@ -1704,6 +1779,8 @@ func _tap(to: Vector2i) -> void:
 			var under := _stair_site if to == land.party else _stair_near(to)
 			if under and not (_serves(_stands(to)) or _leads(_stands(to))):
 				_go_stair(under)
+			elif not under and _mouth_near(to) != null:
+				_go_mouth(_mouth_near(to))
 			else:
 				_go_in(_stands(to))
 		"mine": _go_mine(to)
@@ -1787,7 +1864,7 @@ func _menu(at: Vector2) -> void:
 	var title := "The party"
 	if b:
 		title = Words.upper(Lore.called(b))
-		entries.append(["Inspect" if _close(_gap(b)) else "Look", _tell_being.bind(b)])
+		entries.append(["%s: %s" % ["Inspect" if _close(_gap(b), b) else "Look", _scout(b).name], _tell_being.bind(b)])
 		entries.append(["Attack", func() -> void: _prey = b])
 	elif not here:
 		title = _short_name(to, st)
@@ -1796,6 +1873,11 @@ func _menu(at: Vector2) -> void:
 	var under: Records.Site = null if b else _stair_near(to)
 	if under:
 		entries.push_front(["Go down into the dungeon", _go_stair.bind(under)])
+	var hole: Variant = null if b or under else _mouth_near(to)
+	if hole != null:
+		entries.push_front(["Up to the light" if land.depth else "Go into the cave", _go_mouth.bind(hole)])
+	if here and land.depth and land.sight:
+		entries.append(["Put out the light" if party.lit else "Kindle a light", _cave_light])
 	if not here:
 		entries.append(["Walk here", _walk_to.bind(to)])
 	var p: Variant = null if b else _plant_at(to)
@@ -1865,18 +1947,29 @@ func _tell_ground(at: Vector2i, close: bool) -> Array:
 	return out
 
 
-## Close by the party inspects a creature, from afar it only looks.
+## Who looks at a creature: the hero who knows it best. The skill Inspect decides between equals, and where there is no creature.
+func _scout(b: Life.Being = null) -> Hero:
+	var able := party.members.filter(func(h: Hero) -> bool: return h.alive() and Knowing.learns(h))
+	if able.is_empty():
+		return party.members[0]
+	var f := Knowing.family_of(b.species.key, [b.species.kind]) if b else {}
+	return Records.largest(able, func(h: Hero) -> Array:
+		return [Knowing.of_family(h, f) + Knowing.of_kind(h, b.species.key) if b else 0.0, h.skill(Knowing.SKILL), Knowing.pace(h, f) if b else 0.0])
+
+
+## Close by the hero who knows it best inspects a creature and learns from it, from afar it only looks.
 func _tell_being(b: Life.Being) -> void:
 	var gap := _gap(b)
-	if _close(gap) and b.lessons < Knowing.LESSONS:
-		for h: Hero in party.members:
-			for line: String in Knowing.teach(h, b.species.key, [b.species.kind], Knowing.SEEN, Knowing.share(b.lessons)):
-				_say(line)
-		b.lessons += 1
+	var h := _scout(b)
+	var close := _close(gap, b)
+	var before: int = b.lessons.get(h, 0)
+	if close and before < Knowing.LESSONS:
+		for line: String in Knowing.teach(h, b.species.key, [b.species.kind], Knowing.SEEN, Knowing.share(before)):
+			_say(line)
+		b.lessons[h] = before + 1
 		_heroes_changed()
-	var deep := _facts(b)
-	var parts := Lore.tells(b, deep, party, b.mood)
-	parts.push_front(InkTheme.label("%s, %d steps %s" % ["Inspected" if _close(gap) else "Seen from afar", maxi(absi(gap.x), absi(gap.y)), _direction(gap)], 15, InkTheme.DIM))
+	var parts := Lore.tells(b, _facts(b), party, h, b.mood)
+	parts.push_front(InkTheme.label("%s %s, %d steps %s" % [h.name, "inspects" if close else "looks from afar", maxi(absi(gap.x), absi(gap.y)), _direction(gap)], 15, InkTheme.DIM))
 	_scroll.tell(Words.upper(Lore.called(b)), parts)
 
 
@@ -1928,7 +2021,8 @@ func _set_pace(name: String) -> void:
 	_pace = name
 	LandView.step_time = PACES[name][0]
 	if _life:
-		_life.leisure = PACES[name][1]
+		_outside.leisure = PACES[name][1]
+		_caves.leisure = PACES[name][1]
 	_keep_settings()
 
 
@@ -2096,13 +2190,21 @@ func _arrive() -> void:
 	_descend.visible = under != null
 	if _book:
 		_show_stairs()
+		var mouth: Variant = _mouth_near(land.party)
+		if mouth != null and _mouth == null:
+			_say("The mouth of a cave. %s with Enter or a tap." % ("Up to the light" if land.depth else "Go in"))
+		_mouth = mouth
+		if _mouth != null and under == null:
+			_descend.visible = true
+		_descend.text = "Go down" if land.depth == 0 or under else "Go up"
+	_see()
 	var tier: int = world.f.danger[tile]
 	if tier != _tier and not world.f.ocean[tile]:
 		if _tier:
 			_say("The land looks %s here: danger %d of %d, monsters around level %d." % [Danger.WORDS[tier - 1], tier, Danger.TIERS, roundi(world.f.wild_level[tile])])
 		_tier = tier
 	if land.depth:
-		_place.text = "%s\nIn the mountain, %s" % [name, _clock()]
+		_place.text = "%s\nIn the mountain, %s" % [name, _clock()] if land.sight == 0 else "A cave below %s\n%s\nLight: %s" % [world.region_name(tile), _clock(), Light.text(party)]
 		return
 	_place.text = "%s\n%s, %s (danger %d), %s" % [name, _biome(tile).capitalize(), Danger.WORDS[tier - 1], tier, _clock()]
 
@@ -2254,7 +2356,8 @@ func _look() -> void:
 		_tell_stairs()
 		return
 	if land.depth:
-		return _say(" ".join(_tell_ground(land.party, true)))
+		_say(" ".join(_tell_ground(land.party, true)))
+		return _say(tracks if tracks else "Nothing stirs in the light." if land.sight else "All is quiet.")
 	var height := (g.surface[col[1]] - World.Z_SEA) * int(World.METERS_PER_Z)
 	_say("The ground is %s, about %d m above the sea. %s" % [g.top[col[1]].replace("_", " "), maxi(height, 0),
 		"Around here grow " + ", ".join(names.slice(0, 4)) + "." if names else "Nothing grows here."])
@@ -2266,9 +2369,9 @@ func _look() -> void:
 ## Who is near: the nearest of each kind as far as the party knows it, and what a creature of legend is.
 func _tracks() -> String:
 	var found := {}
-	if land.depth:
-		return ""
 	for b in _life.beings:
+		if land.sight and _gap(b).length() > land.sight:
+			continue
 		var gap := _gap(b)
 		var name := Lore.called(b)
 		if gap.length() <= 30 and (not found.has(name) or gap.length() < found[name][0].length()):

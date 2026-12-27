@@ -15,7 +15,8 @@
     "gaze_hound",
     "werewolf",
     "wolf_man",
-    "hell_hound"
+    "hell_hound",
+    "dire_wolf"
    ],
    "bloods": [
     "wolf"
@@ -37,7 +38,8 @@
     "wolverine",
     "river_otter",
     "seeker",
-    "bleeb"
+    "bleeb",
+    "dire_badger"
    ],
    "bloods": [
     "fox"
@@ -62,7 +64,8 @@
     "giant_tiger",
     "tiger_man",
     "weretiger",
-    "griffon"
+    "griffon",
+    "dire_panther"
    ],
    "bloods": [
     "tiger"
@@ -82,7 +85,8 @@
     "giant_polar_bear",
     "bear_man",
     "were_bear",
-    "blind_cave_bear"
+    "blind_cave_bear",
+    "dire_bear"
    ],
    "bloods": [
     "forest"
@@ -124,7 +128,8 @@
     "elephant_man",
     "hippo",
     "kangaroo",
-    "draltha"
+    "draltha",
+    "dire_boar"
    ],
    "bloods": [
     "qilin"
@@ -154,7 +159,8 @@
     "giant_mole",
     "naked_mole_dog",
     "molemarian",
-    "fire_salamander"
+    "fire_salamander",
+    "dire_rat"
    ],
    "bloods": [
     "forest"
@@ -230,7 +236,8 @@
     "giant_bat",
     "thunder_bat",
     "nightwing",
-    "cave_floater"
+    "cave_floater",
+    "dire_bat"
    ],
    "bloods": [
     "crow"
@@ -252,7 +259,8 @@
     "medusalizard",
     "swallower",
     "hydra",
-    "wyvern"
+    "wyvern",
+    "dire_serpent"
    ],
    "bloods": [
     "serpent"
@@ -284,7 +292,9 @@
     "stone_basilisk",
     "thunder_basilisk",
     "amphibian_man",
-    "giant_olm"
+    "giant_olm",
+    "dire_toad",
+    "dire_crocodile"
    ],
    "bloods": [
     "tortoise"
@@ -343,7 +353,9 @@
     "giant_roach",
     "boring_beetle",
     "dragon_fly",
-    "voracious_cave_crawler"
+    "voracious_cave_crawler",
+    "dire_spider",
+    "dire_scorpion"
    ],
    "bloods": [],
    "elements": [

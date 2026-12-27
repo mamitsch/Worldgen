@@ -173,7 +173,7 @@ func _do(call: Callable) -> void:
 	for a: Actor in battle.enc.heroes.actors() + battle.enc.monsters.actors():
 		_before[a] = a.hp
 	var round_ := battle.enc.round_no
-	var studied: Dictionary = battle.enc.studied.duplicate()
+	var studied: Dictionary = battle.enc.studied.duplicate(true)
 	var lines: Array = call.call()
 	if battle.enc.round_no > round_:
 		_tale.push_color(BLOOD)
@@ -182,12 +182,13 @@ func _do(call: Callable) -> void:
 	_after(lines)
 	if battle.state() == Battle.ONGOING:
 		for i: int in battle.enc.studied:
-			if battle.enc.studied[i] != studied.get(i, 0) and battle.group(i):
-				_tell(i)
+			for h: Hero in battle.enc.studied[i]:
+				if battle.times(i, h) != studied.get(i, {}).get(h, 0) and battle.group(i):
+					_tell(i, h)
 
 
-func _tell(i: int) -> void:
-	scroll.tell(battle.group(i).name, battle.tells(i))
+func _tell(i: int, h: Hero = battle.eyes()) -> void:
+	scroll.tell(battle.group(i).name, battle.tells(i, h))
 
 
 ## What can be done about a group.
@@ -200,9 +201,9 @@ func _menu(at: Vector2, i: int) -> void:
 		var h := battle.party.members[battle.current()]
 		if _reaches(i):
 			entries.append(["%s fights them" % h.name, _aim.bind("fight", i)])
-		if battle.enc.studied.get(i, 0) < Knowing.LESSONS:
+		if battle.times(i, h) < Knowing.LESSONS:
 			entries.append(["%s studies them (a turn)" % h.name, _aim.bind("inspect", i)])
-	entries.append(["What we know", _tell.bind(i)])
+	entries.append(["What %s knows" % battle.eyes().name, _tell.bind(i)])
 	scroll.menu(at, g.name, entries)
 
 
@@ -572,7 +573,7 @@ func _draw_pack(g: Dictionary, rank: int, base: float, side: float) -> void:
 			_stage.draw_set_transform(at, 0, Vector2(1, 0.22))
 			_stage.draw_circle(Vector2.ZERO, n * 0.3, Color(InkMesh.SUMI, 0.2), true, -1, true)
 			_stage.draw_set_transform(Vector2.ZERO)
-		var tint := BeastView.tint(g.aspect)
+		var tint := BeastView.DIRE if m.template.has("art") else BeastView.tint(g.aspect)
 		if m.has("hidden"):
 			tint.a = 0.4
 		_stage.draw_texture_rect_region(BeastView.ATLAS, Rect2(at.x - n / 2, base - n + (-n / 14 if bird else n / 8), n, n), BeastView.place(g.species), tint)

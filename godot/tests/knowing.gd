@@ -29,8 +29,8 @@ func _init() -> void:
 	print("      skill ", h.skill("inspect"), " after wolves only")
 	Knowing.teach(h, "deer", [], Knowing.STUDIED, 1.0)
 	check("other creatures still teach", Knowing.of_kind(h, "deer") > 0)
-	check("a cousin is known by the family only", Knowing.of_kind(h, "ice_wolf") == 0 and Lore.facts(party, "ice_wolf", []).has("level_about") and not Lore.facts(party, "ice_wolf", []).has("special"))
-	check("the very kind shows what is special", Lore.facts(party, "wolf", []).has("special") and not Lore.facts(party, "wolf", []).has("life_exact"))
+	check("a cousin is known by the family only", Knowing.of_kind(h, "ice_wolf") == 0 and Lore.facts(h, "ice_wolf", []).has("level_about") and not Lore.facts(h, "ice_wolf", []).has("special"))
+	check("the very kind shows what is special", Lore.facts(h, "wolf", []).has("special") and not Lore.facts(h, "wolf", []).has("life_exact"))
 	h.skills.inspect = 25
 	h.level = 3
 	h.highest_level = 3
@@ -42,6 +42,9 @@ func _init() -> void:
 	h.blood = "wolf"
 	h.lore = {}
 	check("wolf blood knows wolves from birth", Knowing.of_family(h, wolf) == 15 and Knowing.pace(h, wolf) == 2 * Knowing.pace(h, Knowing.family_of("bear")) or h.element in Knowing.family_of("bear").elements)
+	check("the others know nothing of it", Knowing.of_kind(party.members[1], "wolf") == 0 and not Lore.facts(party.members[1], "wolf", []).has("special"))
+	Knowing.beaten(party, [Monster.template_of(Dungeon.species("ogre"), 4)])
+	check("a victory teaches everybody", party.members.all(func(m: Hero) -> bool: return Knowing.of_kind(m, "ogre") > 0))
 	for who: Hero in party.members:                          # how long it takes
 		who.blood = ""
 		who.element = ""

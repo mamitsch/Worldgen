@@ -23,16 +23,21 @@ shows how deep and how dangerous it is. Below, the party sees through its own ey
 right; M or a tap on the small plan opens the whole one, where a tap walks to a place. Torches burn down (`rpg/light.gd`). A journey can be saved anywhere below.
 
 Knowledge of creatures is earned (`rpg/knowing.gd`, `rpg/lore.gd`, only in the Godot game): each hero gets to know families (`data/families.json`) and kinds
-by inspecting and defeating them, up to the tier of the skill Inspect. Without it there are only words, with it levels, ranges and what is special.
+by inspecting and defeating them, up to the tier of the skill Inspect. In a fight the hero whose turn it is inspects, elsewhere the one who knows the creature best, and only that one
+learns from it; a victory teaches everybody. Without it there are only words, with it levels, ranges and what is special.
 
 **Different from the Python game on purpose** (`World.EDITION`): every shop, inn and temple is a house, no stairs lead to them. Dwarves settle in mountains only,
 elves in forests and jungles, each kind of Yao in its own land, humans everywhere (`History.HOMES`). The cities of dwarves and dokkaebi lie below the
 ground (`gen/halls.gd`, `gen/below.gd`): a gate leads to a cave with streets, houses, a lake, great halls and wild tunnels, and rock can be dug away.
 Journeys saved before that keep their places (edition 1), but get the houses and the caves.
 
-**Not carried over yet:** what lives in caves, taming of
+Natural caves open to the surface, mostly in mountains and hills, and one near every start (`gen/caves.gd`). They are dark: the party sees as far as its light reaches, `0` puts it out.
+What lives there (`gen/cave_life.gd`) comes for the party along the tunnels, and what sees in the dark notices it from far away; its eyes glow. Twelve dire animals (`data/dire.json`) are
+larger, darker and stronger than their kin, and each has an attack of its own. `tests/caves.gd`, `tests/dire_fights.gd` and `tests/cave_walk.gd` try all this out.
+
+**Not carried over yet:** taming of
 wild beasts, lights on the surface at night, quests, sieges of strongholds, workshops,
-what the party's deeds do to its name, and the paths of level 50. Ruined halls stay shut, and no natural cave opens to the surface. Wounds and
+what the party's deeds do to its name, and the paths of level 50. Ruined halls stay shut. Wounds and
 trails of creatures are forgotten when a saved journey is opened, the dead stay dead for three days. Creatures steeped in an element are only tinted, not
 painted with its signs.
 

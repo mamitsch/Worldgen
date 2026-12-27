@@ -589,10 +589,13 @@ func _knowing() -> void:
 		game._tell_being(elk)
 		await picture("inspect%d" % k)
 		await press(KEY_ESCAPE)
-	var after: Array = Knowing.of_party(game.party, "elk")
-	check("they know it better now: %s" % [after], after[0] > 1 and after[1] > 3 and elk.lessons == Knowing.LESSONS)
+	var scout: Hero = Records.largest(game.party.members, func(h: Hero) -> float: return Knowing.of_kind(h, "elk"))
+	var knows: Array = game.party.members.map(func(h: Hero) -> float: return Knowing.of_kind(h, "elk"))
+	check("only %s knows it better now: %s" % [scout.name, knows], Knowing.of_kind(scout, "elk") > 3 and knows.filter(func(n: float) -> bool: return n > 0).size() == 1 and elk.lessons[scout] == Knowing.LESSONS)
+	Knowing.teach(game.party.members[2], "elk", ["animal"], Knowing.STUDIED, 9.0)
+	check("the one who knows it best looks", game._scout(elk) == game.party.members[2])
 	game._heroes.page = 1
-	game._heroes._creatures(after[2])
+	game._heroes._creatures(scout)
 	await picture("creatures")
 	await press(KEY_ESCAPE)
 	for k in range(heroes.size()):
@@ -624,7 +627,7 @@ func _knowing() -> void:
 		await press(KEY_ENTER)
 		orc.hp = mini(orc.hp, 1)
 		if view.battle.state() == Battle.ONGOING:
-			check("then somebody knows more", Knowing.of_party(game.party, "orc")[1] > 3 and game._scroll.visible)
+			check("then somebody knows more", game.party.members.filter(func(h: Hero) -> bool: return Knowing.of_kind(h, "orc") > 3).size() == 1 and game._scroll.visible)
 			await picture("studied")
 			await press(KEY_ESCAPE)
 		else:
