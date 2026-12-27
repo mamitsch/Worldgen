@@ -114,6 +114,7 @@ def item_name(key: str, kind: str, name: str = "") -> str:
     """Which picture an item has: its own, that of the part a trophy is, or that of its kind. Enchanted ("_plus2")
     and crafted pieces ("long_sword~m3~q2") look like the plain one."""
     base = key.split("~")[0].split("_plus")[0]
+    base = {"torch": "fire_stix", "glowstone": "sun_or_void", "magic_lantern": "part_ember"}.get(base, base)
     if has(f"item/{base}"):
         return f"item/{base}"
     if kind == "bag" and has(f"item/bag_{ITEM_BY_KEY[key].holds}"):

@@ -53,9 +53,9 @@ class CharacterClass:
     #   dispel        can turn undead without a spell
     #   cheat_death   Valkyrie: may survive a killing blow
     #   berserk       Fighter: can go berserk (double damage, worse armour class)
-    #   lightning     Samurai: chance of an extra lightning strike
+    #   lightning     Sword Cultivator: chance of an extra lightning strike
     #   songs         Bard: plays instruments without spell points
-    #   ninja_crit    Ninja: five percent more chance of a killing blow
+    #   ninja_crit    Shadow Assassin: five percent more chance of a killing blow
 
     def may_learn(self, skill: str) -> bool:
         return skill in self.skills or skill in _COMMON
@@ -139,7 +139,7 @@ CLASSES: list[CharacterClass] = [
     _c("lord", "Xia", (12, 9, 12, 12, 9, 9, 14), ("1d7+7", "1d5+5"), "1d4+1", (1400, 415000), 5, 0.95,
        ("theology",), 3, skills=_W + ("oratory",), primary=("str", "pie", "sword", "shield", "divine_magic"),
        abilities=("dispel",)),
-    _c("samurai", "Samurai", (12, 11, 0, 9, 12, 14, 8), ("2d4+5", "1d5+4"), "1d4+2", (1400, 415000), 4, 1.0,
+    _c("samurai", "Sword Cultivator", (12, 11, 0, 9, 12, 14, 8), ("2d4+5", "1d5+4"), "1d4+2", (1400, 415000), 4, 1.0,
        ("thaumaturgy",), 3,
        skills=("wand_dagger", "sword", "pole_staff", "throwing", "bow", "hands_feet", "oratory", "kirijutsu"),
        primary=("str", "spd", "sword", "kirijutsu"), abilities=("critical", "lightning")),
@@ -147,7 +147,7 @@ CLASSES: list[CharacterClass] = [
        skills=("wand_dagger", "pole_staff", "throwing", "sling", "hands_feet", "oratory", "ninjutsu", "kirijutsu"),
        primary=("spd", "str", "hands_feet", "ninjutsu", "kirijutsu"),
        abilities=("critical", "unarmed", "ninja_ac", "hide")),
-    _c("ninja", "Ninja", (12, 10, 10, 12, 12, 12, 0), "1d5+3", "1d4+2", (1500, 475000), 4, 0.95, ("alchemy",), 5,
+    _c("ninja", "Shadow Assassin", (12, 10, 10, 12, 12, 12, 0), "1d5+3", "1d4+2", (1500, 475000), 4, 0.95, ("alchemy",), 5,
        skills=_W + ("legerdemain", "skulduggery", "ninjutsu", "kirijutsu"),
        primary=("dex", "spd", "hands_feet", "ninjutsu", "kirijutsu"),
        abilities=("critical", "unarmed", "ninja_ac", "hide", "ninja_crit")),

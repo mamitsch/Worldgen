@@ -7,6 +7,7 @@ import numpy as np
 import pygame
 
 from worldgen.data import materials as M
+from worldgen.play import light
 from worldgen.stages.biomes import Biome
 
 from . import art, brush, ink, scenery
@@ -392,7 +393,7 @@ class LocalMap:
         dark = int((1.0 - game.clock.light) * 190)             # dusk and night dim the land, not the party marker
         if dark > 0:
             if self.retro:
-                screen.blit(art.night(rect.size, dark, max(110, 9 * z) if game.rpg.lit else 1), rect.topleft)
+                screen.blit(art.night(rect.size, dark, max(110, 9 * z) * light.reach(game.rpg) // 4 if game.rpg.lit else 1), rect.topleft)
             else:
                 shade = pygame.Surface(rect.size, pygame.SRCALPHA)
                 shade.fill((8, 10, 30, dark))

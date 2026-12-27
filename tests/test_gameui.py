@@ -1990,13 +1990,37 @@ def test_the_world_map_can_be_enlarged_and_moved_around_the_planet(game):
 def test_torches_can_be_put_out_and_stay_out_in_a_save(game):
     from gameui import save
     from gameui.game import default_actions
+    from worldgen.play import light
     toggle = next(a for a in default_actions() if a.id == "light")
-    assert game.rpg.lit and game.light_hint == "0 · lit"
+    assert game.rpg.lit and game.light_hint == "0 · 60'" and game.light_text() == "torch, 60 min, 11 more"
     toggle.run(game)
-    assert not game.rpg.lit and "puts out its torches" in game.log[-1]
+    assert not game.rpg.lit and "puts out its light" in game.log[-1] and game.light_text() == "out, 11 torches packed"
+    game.rpg.fuel = 17
     data = save.to_dict(game)
-    assert not save.restore(data, game.world).rpg.lit
-    del data["lit"]
-    assert save.restore(data, game.world).rpg.lit                 # older saves know of no torches
+    back = save.restore(data, game.world).rpg
+    assert (back.lit, back.lamp, back.fuel, light.have(back, "torch")) == (False, "torch", 17, 11)
+    for key in ("lit", "lamp", "fuel"):
+        del data[key]
+    old = save.restore(data, game.world).rpg                      # older saves know of no torches and get their first ones
+    assert old.lit and old.lamp == "torch" and light.have(old, "torch") == 22
     toggle.run(game)
-    assert game.rpg.lit and game.rpg.sees_in(1) == all(m.sight != "day" for m in game.rpg.members)
+    assert game.rpg.lit and game.rpg.fuel == 17 and light.have(game.rpg, "torch") == 11
+
+
+def test_the_party_picks_its_light_from_the_pack_and_torches_burn_in_the_wild_at_night(game, monkeypatch):
+    from worldgen.play import light
+    game.rpg.members[0].give("glowstone")
+    game.active, game.tab = 0, 0
+    game.refresh()
+    game.selected_item = next(i for i, it in enumerate(game.character.inventory) if it.key == "glowstone")
+    game.use()
+    assert game.rpg.lamp == "glowstone" and game.light_hint == "0 · stone" and "shines" in game.log[-1]
+    light.kindle(game.rpg, "torch")
+    left = game.rpg.fuel
+    monkeypatch.setattr(game, "town_here", lambda: None)
+    game.clock.minutes = 12 * 60
+    game.pass_time(10)
+    assert game.rpg.fuel == left                                  # nobody burns torches by day
+    game.clock.minutes = 23 * 60
+    game.pass_time(10)
+    assert game.rpg.fuel == left - 10

@@ -24,7 +24,8 @@ from .party import ATTRIBUTE_NAMES, ATTRIBUTES, EQUIP_SLOTS, GROUPS, REALMS, SKI
 SORT_NAMES = {"herb": "Herbs", "ore": "Ore", "part": "Monster parts"}       # what the special bags hold
 KIND_WORDS = {"potion": "pill", "scroll": "talisman", "bag": "pouch"}            # kinds of things whose name is older than the world
 SHORT_CLASS = {"Talisman Master": "Talisman", "Daoist Priest": "Daoist", "Shadow Hand": "Shadow", "Pill Alchemist": "Pills", "Qin Player": "Qin",
-               "Soul Cultivator": "Soul", "Heavenly Guard": "Guard", "Celestial Master": "Celestial"}      # on the narrow cards of the party
+               "Soul Cultivator": "Soul", "Heavenly Guard": "Guard", "Celestial Master": "Master",
+               "Sword Cultivator": "Sword", "Shadow Assassin": "Assassin"}      # on the narrow cards of the party
 TABS = ("Character", "Inventory", "Spellbook", "Skills", "Journal", "Quests")
 ROW_H = 23                                       # of the lists in the sheet
 DETAIL = 3                                       # lines kept free below them for the words on the picked row, so that the list never jumps
@@ -473,7 +474,7 @@ class App:
                 self.hits.append((area, lambda pos: g.delve_walk(*self.delveview.tile_at(pos))))
             clock_w = self.text(g.clock_label(), (rect.right - 10, rect.y + 6), "body", C.DIM, "right")
             used = self.text(v["dungeon"], (rect.x + 10, rect.y + 5), "bold", C.ACCENT, max_width=rect.w - clock_w - 200)
-            self.text(f"floor {v['depth']} of {v['floors']}, level {v['tier']}", (rect.x + 22 + used, rect.y + 6), "body", C.DIM,
+            self.text(f"floor {v['depth']} of {v['floors']}, level {v['tier']}{', magic light smothered' if v['smothered'] else ''}", (rect.x + 22 + used, rect.y + 6), "body", C.DIM,
                       max_width=max(0, rect.w - clock_w - used - 50))
             sign = v["stair_sign"]
             if sign is not None:
@@ -722,7 +723,7 @@ class App:
             if side and order:
                 note = re.split(" at | on ", note)[0]     # what fits beside the picture; the target shows in the log
             self.text(note, (cell.x + 6 + side, cell.y + 22), "small", C.DIM if note in (c.profession, SHORT_CLASS.get(c.profession), f"{c.race} {c.profession}") else C.ACCENT,
-                      max_width=cell.w - 10 - side)
+                      max_width=cell.w - 6 - side)
             self.bar(pygame.Rect(cell.x + 6 + side, cell.y + 40, cell.w - 12 - side, 6), c.hp, c.hp_max, C.HP)
             self.bar(pygame.Rect(cell.x + 6 + side, cell.y + 48, cell.w - 12 - side, 5), c.stamina, c.stamina_max, C.STAMINA)
             self.hits.append((cell, lambda _pos, i=i: self.select_character(i)))
@@ -1322,7 +1323,7 @@ class App:
             self.text("Arrows/WASD move · Tab sheet · F6 look · F7 angle · F10 ink" + (" · PgUp/PgDn turn" if self.local is self.iso else " · F9 load"),
                       (x0, y), "small", C.DIM, max_width=inner.right - x0)
         if y + 34 <= inner.bottom:
-            self.text(f"Supplies for camping: {g.supplies_text()}", (x0, y + 18), "small", C.TEXT, max_width=inner.right - x0)
+            self.text(f"Camping: {g.supplies_text()}. Light: {g.light_text()}.", (x0, y + 18), "small", C.TEXT, max_width=inner.right - x0)
 
     def draw_delve_actions(self, inner: pygame.Rect, x0: int) -> None:
         """What can be done on this spot of the dungeon."""
@@ -1343,7 +1344,7 @@ class App:
                       f"Click a known tile to walk there.{' F8 first person.' if self.retro else ''}",
                       (x0, y), "small", C.DIM, max_width=inner.right - x0)
         if y + 34 <= inner.bottom:
-            self.text(f"Supplies for camping: {g.supplies_text()}", (x0, y + 18), "small", C.TEXT, max_width=inner.right - x0)
+            self.text(f"Camping: {g.supplies_text()}. Light: {g.light_text()}.", (x0, y + 18), "small", C.TEXT, max_width=inner.right - x0)
 
     def run_action(self, action: Action) -> None:
         self.log_scroll = 0
@@ -1527,8 +1528,8 @@ class App:
             self.button(pygame.Rect(x + w - 180 + k * 92, y, 88, 26), sex.capitalize(),
                         lambda _pos, sex=sex: c.set_sex(sex), active=c.sex == sex)
         y += 40
-        col_r, col_c = int(w * 0.40), int(w * 0.25)
-        xc, xa = x + col_r + 6, x + col_r + col_c + 16
+        col_r, col_c = int(w * 0.37), int(w * 0.29)
+        xc, xa = x + col_r + 6, x + col_r + col_c + 14
         self.text("People", (x, y), "bold", C.ACCENT)
         self.text("Profession", (xc, y), "bold", C.ACCENT)
         self.text("Attributes", (xa, y), "bold", C.ACCENT)
@@ -1536,17 +1537,19 @@ class App:
         rh = min(24, (area.bottom - y - 8) // len(rpg.CLASSES))
         half = col_r // 2
 
-        def choices(items, x, y, chosen, choose) -> int:
+        def choices(items, x, y, chosen, choose, wide=half - 4, font="body") -> int:
             for k, (key, name) in enumerate(items):
-                row = pygame.Rect(x, y + k * rh, half - 4, rh - 2)
+                row = pygame.Rect(x, y + k * rh, wide, rh - 2)
                 self.list_row(row, key == chosen, lambda _pos, key=key: choose(key))
-                self.text(name, (row.x + 6, row.y + 2), "body", C.TEXT, max_width=row.w - 8)
+                self.text(name, (row.x + 6, row.y + (2 if font == "body" else 4)), font, C.TEXT, max_width=row.w - 8)
             return y + len(items) * rh
 
         yr = choices([(r, folk(r).title()) for r in rpg.PLAYABLE], x, y, c.race, c.set_race)
         if c.trains:
-            self.text("Body training", (x, yr + 4), "bold", C.ACCENT, max_width=half - 4)
-            choices([(t.key, t.name) for t in rpg.TECHNIQUES], x, yr + rh, c.technique, c.set_technique)
+            free = not (c.blood or c.element)             # nothing stands in the second column
+            wide = half + 60 if free else half - 4
+            self.text("Body training" if free else "Training", (x, yr + 4), "bold", C.ACCENT, max_width=wide)
+            choices([(t.key, t.name) for t in rpg.TECHNIQUES], x, yr + rh, c.technique, c.set_technique, wide, "body" if free else "small")
         if c.blood:
             self.text("Bloodline", (x + half, y - 24), "bold", C.ACCENT)
             choices([(b.key, b.name) for b in rpg.BLOODLINES], x + half, y, c.blood, c.set_blood)

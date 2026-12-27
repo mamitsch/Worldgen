@@ -1416,6 +1416,8 @@ class Party:
         self.rules = rules
         self.members: list[Character] = []
         self.lit = True                             # torches or a lantern light the way; put out, the sight of each counts
+        self.lamp: str | None = None                # what burns, and the minutes a torch has left; None: not counted, see ``play.light``
+        self.fuel = 0
         self.made: dict[str, list[float]] = {}      # item key -> what each piece the party made itself is worth to a shop
         for m in members or []:
             self.add(m)

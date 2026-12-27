@@ -245,6 +245,9 @@ class Floor:
         return rows if secrets else [r.replace(SECRET, WALL) for r in rows]
 
 
+SMOTHER_TIER, SMOTHER_SHARE = 8, 0.25               # monster level from which floors smother magic light, and how many
+
+
 @dataclass
 class Dungeon:
     seed: int
@@ -263,6 +266,10 @@ class Dungeon:
 
     def floor(self, depth: int) -> Floor:
         return self.floors[depth - 1]
+
+    def smothers(self, depth: int) -> bool:
+        """Does this floor smother magic light, so that only fire burns bright? Some deep ones do, never the first."""
+        return depth > 1 and self.floor(depth).tier >= SMOTHER_TIER and py_rng("smother", self.seed, depth).random() < SMOTHER_SHARE
 
     @property
     def recommended_level(self) -> int:
