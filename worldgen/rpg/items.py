@@ -249,7 +249,7 @@ ITEMS: list[Item] = [
     _a("leather_cuirass", "Leather Cuirass", "torso", "leather", 2, 8, 80),
     _a("chain_hauberk", "Chain Hauberk", "torso", "mail", 4, 25, 400),
     _a("plate_mail", "Plate Mail", "torso", "plate", 6, 40, 1500),
-    _a("ninja_garb", "Ninja Garb", "torso", "cloth", 2, 2, 600, classes=frozenset({"ninja", "monk"})),
+    _a("ninja_garb", "Assassin's Garb", "torso", "cloth", 2, 2, 600, classes=frozenset({"ninja", "monk"})),
     _a("cloth_pants", "Cloth Pants", "legs", "cloth", 1, 1, 8),
     _a("leather_leggings", "Leather Leggings", "legs", "leather", 2, 5, 60),
     _a("chain_hosen", "Chain Hosen", "legs", "mail", 3, 15, 300),

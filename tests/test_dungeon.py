@@ -1059,7 +1059,7 @@ def test_every_theme_has_a_spirit_and_large_worlds_have_trials_nearby(world):
     size = lambda n: SimpleNamespace(config=SimpleNamespace(width=n, height=n))
     assert [copies(size(n)) for n in (17, 33, 65, 129, 257)] == [1, 1, 1, 1, 4]
     a, b = world.sites[0], world.sites[-1]
-    known = world._trials
+    known = all_trials(world)
     world._trials = {a.id: {"divine": ("sword",)}, b.id: {"divine": ("sword",)}}
     try:
         assert trial_site(world, "sword", "divine", (a.x, a.y)) is a and trial_site(world, "sword", "divine", (b.x, b.y)) is b

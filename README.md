@@ -492,7 +492,7 @@ book.to_dict(); book.load(data, party)      # Spielstand
 - **Geheimtüren** sehen wie Wand aus, bis jemand sie im Vorbeigehen oder beim Suchen findet (Scouting). Dahinter liegt
   immer eine Truhe. Kein Pflichtweg führt durch eine Geheimtür oder ein Schloss.
 - **Fallen** liegen in Gängen und in Truhen: Pfeile, Gruben, Klingen, Gas, Flammen, Alarm, Teleporter, Manaraub.
-- **Fertigkeiten.** Scouting findet Geheimtüren und bemerkt Bodenfallen, bevor sie auslösen; Diebe, Barden und Ninjas
+- **Fertigkeiten.** Scouting findet Geheimtüren und bemerkt Bodenfallen, bevor sie auslösen; Diebe, Barden und Shadow Assassins
   bemerken Fallen auch mit Skulduggery. Skulduggery untersucht Truhen (wer patzt, nennt eine falsche Falle), entschärft Fallen und
   öffnet Schlösser an Türen und Truhen. Ein Fertigkeitspunkt ist ein Prozent; dazu kommen 25 für eine Hauptfertigkeit der
   Klasse oder 12, wenn die Klasse sie lernen kann, das Attribut und zwei je Stufe. Wer beim Entschärfen weit danebenliegt, löst die
@@ -869,7 +869,7 @@ weniger, je 1 Persönlichkeit und Karma mehr, Walküre nur weiblich) liegen abge
 (Kämpfer 1W5+5, Magier 1W3 ...) plus Vitalität ab 15 (bei der Erschaffung einmalig
 6 dazu, `Rules.starting_hp_bonus`, damit Stufe 1 die ersten Kämpfe übersteht), ein bis zwei Attributszuwächse, 4+1W6 Skillpunkte,
 neue Zauber und Zauberpunkte je Reich. Jede Figur hat eine verdeckte Fehlchance, die bei 100 beginnt und
-bis Stufe 20 je Aufstieg um den Würfel der Klasse sinkt (Zauberer 1W3, Kämpfer 1W4+1, Samurai und Ninja
+bis Stufe 20 je Aufstieg um den Würfel der Klasse sinkt (Zauberer 1W3, Kämpfer 1W4+1, Sword Cultivator und Shadow Assassin
 1W4+2); daraus entsteht der Grundwert zum Treffen. Die Erfahrungstabellen sind die des Spiels: Verdopplung
 bis Stufe 11, danach ein fester Betrag je Stufe. Geschick und Tempo ab 15 senken die Rüstungsklasse,
 Stärke ab 15 hebt den Schaden. Tragkraft 9 Pfund je Stärke plus 4,5 je Vitalität, Überladung kostet
@@ -884,7 +884,7 @@ Water, Air, Earth, Mental und Divine Magic; die heiligen Zauber sind Divine). Er
 Familie spricht, und öffnet ihre Zauberstufen (18, 36, 54, 72, 90, 98); eine vernachlässigte Familie bleibt höchstens
 zwei Zauberstufen hinter der besten. Die vier Zauberbücher sagen nur noch, welche Zauber eine Klasse lernen kann;
 ein Zauber der Stufe X lässt sich mit Machtstufe Y erst ab Charakterstufe X + Y - 1 sprechen. Mischklassen
-lernen ab Stufe 3, der Ninja ab Stufe 5. Nur eine beschworene Gruppe je Seite.
+lernen ab Stufe 3, der Shadow Assassin ab Stufe 5. Nur eine beschworene Gruppe je Seite.
 Gesprochene Zauber können misslingen oder zurückschlagen, dagegen hilft Oratory; Alchemie wird nicht
 gesprochen und trotzt dem Verstummen.
 
@@ -899,7 +899,7 @@ Waffenskill, Geschick und Rüstungsklasse des Ziels (10 ist ungerüstet, kleiner
 Angriffe je Hand und bis zu drei Schwünge je Angriff nach Stufe, Tempo und Geschick. Die Formeln hinter
 den drei Würfen und die Initiative sind eigene, die des Originals hat niemand veröffentlicht. Zustände: schlafend, gelähmt, vergiftet, versteinert,
 wahnsinnig, geblendet, übel, juckend, verängstigt, krank, verstummt, verlangsamt. Klassenfähigkeiten:
-tödlicher Treffer (Samurai, Ninja, Mönch), Verstecken und Hinterhalt (Dieb, Ninja, Mönch), Untote bannen
+tödlicher Treffer (Sword Cultivator, Shadow Assassin, Mönch), Verstecken und Hinterhalt (Dieb, Shadow Assassin, Mönch), Untote bannen
 (Priester, Bischof, Lord), Berserker (Kämpfer), Säureatem (Dracon), Lieder ohne Zauberpunkte (Barde).
 
 **Monster.** Die Arten kommen aus `data/fauna.py`, ihre Stufe (1 bis 20) ist dieselbe Skala wie die
@@ -958,7 +958,7 @@ ihr Startland liefen, vorher keine; auf Stufe 2 keine.
 
 **Verstecken und tödlicher Treffer.** Ninjutsu ist eine Leiter: Basic versteckt sich vor dem Kampf nur im
 Dunkeln (Nacht oder Dungeon, nicht gegen Humanoide und Gesetzlose mit Licht, nicht in Bosshallen), Expert vor jedem
-Kampf, Master im Kampf, Grandmaster schlägt zu und verschwindet in einem Zug. Der Ninja beginnt bei der dritten
+Kampf, Master im Kampf, Grandmaster schlägt zu und verschwindet in einem Zug. Der Shadow Assassin beginnt bei der dritten
 Sprosse, der Dieb bei der zweiten. Überfälle im Schlaf lassen keine Zeit. Tiere, Drachen, Untote und Bosse können
 Versteckte am Rundenende entdecken. Kirijutsu wirkt auf Basic nur gegen Hilflose, ab Expert auch aus dem
 Versteck, ab Master gegen jeden.
@@ -1018,7 +1018,7 @@ ein Zauber der Stufe 5: automatisch um Charakterstufe 18 bis 24, wer viel Luftma
 Editor Cosmic Forge und eigene Tests) und das Handbuch von Wizardry Gold: Startwerte und Resistenzen der
 Völker, Klassenanforderungen, Trefferpunktwürfel, Fehlchance, Erfahrungstabellen, Skillpunkte,
 Zauberstufen und Machtstufen, Tragkraft und Überladung, Angriffsarten, Reichweiten, tödlicher Treffer
-(Kirijutsu 0,2 % je Punkt, Ninja +5 %). Stufen, Kosten und Bücher der Zauber stammen aus zwei
+(Kirijutsu 0,2 % je Punkt, Shadow Assassin +5 %). Stufen, Kosten und Bücher der Zauber stammen aus zwei
 übereinstimmenden Zauberlisten im Netz. Nirgends veröffentlicht und deshalb eigene Formeln im Stil der
 Vorlage: die genaue Rechnung für Treffen, Durchdringen, Schaden und Initiative, dazu Monsterwerte und
 Erfahrung je Monster. Bewusst nicht übernommen: die Paraden Block/Dodge/Guard, Resistenzen je Klasse, der
