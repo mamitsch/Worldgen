@@ -17,6 +17,7 @@ import math
 from dataclasses import dataclass, field
 
 from ..core import mix, py_rng
+from ..data.relations import halves_of, quarter_name
 from .clock import GameClock
 from .rest import REST_RULES, RestResult, RestRules, sleep
 from .shops import MARKUP, SHOP_KINDS, Shop, ShopError, pay, total_gold
@@ -78,6 +79,7 @@ class Inn:
     settlement: object = None
     position: tuple | None = None          # global voxel position of its building
     rooms: tuple[str, ...] = ("stable", "common", "room")
+    rate: object = None                    # () -> price factor from the reputation of the party, see ``guards``
     free: bool = False                     # the house takes no money from this party, see ``strongholds``
 
     def price(self, room: str, party) -> int:
@@ -86,7 +88,7 @@ class Inn:
         if self.free:
             return 0
         heads = len(list(party.members if hasattr(party, "members") else party))
-        return math.ceil(r.price * MARKUP_INN[self.tier]) * heads
+        return math.ceil(r.price * MARKUP_INN[self.tier] * (self.rate() if self.rate else 1.0)) * heads
 
     def _room(self, room: str) -> Room:
         if room not in self.rooms:
@@ -239,6 +241,13 @@ def services_for(world, settlement, clock: GameClock | None = None) -> Services:
         shop = Shop(f"{sid}:{kind}", kind, title, tier, seed, keeper, race, sid, clock=clock)
         _place(shop, built.get("shop_" + kind))
         out.shops.append(shop)
+    if "shop_quarter" in built:                # the half peoples have a market of their own
+        rng = py_rng(seed, "quarter")
+        keeper = _keeper(world, race, rng)
+        shop = Shop(f"{sid}:quarter", "general", f"{keeper}'s Corner" if keeper else "Corner Market", tier, seed, keeper,
+                    next(iter(halves_of(settlement)), race), sid, clock=clock, quarter=quarter_name(settlement))
+        _place(shop, built["shop_quarter"])
+        out.shops.append(shop)
     if tier >= TOWN:
         rng = py_rng(seed, "temple")
         out.temple = Temple(f"{sid}:temple", f"the Temple of {name}", tier, _keeper(world, race, rng), race, sid,
@@ -256,6 +265,7 @@ class ServiceBook:
     def __init__(self, world, clock: GameClock | None = None):
         self.world = world
         self.clock = clock or GameClock()
+        self.guards = None                      # a ``Guards``: prices follow the reputation of the party
         self._services: dict = {}
         self.last_visit: int | None = None      # id of the settlement the party was in last
 
@@ -296,7 +306,9 @@ class ServiceBook:
             settlement = self.world.sites[settlement]
         key = getattr(settlement, "id", id(settlement))
         if key not in self._services:
-            self._services[key] = services_for(self.world, settlement, self.clock)
+            new = self._services[key] = services_for(self.world, settlement, self.clock)
+            for s in ([new.inn] if new.inn else []) + new.shops:
+                s.rate = lambda quarter=bool(getattr(s, "quarter", "")): self.guards.prices(key, quarter) if self.guards else 1.0
         return self._services[key]
 
     def in_tile(self, tx: int, ty: int) -> Services | None:
@@ -333,6 +345,6 @@ class ServiceBook:
             sid = state.get("settlement")
             if isinstance(sid, int) and 0 <= sid < len(self.world.sites):
                 try:
-                    self.at(sid).shop(state["kind"]).load(state)
-                except ShopError:
+                    next(s for s in self.at(sid).shops if s.id == shop_id).load(state)
+                except StopIteration:               # the place has no such shop any more
                     pass

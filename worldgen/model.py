@@ -230,6 +230,7 @@ class Site:
     parent: int | None = None       # the town a village, farm or mine belongs to
     residents: dict[str, int] = field(default_factory=dict)       # race -> people; more than one race = a mixed place
     mixed: bool = False             # a sizeable part of the people belongs to other, compatible races
+    quarter: str = ""               # how the town looks at the half peoples in their quarter: low | fair; "" = it has none
     rx: int = -1                    # region tile of the north-west corner of its ground (see layout.py)
     ry: int = -1
     extent: int = 1                 # side of its ground in region tiles

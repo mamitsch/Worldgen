@@ -32,6 +32,7 @@ _PRIME_ROOMS = {"throne hall", "keep", "sanctum", "market", "temple", "great hal
                 "meeting hall", "brood chamber"}
 _DWELLING = {"walled": "house", "hall": "quarters", "grove": "tree dwelling", "tower": "chamber", "warren": "burrow",
              "pyramid": "dwelling", "grid": "cell block", "vault": "habitation cell"}
+DWELLINGS = frozenset(_DWELLING.values())
 _SMITHING = {"iron", "copper", "tin", "gold", "silver", "steel goods", "crude iron", "arms", "war gear", "scalemail",
              "firearms", "machine parts", "clockwork"}
 _GLYPH = {"collapsed": ":", "burned": "^", "flooded": "~", "buried": "=", "fused": "*", "lair": "&"}

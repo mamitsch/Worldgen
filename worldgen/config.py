@@ -74,6 +74,8 @@ class WorldConfig:
     retired_peoples: bool = False        # the peoples of ``races.RETIRED`` may found realms, as in worlds made before they left
     courts: bool = True                  # realms are those of ``races.COURTS``, and there may be several of a people; False: every
     #                                      older people may found one, as in worlds made before the bloodlines
+    halves: bool = True                  # half peoples live in mixed towns, in quarters of their own, and the peoples think of each other
+    #                                      as in ``relations.REGARD``; False: as in worlds made before that
     n_precursor_sites: int = 10
     # --- settlements ---
     settlement_density: float = 1.0      # scales the number of villages, farms and mines around a town

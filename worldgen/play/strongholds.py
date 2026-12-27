@@ -102,6 +102,7 @@ class Strongholds:
         self.holds: dict[int, Hold] = {}                  # those the party has come near
         self.tile: tuple[int, int] | None = None          # where the party is
         self._news: list[str] = []
+        self.regard = lambda site: 0                      # what the garrison thinks of the peoples in the party, see ``guards``
 
     # -------------------------------------------------------------- where ----
     def _gap(self, site, tile) -> float:
@@ -133,7 +134,8 @@ class Strongholds:
         return int(self.world.fields["danger"][s.y, s.x])
 
     def standing(self, site: int) -> int:
-        return self.holds[site].standing if site in self.holds else 0
+        """What the party has done for the place, and what the garrison thinks of its peoples."""
+        return max(-100, min(100, (self.holds[site].standing if site in self.holds else 0) + self.regard(site)))
 
     def waves(self, site: int) -> int:
         tier = self.danger(site)
@@ -159,7 +161,7 @@ class Strongholds:
             return f"{name} has fallen. Nobody serves here until the monsters are driven out."
         if h.state == SIEGE:
             return f"{name} is under attack. Everybody is on the walls."
-        if h.standing <= self.rules.closed:
+        if self.standing(site) <= self.rules.closed:
             return f"{name} does not open to those who let it down. Clear the land around it, or stand on its walls when the next host comes."
         return None
 
@@ -195,9 +197,10 @@ class Strongholds:
             duty = f"The party is pledged to its defence for {_span(h.pledged_until - now)}."
         else:
             duty = f"Whoever sleeps, trades or heals here is pledged to its defence for {r.pledge_days} days."
-        return {"site": site, "name": name, "danger": self.danger(site), "state": h.state, "standing": h.standing,
-                "word": "turned away" if h.standing <= r.closed else "distrusted" if h.standing < 0 else
-                        "honoured" if h.standing >= r.honoured else "trusted" if h.standing > 0 else "unknown",
+        standing = self.standing(site)
+        return {"site": site, "name": name, "danger": self.danger(site), "state": h.state, "standing": standing,
+                "word": "turned away" if standing <= r.closed else "distrusted" if standing < 0 else
+                        "honoured" if standing >= r.honoured else "trusted" if standing > 0 else "unknown",
                 "pressure": round(h.pressure), "text": text, "duty": duty, "bound": h.bound, "waves": waves,
                 "beaten": h.waves_beaten, "level": self.wave_level(site, min(h.waves_beaten, waves - 1)),
                 "top": self.wave_level(site, waves - 1),
@@ -238,9 +241,9 @@ class Strongholds:
                 continue
             h.pressure = max(0.0, h.pressure - dict(self.rules.beaten)[kind])
             if kind == "land" and h.standing < 0:
-                closed = h.standing <= self.rules.closed
+                closed = self.standing(s.id) <= self.rules.closed
                 h.standing = min(0, h.standing + self.rules.cleared)
-                if closed and h.standing > self.rules.closed:
+                if closed and self.standing(s.id) > self.rules.closed:
                     self._tell(f"{s.name} has seen what the party does for the land. Its gates are open again.")
 
     def tick(self) -> None:
@@ -321,10 +324,10 @@ class Strongholds:
             self._tell(f"{name} has fallen. The host is within its walls." if fallen else
                        f"The garrison of {name} has thrown the host back alone, and paid for it dearly.")
         if h.bound:
-            shut = h.standing > r.closed
+            shut = self.standing(h.site) > r.closed
             self._change(h, r.broken)
-            self._tell(f"The party did not keep its word to {name}. Its standing there falls to {h.standing}."
-                       + (" The gates are closed to it." if shut and h.standing <= r.closed else ""))
+            self._tell(f"The party did not keep its word to {name}. Its standing there falls to {self.standing(h.site)}."
+                       + (" The gates are closed to it." if shut and self.standing(h.site) <= r.closed else ""))
             if self.quests is not None and self.quests.get(self._quest(h)) is not None:
                 self.quests.fail(self._quest(h))
         self._settle(h, 30.0)
@@ -390,7 +393,7 @@ class Strongholds:
         retaken, h.alone = h.state == FALLEN, 0
         self._change(h, r.retaken if retaken else r.defended)
         self._tell(f"{name} is free again." if retaken else f"The host is beaten, and {name} stands.")
-        self._tell(f"The standing of the party there is {h.standing} now.")
+        self._tell(f"The standing of the party there is {self.standing(h.site)} now.")
         quest = self.quests.get(self._quest(h)) if self.quests is not None else None
         if quest is not None:
             self._news += self.quests.finish(quest.id, party)

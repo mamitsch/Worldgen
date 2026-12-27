@@ -13,6 +13,7 @@ from worldgen.data import fauna as fauna_data
 from worldgen.data import materials as M
 from worldgen.data.aspects import BY_ASPECT
 from worldgen.data.lore import about, called
+from worldgen.data.relations import quarter_name
 from worldgen.stages import danger
 from worldgen.stages.biomes import Biome
 from worldgen.words import a, count, listing
@@ -162,7 +163,9 @@ class Game:
         self.quests.subscribe(self.quest_news)
         self.keeps = Strongholds(self.world, self.clock)
         self.keeps.quests = self.quests                   # a promise to defend one is a quest
-        self.guards = Guards(self.world, self.clock, self.keeps)     # who meets the monsters that follow the party into a town
+        self.guards = Guards(self.world, self.clock, self.keeps, party=lambda: self.rpg.members)     # who meets the monsters
+        #                                                   that follow the party into a town, and what the place thinks of the party
+        self.book.guards = self.guards                    # prices follow the reputation
 
     def _set_out(self, tx: int, ty: int) -> None:
         """Begin the game in a world tile."""
@@ -1246,6 +1249,8 @@ class Game:
                 text += f" A street of {self.world.sites[st.site_id].name}."
             else:
                 text += f" {nice(st.label).capitalize()} ({st.kind}) of {self.world.sites[st.site_id].name}."
+            if st.quarter:
+                text += f" It is part of the {quarter_name(self.world.sites[st.site_id])}."
         w = self.wrap(gx)
         if (w, gy) in self.entrances_in({(w // self.cfg.voxels_per_tile, gy // self.cfg.voxels_per_tile)}):
             text += " A stair leads down into the dark."
@@ -1796,13 +1801,22 @@ class Game:
             self.say(line)
         self.refresh()
 
+    @property
+    def in_quarter(self) -> bool:
+        """The party stands in a house of the half peoples' quarter, or trades at its market."""
+        shop = self.town_shop()
+        if shop is not None:
+            return bool(shop.quarter)
+        st = self.building_at(self.x, self.y) if self.town is None and self.delve is None else None
+        return st is not None and st.quarter
+
     def trade(self, key: str) -> None:
         """Buy from the open shop, or sell to it, for the active character."""
         shop = self.town_shop()
         if shop is None:
             return
         try:
-            self.guards.admit(self.town.settlement)
+            self.guards.admit(self.town.settlement, bool(shop.quarter))
             deal = shop.sell if self.town_selling else shop.buy
             self.say(deal(self.rpg, self.member, key).text)
             self._served()
@@ -1820,7 +1834,7 @@ class Game:
         if shop is None:
             return
         try:
-            self.guards.admit(self.town.settlement)
+            self.guards.admit(self.town.settlement, bool(shop.quarter))
             for receipt in shop.sell_trophies(self.rpg, self.quests.wanted()):
                 self.say(receipt.text)
             self._served()

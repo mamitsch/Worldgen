@@ -227,7 +227,7 @@ def read(path: Path) -> dict:
 
 def config_of(data: dict) -> WorldConfig:
     known = {f.name for f in fields(WorldConfig)}
-    data = {"config": {"danger_zones": False, "eastern": False, "retired_peoples": True, "courts": False, **data["config"]}}        # saves from before these say nothing of them
+    data = {"config": {"danger_zones": False, "eastern": False, "retired_peoples": True, "courts": False, "halves": False, **data["config"]}}        # saves from before these say nothing of them
     return WorldConfig(**{k: tuple(v) if isinstance(v, list) else v for k, v in data["config"].items() if k in known})
 
 
