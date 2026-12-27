@@ -178,7 +178,7 @@ func _play() -> void:
 		game._zoom(1)
 	await picture("map_near")
 	game.map.picked.emit(game.world.start_tile())
-	check("the map tells about a town", "people live here" in game._log[-1])
+	check("the map tells about a town and the way there", game._log.slice(-2).any(func(l: String) -> bool: return "people live here" in l) and (game._plan == null or "on foot" in game._log[-1]))
 	await picture("map_story")
 	game._toggle_map()
 	game._make(3, 65, {"choose": true})

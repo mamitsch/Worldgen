@@ -127,7 +127,12 @@ func disturbed(level: float, dark: bool, near: bool, settled: bool) -> bool:
 
 ## The first of a pack that a raid on this camp brings; the wilder the land and the larger the party, the more.
 func raid(pack: Array, level: float) -> Array:
-	var most := maxf(1, level) * maxi(1, _sleepers.size()) * PACK_BUDGET
+	return within(pack, level, _sleepers.size())
+
+
+## The first of a pack that so many meet.
+static func within(pack: Array, level: float, heads: int) -> Array:
+	var most := maxf(1, level) * maxi(1, heads) * PACK_BUDGET
 	var out := []
 	var total := 0
 	for c: Variant in pack.slice(0, MAX_PACK):
@@ -180,7 +185,7 @@ func wake(minutes: int) -> void:
 
 ## Something falls upon the camp, and not everybody wakes in time.
 func ambush() -> void:
-	fed_hours += fed * (HOURS - slept)
+	fed_hours += fed * maxi(0, HOURS - slept)
 	var late := []
 	for s: Sleeper in _sleepers:
 		s.who.conditions.erase("asleep")

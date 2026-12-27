@@ -5,7 +5,7 @@ extends Node
 ## click the right button, for a menu.
 
 const PACES := {"Slow": [0.32, 0.35], "Calm": [0.21, 0.5], "Brisk": [0.115, 1.0]}      # seconds between steps, and how much creatures move about for themselves
-const HELP := [["Walking", [["Arrows, W A S D", "walk, two keys at once go diagonally"], ["L", "look around"], ["F", "attack a creature next to you"], ["G", "gather herbs, food or wood"], ["T", "inn, mission hall, shops and temple"], ["Q", "the quests of the party"], ["K", "spirit beasts, at your side and in the beast pouch"], ["E", "search the ground"], ["B", "dig for ore, or into rock"], ["P", "pick up what lies near"], ["R", "camp for the night"],
+const HELP := [["Walking", [["Arrows, W A S D", "walk, two keys at once go diagonally"], ["L", "look around"], ["F", "attack a creature next to you"], ["G", "gather herbs, food or wood"], ["T", "inn, mission hall, shops and temple"], ["Q", "the quests of the party"], ["K", "spirit beasts, at your side and in the beast pouch"], ["E", "search the ground"], ["B", "dig for ore, or into rock"], ["P", "pick up what lies near"], ["R", "camp for the night"], ["0", "put the light out or kindle it"], ["Enter", "stairs, caves and array stones"], ["M, then T", "travel to a place on the map"],
 	["X", "menu for where you stand"], ["+  -", "closer, farther"]]],
 	["Heroes", [["C or 1 to 6", "sheet of a hero; hold or right click one to change places"], ["V", "take a new level, spend points"], ["left, right", "on a sheet: next hero"], ["Tab", "on a sheet: next page"], ["I", "making a hero: about a choice"], ["Enter", "put on, take off, use, choose"]]],
 	["World", [["M", "map of the world"], ["Z", "danger zones on the map"], ["N", "a new world"], ["H", "this page, and the size of the text"], ["Page up, Page down", "scroll a long page"], ["Escape", "close what is open"]]],
@@ -106,6 +106,12 @@ var _crawl := CrawlView.new()
 var _deeds := HFlowContainer.new()   # what can be done in a dungeon, in place of the buttons of the land
 var _stair_site: Records.Site = null # the place whose stair the party stands on
 var _descend: Button
+var _stones: Waystones
+var _stone: Waystones.Stone = null    # the array stone the party stands at
+var _plan: Journey = null             # the way to the place picked on the map
+var _journey: Journey = null          # the one the party is on, also while it halts
+var _set_out: Button
+var _stop := false                    # the journey is to end where the party is
 
 
 func _ready() -> void:
@@ -193,7 +199,20 @@ func _build_hud(hud: CanvasLayer) -> void:
 	_more = InkTheme.button("More", func() -> void:
 		_scroll.menu(null, "More", [["Quests", _show_quests], ["Spirit beasts", _show_beasts], ["Danger zones on the map", _toggle_danger], ["A new world", _ask], ["Size of the text", _choose_size], ["Help", _help]]))
 	_buttons.add_child(_more)
-	_descend = InkTheme.button("Go down", func() -> void: _ask_stair(_stair_site) if _stair_site else _use_mouth(_mouth))
+	_descend = InkTheme.button("Go down", func() -> void:
+		if _stair_site:
+			_ask_stair(_stair_site)
+		elif _mouth != null:
+			_use_mouth(_mouth)
+		else:
+			_open_stone(_stone))
+	_set_out = InkTheme.button("Travel there", func() -> void:
+		if _busy:
+			_stop = true
+		else:
+			_ask_journey())
+	_set_out.visible = false
+	_buttons.add_child(_set_out)
 	_descend.visible = false
 	_buttons.add_child(_descend)
 	_buttons.move_child(_descend, 0)
@@ -457,6 +476,11 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 	_book = DungeonBook.new(world, land.ground_of, _start)
 	_book.load_from(saved.get("dungeons", {}))
 	_quests = QuestBook.new(world, _fauna, _book)
+	_stones = Waystones.new(world, _book.dungeons)
+	_stones.load_from(saved.get("stones", {}))
+	_stone = null
+	_journey = null
+	_clear_plan()
 	_quests.load_from(saved.get("quests", {}))
 	_quests.minutes = minutes
 	_service.quests = _quests
@@ -507,7 +531,10 @@ signal _chosen
 
 func _picked(tile: Vector2i) -> void:
 	if not map.choosing:
+		if _busy:                                            # on the road
+			return
 		_say(_describe_tile(tile))
+		_plan_to(tile)
 		return
 	var near: Array = world.starts.filter(func(s: Vector2i) -> bool: return maxi(absi(s.x - tile.x), absi(s.y - tile.y)) <= 1)
 	if near.is_empty():
@@ -661,7 +688,23 @@ func _meet(b: Life.Being, attacked: bool = false) -> void:
 
 ## 0 by day, 1 by moonlight, 2 without a moon.
 func _darkness() -> int:
-	return int(_is_night()) + int(_is_night() and (minutes - 720) / 1440 % 28 in [13, 14, 15])
+	return int(_daylight() < 0.5) + int(_daylight() < 0.5 and _is_moonless())
+
+
+func _is_moonless() -> bool:
+	return (minutes - 720) / 1440 % 28 in [13, 14, 15]
+
+
+## From 0.15 at night, 0.05 without a moon, to 1 by day.
+func _daylight() -> float:
+	var t := minutes % 1440
+	if t >= 420 and t < 1140:
+		return 1.0
+	if t >= 300 and t < 420:
+		return 0.15 + 0.85 * (t - 300) / 120.0
+	if t >= 1140 and t < 1260:
+		return 1.0 - 0.85 * (t - 1140) / 120.0
+	return 0.05 if _is_moonless() else 0.15
 
 
 func _is_night() -> bool:
@@ -691,7 +734,7 @@ func _begin_fight(foes: Array, intro: String, surprised: bool = false) -> void:
 	_fights += 1
 	var seed_ := Lattice.mix([world.seed_value, posmod(land.party.x, world.voxels()), land.party.y, _fights]) & 0x7FFFFFFF
 	var caved := land.depth > 0 and not _in_city()
-	var b := Battle.new(party, foes, seed_, 2 if caved else 0 if land.depth else _darkness(), surprised, {"unlit": not party.lit} if caved else {})
+	var b := Battle.new(party, foes, seed_, 2 if caved else 0 if land.depth else _darkness(), surprised, {"unlit": not party.lit} if caved or (land.depth == 0 and _darkness()) else {})
 	var who := b.groups().map(func(g: Dictionary) -> String: return g.name)
 	_heroes.close()
 	_heroes.visible = false
@@ -762,6 +805,8 @@ func _leave_fight() -> void:
 	_heroes.visible = true
 	_heroes_changed()
 	_heroes.refresh()
+	if _journey:
+		_halt()
 
 
 ## The whole party is beaten: only what was saved before goes on.
@@ -790,10 +835,10 @@ func _pass(n: int) -> void:
 		_delve.embers += Light.burn(party, n, _delve.smothered())
 	else:
 		_lived += n
-		if land.depth and not _in_city():
+		if (land.depth and not _in_city()) or (land.depth == 0 and _darkness() and not _among_people()):
 			for line: String in Light.burn(party, n):
 				_say(line)
-			_see()
+		_see()
 	if cured:
 		_say("The poison has left %s." % ", ".join(cured))
 
@@ -1049,6 +1094,269 @@ func _ask_drop(q: QuestBook.Quest) -> void:
 		_show_quests()]])
 
 
+# ------------------------------------------------------ array stones ----
+## Touches a stone the party has come close to, or feels the hum of one in the wild.
+func _feel_stones() -> void:
+	var at := _on_map(land.party)
+	var s := _stones.near(at)
+	if s and _stones.touch(s, minutes):
+		_say("The party touches %s. From now on it can come back here from any array stone." % s.called())
+	if s and s != _stone:
+		_say("Lay hands on the stone with Enter or a tap to travel.")
+	_stone = s
+	if s and _stair_site == null and _mouth == null:
+		_descend.visible = true
+		_descend.text = "Array stone"
+	var hum := _stones.hum(at) if s == null else null
+	if hum:
+		var d := _stones.gap(hum, at)
+		_say("A low hum hangs in the air. It comes from the %s, about %d steps away." % [_direction(d), Waystones.steps(d)])
+	var near := []
+	var seen := {}
+	for d: Vector2i in [Vector2i(-40, -30), Vector2i(40, -30), Vector2i(-40, 30), Vector2i(40, 30)]:
+		var o := _stones.in_tile(_stones._tile_of(at + d))
+		if o and not seen.has(o.id) and Waystones.steps(_stones.gap(o, at)) < 90:
+			seen[o.id] = true
+			near.append([o.at, _stones.touched.has(o.id)])
+	land.stones = near
+
+
+func _go_stone(s: Waystones.Stone) -> void:
+	_still()
+	if s == _stone:
+		return _open_stone(s)
+	_goal = land.party + _stones.gap(s, _on_map(land.party))
+	_work = _open_stone.bind(s)
+	_work_reach = 1
+	_deed_sign = "enter"
+	_entering = false
+
+
+## Where the party can go from here.
+func _open_stone(s: Waystones.Stone) -> void:
+	if _busy or s == null:
+		return
+	_still()
+	var rows := []
+	var gold := Purse.total(party)
+	for r: Array in _stones.destinations(s):
+		var o: Waystones.Stone = r[0]
+		var where := "%s, %s" % [Words.count(roundi(_stones.distance(s, o)), "tile"), _direction(Vector2i(posmod(o.tile.x - s.tile.x + world.w / 2, world.w) - world.w / 2, o.tile.y - s.tile.y))]
+		rows.append(InkTheme.choice(o.site.name if o.site else o.name, where + ("." if r[2] else ". Only heard of: twice the toll."), "%d gold" % r[1], func() -> void:
+			_scroll.close()
+			if r[1] <= Purse.total(party):
+				_leap(s, o)
+			else:
+				_say("The stone stays silent. It asks for %d gold, and the party has %d." % [r[1], Purse.total(party)]), r[1] <= gold))
+	if rows.is_empty():
+		rows = ["No other stone answers yet. Every village, town and city has one near its inn, and some stand in the wild. The party must find and touch them."]
+	_scroll.tell(s.name, ["Its sign shines blue under your hands. The toll is for the whole party, which has %d gold." % gold] + rows, 560)
+
+
+func _leap(from: Waystones.Stone, to: Waystones.Stone) -> void:
+	var cost := _stones.toll(from, to)
+	if _busy or cost > Purse.total(party):
+		return
+	Purse.pay(party, cost)
+	await _go_far(to.at, "The world turns ...", Waystones.MINUTES)
+	_say("The party leaves %d gold at the stone, and the world turns. It stands at %s." % [cost, to.called()])
+	_busy = false
+	_save()
+	_lift()
+
+
+## To a column far away, behind the curtain. The creatures left behind sleep meanwhile. The party is still busy afterwards.
+func _go_far(at: Vector2i, text: String, takes: int) -> void:
+	_still()
+	while _life.busy():
+		_live(1 << 40)
+	_busy = true
+	_curtain.visible = true
+	_curtain.modulate.a = 0.0
+	_curtain_text.text = text
+	await create_tween().tween_property(_curtain, "modulate:a", 1.0, 0.3).finished
+	for cell: Vector2i in _life.awake():
+		_life.sleep(cell)
+	map.visible = false
+	land.visible = true
+	_heroes.visible = true
+	_set_out.visible = false
+	minutes += takes
+	_on_time()
+	land.enter(world, at)
+	_life = _outside
+	_life.time = minutes
+	_lived = 0
+	land.show_life(_life)
+	_grace = GRACE
+	_house = _stands(at)
+	_measure()
+	land.hurry = true
+	while not land.ready_here():
+		await get_tree().process_frame
+	land.hurry = false
+	_arrive()
+
+
+## The curtain rises.
+func _lift() -> void:
+	var tween := create_tween()
+	tween.tween_property(_curtain, "modulate:a", 0.0, 0.4)
+	tween.tween_callback(func() -> void: _curtain.visible = _busy)
+
+
+# ---------------------------------------------------------- journeys ----
+func _clear_plan() -> void:
+	_plan = null
+	map.route = []
+	_set_out.visible = false
+
+
+## The way to a tile of the map, in words and as a line of dots.
+func _plan_to(tile: Vector2i) -> void:
+	_clear_plan()
+	if land.depth or tile == _tile_at():
+		return
+	if _journey and _journey.path[-1] == tile and _journey.tile() == _tile_at():
+		_plan = _journey
+	else:
+		_plan = Journey.plan(world, _tile_at(), tile, party.level())
+	if _plan == null:
+		return _say(Journey.why)
+	map.route = _plan.path
+	_set_out.visible = true
+	_say("%s. Travel there with T or the button." % Words.upper(_plan.words(minutes)))
+
+
+func _ask_journey() -> void:
+	if _busy or _plan == null:
+		return _say("Pick a place on the map first." if land.depth == 0 else "The party has to go up to the surface first.")
+	var j := _plan
+	var worst := j.worst()
+	var i := worst.y * world.w + worst.x
+	var lines := [Words.upper(j.words(minutes)) + ".", ["Danger", "At worst %d of %d, %s: monsters around level %d. The party has level %d." % [world.f.danger[i], Danger.TIERS, Danger.WORDS[world.f.danger[i] - 1],
+		roundi(world.f.wild_level[i]), roundi(party.level())]]]
+	var need := j.nights(minutes) * party.members.filter(func(h: Hero) -> bool: return h.alive()).size()
+	if need:
+		lines.append(["Supplies", "The nights take %s, the party has %d.%s" % [Words.count(need, "portion"), Camp.portions(party), "" if Camp.portions(party) >= need else " It will go hungry."]])
+	_scroll.tell("To %s" % _in_words(_name(j.path[-1].y * world.w + j.path[-1].x)), lines, 460, [["Set out", _begin_journey.bind(j)]])
+
+
+func _begin_journey(j: Journey) -> void:
+	if not party.members.any(func(h: Hero) -> bool: return h.can_act()):
+		return _say("Nobody can walk.")
+	_life.party = _on_map(land.party)
+	for p: Array in _life.followers():                       # the road does not shake off who is as fast as the party
+		var fast: Array = p[1].filter(func(b: Life.Being) -> bool: return b.stalker and b.species.pace >= 1)
+		if fast:
+			if map.visible:
+				_toggle_map()
+			return _begin_fight(fast.slice(0, JOIN_FOES), "Before the party is on the road, its hunters catch up!")
+	if j != _journey:
+		j.set_out(minutes)
+	_journey = j
+	_travel()
+
+
+## On along the road, until the party arrives or something stops it. The map shows where it is.
+func _travel() -> void:
+	var j := _journey
+	_still()
+	_busy = true
+	_scroll.close()
+	map.visible = true
+	land.visible = false
+	_heroes.visible = false
+	_stop = false
+	_set_out.text = "Stop here"
+	_set_out.visible = true
+	_descend.visible = false
+	map.route = j.path
+	_log.clear()
+	_say("The party is on the road to %s." % _in_words(_name(j.path[-1].y * world.w + j.path[-1].x)))
+	var foes := []
+	var night := false
+	while foes.is_empty() and not j.arrived() and not _stop:
+		if j.night_left or j.must_camp(minutes):
+			foes = await _night_on_road(j)
+			night = not foes.is_empty()
+			continue
+		var tile := j.tile()
+		var danger := j.danger()
+		var met := j.hour(minutes < _quiet)
+		_road_time(j.took)
+		if met:
+			foes = Camp.within(_life.wanderers(tile.y * world.w + tile.x, danger, _darkness() > 0, j.rng), danger, party.members.filter(func(h: Hero) -> bool: return h.alive()).size())
+			j.quiet = Journey.QUIET if foes else 0.0
+		map.look_at_party(j.place())
+		_place.text = "On the road\n%s, %s to go" % [_clock(), Words.count(ceili(j.left()), "hour")]
+		await get_tree().create_timer(0.12).timeout
+	_set_out.text = "Travel there"
+	var at := _street(j.tile())
+	await _go_far(at, "The camp is raided!" if night else "Somebody is on the road ..." if foes else "The party arrives ..." if j.arrived() else "The party leaves the road ...", 0)
+	if foes.is_empty() and j.arrived():
+		_say("The party arrives after %s on the road." % j.since(minutes))
+		_journey = null
+	elif foes.is_empty():
+		_say("The party leaves the road here. The map keeps the way.")
+	_busy = false
+	_heroes.refresh()
+	_save()
+	_lift()
+	if foes:
+		_begin_fight(foes, "Ambush in the night!" if night else "To arms! On the road:", night)
+
+
+func _road_time(n: int) -> void:
+	var cured := Camp.fade_poison(party, minutes, minutes + n)
+	minutes += n
+	_on_time()
+	if cured:
+		_say("The poison has left %s." % ", ".join(cured))
+
+
+## A camp by the road, by the rules of every camp. Returns who falls upon it.
+func _night_on_road(j: Journey) -> Array:
+	var rest := j.night_left > 0                             # what a raid has left of the night: nobody comes twice
+	var hours := j.night_left if rest else Journey.sleep_until_morning(minutes)
+	var night := Camp.new(party, minutes, _fed, 1.0, rest)
+	var t := j.tile()
+	j.night_left = 0
+	var foes := []
+	for n in range(hours):
+		if not rest and minutes >= _quiet and night.disturbed(j.danger(), _is_night(), false, j.settled()):
+			foes = night.raid(_life.wanderers(t.y * world.w + t.x, j.danger(), _is_night(), night.rng), j.danger())
+			if foes:
+				_quiet = minutes + Camp.AMBUSH_PAUSE * 60
+				j.night_left = hours - n
+				break
+		minutes += 60
+		_on_time()
+		night.hour(minutes)
+		_place.text = "In camp by the road\n%s, %s to go" % [_clock(), Words.count(ceili(j.left()), "hour")]
+		await get_tree().create_timer(0.09).timeout
+	if foes:
+		night.ambush()
+	else:
+		night.wake(minutes)
+	if not rest:
+		_fed = night.fed_hours
+	j.camped()
+	for line: String in night.log:
+		_say(line)
+	return foes
+
+
+## After a fight on the road: on, or not.
+func _halt() -> void:
+	if _journey.tile() != _tile_at() or _journey.arrived():
+		_journey = null
+		return
+	var j := _journey
+	_scroll.tell("On the road", ["%s to go to %s. The party can look around here first: the map keeps the way." % [Words.upper(Words.count(ceili(j.left()), "hour")), _in_words(_name(j.path[-1].y * world.w + j.path[-1].x))]],
+		460, [["Travel on", _begin_journey.bind(j)]])
+
+
 # --------------------------------------------------- spirit beasts ----
 ## The spirit beasts of the party: at its side and in the pouch.
 func _show_beasts() -> void:
@@ -1125,6 +1433,17 @@ func _in_city() -> bool:
 ## How far the party sees where it is: everywhere on the surface and in the cities, by its light in the caves.
 func _see() -> void:
 	land.sight = 0.0 if land.depth == 0 or _in_city() else 2.5 + 2.0 * Light.reach(party) if party.lit else 9.0 if party.sees_in(2) else 3.5
+	land.night = (1.0 - _daylight()) * 0.78 if land.depth == 0 else 0.0
+	land.glow = 9.0 if _among_people() else 3.0 + 2.2 * Light.reach(party) if party.lit else 9.0 if party.sees_in(_darkness()) else 3.5
+
+
+## Is the party by the houses of a village, town or city, where lanterns burn at night?
+func _among_people() -> bool:
+	var site := world.layout.site_in(_tile())
+	if site == null or Towns.tier_of(site) <= 0:
+		return false
+	var way: Variant = Halls.gate_of(site) - _on_map(land.party) if Halls.has(world, site) else world.layout.way_to(site, land.party)
+	return way != null and maxi(absi(way.x), absi(way.y)) <= TOWN_REACH
 
 
 ## The mouth of a cave on a column or next to it, or null.
@@ -1156,7 +1475,9 @@ func _use_mouth(at: Vector2i) -> void:
 
 
 func _cave_light() -> void:
-	_say(Light.toggle(party, 2))
+	if land.depth == 0 and _darkness() == 0:
+		return _say("It is bright enough. Light: %s." % Light.text(party))
+	_say(Light.toggle(party, 2 if land.depth else _darkness()))
 	_see()
 	_arrive()
 
@@ -1565,7 +1886,7 @@ func _save() -> void:
 			"start_x": _start.x, "start_y": _start.y, "minutes": minutes, "zoom": land.zoom, "party": party.to_list(),
 			"fed": _fed, "quiet": _quiet, "fights": _fights, "lost": _life.lost, "gathered": land.gathered_places(), "towns": _towns.to_dict(),
 			"edition": world.edition, "depth": land.depth, "dug": land.dug_places(), "mined": _mined.keys(), "piles": _piles.to_list(),
-			"light": [party.lit, party.lamp, party.fuel], "dungeons": _book.to_dict(), "below": _below.id if _below else -1, "quests": _quests.to_dict(), "knowing": true, "places": true,
+			"light": [party.lit, party.lamp, party.fuel], "dungeons": _book.to_dict(), "below": _below.id if _below else -1, "quests": _quests.to_dict(), "knowing": true, "places": true, "stones": _stones.to_dict(),
 			"pouch": party.pouch.map(func(b: Hero) -> Dictionary: return b.to_dict()), "waiting": party.waiting.map(func(h: Hero) -> Dictionary: return h.to_dict())}))
 
 
@@ -1589,6 +1910,11 @@ func _notification(what: int) -> void:
 
 
 # --------------------------------------------------------- walking ----
+## The sign a key writes; none for Enter, F1 and the like.
+func _sign_of(event: InputEvent) -> String:
+	return char(event.unicode) if event.unicode else ""
+
+
 func _unhandled_key_input(event: InputEvent) -> void:
 	var key: int = event.physical_keycode if event.physical_keycode else event.keycode
 	if not event.pressed:
@@ -1601,11 +1927,12 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			_point_out(world.starts[posmod(world.starts.find(_start) + (1 if way.x + way.y > 0 else -1), world.starts.size())])
 		elif event.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE] and not event.echo:
 			_chosen.emit()
-		elif char(event.unicode) in ["+", "=", "-"]:
-			_zoom(-1 if char(event.unicode) == "-" else 1)
+		elif _sign_of(event) in ["+", "=", "-"]:
+			_zoom(-1 if _sign_of(event) == "-" else 1)
 		return
 	if _busy or _panel.visible or _heroes.is_open() or _service.visible or _fight.battle or _scroll.visible:
 		if event.keycode == KEY_ESCAPE:
+			_stop = true
 			_panel.visible = false
 		return
 	if _delve:
@@ -1620,7 +1947,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			if _taps.size() < 4:
 				_taps.append(KEYS[key])
 		return
-	var sign := char(event.unicode)
+	var sign := _sign_of(event)
 	if event.echo and sign not in ["+", "-"]:
 		return
 	if event.keycode == KEY_M or (event.keycode == KEY_ESCAPE and map.visible):
@@ -1652,6 +1979,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_mine_here()
 	elif event.keycode == KEY_P:
 		_take_near()
+	elif event.keycode in [KEY_T, KEY_ENTER, KEY_KP_ENTER] and map.visible:
+		_ask_journey()
 	elif event.keycode == KEY_T:
 		_visit()
 	elif event.keycode == KEY_Q:
@@ -1662,7 +1991,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_ask_stair(_stair_site)
 	elif event.keycode in [KEY_ENTER, KEY_KP_ENTER] and _mouth != null and not map.visible:
 		_use_mouth(_mouth)
-	elif event.keycode == KEY_0 and land.depth:
+	elif event.keycode in [KEY_ENTER, KEY_KP_ENTER] and _stone and not map.visible:
+		_open_stone(_stone)
+	elif event.keycode == KEY_0 and not map.visible:
 		_cave_light()
 	elif event.keycode == KEY_X and not map.visible:
 		_menu(land.get_viewport_rect().size / 2)
@@ -1730,6 +2061,8 @@ func _deed(to: Vector2i) -> String:
 		var here := _stands(to)
 		if _stair_site or _mouth != null:
 			return "down" if land.depth == 0 or _stair_site else "up"
+		if _stone:
+			return "enter"
 		return _way_sign(here) if _serves(here) or _leads(here) else "take" if _piles.here(_spot(to)) else "mine" if _seam_at(to) else "inspect"
 	var b := _being_near(to)
 	if b:
@@ -1746,6 +2079,8 @@ func _deed(to: Vector2i) -> String:
 		return "down"
 	if _mouth_near(to) != null:
 		return "up" if land.depth else "down"
+	if land.depth == 0 and _stones.near(to, 1):
+		return "enter"
 	if _piles.here(_spot(to)):
 		return "take"
 	if _seam_at(to):
@@ -1996,6 +2331,8 @@ func _tap(to: Vector2i) -> void:
 				_go_stair(under)
 			elif not under and _mouth_near(to) != null:
 				_go_mouth(_mouth_near(to))
+			elif not (_serves(_stands(to)) or _leads(_stands(to))) and land.depth == 0 and _stones.near(to, 1 if to != land.party else Waystones.REACH):
+				_go_stone(_stones.near(to, 1 if to != land.party else Waystones.REACH))
 			else:
 				_go_in(_stands(to))
 		"mine": _go_mine(to)
@@ -2091,8 +2428,11 @@ func _menu(at: Vector2) -> void:
 	var hole: Variant = null if b or under else _mouth_near(to)
 	if hole != null:
 		entries.push_front(["Up to the light" if land.depth else "Go into the cave", _go_mouth.bind(hole)])
-	if here and land.depth and land.sight:
+	if here and (land.sight if land.depth else float(_darkness())):
 		entries.append(["Put out the light" if party.lit else "Kindle a light", _cave_light])
+	var stone: Waystones.Stone = null if b or land.depth else _stones.near(to, 60 if here else 1)
+	if stone:
+		entries.push_front(["Lay hands on the array stone" if stone == _stone else "Go to the array stone", _go_stone.bind(stone)])
 	if not here:
 		entries.append(["Walk here", _walk_to.bind(to)])
 	var p: Variant = null if b else _plant_at(to)
@@ -2428,6 +2768,8 @@ func _arrive() -> void:
 		if _mouth != null and under == null:
 			_descend.visible = true
 		_descend.text = "Go down" if land.depth == 0 or under else "Go up"
+		if land.depth == 0:
+			_feel_stones()
 	_see()
 	if _quests:
 		_show_marks()
@@ -2444,6 +2786,8 @@ func _arrive() -> void:
 		_place.text = "%s\nIn the mountain, %s" % [name, _clock()] if land.sight == 0 else "A cave below %s\n%s\nLight: %s" % [world.region_name(tile), _clock(), Light.text(party)]
 		return
 	_place.text = "%s\n%s, %s (danger %d), %s" % [name, _biome(tile).capitalize(), Danger.WORDS[tier - 1], tier, _clock()]
+	if _darkness() and not _among_people():
+		_place.text += "\nLight: " + Light.text(party)
 
 
 func _clock() -> String:
@@ -2541,9 +2885,11 @@ func _toggle_map() -> void:
 	land.visible = not map.visible
 	_heroes.visible = land.visible
 	_finger = null
+	_clear_plan()
+	map.stones = _stones.known().map(func(s: Waystones.Stone) -> Vector2i: return s.tile)
 	if map.visible:
 		map.look_at_party(Vector2(posmod(land.party.x, world.voxels()), land.party.y) / World.TILE)
-		_say("World %d. Drag to move, + and - to zoom, tap a place to read its name." % world.seed_value)
+		_say("World %d. Drag to move, + and - to zoom, tap a place to read its name and to travel there." % world.seed_value)
 
 
 ## The world map in the colours of danger, or as it was.

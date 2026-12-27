@@ -15,11 +15,16 @@ and spells of medium range, the back with bows, slings and spells of long range.
 
 Villages, towns and cities have a mission hall with quests, and now and then somebody there needs help (`rpg/quest_book.gd`, the rules of `worldgen/quests.py`; `gen/roads.gd` finds the
 way of letters). Q shows what the party has taken; red flags mark the places on the map and in the land, golden ones where a reward waits. The work of sects and organizations is still
-missing. `tests/quest_walk.gd` does one quest of each kind, `tests/quest_reference.py` and `tests/quest_compare.gd` compare the boards with the Python game.
+missing, so are strongholds, workshops, town guards and the paths of level 50. `tests/quest_walk.gd` does one quest of each kind, `tests/quest_reference.py` and `tests/quest_compare.gd` compare the boards with the Python game.
 
 Wild wolves, big cats, foxes, snakes, birds, apes, tortoises and dragons can be tamed in a fight once they are worn down to half their life (`Beast.chance`), dire ones with more trouble.
 A tamed beast takes a free place in the party or rests in the beast pouch (K); heroes can stay at an inn to make room. `tests/beast_walk.gd` does all of it, and
 `tests/fight_reference.py OUT.json 7 200 tame` writes fights with taming for `tests/fight_compare.gd`.
+
+A tap on the map shows the way to a place, T sets out (`rpg/journey.gd`): hours on the road, nights in camp and whom the party meets there.
+Array stones (`gen/waystones.gd`) near every inn, at the dungeons of dangerous zones and here and there in the wild lead back to every other one the party
+has touched, for a toll. Nights are dark away from the houses, and lights burn down there. `tests/road_walk.gd` does all of it,
+`tests/roads_reference.py` and `tests/roads_compare.gd` compare stones, tolls and ways with the Python game.
 
 Fights in rounds with everything the Python game knows: rows and ranges, spells, breath, hiding, leaders and their commands, running
 away and being followed; experience, loot with made and enchanted pieces, choosing what a new level brings, spells and potions outside
