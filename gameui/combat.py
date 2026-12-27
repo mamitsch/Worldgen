@@ -12,10 +12,10 @@ from worldgen.data.lore import called
 from worldgen.words import plural
 
 FIGHT, PARRY, SPELL, USE, RUN = "fight", "parry", "spell", "use", "run"
-HIDE, BERSERK, BREATHE, DISPEL, SWITCH = "hide", "berserk", "breathe", "dispel", "switch"
-VERBS = (FIGHT, PARRY, SPELL, USE, RUN, SWITCH, HIDE, BERSERK, BREATHE, DISPEL)
+HIDE, BERSERK, BREATHE, DISPEL, SWITCH, TAME = "hide", "berserk", "breathe", "dispel", "switch", "tame"
+VERBS = (FIGHT, PARRY, SPELL, USE, RUN, SWITCH, HIDE, BERSERK, BREATHE, DISPEL, TAME)
 LABELS = {FIGHT: "Fight", PARRY: "Parry", SPELL: "Spell", USE: "Use", RUN: "Run", HIDE: "Hide", BERSERK: "Berserk",
-          BREATHE: "Breathe", DISPEL: "Dispel", SWITCH: "Switch"}
+          BREATHE: "Breathe", DISPEL: "Dispel", SWITCH: "Switch", TAME: "Tame"}
 ONGOING, WON, LOST, FLED = "ongoing", "won", "lost", "fled"
 _STATE = {None: ONGOING, "party": WON, "monsters": LOST, "fled": FLED}
 MAX_GROUPS, MAX_PER_GROUP = 4, 9
@@ -136,7 +136,7 @@ class Battle:
             return []
         have = {FIGHT: bool(o["attack_groups"]), PARRY: True, SPELL: bool(o["spells"]), USE: bool(o["items"]),
                 RUN: o["flee"], HIDE: o["hide"], BERSERK: o["berserk"] and bool(o["attack_groups"]),
-                BREATHE: o["breathe"], DISPEL: o["dispel"], SWITCH: bool(o.get("equip"))}
+                BREATHE: o["breathe"], DISPEL: o["dispel"], SWITCH: bool(o.get("equip")), TAME: bool(o["tame"])}
         return [v for v in VERBS if have[v]]
 
     def run_chance(self) -> int:
@@ -158,6 +158,11 @@ class Battle:
         live = self.groups                               # the rules number the living groups, nearest first
         return tuple(live[k].index for k in o["attack_groups"] if k < len(live))
 
+    def tame_chance(self) -> int:
+        """Percent chance of the member whose turn it is with the most willing beast in the fight."""
+        i = self.current
+        return max((rpg.taming_chance(self.party.members[i], m) for g in self.groups for m in g.members), default=0) if i is not None else 0
+
     # ------------------------------------------------------------- orders ----
     def choose(self, verb: str, spell: str = "", item: str = "") -> list[str]:
         """Give the current member an order. Returns what there is to tell: a refusal, or the round."""
@@ -178,6 +183,8 @@ class Battle:
             return self._accept("Hide", rpg.Hide())
         if verb in (FIGHT, BERSERK):
             return self._ask(Pending(verb, LABELS[verb], "group", groups=self._reachable(o)))
+        if verb == TAME:
+            return self._ask(Pending(verb, LABELS[verb], "group", groups=tuple(self.groups[k].index for k in o["tame"])))
         if verb in (BREATHE, DISPEL):
             return self._ask(Pending(verb, LABELS[verb], "group", groups=everyone))
         if verb == SPELL:
@@ -265,6 +272,8 @@ class Battle:
             order = rpg.Breathe(target)
         elif p.verb == DISPEL:
             order = rpg.Dispel(target)
+        elif p.verb == TAME:
+            order = rpg.Tame(target)
         else:
             order = rpg.Attack(target, berserk=p.verb == BERSERK)
         return self._accept(label, order)
@@ -338,6 +347,7 @@ class Battle:
         if self.state != WON or r is None:
             return []
         lines = [f"{r.xp_each} experience each" + (f", {r.gold} gold" if getattr(r, "gold", 0) else "") + "."]
+        lines += [f"Tamed: {b.name}, {b.age} {b.kind.name}, level {b.level}" for b in r.tamed]
         for it, n, who in getattr(r, "loot", []):
             lines.append(f"{who.name if who is not None else 'No room for'}: {it.name}" + (f" x{n}" if n > 1 else ""))
         return lines
@@ -348,13 +358,17 @@ class Battle:
 
     def fallen(self) -> list:
         """The monsters that did not survive, without those that were called up during the fight."""
-        return [m for g in self.enc.monsters.groups for m in g if not m.alive and not m.summoned]
+        return [m for g in self.enc.monsters.groups for m in g if self._gone(m) and not m.summoned]
+
+    def _gone(self, foe) -> bool:
+        """Dead, or tamed: it is no longer out there."""
+        return not foe.alive or any(foe is t for _, t in self.enc.tamed)
 
     def survivors(self) -> list[tuple]:
         """(placed creature, how badly it is hurt from 0 to 1, whether it goes after the party) of those that live."""
         return [(self.sources[m.uid], 1 - m.hp / m.max_hp, self.state == FLED and self.enc.would_follow(m))
-                for g in self.enc.monsters.groups for m in g if m.alive and m.uid in self.sources]
+                for g in self.enc.monsters.groups for m in g if not self._gone(m) and m.uid in self.sources]
 
     def slain(self) -> list:
-        """The placed creatures that did not survive."""
-        return [self.sources[m.uid] for g in self.enc.monsters.groups for m in g if not m.alive and m.uid in self.sources]
+        """The placed creatures that did not survive or now follow the party."""
+        return [self.sources[m.uid] for g in self.enc.monsters.groups for m in g if self._gone(m) and m.uid in self.sources]

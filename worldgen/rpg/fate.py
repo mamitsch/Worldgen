@@ -17,6 +17,7 @@ import random
 from dataclasses import dataclass
 from functools import lru_cache
 
+from . import beasts as _beasts
 from .character import Character, create_character, starting_attributes
 from .classes import CLASSES, character_class
 from .dao import ELEMENTS, PATH_BY_KEY
@@ -25,10 +26,6 @@ from .lineage import ANCESTORS_MARK, BLOOD_BY_KEY, BLOODLINES, PEOPLE, TECHNIQUE
 from .rules import ATTRIBUTES, DEFAULT_RULES, clamp
 from .treasures import WEAPONS
 
-try:
-    from . import beasts as _beasts
-except ImportError:                             # until the spirit beasts are in, no roll brings one
-    _beasts = None
 
 ORDER = ATTRIBUTES[:-1]                         # karma is rolled as well, but stays karma
 CAP = DEFAULT_RULES.attribute_cap
@@ -206,8 +203,6 @@ def _roll_gift(rng, people: str, blood: str | None, element: str | None) -> Gift
     chance = dict(GIFTS)
     if people == "human":
         chance["blood"] = HUMAN_BLOOD
-    if _beasts is None:
-        del chance["beast"]
     kind = rng.choices([*chance, ""], [*chance.values(), 100 - sum(chance.values())])[0]
     if not kind:
         return None

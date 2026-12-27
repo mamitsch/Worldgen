@@ -32,6 +32,7 @@ import math
 from dataclasses import asdict, dataclass
 
 from ..core import mix, py_rng, wrap_delta
+from ..rpg.beasts import heroes
 from ..stages.danger import level_of
 from ..stages.strongholds import strongholds
 from ..words import count
@@ -403,7 +404,7 @@ class Strongholds:
             self._news += self.quests.finish(quest.id, party)
         else:
             gold = self.reward(site)
-            living = [m for m in party.members if m.alive]
+            living = heroes(m for m in party.members if m.alive)
             for i, m in enumerate(living):
                 m.gold += gold // len(living) + (i < gold % len(living))
             self._tell(f"The garrison pays {gold} gold.")

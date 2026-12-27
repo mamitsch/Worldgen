@@ -134,6 +134,8 @@ class Character:
     body_options: tuple = ()        # what the next step of the body can be: {"key", "name", "text"}
     body_level: int = 0             # level and price of that step
     body_price: int = 0
+    beast: str = ""                 # what kind of spirit beast this is, in a sentence; empty for heroes
+    master: str = ""
     body_obstacle: str | None = "no step left"      # what keeps it shut; None: it can be taken now
 
     @property
@@ -202,7 +204,10 @@ def view(ch: "rpg.Character", extra: list[Item] | None = None, party=None) -> Ch
                                + [f"{t['name']} {t['depth']}" for t in s["techniques"]])
     out.body_options, out.body_price, out.body_level = tuple(s["body_options"]), s["body_price"], s["body_level"]
     out.body_obstacle = ch.body_obstacle(party)
-    if (blood := s["blood"]) and blood["line"]:
+    if ch.is_beast:
+        out.race, out.profession, out.look = ch.age.capitalize(), ch.kind.name, (f"beast:{ch.blood}", s["sex"], ch.age)
+        out.beast, out.master = ch.kind.text, ch.master
+    elif (blood := s["blood"]) and blood["line"]:
         out.look = (f"{s['race']}:{blood['key']}" if s["race"] != "human" else "human", *out.look[1:])
         if s["race"] != "human":
             out.race = blood["name"] + " " + out.race

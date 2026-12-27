@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+import random
 import uuid
 from dataclasses import dataclass
 from typing import Callable
@@ -217,6 +218,12 @@ class Game:
     @property
     def character(self) -> Character | None:
         return self.party[self.active] if self.party else None
+
+    @property
+    def leader(self) -> Character | None:
+        """Who is drawn for the party on the map: the active hero, else the first, a beast only if nobody else is left."""
+        up = [c for c in [self.character, *self.party] if c is not None and c.alive and c.look]
+        return next((c for c in up if not c.beast), up[0] if up else None)
 
     @property
     def member(self) -> "rpg.Character | None":
@@ -993,8 +1000,67 @@ class Game:
 
     def _tell_levels(self) -> None:
         for m in self.rpg.members:
-            if m.alive and m.can_level_up:
+            if m.is_beast:                                # it has grown already
+                for up in m.new_levels:
+                    self.say(f"{m.name} grows: {up.text()}.")
+                m.new_levels.clear()
+            elif m.alive and m.can_level_up:
                 self.say(f"{m.name} can reach level {m.level + 1}. Open Level up.")
+
+    # ------------------------------------------------------ spirit beasts ----
+    @property
+    def has_beasts(self) -> bool:
+        return bool(self.rpg.pouch) or any(m.is_beast for m in self.rpg.members)
+
+    @property
+    def can_change_places(self) -> bool:
+        """Beasts are let out and called back in peace, on the road or in town."""
+        return self.creation is None and self.battle is None and self.levelup is None and self.journey is None and self.delve is None \
+            and not self.choosing and not self.over
+
+    def _change(self, run, words: str) -> bool:
+        """Change who walks with the party, at an inn or with the beast pouch."""
+        if not self.can_change_places:
+            return False
+        try:
+            run()
+        except ValueError as err:
+            self.say(_sentence(err))
+            return False
+        self.say(words)
+        self.refresh()
+        return True
+
+    def let_out(self, beast, instead=None) -> bool:
+        return self._change(lambda: self.rpg.call(beast, instead), f"{beast.name} leaps out of the beast pouch" + (
+            f", {instead.name} goes in to rest." if instead is not None else "."))
+
+    def call_back(self, beast) -> bool:
+        return self._change(lambda: self.rpg.send_to_rest(beast), f"{beast.name} rests in the beast pouch.")
+
+    def set_free(self, beast) -> bool:
+        return self._change(lambda: self.rpg.set_free(beast), f"{beast.name} looks back once, and is gone.")
+
+    def rename_beast(self, beast) -> bool:
+        """Another name by chance."""
+        old, beast.name = beast.name, rpg.beast_name(random.Random(f"{beast.name}{self.minutes}{beast.uid}"))
+        return self._change(lambda: None, f"{old} answers to {beast.name} from now on.")
+
+    def tell_beasts(self) -> None:
+        """The window opens a list instead, see ``App.ask_beasts``."""
+        beasts = [m for m in self.rpg.members if m.is_beast] + self.rpg.pouch
+        self.say("Spirit beasts: " + ", ".join(f"{b.name}, {b.age} {b.kind.name}, level {b.level}" for b in beasts) + "." if beasts else
+                 "No spirit beast follows the party. A wounded wild beast can be tamed in a fight.")
+
+    @property
+    def at_inn(self) -> bool:
+        return self.town is not None and self.town.inn is not None and self.town_service == "inn"
+
+    def leave_behind(self, hero) -> bool:
+        return self.at_inn and self._change(lambda: self.rpg.leave_behind(hero), f"{hero.name} stays behind and will be found at any inn.")
+
+    def fetch(self, hero) -> bool:
+        return self.at_inn and self._change(lambda: self.rpg.fetch(hero), f"{hero.name} joins the party again.")
 
     def end_battle(self) -> None:
         """Leave the combat screen once the fight is decided."""
@@ -2230,4 +2296,4 @@ def default_actions() -> list[Action]:
             A("map", "World", "m", Game.toggle_map), A("travel", "Travel", "t", Game.travel),
             A("enter", "Enter", "e", Game.step_up),
             A("level", "Level", "v", Game.open_levelup), A("town", "Town", "n", Game.open_town), A("craft", "Craft", "h", Game.open_workshop), A("light", "Light", "0", Game.toggle_light),
-            A("take", "Pick up", ",", Game.pick_up)]
+            A("take", "Pick up", ",", Game.pick_up), A("beasts", "Beasts", "p", Game.tell_beasts)]

@@ -65,13 +65,14 @@ class LevelUp:
     skills: dict
     spells: list
     grown: list = field(default_factory=list)      # names of the treasures of fate that took a new shape
+    news: str = ""              # what else is new, of a spirit beast that has grown
 
     def text(self) -> str:
         parts = [f"level {self.level}", f"+{self.hp} hit points"]
         parts += [f"{R.ATTRIBUTE_NAMES[a]} +{v}" for a, v in self.attributes.items()]
         parts += [f"learned {SPELL_BY_KEY[s].name}" for s in self.spells]
         parts += [f"the {name} grows" for name in self.grown]
-        return ", ".join(parts)
+        return ", ".join(parts + [self.news] * bool(self.news))
 
 
 def roll_bonus_points(rng: random.Random) -> int:
@@ -109,6 +110,7 @@ def eligible_classes(race: str, bonus: int, sex: str = "female", rules: Rules = 
 
 class Character(Actor):
     is_character = True
+    is_beast = False                            # see ``beasts``
     party_of = DEFAULT_RULES.party_size         # members of the party, set by ``Party``: decides the slots of a pack
 
     def __init__(self, name: str, race: str, cls: str, sex: str = "female", rules: Rules = DEFAULT_RULES,
@@ -1426,8 +1428,11 @@ def create_character(name: str, race: str, cls: str, sex: str = "female", seed=N
     return ch
 
 
+POUCH_BEASTS = 3                # spirit beasts that rest in the beast pouch of a party at most
+
+
 class Party:
-    """Up to six characters in marching order; the first three stand in front."""
+    """Up to six characters in marching order; the first three stand in front. A spirit beast takes a place like everybody else."""
 
     def __init__(self, members: list[Character] | None = None, rules: Rules = DEFAULT_RULES):
         self.rules = rules
@@ -1436,6 +1441,8 @@ class Party:
         self.lamp: str | None = None                # what burns, and the minutes a torch has left; None: not counted, see ``play.light``
         self.fuel = 0
         self.made: dict[str, list[float]] = {}      # item key -> what each piece the party made itself is worth to a shop
+        self.pouch: list = []                       # spirit beasts that rest: they neither fight nor learn
+        self.waiting: list[Character] = []          # heroes who stay behind at the inns, to be called again at any of them
         for m in members or []:
             self.add(m)
 
@@ -1485,9 +1492,66 @@ class Party:
         self._count()
 
     def _count(self) -> None:
-        """Tell the members how many they are: a small party packs more each, see ``bags.pack_slots``."""
+        """Tell the members how many share the packing: a small party packs more each, see ``bags.pack_slots``. Beasts carry nothing."""
         for m in self.members:
-            m.party_of = len(self.members)
+            m.party_of = max(1, sum(not m.is_beast for m in self.members))
+
+    # -------------------------------------------------- beasts and changing places
+    @property
+    def beast_room(self) -> int:
+        """How many more spirit beasts can come along, at the side of the party or in the pouch."""
+        return self.rules.party_size - len(self.members) + POUCH_BEASTS - len(self.pouch)
+
+    def welcome(self, beast) -> bool:
+        """A new spirit beast takes a free place, else it rests in the pouch. False when there is no room at all."""
+        if len(self.members) < self.rules.party_size:
+            self.add(beast)
+        elif len(self.pouch) < POUCH_BEASTS:
+            self.pouch.append(beast)
+        else:
+            return False
+        return True
+
+    def call(self, beast, instead=None) -> None:
+        """Let a resting beast out. ``instead``: the beast that goes into the pouch for it, in its place."""
+        if instead is None:
+            self.add(beast)
+            self.pouch.remove(beast)
+            return
+        if not instead.is_beast:
+            raise ValueError(f"{instead.name} does not fit into the pouch")
+        self.pouch[self.pouch.index(beast)] = instead
+        self.members[self.members.index(instead)] = beast
+        self._count()
+
+    def send_to_rest(self, beast) -> None:
+        if not beast.is_beast:
+            raise ValueError(f"{beast.name} does not fit into the pouch")
+        if len(self.pouch) >= POUCH_BEASTS:
+            raise ValueError(f"the pouch holds at most {POUCH_BEASTS} beasts")
+        self.remove(beast)
+        self.pouch.append(beast)
+
+    def set_free(self, beast) -> None:
+        """The beast goes its own way, for good."""
+        if beast in self.pouch:
+            self.pouch.remove(beast)
+        elif beast.is_beast:
+            self.remove(beast)
+
+    def leave_behind(self, hero: Character) -> None:
+        """A hero stays at the inn with everything they carry. Somebody must be left to lead."""
+        if hero.is_beast:
+            raise ValueError(f"{hero.name} does not wait at an inn")
+        if not any(m.alive and not m.is_beast for m in self.members if m is not hero):
+            raise ValueError(f"nobody else could lead the party without {hero.name}")
+        self.remove(hero)
+        self.waiting.append(hero)
+
+    def fetch(self, hero: Character) -> None:
+        """A hero who waited comes along again."""
+        self.add(hero)
+        self.waiting.remove(hero)
 
     def move(self, ch: Character, position: int) -> None:
         self.members.remove(ch)
@@ -1514,7 +1578,7 @@ class Party:
         return sum(m.gold for m in self.members)
 
     def rest(self) -> None:
-        for m in self.members:
+        for m in self.members + self.pouch:
             m.rest()
 
     def __iter__(self):

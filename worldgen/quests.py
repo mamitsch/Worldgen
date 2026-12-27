@@ -64,6 +64,7 @@ from .play.services import settlement_tier
 from .play.shops import ShopError
 from .play.travel import TravelError, plan_route
 from .play.waystones import _dry
+from .rpg.beasts import heroes
 from .rpg.combat import Encounter
 from .rpg.items import ITEM_BY_KEY, TROPHY_OF
 from .rpg.loot import hand_out, handed_text, random_item, stack_name
@@ -818,8 +819,9 @@ class QuestBook:
         log = [f"{q.title}: done. The party receives {self.reward(q, party)}."]
         for uid, xp in self.shares(q, party).items():
             next(m for m in alive if m.uid == uid).gain_xp(xp, auto=False)
-        for i, m in enumerate(alive):
-            m.gold += q.gold // len(alive) + (i < q.gold % len(alive))
+        purses = heroes(alive)
+        for i, m in enumerate(purses):
+            m.gold += q.gold // len(purses) + (i < q.gold % len(purses))
         item = ITEM_BY_KEY.get(q.item[0]) if q.item else None        # None: gone from the catalogue since
         if item is not None:
             log.append(handed_text(item, hand_out(alive, item, q.item[1])))

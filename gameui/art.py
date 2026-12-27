@@ -16,6 +16,7 @@ import pygame
 
 from worldgen.data import materials as M
 from worldgen.data.aspects import BY_ASPECT
+from worldgen.rpg.beasts import AGES
 from worldgen.rpg.items import ITEM_BY_KEY
 
 from . import beasts, brush, folk
@@ -137,11 +138,22 @@ PIXEL_PEOPLE = {"half_dwarf": "dwarf", "half_elf": "elf", "half_yao": "human", "
                 "yao:tortoise": "lizardman", "yao:ape": "hobbit"}
 
 
+# spirit beasts by age: young, grown, ancient; a pair is a species with an aspect
+SPIRIT_BEASTS = {"dragon": ("drake_hatchling", "dragon_puppy", "dragon"), "phoenix": (("parrot", "flame"), ("picus", "flame"), ("picus", "flame")),
+                 "tiger": ("tiger", "tiger", "giant_tiger"), "tortoise": ("desert_tortoise", "desert_tortoise", "stone_basilisk"),
+                 "qilin": ("unicorn",) * 3, "peng": ("eagle", "eagle", "roc"), "fox": ("fox", "fox", "arctic_fox"),
+                 "crow": ("raven", ("raven", "flame"), ("raven", "flame")), "wolf": ("wolf", "giant_wolf", "ice_wolf"),
+                 "serpent": ("python", "python", "wyvern"), "ape": ("capuchin", "gorilla", "gorilla"), "crane": ("heron",) * 3}
+
+
 def figure(look: tuple, size: int = 32, bust: bool = False) -> pygame.Surface | None:
     """A member of the party: (race, sex, profession). Skin, clothes, hair, then hat and hands.
 
     ``bust`` asks for head and shoulders only; the pixel art always shows the whole figure."""
     who, sex, cls = look
+    if who.startswith("beast:"):
+        species = SPIRIT_BEASTS[who[6:]][AGES.index(cls)]
+        return creature(species, size) if isinstance(species, str) else creature(species[0], size, aspect=species[1])
     race = PIXEL_PEOPLE.get(who) or PIXEL_PEOPLE.get(who.partition(":")[0], who)
     s = "f" if str(sex).startswith("f") else "m"
     if not has(f"skin/{race}_{s}"):

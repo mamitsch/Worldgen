@@ -141,12 +141,12 @@ def _unpack(v):
 
 
 def _character(ch) -> dict:
-    return {k: _pack(v) for k, v in vars(ch).items() if k not in ("uid", "rules")}
+    return {k: _pack(v) for k, v in vars(ch).items() if k not in ("uid", "rules", "new_levels")}
 
 
 def _revive_character(d: dict):
     d = {k: _unpack(v) for k, v in d.items()}
-    ch = rpg.Character(d["name"], d["race"], d["cls_key"], d["sex"])
+    ch = rpg.SpiritBeast(d["name"], d["blood"], d["sex"]) if d["race"] == rpg.SPIRIT_BEAST else rpg.Character(d["name"], d["race"], d["cls_key"], d["sex"])
     if "blood" not in d:                    # from before the bloodlines: the character stays as it was
         ch.old_people, ch.blood, ch.blood_stage, ch.techniques = True, None, 0, {}
     vars(ch).update(d)
@@ -170,7 +170,9 @@ def to_dict(game: Game) -> dict:
         raise SaveError("The game cannot be saved during a fight, on a journey or before the party sets out.")
     return {"version": VERSION, "config": asdict(game.cfg), "fingerprint": fingerprint(game.world),
             "label": f"{game.clock.label()}, {game.place_name()}",
-            "party": [_character(m) for m in game.rpg.members], "made": game.rpg.made, "lit": game.rpg.lit, "lamp": game.rpg.lamp, "fuel": game.rpg.fuel,
+            "party": [_character(m) for m in game.rpg.members],
+            "pouch": [_character(m) for m in game.rpg.pouch], "waiting": [_character(m) for m in game.rpg.waiting],
+            "made": game.rpg.made, "lit": game.rpg.lit, "lamp": game.rpg.lamp, "fuel": game.rpg.fuel,
             "game": {k: getattr(game, k) for k in _PLAIN}, "gathered": sorted(game.gathered), "mined": sorted(game.mined),
             "services": game.book.to_dict(), "sim": game.sim.state(), "frontier": game.frontier.to_dict(),
             "stones": game.stones.to_dict(), "keeps": game.keeps.to_dict(), "guards": game.guards.to_dict(),
@@ -243,6 +245,7 @@ def restore(data: dict, world: World) -> Game:
     else:                                                 # a save from before light was counted: its first torches are a gift
         light.outfit(party)
     party.lit = data.get("lit", True)
+    party.pouch, party.waiting = ([_revive_character(d) for d in data.get(k, ())] for k in ("pouch", "waiting"))     # older saves have none
     party.made = {k: list(v) for k, v in data.get("made", {}).items()}
     g = Game(world, party=party, place=False)
     here = data["frontier"]["here"]

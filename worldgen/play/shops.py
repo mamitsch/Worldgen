@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from ..core import py_rng
 from ..rpg import bags
 from ..rpg import items as catalogue
+from ..rpg.beasts import heroes
 from ..rpg.rules import clamp
 from ..words import count as counted
 from . import light, supplies
@@ -135,7 +136,7 @@ def pay(party, amount: int, payer=None) -> dict[str, int]:
 
 def hand_gold(party, amount: int) -> None:
     """Share gold the party has received among the living."""
-    alive = [m for m in _members(party) if m.alive]
+    alive = heroes(m for m in _members(party) if m.alive)
     for i, m in enumerate(alive):
         m.gold += amount // len(alive) + (i < amount % len(alive))
 
@@ -149,6 +150,7 @@ def shares_text(shares: dict[str, int], buyer: str | None) -> str:
 
 def pool_gold(party, to) -> int:
     """Wizardry's POOL: everybody hands their gold to one character. Returns that character's gold."""
+    to = to if not to.is_beast else heroes(_members(party))[0]
     for m in _members(party):
         if m is not to:
             to.gold += m.gold
@@ -159,7 +161,7 @@ def pool_gold(party, to) -> int:
 def share_gold(party) -> int:
     """Split the party's gold evenly among the living; the remainder goes to the first. Returns each share."""
     members = _members(party)
-    living = [m for m in members if m.alive] or members
+    living = heroes([m for m in members if m.alive] or members)
     total = sum(m.gold for m in members)
     for m in members:
         m.gold = 0

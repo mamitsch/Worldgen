@@ -1071,6 +1071,26 @@ Fünftel der vollen Trefferpunkte) und sind einige Runden geschwächt, mit Vital
 durch erfolgreichen Gebrauch gegen Gegner, die höchstens zwei Stufen unter dem Durchschnitt der
 Gruppe liegen (`Rules.worthy_levels`; wer unter dem Durchschnitt ist, wird an der eigenen Stufe gemessen); der Schild übt an abgewehrten Schlägen, Schlösser und Fallen zählen je Erfolg doppelt.
 
+## Geistertiere
+
+`rpg/beasts.py`. Ein Geistertier nimmt den Platz eines Gruppenmitglieds ein und kämpft, lernt und fällt wie die anderen. Es gibt zwölf
+Arten, eine je Blutlinie (Wolf, Tiger, Fuchs, Schildkröte, Schlange, Affe, Kranich, Goldene Krähe, Peng, Qilin, Phönix, Drache), jede mit
+der Gabe ihres Blutes; Fuchs, Kranich, Krähe, Qilin und Phönix finden mit den Stufen auch Zauber in ihrem Blut.
+
+* **Zähmen.** Ein wildes Tier, das höchstens noch die Hälfte seiner Trefferpunkte hat, kann im Kampf gezähmt werden (`Tame`, Taste `T`,
+  Chance steht am Knopf). Wunden, Stufe, Ausstrahlung und Karma zählen, gleiches Blut bringt 20 % mehr. Der Versuch kostet den Zug. Drache,
+  Phönix und Qilin sind scheuer. Bosse und Beschworene folgen niemandem. Das gezähmte Tier zählt für die Erfahrung als besiegt, lässt aber
+  keine Beute. Es kommt mit der Stufe des Wildtiers, höchstens der des Zähmenden. Ein vom Schicksal gewürfelter Held bringt manchmal eines mit.
+* **Wachsen.** Stufen, Zauber und Blut kommen von selbst, zu wählen gibt es nichts. Mit Stufe 20 ist es ausgewachsen, mit 40 uralt, samt
+  neuem Bild. Es trägt keine Ausrüstung, kein Gepäck und kein Gold; was Ausrüstung den anderen bringt, wächst mit (`HIDE`, `AIM`, `MIGHT`).
+  Es springt, trifft also auch aus der hinteren Reihe die ersten beiden Gegnergruppen. Für die Fächer der Packs zählen nur Helden.
+* **Tierbeutel** (Knopf „Beasts“, Taste `P`, nicht im Dungeon). Bis zu drei Tiere ruhen darin, erholen sich nachts und lernen nichts.
+  Hier wird getauscht, umbenannt und freigelassen.
+* **Platz schaffen.** In jedem Gasthaus („Companions“) kann ein Held zurückbleiben; er wartet mit allem, was er trägt, in jedem anderen
+  Gasthaus wieder. Ein lebender Held muss immer dabei sein.
+
+Gemessen mit `tools/balance/beasts.py`: ein Tier ersetzt einen Helden fast, aber nicht ganz (Zahlen in `results.md`).
+
 ## Gegenstände, Munition und Beute
 
 ```python

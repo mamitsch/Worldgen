@@ -172,7 +172,7 @@ class Reputation:
     # ---------------------------------------------------------- standings ----
     def born(self, people: str, fair: bool = False) -> float:
         """What a people thinks of the party for its birth alone. ``fair``: in a town that treats half people better than most."""
-        who = [people_of(m.race) for m in self.members()]
+        who = [people_of(m.race) for m in self.members() if not getattr(m, "is_beast", False)]
         if not who:
             return 0.0
         return sum(BLOOD.get((people, w), 10 if w == people else 0) * (self.rules.fair if fair and w == HALF else 1) for w in who) / len(who)

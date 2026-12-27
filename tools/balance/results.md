@@ -168,3 +168,11 @@ crow 49, serpent 50, tortoise 50, crane 52. The older peoples lost 46 to 54 %. S
 
 The new party of companions beat 94 % of the bosses in careers 1 to 4 (before: 84 %), so monsters hit harder: `DMG_PER_LEVEL` 1.7 to 1.9.
 With it 108 of 133 bosses (81 %) fell.
+
+## Spirit beasts
+
+`beasts.py --trials 3 --slots 1 3 5`: career parties of level 3 to 44 against foes 2 to 8 levels above them, one member replaced by a beast of the
+same level, 36 fights a cell. Hit points lost / fights won, mean over all levels: the party as it was 28 % / 90 %, with the place empty
+45 / 76. With a beast: tiger 29 / 89, tortoise 30 / 89, peng 30 / 89, wolf 30 / 89, ape 30 / 89, serpent 30 / 90, dragon 31 / 88,
+qilin 31 / 85, crow 32 / 87, phoenix 32 / 86, crane 33 / 85, fox 37 / 83. So a beast is worth most of a hero, and needs no gear.
+In the three places of the front row (`--slots 0 1 2`, 2 trials, before `GENTLE` rose from 0.45 to 0.6): 27 / 92 as it was, 52 / 67 empty, 29 to 38 / 78 to 90 with a beast.

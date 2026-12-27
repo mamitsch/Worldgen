@@ -31,6 +31,7 @@ from ..play.rest import camp as _camp
 from ..data.aspects import aspect_of
 from ..data.behavior import STALKER
 from ..rpg import rules as R
+from ..rpg.beasts import heroes
 from ..rpg.combat import Encounter
 from ..rpg.loot import Loot, hand_out, handed_text, stack_name, treasure_chest
 from ..rpg.monsters import SIZE_MIGHT, SIZES, MonsterTemplate, varied
@@ -454,10 +455,10 @@ class Delve:
     # ---------------------------------------------------------------- hunted
     def _hunted(self, fight: Encounter, pack: Pack) -> list[Note]:
         """Hunters do not wait in their room when the party has got away: they come after it."""
-        left = [[m.hp / m.max_hp for m in g if m.alive and not m.summoned and m.template.nature == STALKER]
+        left = [[m.hp / m.max_hp for m in g if m.alive and not m.fled and not m.summoned and m.template.nature == STALKER]
                 if not fight.foes_stay else [] for g in fight.monsters.groups]
         mine = [m.attr("spd") for m in self.alive if m.can_act] or [1]
-        theirs = [m.attr("spd") for g in fight.monsters.groups for m in g if m.alive and m.template.nature == STALKER]
+        theirs = [m.attr("spd") for g in fight.monsters.groups for m in g if m.alive and not m.fled and m.template.nature == STALKER]
         if not any(left):
             return []
         pace = clamp(1 + HUNT_PACE * (sum(theirs) / len(theirs) - sum(mine) / len(mine)), 0.6, 1.6)
@@ -531,7 +532,7 @@ class Delve:
         return margin
 
     def _ablest(self, task: str):
-        able = [m for m in self.alive if m.can_act] or self.alive
+        able = heroes([m for m in self.alive if m.can_act] or self.alive)
         return max(able, key=lambda m: self._chance(m, task, 35)[0], default=None)
 
     def odds(self, action: str) -> list[dict]:
@@ -544,7 +545,7 @@ class Delve:
             rows = [(m.name, self._force_chance(m), "strength") for m in self.alive]
         else:
             bonus = SEARCH_BONUS if action == "inspect chest" else 0
-            rows = [(m.name, *self._chance(m, action, rating, bonus)) for m in self.alive]
+            rows = [(m.name, *self._chance(m, action, rating, bonus)) for m in heroes(self.alive)]
         return [{"who": n, "chance": c, "skill": k} for n, c, k in sorted(rows, key=lambda r: -r[1])]
 
     def _rating(self, action: str) -> int | None:
@@ -1072,7 +1073,7 @@ class Delve:
                 return notes                         # alarm, death or teleporter: the chest stays shut
         self.here.opened.add(c.id)
         loot: Loot = treasure_chest(c.level, self.rng, c.rich)
-        alive = self.alive
+        alive = heroes(self.alive)
         for i, m in enumerate(alive):
             m.gold += loot.gold // len(alive) + (i < loot.gold % len(alive))
         got = [(it, part, m) for it, n in loot.items for m, part in hand_out(alive, it, n)]
