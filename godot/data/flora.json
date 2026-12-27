@@ -1528,5 +1528,218 @@
   "picture": "flower_8cb0ce",
   "gives": "ghost_orchid",
   "food": false
+ },
+ {
+  "key": "tower_cap",
+  "kind": "fungus_tree",
+  "tree": true,
+  "habitats": [
+   "cavern1",
+   "cavern2"
+  ],
+  "weight": 5,
+  "temp": [
+   -60.0,
+   60.0
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "fungus",
+  "gives": "wood",
+  "food": false
+ },
+ {
+  "key": "fungiwood",
+  "kind": "fungus_tree",
+  "tree": true,
+  "habitats": [
+   "cavern1",
+   "cavern2"
+  ],
+  "weight": 4,
+  "temp": [
+   -60.0,
+   60.0
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "fungus",
+  "gives": "wood",
+  "food": false
+ },
+ {
+  "key": "plump_helmet",
+  "kind": "fungus",
+  "tree": false,
+  "habitats": [
+   "cavern1",
+   "cavern2"
+  ],
+  "weight": 5,
+  "temp": [
+   -60.0,
+   60.0
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "fungus",
+  "gives": "",
+  "food": true
+ },
+ {
+  "key": "cave_wheat",
+  "kind": "fungus",
+  "tree": false,
+  "habitats": [
+   "cavern1",
+   "cavern2"
+  ],
+  "weight": 3,
+  "temp": [
+   -60.0,
+   60.0
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "reed",
+  "gives": "",
+  "food": true
+ },
+ {
+  "key": "pig_tail",
+  "kind": "fungus",
+  "tree": false,
+  "habitats": [
+   "cavern1",
+   "cavern2"
+  ],
+  "weight": 3,
+  "temp": [
+   -60.0,
+   60.0
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "fungus",
+  "gives": "fibre",
+  "food": false
+ },
+ {
+  "key": "dimple_cup",
+  "kind": "fungus",
+  "tree": false,
+  "habitats": [
+   "cavern1",
+   "cavern2"
+  ],
+  "weight": 2,
+  "temp": [
+   -60.0,
+   60.0
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "fungus",
+  "gives": "",
+  "food": false
+ },
+ {
+  "key": "cave_moss",
+  "kind": "moss",
+  "tree": false,
+  "habitats": [
+   "cavern1",
+   "cavern2"
+  ],
+  "weight": 6,
+  "temp": [
+   -60.0,
+   60.0
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "moss",
+  "gives": "",
+  "food": false
+ },
+ {
+  "key": "floor_fungus",
+  "kind": "moss",
+  "tree": false,
+  "habitats": [
+   "cavern1",
+   "cavern2",
+   "cavern3"
+  ],
+  "weight": 5,
+  "temp": [
+   -60.0,
+   60.0
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "moss",
+  "gives": "",
+  "food": false
+ },
+ {
+  "key": "aether_cap",
+  "kind": "fungus_tree",
+  "tree": true,
+  "habitats": [
+   "cavern1",
+   "cavern2",
+   "cavern3"
+  ],
+  "weight": 4,
+  "temp": [
+   -60.0,
+   60.0
+  ],
+  "alignment": null,
+  "min_flux": 55,
+  "picture": "fungus",
+  "gives": "wood",
+  "food": false
+ },
+ {
+  "key": "void_lichen",
+  "kind": "moss",
+  "tree": false,
+  "habitats": [
+   "cavern1",
+   "cavern2",
+   "cavern3"
+  ],
+  "weight": 5,
+  "temp": [
+   -60.0,
+   60.0
+  ],
+  "alignment": -1,
+  "min_flux": 0,
+  "picture": "moss",
+  "gives": "ghost_orchid",
+  "food": false
+ },
+ {
+  "key": "sun_moss",
+  "kind": "moss",
+  "tree": false,
+  "habitats": [
+   "cavern1",
+   "cavern2",
+   "cavern3"
+  ],
+  "weight": 5,
+  "temp": [
+   -60.0,
+   60.0
+  ],
+  "alignment": 1,
+  "min_flux": 0,
+  "picture": "moss",
+  "gives": "ghost_orchid",
+  "food": false
  }
 ]

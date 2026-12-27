@@ -65,6 +65,8 @@ def shape_of(sp: F.Species) -> tuple[str, tuple | None]:
         return "flower", ((206, 132, 150), (150, 140, 206), (220, 180, 90), (140, 176, 206))[h % 4]
     if sp.kind == "shrub":
         return ("shrub" if h % 2 else "shrub2"), None
+    if sp.kind == F.FUNGUS_TREE:
+        return "fungus", None
     return (sp.kind if sp.kind in ("moss", "fungus") else "herb"), None
 
 
@@ -274,8 +276,8 @@ def main() -> None:
 
     species = []
     for sp in F.FLORA:
-        if any(h.startswith("cavern") for h in sp.habitats):
-            continue
+        if any(h.startswith("cavern") for h in sp.habitats) and "cavern1" not in sp.habitats:
+            continue                                        # of what grows below only what the shallow caves have
         shape, colour = shape_of(sp)
         name = shape if colour is None else f"{shape}_{'%02x%02x%02x' % colour}"
         if f"plant/{name}/0" not in places:

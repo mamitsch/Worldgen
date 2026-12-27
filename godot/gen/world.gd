@@ -61,7 +61,14 @@ var _languages := {}
 var _veins: Veins = null
 
 
-func _init(world_seed: int, side: int) -> void:
+## 0: peoples and places as in the Python game. 1: the same places, but houses for shops and cities below the mountains (journeys from
+## before December 2026). 2: peoples also settle where they belong, see ``History.HOMES``.
+const EDITION := 2
+var edition := 0
+
+
+func _init(world_seed: int, side: int, edition_: int = 0) -> void:
+	edition = edition_
 	seed_value = world_seed
 	w = side
 	h = side

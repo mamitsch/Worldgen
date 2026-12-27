@@ -1,7 +1,7 @@
 # Worldgen in Godot
 
 The game rewritten for iPad, web and desktop, in Godot 4.8 and GDScript. The Python game stays playable and is the reference
-for the rules: a seed must give the same world in both.
+for the rules. A seed gives the same world in both in `World.edition` 0, which the comparisons use. New journeys use edition 2.
 
 **Done:** plates, erosion, climate, rivers, biomes, spirit veins, rock provinces, names, the ground with rivers, lakes, coasts
 and plants, 250 years of history (realms, rulers, faiths, trade, wars, works, books, ruins), towns, villages, farms and mines with
@@ -15,9 +15,17 @@ away and being followed; experience, loot with made and enchanted pieces, choosi
 of a fight, nights in the open with supplies and ambushes. Inns, shops, temples and masters (`rpg/towns.gd`, `rpg/shop.gd`, `view/service_view.gd`):
 walk into the house, tap it or press T; prices follow how the peoples of the place and of the party like each other. A beaten party goes on from where it was last saved.
 
-**Not carried over yet:** caves and what lives in them, ore and other finds in the ground, taming of
+Ore, gems, clay and river gold lie in the ground as in the Python game (`gen/veins.gd`): a search shows where, a tap or B digs. What no pack has room
+for stays on the ground for a day (`rpg/piles.gd`), a tap or P takes it.
+
+**Different from the Python game on purpose** (`World.EDITION`): every shop, inn and temple is a house, no stairs lead to them. Dwarves settle in mountains only,
+elves in forests and jungles, each kind of Yao in its own land, humans everywhere (`History.HOMES`). The cities of dwarves and dokkaebi lie below the
+ground (`gen/halls.gd`, `gen/below.gd`): a gate leads to a cave with streets, houses, a lake, great halls and wild tunnels, and rock can be dug away.
+Journeys saved before that keep their places (edition 1), but get the houses and the caves.
+
+**Not carried over yet:** what lives in caves, taming of
 wild beasts, lights and torches (the party counts as lit), dungeons (lairs are only on the map), quests, sieges of strongholds, workshops,
-what the party's deeds do to its name, and the paths of level 50. What nobody can carry after a fight is lost. Wounds and
+what the party's deeds do to its name, and the paths of level 50. Ruined halls stay shut, and no natural cave opens to the surface. Wounds and
 trails of creatures are forgotten when a saved journey is opened, the dead stay dead for three days. Creatures steeped in an element are only tinted, not
 painted with its signs.
 
@@ -38,6 +46,9 @@ python godot/tests/fate_reference.py /tmp/fates.json 7                # rolls of
 godot --headless --path godot -s tests/fate_compare.gd -- /tmp/fates.json
 python godot/tests/gather_reference.py /tmp/gather.json 7            # herbs and wood
 godot --headless --path godot -s tests/gather_compare.gd -- /tmp/gather.json
+python godot/tests/mine_reference.py /tmp/mine.json 7 smaller          # ore, the signs of it and digging
+godot --headless --path godot -s tests/mine_compare.gd -- /tmp/mine.json
+godot --headless --path godot -s tests/places.gd -- 1 2 3              # who lives where, and whether every shop is a house one can reach
 python godot/tests/town_reference.py /tmp/towns.json 7 smaller         # inns, shops, temples and masters
 godot --headless --path godot -s tests/town_compare.gd -- /tmp/towns.json
 python godot/tests/fight_reference.py /tmp/fights.json 7 200          # and for whole fights, what they leave behind and the night after

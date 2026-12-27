@@ -136,6 +136,26 @@ static func signs_of(mineral: String) -> String:
 	return called if ore.to_lower() == called else "%s (%s)" % [called, ore]
 
 
+## Takes a column of rock away below the ground, and the ore that is in it.
+static func dig_wall(party: Party, mineral: String, at: Vector2i, seed_: int, minutes: int) -> Dictionary:
+	var who := best(party, "mining")
+	if not Tables.of("veins").ore_of.has(mineral):
+		return {"text": "%s cuts away the %s." % [who.name, mineral.replace("_", " ")], "minutes": DIG_MINUTES, "items": [], "used": [at]}
+	var ores := ores_of(mineral)
+	var level: int = Rules.item(ores[0]).level
+	if too_hard(who, "mining", level):
+		return _nothing("The %s is beyond the skill of %s." % [signs_of(mineral), who.name])
+	var rng := Lattice.rng(["wall", seed_, at.x, at.y, minutes])
+	var n := 1 + int(rng.randint(1, 100) <= who.skill("mining"))
+	var found := [[ores[0], n]]
+	if ores.size() > 1 and rng.randint(1, 3) == 1 and not too_hard(who, "mining", Rules.item(ores[1]).level):
+		found.append([ores[1], 1])
+	var learned := practise(who, "mining", level, rng)
+	var items := _share(party, found)
+	var text := "%s digs out %s: %s." % [who.name, mineral.replace("_", " "), _names(items)] if items else "%s digs out %s, but no pack has room for it." % [who.name, mineral.replace("_", " ")]
+	return {"text": text + (" %s improves in Mining." % who.name if learned else ""), "minutes": DIG_MINUTES, "items": items, "used": [at]}
+
+
 static func depth_words(depth: int) -> String:
 	return "at the surface" if depth == 0 else "%d level%s down" % [depth, "s" if depth > 1 else ""]
 

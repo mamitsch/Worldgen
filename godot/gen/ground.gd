@@ -17,6 +17,7 @@ var ice := PackedByteArray()
 var raw := PackedInt32Array()           # its height before rivers and lakes shaped it
 var tiles := PackedInt32Array()         # the tile whose rock it has
 var bed := PackedByteArray()            # 1 where a river laid down the ground of the column, 2 in its channel
+var solid := PackedByteArray()          # 1 where rock bars the way; empty for the open land, see ``Below``
 var washed := {}                        # Vector2i in the chunk -> mineral in the bed of a river
 var plants := {}                        # Vector2i in the chunk -> species, an entry of the flora table
 

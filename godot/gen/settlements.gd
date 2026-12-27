@@ -419,6 +419,8 @@ func countryside(town: Records.Site, claims: Array) -> void:
 		if away[tile] < 1.5:
 			return []
 		var c := cat(tile)
+		if w.edition >= 2 and History.HOMES.has(race.key) and c not in History.HOMES[race.key]:
+			return []
 		var s: float = (1.5 if c in race.habitats else 0.3) + 0.5 * int(river(tile)) - w.f.savagery[tile] / 200.0
 		var kind: String = "fishing village" if coastal(tile) else VILLAGE.get(c, "village")
 		return [s + (0.3 if kind == "fishing village" else 0.0), kind, VILLAGE_GOODS.get(kind, [])]

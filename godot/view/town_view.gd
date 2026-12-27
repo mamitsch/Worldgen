@@ -12,6 +12,8 @@ static func paint(st: Layout.Structure, brush: ShaderMaterial) -> Node2D:
 	var ink := InkMesh.new(st.box.position.x * 31 + st.box.position.y)
 	var pictures := InkMesh.new(st.box.position.x + st.box.position.y * 7)
 	var size := Vector2(st.box.size)
+	if st.level < 0 and st.kind == Layout.YARD:              # the ground below shows its halls itself
+		return node
 	match st.kind:
 		Layout.BUILDING:
 			if st.ruined:
@@ -20,6 +22,8 @@ static func paint(st: Layout.Structure, brush: ShaderMaterial) -> Node2D:
 				_house(ink, size, _roof(st), st.box.position)
 				if st.role:
 					pictures.picture("sign/" + st.role, Rect2(size.x / 2 - 0.9, size.y / 3 - 0.9, 1.8, 1.8))
+		Layout.ENTRANCE when st.label == "mountain gate":
+			_gate(ink, pictures, size)
 		Layout.ENTRANCE:
 			pictures.picture("stair", Rect2(Vector2.ONE * 0.25, size - Vector2.ONE * 0.5))
 			if st.role:
@@ -119,6 +123,31 @@ static func _house(ink: InkMesh, size: Vector2, roof: Color, at: Vector2i) -> vo
 		ink.stroke([Vector2(-0.14, y - 0.14), Vector2(0.7, y), Vector2(wide - 0.7, y), Vector2(wide + 0.14, y - 0.14)], WIDE * line[1], WIDE * line[2])
 	for px: float in [0.0, wide]:
 		ink.stroke([Vector2(px, 0), Vector2(px, eaves - 0.1)], WIDE * 1.1, WIDE * 0.9, 0.04)
+
+
+## A gate in a face of rock: a dark opening between carved pillars, wide enough for wagons.
+static func _gate(ink: InkMesh, pictures: InkMesh, size: Vector2) -> void:
+	var rnd := ink.chance
+	var c := size.x / 2
+	var face := [Vector2(-1.2, size.y), Vector2(-0.8, size.y * 0.45), Vector2(size.x * 0.12, -0.3), Vector2(size.x * 0.34, -1.1), Vector2(c, -1.7), Vector2(size.x * 0.68, -1.0),
+		Vector2(size.x * 0.9, -0.2), Vector2(size.x + 0.8, size.y * 0.5), Vector2(size.x + 1.2, size.y)]
+	ink.patch(face, Color8(188, 188, 200))
+	ink.stroke(face, 0.24, 0.12, 0.15)
+	for _k in range(16):                                    # clefts in the rock
+		var at := Vector2(rnd.randf_range(-0.5, size.x + 0.3), rnd.randf_range(0.6, size.y - 0.8))
+		ink.stroke([at, at + Vector2(rnd.randf_range(-0.4, 0.4), rnd.randf_range(0.5, 1.1))], 0.1, 0.03, 0.3, InkMesh.SUMI, 0.5)
+	var arch := [Vector2(c - 1.5, size.y)]
+	for k in range(9):
+		var a := PI + PI * k / 8
+		arch.append(Vector2(c + cos(a) * 1.5, size.y * 0.42 + sin(a) * 1.3))
+	arch.append(Vector2(c + 1.5, size.y))
+	ink.patch(arch, Color8(52, 54, 70))
+	ink.stroke(arch, 0.22, 0.16, 0.05)
+	for x: float in [c - 2.3, c + 1.7]:                      # carved pillars with a lamp each
+		ink.patch([Vector2(x, 1.0), Vector2(x + 0.6, 1.0), Vector2(x + 0.6, size.y), Vector2(x, size.y)], Color8(236, 234, 232))
+		_frame(ink, Rect2(x, 1.0, 0.6, size.y - 1.0), 0.1, 0.08, 0.05)
+		ink.dot(Vector2(x + 0.3, 1.5), 0.24, Color8(240, 184, 84))
+	pictures.picture("stair", Rect2(c - 0.9, size.y - 1.9, 1.8, 1.8))
 
 
 static func _frame(ink: InkMesh, box: Rect2, wide: float, thin: float, dry: float) -> void:
