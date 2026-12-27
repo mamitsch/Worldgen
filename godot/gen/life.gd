@@ -85,6 +85,7 @@ var party := Vector2i.ZERO
 var party_there := false
 var party_speed := 10.0
 var party_level := 1.0
+var leisure := 1.0                      # share of its usual pace at which a creature that wants nothing of the party moves
 var tick := 0
 var time := 0.0
 var beings: Array[Being] = []           # by uid
@@ -612,7 +613,7 @@ func _choose(b: Being) -> void:
 		keen = clampf((b.hunger - HUNT_HUNGER) / (1 - HUNT_HUNGER), 0, 1)
 		b.mood = HUNT if keen > 0 else REST
 	var up: bool = sp.active != ("day" if night else "night")
-	var pace: float = sp.pace * (1.0 if up else OFF_HOURS_PACE)
+	var pace: float = sp.pace * (1.0 if up else OFF_HOURS_PACE) * leisure
 	var roam: float = sp.roam
 	var shy := false
 	var comes := false

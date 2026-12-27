@@ -19,6 +19,7 @@ const GROUPS := [["Pouches", ["bag"]], ["Weapons and ammunition", ["weapon", "am
 	["Pills, talismans and tools", ["potion", "bomb", "scroll", "wand", "instrument", "treasure"]], ["Supplies and light", ["supply", "light"]],
 	["Trophies and materials", ["trophy", "material"]]]
 
+var scroll: ScrollView               # for the menu of a hero
 var party: Party
 var at := 0
 var page := 0
@@ -130,8 +131,22 @@ func refresh() -> void:
 		box.add_child(InkTheme.bar(h.hp / float(h.max_hp), InkTheme.RED, 6))
 		b.add_child(box)
 		_strip.add_child(b)
+		scroll.listen(b, _menu.bind(i))
 	if _sheet.visible:
 		_show()
+
+
+func _menu(spot: Vector2, i: int) -> void:
+	var h := party.members[i]
+	var entries := range(PAGES.size()).map(func(k: int) -> Array: return [PAGES[k] + (" (something to choose)" if k == GROWTH and owes(h) else ""), func() -> void:
+		page = k
+		open(i)])
+	for step: Array in [["Move forward", -1], ["Move back", 1]]:
+		if i + step[1] >= 0 and i + step[1] < party.members.size():
+			entries.append([step[0], func() -> void:
+				at = i
+				_move(step[1])])
+	scroll.menu(spot, "%s, level %d %s" % [h.name, h.level, h.cls().name], entries)
 
 
 # ------------------------------------------------------------- sheet ----

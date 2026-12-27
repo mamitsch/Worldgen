@@ -75,11 +75,29 @@ func _play() -> void:
 	at = game.land.party
 	for k in range(3):
 		await press(KEY_LEFT)
-	await create_timer(0.5).timeout
+	await create_timer(1.0).timeout
+	if game.land.party != at + Vector2i(-3, 0):
+		print("      ", game.land.party - at, " ", game._log[-1], " ", game._fight.battle)
 	check("three quick taps are three steps", game.land.party == at + Vector2i(-3, 0))
 	at = game.land.party
-	await touch(Vector2(1100, 400), 1.0)
-	check("a finger to the right walks east", game.land.party.x >= at.x + 4 and game.land.party.y == at.y)
+	await touch(Vector2(640 + game.land.zoom * 4, 400), 0.1)
+	await create_timer(1.6).timeout
+	check("a tap on the ground walks there", game.land.party == at + Vector2i(4, 0))
+	at = game.land.party
+	await touch(Vector2(640 + game.land.zoom * 3, 400), 0.8)
+	check("a long touch opens a menu, and nobody walked", game._scroll.visible and game.land.party == at)
+	await picture("menu")
+	await press(KEY_ESCAPE)
+	check("Escape closes it", not game._scroll.visible)
+	await press(KEY_X)
+	await press(KEY_ENTER)
+	await picture("told")
+	await press(KEY_ESCAPE)
+	await press(KEY_H)
+	await picture("help")
+	check("H opens the help", game._scroll.visible)
+	await press(KEY_H)
+	check("and closes it", not game._scroll.visible)
 	at = game.land.party
 	await press(KEY_S, 1.5)
 	check("holding S walks south", game.land.party.y >= at.y + 5)
@@ -201,6 +219,13 @@ func _creatures() -> void:
 	await press(KEY_D, 3.0)
 	await create_timer(1.0).timeout
 	check("they move", game._life.beings.any(func(b: Life.Being) -> bool: return before.has(b.uid) and before[b.uid] != Vector2i(b.x, b.y)))
+	for b: Life.Being in game._life.beings:
+		if (Vector2i(b.x, b.y) - game.land.party).length() < 40:
+			game._tell_being(b)
+			await picture("being")
+			check("a scroll tells about a creature", game._scroll.visible)
+			await press(KEY_ESCAPE)
+			break
 	check("every step was a minute for them", game._life.time == game.minutes and game._lived == 0)
 	for kind: String in ["hostile", "shy"]:
 		for b: Life.Being in game._life.beings:
