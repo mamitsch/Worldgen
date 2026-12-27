@@ -94,6 +94,11 @@ func gate_ahead(site: Records.Site, from: Vector2i) -> Variant:
 		return d), func(d: Vector2i) -> int: return maxi(absi(d.x), absi(d.y)))
 
 
+## The places whose ground lies on a chunk.
+func sites_on(chunk: Vector2i) -> Array:
+	return _cells.get(chunk, []).map(func(id: int) -> Records.Site: return w.sites[id])
+
+
 func site_in(tile: int) -> Records.Site:
 	return w.sites[_tiles[tile]] if _tiles.has(tile) else null
 

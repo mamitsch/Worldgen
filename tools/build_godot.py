@@ -23,13 +23,18 @@ import pygame  # noqa: E402
 
 from gameui import art, brush, folk, ink, mapview  # noqa: E402
 from worldgen import language as L  # noqa: E402
+from worldgen.data import behavior as B  # noqa: E402
+from worldgen.data import fauna as A  # noqa: E402
 from worldgen.data import flora as F  # noqa: E402
 from worldgen.data import materials as M  # noqa: E402
 from worldgen.data import relations as R  # noqa: E402
 from worldgen.data.cultures import CULTURES  # noqa: E402
+from worldgen.data.aspects import ASPECTS, STEEPED  # noqa: E402
+from worldgen.data.lore import about, called  # noqa: E402
 from worldgen.data.lore import folk as folk_name  # noqa: E402
 from worldgen.data.races import COURTS, RACES, REALM_FOUNDERS, RETIRED  # noqa: E402
 from worldgen.history import sim as H  # noqa: E402
+from worldgen.rpg.monsters import MonsterTemplate  # noqa: E402
 from worldgen.stages.settlements import PASTURES, PONDS  # noqa: E402
 
 OUT = ROOT / "godot"
@@ -98,6 +103,32 @@ def houses() -> None:
         "fields": {k: {"tint": ink.tint(v), "crop": brush.pale(v, 0.6, 0.56), "grows": k not in meadows} for k, v in colours.items()}})
 
 
+def atlas(name: str, pictures: list, places: dict) -> None:
+    """Pictures in one sheet, and where each lies."""
+    rows = -(-len(pictures) // COLUMNS)
+    sheet = pygame.Surface((COLUMNS * CELL, rows * CELL), pygame.SRCALPHA)
+    for i, p in enumerate(pictures):
+        assert p.get_size() == (CELL, CELL), (list(places)[i], p.get_size())
+        sheet.blit(p, (i % COLUMNS * CELL, i // COLUMNS * CELL))
+    pygame.image.save(sheet, str(OUT / "art" / f"{name}.png"))
+    write(f"{name}.json", {"cell": CELL, "columns": COLUMNS, "places": places})
+
+
+def creatures() -> None:
+    """Who lives on the surface, how they behave, and their pictures. All look to the left."""
+    species, pictures, places = [], [], {}
+    for c in A.FAUNA:
+        if all(h.startswith("cavern") for h in c.habitats):
+            continue
+        species.append(asdict(c) | {"name": called(c.key), "about": about(c.key), "nature": B.nature_of(c.key), "steeped": c.key in STEEPED,
+                                    "speed": MonsterTemplate.from_creature(c).speed} | asdict(B.behavior_of(c.key)))
+        places[c.key] = len(pictures)
+        pictures.append(art.creature(c.key, CELL))
+    write("fauna.json", {"species": species, "aspects": [{"key": a.key, "about": a.about, "tint": a.tint, "level": a.level, "weight": a.weight} for a in ASPECTS]})
+    atlas("creatures", pictures, places)
+    print(len(species), "creatures")
+
+
 def main() -> None:
     peoples()
     houses()
@@ -151,13 +182,8 @@ def main() -> None:
         keep(f"site/{name}", ink.site_mark(kind, rank, ruined, CELL))
     keep("figure", folk.figure("human", False, "fighter", CELL))
 
-    rows = -(-len(pictures) // COLUMNS)
-    atlas = pygame.Surface((COLUMNS * CELL, rows * CELL), pygame.SRCALPHA)
-    for i, p in enumerate(pictures):
-        assert p.get_size() == (CELL, CELL), (list(places)[i], p.get_size())
-        atlas.blit(p, (i % COLUMNS * CELL, i // COLUMNS * CELL))
-    pygame.image.save(atlas, str(OUT / "art" / "ink.png"))
-    write("ink.json", {"cell": CELL, "columns": COLUMNS, "places": places})
+    atlas("ink", pictures, places)
+    creatures()
 
     # four grains of the paper in one repeating picture: fine, wide, blotches, and the evenly spread patches of snow and pools
     grain = np.stack([brush.noise(3), brush.noise(12), brush.noise(40)], -1)
