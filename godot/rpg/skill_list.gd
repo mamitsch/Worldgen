@@ -13,12 +13,19 @@ const NEW := {                          # key: [name, use]
 	"pole_staff": ["Spear & Staff", "staves, spears and halberds, which reach from the middle row"], "hands_feet": ["Fist & Palm", "unarmed fighting"],
 	"bow": ["Archery", "bows and crossbows"], "throwing": ["Hidden Weapons", "thrown blades, darts, slings and flasks"],
 	"reflexion": ["Evasion", "harder to hit"], "mind_control": ["Steady Heart", "resists what goes for the mind"],
-	"scouting": ["Spirit Sense", "feels traps and secret doors, and keeps the camp out of sight. From Master on it feels creatures behind walls, from Grandmaster on nobody is taken asleep"],
+	"scouting": ["Spirit Sense", "feels traps and secret doors, and guards the camp"],
 	"legerdemain": ["Legerdemain", "opens chests and locks, and disarms the traps on chests"], "skulduggery": ["Skulduggery", "clears the traps in the floor of a dungeon"],
-	"mapping": ["Mapping", "the map of a dungeon notes chests, wells, traps and ore. From Master on it outlines the next rooms, from Grandmaster on it shows the stairs"], "artifacts": ["Artifacts", "knows found magic things: how strong, whether cursed; from Master on what they are, from Grandmaster on treasures of fate"],
+	"mapping": ["Mapping", "the map of a dungeon notes what was found"], "artifacts": ["Artifacts", "tells what found magic things are"],
 	"diplomacy": ["Diplomacy", "will count for the reputation of the party, but does nothing yet"],
 	"scribe": ["Talismans & Formations", "uses talismans of higher ranks and lays formations"], "oratory": ["Incantation", "spells fail less often"],
 	"mental_magic": ["Soul Magic", "soul spells: sleep, charm, blessing and knowledge"], "divine_magic": ["Heavenly Magic", "holy spells: healing, banishing, death and resurrection"]}
+## What the higher tiers of the knowing skills bring, to be read on the page of skills.
+const HIGHER := [
+	["Mapping", "The map notes chests, wells, traps and ore. From Master on it outlines the next rooms, from Grandmaster on it shows the stairs."],
+	["Spirit Sense", "Feels traps and secret doors, and keeps the camp out of sight. From Master on it feels creatures behind walls, from Grandmaster on nobody is taken asleep."],
+	["Artifacts", "Tells how strong a found magic thing is and whether it is cursed. From Master on it tells what the thing is, from Grandmaster on it knows treasures of fate."],
+	["Cultivation Knowledge", "Tells which medicine is best for a breakthrough. Without it the effect of the medicine at hand is still shown."],
+	["Mythology", "Tells more about a creature, and so do hides, trophies and critical hits. See Creatures above."]]
 const WAITING := ["diplomacy"]          # nobody spends points on these by itself
 const FIGHTERS_ONLY := ["power_strike", "eagle_eye"]
 const MAGES := ["mage", "priest", "alchemist", "psionic", "bishop"]

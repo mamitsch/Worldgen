@@ -496,6 +496,7 @@ func _show_skills(h: Hero) -> void:
 	if h.skill_points:
 		_rows.add_child(InkTheme.label("%d skill points to spend." % h.skill_points, 16))
 	_choice("Creatures", "What %s has learnt about them by inspecting and defeating." % h.name, "read", _creatures.bind(h))
+	_choice("Skills of knowledge", "What Mapping, Spirit Sense, Artifacts and others tell at their higher tiers.", "read", func() -> void: scroll.tell("Skills of knowledge", SkillList.HIGHER))
 	var groups := {}
 	for s: Dictionary in Rules.table("skills"):
 		if h.skill(s.key) or h.may_learn(s.key):
@@ -505,7 +506,7 @@ func _show_skills(h: Hero) -> void:
 		for s: Dictionary in groups[category]:
 			var next := h.next_tier(s.key)
 			var shut := Realms.shut(h, s.key, h.skill_tier(s.key) + 1) if next and h.skill(s.key) else ""
-			var line := InkTheme.line(s.name, s.use + (" %s %s." % [next.name, shut] if shut else ""), Rules.table("tiers")[h.skill_tier(s.key)].name if h.skill(s.key) else "")
+			var line := InkTheme.line(s.name, Words.upper(s.use) + "." + (" %s %s." % [next.name, shut] if shut else ""), Rules.table("tiers")[h.skill_tier(s.key)].name if h.skill(s.key) else "")
 			var bar := InkTheme.bar(h.skill(s.key) / 100.0, InkTheme.TEXT)
 			bar.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 			bar.custom_minimum_size.x = 110

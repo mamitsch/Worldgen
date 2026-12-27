@@ -49,7 +49,10 @@ func _play() -> void:
 	await picture("unknown_look")
 	game._scroll.close()
 	who.skills.artifacts = 90
-	await _tap("Unknown Sword", game._heroes)
+	print("      ", who.inventory.map(func(i: Dictionary) -> String: return i.name))
+	who.take(Unknown.veil(Rules.item("long_sword_plus1")).key)
+	game._heroes.open(0)
+	check("a treasure can be looked at", await _tap("Unknown Jian", game._heroes))
 	await picture("unknown_treasure")
 	game._scroll.close()
 	who.skills.artifacts = 0
