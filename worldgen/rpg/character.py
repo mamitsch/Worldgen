@@ -446,7 +446,7 @@ class Character(Actor):
         return min(attacks, rules.max_attacks), min(swings, rules.max_swings) + (self.legend(skill) > 0) + self.dao_mod("swings")
 
     def killing_blow(self, helpless: bool = False, hidden: bool = False) -> int:
-        """Kirijutsu: a fifth of a percent per point, 20 % at 100; the Ninja has 5 % more. Basic works
+        """Vital Strike: a fifth of a percent per point, 20 % at 100; the Shadow Assassin has 5 % more. Basic works
         only on helpless foes, Expert also out of hiding, Master on everyone."""
         tier = self.skill_tier("kirijutsu")
         if "critical" not in self.abilities or not (helpless or tier >= MASTER or (hidden and tier >= EXPERT)):
@@ -455,7 +455,7 @@ class Character(Actor):
 
     @property
     def stealth(self) -> int:
-        """How far the character is on the Ninjutsu ladder (``tiers.IN_DARKNESS`` ...), -1 without it."""
+        """How far the character is on the Shadow Arts ladder (``tiers.IN_DARKNESS`` ...), -1 without it."""
         if "hide" not in self.abilities:
             return -1
         tier = self.skill_tier("ninjutsu")

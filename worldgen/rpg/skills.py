@@ -5,7 +5,7 @@ How a skill grows inside its tier (see ``tiers``) depends on the skill:
 * Weapons, shield, the six spell families and Oratory grow by use only.
 * Exploring skills and Music are used rarely, so they grow by use and by study.
 * Crafts grow by use and by study; their tiers cost half. See ``crafts``.
-* Academic and personal skills, Ninjutsu and Kirijutsu grow by study only. The last two
+* Academic and personal skills, Shadow Arts and Vital Strike grow by study only. The last two
   are too strong to be farmed in easy fights.
 
 Study costs level-up points, each worth ``Rules.study_per_point``.
@@ -45,7 +45,7 @@ SKILLS: list[Skill] = [
     _S("oratory", "Oratory", "physical", "per", "speaking a spell correctly under pressure"),
     _S("legerdemain", "Legerdemain", "physical", "dex", "picking pockets", by_study=True),
     _S("skulduggery", "Skulduggery", "physical", "dex", "locks and traps", by_study=True),
-    _S("ninjutsu", "Ninjutsu", "physical", "spd", "hiding in combat; armour class of monks and shadow assassins", False, True),
+    _S("ninjutsu", "Shadow Arts", "physical", "spd", "hiding in combat; armour class of monks and shadow assassins", False, True),
     _S("swimming", "Swimming", "physical", "vit", "crossing water", by_study=True),
     _S("climbing", "Climbing", "physical", "str", "cliffs and pits", by_study=True),
     _S("artifacts", "Artifacts", "academic", "int", "identifying and invoking magic items", False, True),
@@ -59,7 +59,7 @@ SKILLS: list[Skill] = [
     _S("earth_magic", "Earth Magic", "academic", "int", "earth spells: acid, stone and armour"),
     _S("mental_magic", "Mental Magic", "academic", "int", "mental spells: sleep, charm, blessing and knowledge"),
     _S("divine_magic", "Divine Magic", "academic", "pie", "holy spells: healing, banishing, death and resurrection"),
-    _S("kirijutsu", "Kirijutsu", "academic", "dex", "the killing blow", False, True),
+    _S("kirijutsu", "Vital Strike", "academic", "dex", "the killing blow", False, True),
     _S("firearms", "Firearms", "personal", "dex", "muskets and blunderbusses", False, True),
     _S("reflexion", "Reflexion", "personal", "spd", "harder to hit", False, True),
     _S("snake_speed", "Snake Speed", "personal", "spd", "acts earlier in the round", False, True),

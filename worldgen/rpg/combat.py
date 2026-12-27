@@ -227,7 +227,7 @@ class Encounter:
         self.events += self._ev
 
     def _ambush(self) -> None:
-        """A legend of Ninjutsu brings the party close unseen: the foes miss the first round."""
+        """A legend of Shadow Arts brings the party close unseen: the foes miss the first round."""
         guide = next((m for m in self.members if m.can_act and m.legend("ninjutsu")), None)
         self.ambushed = guide is not None
         if guide is None and self.unlit and self.gloom and all(not BLINDNESS[m.sight][self.gloom] for m in self.members if m.alive):

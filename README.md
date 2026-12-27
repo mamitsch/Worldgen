@@ -925,7 +925,7 @@ Gepäck, damit sie auch aus der hinteren Reihe angreifen.
 Grandmaster bis 100. Innerhalb der Stufe wächst er durch Gebrauch, ist er voll, öffnen Skillpunkte die nächste
 Stufe (5, 10, 20 Punkte, ab Charakterstufe 3, 6, 12; `Character.open_tier`). Grandmaster öffnet nur ein Lehrer für
 1.000 Gold: `play/trainers.py` verteilt alle Skills nach Volk auf die Städte, jeden auf mindestens zwei. Waffen, Schild, Zauberfamilien und
-Oratory wachsen nur durch Gebrauch, Wissens- und persönliche Skills, Ninjutsu und Kirijutsu nur durch Lernen
+Oratory wachsen nur durch Gebrauch, Wissens- und persönliche Skills, Shadow Arts und Vital Strike nur durch Lernen
 (ein Punkt bringt 3), selten gebrauchte wie Skulduggery durch beides. Stufen einer Zauberfamilie
 kosten die Hälfte, und ein Zauber übt doppelt (`Rules.family_price`, `lessons_spell`), weil Zauberer sich auf mehrere
 Familien verteilen. `gain_xp` bringt keine Übung;
@@ -965,15 +965,15 @@ Jägern in 6 bis 40 % der Kämpfe ausgelöscht, von Revierwächtern in 6 bis 21 
 auf Stufe 1), bei sofortiger Flucht in 0 bis 18 %. Auf der Karte: 2 von 24 Gruppen der Stufe 1 starben, während sie einen Tag durch
 ihr Startland liefen, vorher keine; auf Stufe 2 keine.
 
-**Verstecken und tödlicher Treffer.** Ninjutsu ist eine Leiter: Basic versteckt sich vor dem Kampf nur im
+**Verstecken und tödlicher Treffer.** Shadow Arts ist eine Leiter: Basic versteckt sich vor dem Kampf nur im
 Dunkeln (Nacht oder Dungeon, nicht gegen Humanoide und Gesetzlose mit Licht, nicht in Bosshallen), Expert vor jedem
 Kampf, Master im Kampf, Grandmaster schlägt zu und verschwindet in einem Zug. Der Shadow Assassin beginnt bei der dritten
 Sprosse, der Dieb bei der zweiten. Überfälle im Schlaf lassen keine Zeit. Tiere, Drachen, Untote und Bosse können
-Versteckte am Rundenende entdecken. Kirijutsu wirkt auf Basic nur gegen Hilflose, ab Expert auch aus dem
+Versteckte am Rundenende entdecken. Vital Strike wirkt auf Basic nur gegen Hilflose, ab Expert auch aus dem
 Versteck, ab Master gegen jeden.
 
 **Verzweigungen** (`rpg/branches.py`). Auf Master wählt die Figur eine von zwei Versionen, die andere bleibt zu:
-Sword (Duelist, Cleaver), Ninjutsu (Assassin, Ghost), Kirijutsu (Headsman, Nerve Strike), Fire Magic (Blast,
+Sword (Duelist, Cleaver), Shadow Arts (Assassin, Ghost), Vital Strike (Headsman, Nerve Strike), Fire Magic (Blast,
 Lance), Water Magic (Frost, Undertow), Air Magic (Lingering, Caustic), Earth Magic (Shatter, Ramparts), Mental Magic
 (Dominion, Mindblade), Divine Magic (Mercy, Wrath).
 
@@ -1006,7 +1006,7 @@ nur das nächste Feld. Dafür streifen dort weniger Monster heran (`WANDER_UNLIT
 der schwachen wächst Übung nur halb so schnell. Das Element bestimmt auch, was die schwere Wunde eines Bosses
 hinterlässt. Ab Stufe 8 kommt im Tempel einer von neun Pfaden dazu: Seine Skills öffnen Stufen um ein Fünftel
 billiger und wachsen anderthalbmal so schnell. Wechseln kostet 10 Skillpunkte, geht beim Element nicht zum
-Gegenpol und beim Pfad nur zu einem verwandten; Shadow (Ninjutsu) und Severing Edge (Kirijutsu) sind es nie.
+Gegenpol und beim Pfad nur zu einem verwandten; Shadow (Shadow Arts) und Severing Edge (Vital Strike) sind es nie.
 
 **Legendär und Göttlich** (`rpg/legends.py`, `dungeon/trials.py`). Über Grandmaster hinaus kommen nur Skills des eigenen
 Pfads, ab Stufe 20 (30 Punkte) und 30 (40 Punkte), und jede der beiden Stufen gibt eine neue Wirkung. Davor steht eine
@@ -1027,7 +1027,7 @@ ein Zauber der Stufe 5: automatisch um Charakterstufe 18 bis 24, wer viel Luftma
 Editor Cosmic Forge und eigene Tests) und das Handbuch von Wizardry Gold: Startwerte und Resistenzen der
 Völker, Klassenanforderungen, Trefferpunktwürfel, Fehlchance, Erfahrungstabellen, Skillpunkte,
 Zauberstufen und Machtstufen, Tragkraft und Überladung, Angriffsarten, Reichweiten, tödlicher Treffer
-(Kirijutsu 0,2 % je Punkt, Shadow Assassin +5 %). Stufen, Kosten und Bücher der Zauber stammen aus zwei
+(Vital Strike 0,2 % je Punkt, Shadow Assassin +5 %). Stufen, Kosten und Bücher der Zauber stammen aus zwei
 übereinstimmenden Zauberlisten im Netz. Nirgends veröffentlicht und deshalb eigene Formeln im Stil der
 Vorlage: die genaue Rechnung für Treffen, Durchdringen, Schaden und Initiative, dazu Monsterwerte und
 Erfahrung je Monster. Bewusst nicht übernommen: die Paraden Block/Dodge/Guard, Resistenzen je Klasse, der
@@ -1036,7 +1036,7 @@ Die Namen kommen nicht von dort, siehe „Östliche Welt“.
 
 **Bosse und Übung.** Bosse und einzigartige Monster (`MonsterTemplate.deathless`) sterben nicht am tödlichen
 Treffer, an Todeszaubern oder am Bannen: Sie erleiden eine schwere Wunde (dreifacher Schaden, bei Zaubern ein
-Fünftel der vollen Trefferpunkte) und sind einige Runden geschwächt, mit Kirijutsu länger. Skills wachsen nur
+Fünftel der vollen Trefferpunkte) und sind einige Runden geschwächt, mit Vital Strike länger. Skills wachsen nur
 durch erfolgreichen Gebrauch gegen Gegner, die höchstens zwei Stufen unter dem Durchschnitt der
 Gruppe liegen (`Rules.worthy_levels`; wer unter dem Durchschnitt ist, wird an der eigenen Stufe gemessen); der Schild übt an abgewehrten Schlägen, Schlösser und Fallen zählen je Erfolg doppelt.
 
@@ -1065,7 +1065,7 @@ treasure_chest(6, rng); random_item(4, rng, kinds=("potion",))
   im Spiel der Gegenstand zu Hause ist. Läden und Beute wählen danach.
 - **Fernkampf:** Bogen, Armbrust, Schleuder und Muskete brauchen Munition ihrer Familie (`Item.ammo`: arrow,
   bolt, stone, shot). Jeder Schuss verbraucht ein Stück, bessere Munition trifft und verwundet besser oder
-  vergiftet. Wurfwaffen (Shuriken, Wurfmesser, Wurfspeere) sind selbst der Stapel. Ohne Munition bleibt nur
+  vergiftet. Wurfwaffen (Flying Star, Wurfmesser, Wurfspeere) sind selbst der Stapel. Ohne Munition bleibt nur
   die Faust oder ein Waffenwechsel (`Equip`, kostet die Runde); ohne Befehl greift die Figur selbst zur
   Ersatzwaffe. Missile Shield senkt die Trefferchance von Fernangriffen, Enchanted Blade hilft auch Schützen.
 - **Tränke:** Heiltränke in drei Stärken, Manatränke (4 Zauberpunkte je Stärke in jedem Reich), Heilmittel

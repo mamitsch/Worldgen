@@ -30,7 +30,7 @@ TIERS: tuple[Tier, ...] = (
 BASIC, EXPERT, MASTER, GRANDMASTER, LEGENDARY, DIVINE = range(6)
 
 
-# Ninjutsu ladder: what a tier lets a hider do. A class can start further up (``STEALTH_START``),
+# Shadow Arts ladder: what a tier lets a hider do. A class can start further up (``STEALTH_START``),
 # but only the tiers themselves lead beyond hiding in combat.
 IN_DARKNESS, BEFORE_COMBAT, IN_COMBAT, HIDE_AND_STRIKE = range(4)
 STEALTH_START = {"ninja": 2, "thief": 1}

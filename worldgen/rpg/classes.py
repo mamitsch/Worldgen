@@ -46,10 +46,10 @@ class CharacterClass:
     abilities: tuple[str, ...] = ()
     sex: str | None = None              # Wizardry's Valkyrie is female only; applies when Rules.valkyrie_female_only
     # abilities understood by the engine:
-    #   critical      can kill with one blow (Kirijutsu)
-    #   hide          can hide in combat (Ninjutsu) and strike from the shadows
+    #   critical      can kill with one blow (Vital Strike)
+    #   hide          can hide in combat (Shadow Arts) and strike from the shadows
     #   unarmed       martial artist: Hands & Feet damage grows with level
-    #   ninja_ac      armour class improves with level and Ninjutsu when unarmoured
+    #   ninja_ac      armour class improves with level and Shadow Arts when unarmoured
     #   dispel        can turn undead without a spell
     #   cheat_death   Valkyrie: may survive a killing blow
     #   berserk       Fighter: can go berserk (double damage, worse armour class)

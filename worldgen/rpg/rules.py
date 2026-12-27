@@ -137,7 +137,7 @@ class Rules:
     to_hit_max: int = 97
     helpless_damage: int = 2                # damage multiplier against sleeping/paralysed targets
     backstab_damage: int = 2                # first strike out of hiding
-    vanish_penalty: int = 30                # to striking and hiding in one move (Ninjutsu Grandmaster)
+    vanish_penalty: int = 30                # to striking and hiding in one move (Shadow Arts Grandmaster)
     # monsters with a keen sense may find a hidden character at the end of a round (percent)
     notice_base: int = 20
     notice_boss: int = 20
@@ -186,7 +186,7 @@ class Rules:
     # a killing blow or a deadly spell only wounds a boss or a unique monster
     wound_damage: int = 3                   # the blow counts this many times
     wound_share: float = 0.2                # share of its full hit points a deadly spell takes instead
-    wound_turns: int = 2                    # how long the wound hampers it, plus one per 25 Kirijutsu
+    wound_turns: int = 2                    # how long the wound hampers it, plus one per 25 Vital Strike
 
 
 def xp_share(level: int, foe: int, rules: "Rules | None" = None) -> float:

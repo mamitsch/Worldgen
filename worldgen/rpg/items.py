@@ -189,9 +189,9 @@ ITEMS: list[Item] = [
     _w("broadsword", "Broadsword", "sword", "1d9+1", "swing", 6, 250),
     _w("cutlass", "Dao", "sword", "1d7+1", "swing", 4, 120, to_hit=5),
     _w("bastard_sword", "Zhanmadao", "sword", "2d6+1", "swing thrust", 9, 600, hands=2),
-    _w("katana", "Katana", "sword", "1d10+2", "swing thrust", 5, 900, to_hit=5, crit=2,
+    _w("katana", "Miao Dao", "sword", "1d10+2", "swing thrust", 5, 900, to_hit=5, crit=2,
        classes=frozenset({"samurai", "ninja"})),
-    _w("wakizashi", "Wakizashi", "sword", "1d6+1", "swing thrust", 3, 350, to_hit=5,
+    _w("wakizashi", "Willow Leaf Dao", "sword", "1d6+1", "swing thrust", 3, 350, to_hit=5,
        classes=frozenset({"samurai", "ninja"})),
     # --- axe
     _w("hand_axe", "Hand Axe", "axe", "1d6+1", "swing throw", 4, 50),
@@ -207,7 +207,7 @@ ITEMS: list[Item] = [
     _w("bo", "Bo", "pole_staff", "1d7+1", "swing thrust", 3, 150, to_hit=5, reach="extended", hands=2),
     _w("spear", "Spear", "pole_staff", "1d7", "thrust throw", 5, 45, reach="extended", hands=2),
     _w("halberd", "Guandao", "pole_staff", "1d10+2", "swing thrust", 12, 400, reach="extended", hands=2),
-    _w("naginata", "Naginata", "pole_staff", "1d9+2", "swing thrust", 8, 550, to_hit=5, reach="extended", hands=2),
+    _w("naginata", "Pudao", "pole_staff", "1d9+2", "swing thrust", 8, 550, to_hit=5, reach="extended", hands=2),
     # --- ranged
     # --- ranged: launchers need ammunition of their family
     _w("sling", "Sling", "sling", "1d4+1", "shoot", 0.5, 20, reach="long", ammo="stone"),
@@ -222,7 +222,7 @@ ITEMS: list[Item] = [
        ammo="shot", description="fire powder and spirit stone, from the workshops of the niumo and tsuchigumo"),
     # --- thrown: carried as a stack, one piece is gone with each throw
     _w("throwing_knife", "Throwing Knife", "throwing", "1d4+1", "throw", 0.5, 4, reach="long", bundle=5),
-    _w("shuriken", "Shuriken", "throwing", "1d5+1", "throw", 0.2, 6, to_hit=5, reach="long", bundle=10),
+    _w("shuriken", "Flying Star", "throwing", "1d5+1", "throw", 0.2, 6, to_hit=5, reach="long", bundle=10),
     _w("poison_dart", "Poison Dart", "throwing", "1d3", "throw", 0.1, 10, reach="long",
        condition=R.POISONED, chance=40, bundle=10),
     _w("javelin", "Javelin", "throwing", "1d8+1", "throw", 2, 12, reach="long", bundle=3),
@@ -337,9 +337,9 @@ ITEMS += [
     _w("estoc_de_olivia", "Willow Leaf Jian", "sword", "1d8+4", "thrust", 3, 2600, to_hit=15, bonus=2, crit=2),
     _w("the_avenger", "The Avenger", "sword", "2d8+4", "swing thrust", 8, 9000, to_hit=10, bonus=3,
        mods=(("resist_all", 10),)),
-    _w("muramasa_blade", "Muramasa Blade", "sword", "3d6+5", "swing thrust", 5, 16000, to_hit=15, bonus=3, crit=6,
+    _w("muramasa_blade", "Blood-Drinking Dao", "sword", "3d6+5", "swing thrust", 5, 16000, to_hit=15, bonus=3, crit=6,
        classes=frozenset({"samurai"})),
-    _w("bushido_blade", "Bushido Blade", "sword", "2d6+3", "swing thrust", 5, 3800, to_hit=10, bonus=2, crit=4,
+    _w("bushido_blade", "Sword Saint's Jian", "sword", "2d6+3", "swing thrust", 5, 3800, to_hit=10, bonus=2, crit=4,
        classes=frozenset({"samurai", "ninja"})),
     _w("vulcan_hammer", "Thunder Hammer", "mace_flail", "2d8+3", "bash", 12, 5200, bonus=2,
        mods=(("resist_fire", 30),)),

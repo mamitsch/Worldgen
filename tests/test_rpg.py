@@ -168,7 +168,7 @@ def test_spell_levels_and_power():
     mage = create_character("Sil", "elf", "mage", seed=2)
     samurai = create_character("Tok", "human", "samurai", seed=2)
     bishop = create_character("Bix", "elf", "bishop", seed=2)
-    # hybrids wait for their first spells: level 3, the Ninja level 5
+    # hybrids wait for their first spells: level 3, the Shadow Assassin level 5
     assert [samurai.cls.spell_level(n) for n in (1, 2, 3, 5)] == [0, 0, 1, 2]
     assert create_character("N", "human", "ninja", seed=2).cls.spell_level(4) == 0
     assert {SPELL_BY_KEY[k].books[0] for k in bishop.spells} >= {"theology"}
@@ -213,7 +213,7 @@ def test_equipment():
     assert fighter.equipment["offhand"] is None and fighter.attack_profiles()[0].reach == R.EXTENDED
     assert any(i.key == "buckler" for i in fighter.inventory)
     samurai = create_character("Tok", "human", "samurai", seed=2)
-    assert [p.name for p in samurai.attack_profiles()] == ["Katana", "Wakizashi"]
+    assert [p.name for p in samurai.attack_profiles()] == ["Miao Dao", "Willow Leaf Dao"]
     monk = create_character("Mo", "human", "monk", seed=2)
     assert monk.attack_profiles()[0].skill == "hands_feet"
     weak = create_character("W", "faerie", "mage", seed=2)
@@ -981,7 +981,7 @@ def test_dao_tables_are_consistent():
     assert set(every) == set(SKILL_BY_KEY) - set(CRAFT_SKILLS) and len(every) == len(set(every)) + 1       # only air is on two paths
     for p in PATHS:
         assert all(p.key in PATH_BY_KEY[q].compatible for q in p.compatible)
-    # nobody may bring both Ninjutsu and Kirijutsu to the top by turning
+    # nobody may bring both Shadow Arts and Vital Strike to the top by turning
     home = {s: p.key for p in PATHS for s in p.skills}
     assert home["kirijutsu"] not in PATH_BY_KEY[home["ninjutsu"]].compatible
 
