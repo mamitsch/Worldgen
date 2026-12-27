@@ -1,9 +1,10 @@
 extends SceneTree
 ## How hard is a dungeon? Parties of the level at which a block of three floors begins go down to its boss and fight by themselves:
-## godot --headless --path godot -s tests/blocks.gd -- PARTIES.json [RUNS] [COMPANIONS]
+## godot --headless --path godot -s tests/blocks.gd -- PARTIES.json [RUNS] [COMPANIONS] [HARD] [ABOVE] [BONDS]
 ## The parties come from ``parties_export.py``. A party meets PACKS packs a floor, rests on every floor and before the boss, wins back half of
 ## its mana between fights, and runs when it goes badly. For every floor and for the boss: how many of those who began it got through, how many
-## had to run, how many never came back, and how many heroes fell.
+## had to run, how many never came back, and how many heroes fell. BONDS: how every place for a bond is filled: "mix", or one kind of help for all
+## of them, such as "guard", "dodge", "counter" (mages: "ward", "focus", "spring"), "swords" or "pearls"; "one": one companion each and no more.
 
 const PACKS := 3
 const RUN_BELOW := 0.4                  # share of its hit points at which a party runs, or with this many down
@@ -14,6 +15,7 @@ var careers: Array
 var hard := 1.0
 var probe := false                      # every floor is begun by a fresh party, whatever happened before
 var above := 0                          # levels the party has more than the block asks for
+var bonds := ""                         # see above
 var companions := 0                     # how many of the heroes have a spirit beast or a familiar
 
 
@@ -27,6 +29,7 @@ func _init() -> void:
 		Delve.HARD = [[1] + Array(args[3].split_floats(",")), [60] + Array(args[3].split_floats(","))]
 		probe = true
 	above = int(args[4]) if args.size() > 4 else 0
+	bonds = args[5] if args.size() > 5 else ""
 	print("level   floor 1           floor 2           floor 3           boss              the block")
 	print("        through/ran/lost, heroes fallen each")
 	var all := [0, 0, 0]
@@ -53,6 +56,10 @@ func party_at(k: int, level: int) -> Party:
 		h.rise_to(level)
 		Minor.decide(h)
 	Ranks.arrange(p)
+	if bonds:
+		for i in range(p.members.size()):
+			_fill(p.members[i], i, k, level)
+		return p
 	for i in range(mini(companions, p.members.size())):
 		var h := p.members[i]
 		var kinds := Familiar.callable(h).map(func(c: Array) -> String: return c[0])
@@ -70,6 +77,36 @@ func party_at(k: int, level: int) -> Party:
 		c._settle_body()
 		c.hp = c.max_hp
 	return p
+
+
+const HELP := {"guard": "ward", "dodge": "focus", "counter": "spring"}      # what a familiar does where others have a beast
+
+
+## Fills the places a hero has for bonds.
+func _fill(h: Hero, i: int, k: int, level: int) -> void:
+	h.bounds = {}
+	var soul: int = mini(h.realm, Rules.table("growth").filter(func(need: int) -> bool: return level >= need).size())
+	for n in range(1 if bonds == "one" else Bonds.places(h)):
+		if bonds in ["swords", "pearls"] or (bonds == "mix" and n == 1):
+			var it := Rules.item("fate_%s_%s_%d" % ["sword" if bonds == "swords" else "pearl", ["fire", "water", "metal"][n], soul])
+			Treasure.bind(h, it)
+			h.give(it)
+			if it.kind != "weapon":
+				h.equip(it)
+			Treasure.release(h)
+			continue
+		var kinds := Familiar.callable(h).map(func(c: Array) -> String: return c[0])
+		var c: Beast = Familiar.summon(kinds[(k + n) % kinds.size()], h, k + n) if Familiar.is_mage(h) and kinds else Beast.make(["tortoise", "wolf", "peng", "tiger", "ape", "fox"][(i + k + n) % 6], h.name, k + n)
+		Companion.give(h, c)
+		if HELP.has(bonds):
+			c.task = HELP[bonds] if c is Familiar else bonds
+		c.soul = soul
+		c.core = soul - 1
+		if not c is Familiar:
+			c.follow_instinct()
+		c._refresh()
+		c._settle_body()
+		c.hp = c.max_hp
 
 
 ## 0 cleared, 1 ran, 2 never came back
@@ -105,8 +142,9 @@ func _rest(p: Party, mana: float) -> void:
 			h.hp = h.max_hp
 			h.conditions.clear()
 			h.stamina = h.max_stamina
-			if h.companion and mana == 1.0 and h.companion.rests == 0:
-				h.companion.hp = h.companion.max_hp
+			for c: Beast in h.companions if mana == 1.0 else []:
+				if c.rests == 0:
+					c.hp = c.max_hp
 			for r: String in h.sp:
 				h.sp[r][0] = mini(h.sp[r][1], h.sp[r][0] + ceili((h.sp[r][1] - h.sp[r][0]) * mana))
 

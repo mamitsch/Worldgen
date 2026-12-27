@@ -69,7 +69,7 @@ func remove(h: Hero) -> void:
 ## How many more spirit beasts can come along, at the side of the party or in the pouch.
 func beast_room() -> int:
 	if Ranks.on:
-		return members.filter(func(m: Hero) -> bool: return m.alive() and m.companion == null).size() + POUCH - pouch.size()
+		return members.filter(func(m: Hero) -> bool: return m.alive() and Bonds.room(m)).size() + POUCH - pouch.size()
 	return SIZE - members.size() + POUCH - pouch.size()
 
 
@@ -78,7 +78,7 @@ func beast_room() -> int:
 func welcome(b: Beast, by: Hero = null) -> bool:
 	if Ranks.on:
 		for h: Hero in [by] + members if by else members:
-			if h.companion == null and (h == by or not Familiar.is_mage(h)):
+			if Bonds.room(h) and (h == by or not Familiar.is_mage(h)):
 				Companion.give(h, b)
 				return true
 	elif add(b):
@@ -111,20 +111,24 @@ func rest(b: Beast) -> bool:
 	return true
 
 
-## A beast from the pouch is bound to a hero; the one it had goes into the pouch, a familiar back to its plane.
-func bind(b: Beast, h: Hero) -> void:
-	var was := h.companion
-	pouch.erase(b)
-	Companion.give(h, b)
-	if was and not was is Familiar:
-		pouch.append(was)
-
-
-func unbind(h: Hero) -> bool:
-	if h.companion == null or h.companion is Familiar or h.companion.rests or pouch.size() >= POUCH:
+## A beast from the pouch is bound to a hero. ``instead``: the one that makes room for it: it goes into the pouch, a familiar back to its plane.
+func bind(b: Beast, h: Hero, instead: Beast = null) -> bool:
+	if Bonds.against(h, b, instead):
 		return false
-	pouch.append(h.companion)
-	h.companion = null
+	pouch.erase(b)
+	if instead:
+		h.companions.erase(instead)
+		if not instead is Familiar:
+			pouch.append(instead)
+	Companion.give(h, b)
+	return true
+
+
+func unbind(h: Hero, c: Beast) -> bool:
+	if c is Familiar or c.rests or pouch.size() >= POUCH :
+		return false
+	h.companions.erase(c)
+	pouch.append(c)
 	return true
 
 
@@ -132,8 +136,7 @@ func unbind(h: Hero) -> bool:
 func set_free(b: Beast) -> void:
 	pouch.erase(b)
 	for h in members:
-		if h.companion == b:
-			h.companion = null
+		h.companions.erase(b)
 	remove(b)
 
 

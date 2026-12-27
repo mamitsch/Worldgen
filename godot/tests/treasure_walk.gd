@@ -8,18 +8,20 @@ func _play() -> void:
 		var h := Hero.create("Test", "human", cls, {"sex": "male", "seed": 5})
 		var alone := Hero.create("Test", "human", cls, {"sex": "male", "seed": 5})
 		h.equipment.accessory = Rules.item("fate_pearl_fire_1")
-		h.bound = "fate_pearl_fire"
+		h.bounds = {"fate_pearl_fire": 1}
 		var at := []
 		var total := 0
 		while h.level < 49:
 			var step: int = maxi(1, (h.xp_for(h.level + 1) - h.xp_for(h.level)) / 12)
 			total += step
 			h.gain_xp(step)
+			h.realm = Realms.at(h.level)
 			alone.gain_xp(step)
 			var it: Dictionary = h.equipment.accessory
 			if Treasure.shape(it) < Treasure.TOP and Treasure.sated(h, it) and h.level >= Treasure.level(it):
 				at.append(h.level)
 				h.equipment.accessory = Treasure.next(it)
+				h.bounds.fate_pearl_fire += 1
 		check("%s: raised at levels %s, level 49 when one without a treasure is at %d" % [cls, at, alone.level], at.size() == 6 and range(6).all(func(i: int) -> bool: return at[i] <= Rules.table("growth")[i + 1] + 1) and alone.level in [49, 50])
 	for key: String in ["fate_sword_fire_1", "fate_bow_wind_3", "fate_staff_fire_4", "fate_pearl_fire_2", "fate_ring_5", "fate_axe_metal_6"]:
 		var it := Rules.item(key)
@@ -39,23 +41,28 @@ func _play() -> void:
 	var h: Hero = party.members[0]
 	h.equipment.weapon = Rules.item("fate_sword_fire_1")
 	h.fed = {}
-	h.bound = "fate_sword_fire"
+	h.bounds = {"fate_sword_fire": 1}
+	h.gain_xp(100, false)
+	check("at the limit of the realm it takes nothing", h.fed.is_empty() and h.xp == 100)
+	h.xp = 0
+	h.realm = 3
 	h.gain_xp(100, false)
 	check("bound it takes a tenth: %s" % [h.fed], h.fed.fate_sword_fire_1 == 10 and h.xp == 90)
 	h.unequip("weapon")
 	h.gain_xp(100, false)
 	check("in the pack too", h.fed.fate_sword_fire_1 == 20 and h.xp == 180)
 	var other: Hero = party.members[1]
-	other.bound = ""
+	other.bounds = {}
+	other.realm = 2
 	other.give(Rules.item("fate_ring_2"))
 	other.gain_xp(100, false)
 	check("what is bound to nobody takes nothing", other.fed.is_empty())
 	game._open_sheet(1)
-	check("the ring asks before it is bound", await _tap("Spatial Ring", game._heroes) and game._scroll.visible and other.bound == "")
+	check("the ring asks before it is bound", await _tap("Spatial Ring", game._heroes) and game._scroll.visible and other.bounds.is_empty())
 	await picture("treasure_bond")
-	check("bound for good", await _tap("Bind it", game._scroll) and other.bound == "fate_ring" and Treasure.unfit(other, Rules.item("fate_pearl_fire_1")) != "")
+	check("bound for good", await _tap("Bind it", game._scroll) and other.bounds == {"fate_ring": 2} and Treasure.unfit(other, Rules.item("fate_pearl_fire_1")) != "")
 	var d := Hero.from_dict(JSON.parse_string(JSON.stringify(other.to_dict())))
-	check("the bond is kept", d.bound == "fate_ring")
+	check("the bond is kept", d.bounds == {"fate_ring": 2})
 	game._heroes.close()
 	var names := []
 	for i in range(8):
@@ -72,7 +79,7 @@ func _play() -> void:
 		var made: Hero = f.create("Test", f.advice(), f.arrange(f.advice()), sex if sex else "male", i)[0]
 		if made:
 			gifted += 1
-			free += int(made.bound == "")
+			free += int(made.bounds.is_empty())
 	check("%d of 400 rolls with a treasure, %d not bound at once" % [gifted, free], gifted > 40 and free < gifted / 2)
 	game._open_sheet(0)
 	game._heroes.close()

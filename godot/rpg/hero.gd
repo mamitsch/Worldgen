@@ -45,14 +45,15 @@ var second: Array = []               # [element, path] of its second Dao
 var fed := {}                        # experience its treasures have taken in for their next shape, see ``Treasure``
 var realm := 1                       # 1 to 7, see ``Realms``
 var advised := 0                     # the realm a priest or a master has told the best medicine for
-var companion: Beast = null          # spirit beast or familiar, see ``Companion``
+var companions: Array = []           # spirit beasts and familiars, see ``Companion`` and ``Bonds``
+var settings := {}                   # stem of an independent treasure -> how it helps, see ``Treasure``
 var boons := {}                      # "4" -> ["fire", 2]: what it took to enter a realm, and the grade
 var before := {}                     # "4" -> what it was when it could first enter that realm, see ``Realms.fall``
 var broken := 0                      # the realm it had before its foundation was broken, 0 when it is back there
-var spent := 0.0                     # energy its treasures have lost by warding off blows, see ``Treasure.ward``
-var warded := false                  # this round
+var spent := {}                      # stem of a treasure -> energy it has lost by warding off blows, see ``Treasure.ward``
+var warded := {}                     # stems of the treasures that have warded off a blow this round
 var place := -1                      # 0 to 5 in the order of march, see ``Ranks``
-var bound := ""                      # the treasure its soul is bound to, without the shape: "fate_sword_fire"
+var bounds := {}                     # the treasures its soul is bound to, without the shape: {"fate_sword_fire": 3}, the level of the bond
 var news := []                       # lines for the log, not kept
 var lore := {}                       # what it knows of creatures, see ``Knowing``
 var insights := {}                   # trials passed, "legendary:sword"
@@ -428,16 +429,23 @@ func regen() -> int:
 func worn_mod(key: String) -> int:
 	var total := 0
 	var runes := []
-	for it: Variant in equipment.values():
+	var aside := 0                                          # of what hovers at its side only the strongest counts
+	for slot: String in equipment:
+		var it: Variant = equipment[slot]
 		if it:
+			var gives := 0
 			for m: Array in it.mods:
-				total += m[1] if m[0] == key else 0
+				gives += m[1] if m[0] == key else 0
+			if slot in Treasure.SIDES:
+				aside = maxi(aside, gives)
+			else:
+				total += gives
 			for m: Array in it.rune:
 				if m[0] == key:
 					runes.append(m[1])
 	if runes.size() > 1:
 		total += runes.max() - runes.reduce(func(a: int, b: int) -> int: return a + b)
-	return total
+	return total + aside
 
 
 # -------------------------------------------------------------- weight ----
@@ -1128,7 +1136,8 @@ func can_level_up() -> bool:
 
 ## Adds experience. With ``auto`` the hero levels up at once. Returns what each level brought.
 func gain_xp(amount: int, auto: bool = true, rng: PyRandom = null) -> Array:
-	xp += Companion.feed(self, Treasure.feed(self, maxi(0, amount))) if Ranks.on else maxi(0, amount)
+	amount = maxi(0, amount)
+	xp += Companion.feed(self, Treasure.feed(self, amount), amount) if Ranks.on else amount
 	var ups := []
 	while auto and alive() and can_level_up():
 		ups.append(level_up(rng))
@@ -1388,8 +1397,10 @@ func to_dict() -> Dictionary:
 		out.lore = lore
 	if fed:
 		out.fed = fed
-	if bound:
-		out.bound = bound
+	if bounds:
+		out.bounds = bounds
+	if settings:
+		out.settings = settings
 	if minor:
 		out.minor = minor.duplicate(true)
 	if second:
@@ -1401,8 +1412,8 @@ func to_dict() -> Dictionary:
 		out.boons = boons
 	if advised:
 		out.advised = advised
-	if companion:
-		out.companion = companion.to_dict()
+	if companions:
+		out.companions = companions.map(func(c: Beast) -> Dictionary: return c.to_dict())
 	if before:
 		out.before = before
 	if broken:
@@ -1425,7 +1436,8 @@ static func from_dict(d: Dictionary) -> Hero:
 			h.set(k, d[k])
 	h.lore = knows
 	h.fed = d.get("fed", {})
-	h.bound = d.get("bound", "")
+	h.bounds = d.get("bounds", {})
+	h.settings = d.get("settings", {})
 	h.minor = d.get("minor", [])
 	h.second = d.get("second", [])
 	h.place = d.get("place", -1)
@@ -1434,13 +1446,13 @@ static func from_dict(d: Dictionary) -> Hero:
 	h.advised = d.get("advised", 0)
 	h.before = d.get("before", {})
 	h.broken = d.get("broken", 0)
-	h.spent = d.get("spent", 0)
-	if d.has("companion"):
-		h.companion = from_dict(d.companion)
+	h.spent = d.get("spent", {})
+	h.companions = d.get("companions", []).map(from_dict)
 	for s: String in Rules.SLOTS:
 		h.equipment[s] = Rules.item(d.equipment[s]) if d.equipment.has(s) else null
-	if d.equipment.has(Treasure.SIDE):
-		h.equipment[Treasure.SIDE] = Rules.item(d.equipment[Treasure.SIDE])
+	for s: String in Treasure.SIDES:
+		if d.equipment.has(s):
+			h.equipment[s] = Rules.item(d.equipment[s])
 	h.inventory = d.inventory.map(Rules.item)
 	h._refresh()
 	return h

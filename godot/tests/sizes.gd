@@ -122,7 +122,7 @@ func _play() -> void:
 		game._show_quests()
 		await shot("quests")
 		game._scroll.close()
-		if game.party.members[0].companion == null:
+		if game.party.members[0].companions.is_empty():
 			game.party.welcome(Beast.make("wolf", "Thorgrim", 5, 3))
 			game.party.welcome(Beast.make("crow", "Thorgrim", 6, 3))
 		game._show_beasts()
