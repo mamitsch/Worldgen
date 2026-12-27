@@ -259,7 +259,7 @@ func choose(verb: String, what: String = "") -> Array:
 			if p.item.is_empty():
 				return ["That cannot be used now."]
 			p.label = "Use " + p.item.name
-			p.aim = p.item.use_target if p.item.use_target else "self"
+			p.aim = Rules.entry("spells", p.item.spell).target if p.item.spell else "ally"
 			p.ask = ""
 		"tame":
 			p.groups = o.tame.map(func(k: int) -> int: return p.groups[k])
