@@ -43,5 +43,16 @@ func _init() -> void:
 		sheet.queue_redraw()
 		await process_frame
 	root.get_texture().get_image().save_png(args[0].path_join("strokes.png"))
-	print("all well" if studio.count >= who.size() else "WRONG: not all painted")
+	var painted := studio.count
+	studio._write()                                         # as if the game had been left and begun again
+	studio.free()
+	studio = Studio.me()
+	await process_frame
+	began = Time.get_ticks_msec()
+	while studio.loaded < who.size() and Time.get_ticks_msec() - began < 10000:
+		for w: String in who:
+			Studio.picture(w, size)
+		await process_frame
+	print("%d taken from what was kept, in %d ms" % [studio.loaded, Time.get_ticks_msec() - began])
+	print("all well" if painted >= who.size() and studio.loaded == who.size() and studio.count == 0 else "WRONG: not all painted or kept")
 	quit()

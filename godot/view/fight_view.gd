@@ -65,6 +65,7 @@ func _init() -> void:
 	_stage.clip_contents = true
 	_stage.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_stage.draw.connect(_draw_stage)
+	Studio.me().painted.connect(func(_what: String) -> void: _stage.queue_redraw())
 	_stage.gui_input.connect(_touched)
 	_over.add_child(_stage)
 	for l: Array in [[_title, Control.PRESET_TOP_LEFT, 58, 14], [_where, Control.PRESET_TOP_RIGHT, -18, 18]]:
@@ -615,6 +616,7 @@ func _draw_pack(g: Dictionary, rank: int, base: float, side: float) -> void:
 		_stage.draw_circle(Vector2.ZERO, box.size.x * 0.52, Color(InkTheme.GOLD, 0.55), false, 5, true)
 		_stage.draw_set_transform(Vector2.ZERO)
 	var bird: bool = g.flying and (("animal" not in g.kinds and "giant" not in g.kinds) or "bat" in g.species)
+	var dots := Studio.pixels(_stage, n)
 	for k in range(count):
 		var m: Monster = g.members[k]
 		var at := Vector2(from + k * step, base)
@@ -627,7 +629,7 @@ func _draw_pack(g: Dictionary, rank: int, base: float, side: float) -> void:
 		var tint := BeastView.DIRE if m.template.has("art") else BeastView.tint(g.aspect)
 		if m.has("hidden"):
 			tint.a = 0.4
-		Signs.draw(_stage, g.species, g.aspect, Rect2(at.x - n / 2, base - n + (-n / 14 if bird else n / 8), n, n), tint, BeastView.place(g.species))
+		Signs.draw(_stage, g.species, g.aspect, Rect2(at.x - n / 2, base - n + (-n / 14 if bird else n / 8), n, n), tint, BeastView.place(g.species), dots)
 		var wound := 1 - m.hp / float(m.max_hp)
 		if wound > 0.02:
 			_blot(at + Vector2(n * 0.05, -n * 0.38), n * 0.1 * sqrt(wound), k * 31 + g.index, 0.75)

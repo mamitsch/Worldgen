@@ -1,7 +1,7 @@
 """Writes what the brush does for every creature and hero, for the Godot version to paint them itself in any size.
 
 ``python tools/build_strokes.py``. A picture is a recipe: the limbs, marks and strokes that a ``Beast`` of ``gameui/beasts.py``
-has collected before it is painted. ``godot/data/strokes/*.gz`` hold one recipe a line, its name, a tab and JSON (see
+has collected before it is painted; those of the elements are in ``element_layers.py``. ``godot/data/strokes/*.gz`` hold one recipe a line, its name, a tab and JSON (see
 ``godot/view/strokes.gd`` for what is in it). Lengths are in the unit of the recipe; ``frame`` brings them to a picture of side 1.
 """
 from __future__ import annotations
@@ -17,6 +17,7 @@ os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+import element_layers  # noqa: E402
 import pygame  # noqa: E402
 
 from gameui import art, beasts  # noqa: E402
@@ -69,12 +70,12 @@ def recipe(b: beasts.Beast) -> dict:
     return out | {"under": marks(b.under), "over": marks(b.top)}
 
 
-def write(book: str, makers: dict) -> None:
-    rows = "\n".join(f"{name}\t{json.dumps(recipe(caught(make)), separators=(',', ':'))}" for name, make in makers.items())
+def write(book: str, recipes: dict) -> None:
+    rows = "\n".join(f"{name}\t{json.dumps(r, separators=(',', ':'))}" for name, r in recipes.items())
     OUT.mkdir(parents=True, exist_ok=True)
     data = gzip.compress(rows.encode(), 9, mtime=0)
     (OUT / f"{book}.gz").write_bytes(data)
-    print(f"{book}: {len(makers)} pictures, {len(rows)} bytes, {len(data)} zipped")
+    print(f"{book}: {len(recipes)} pictures, {len(rows)} bytes, {len(data)} zipped")
 
 
 def edition() -> None:
@@ -87,9 +88,10 @@ def main() -> None:
     pygame.init()
     pygame.display.set_mode((8, 8))
     art.set_ink(True)
-    write("creature", {c.key: lambda c=c: art.creature(c.key, SIZE) for c in A.FAUNA})
+    write("creature", {c.key: recipe(caught(lambda c=c: art.creature(c.key, SIZE))) for c in A.FAUNA})
+    write("element", {name: make() for name, make in element_layers.LAYERS.items()})
     for who in ["human", "dwarf", "elf", "half_dwarf", "half_elf"] + [f"{p}:{b.key}" for p in ("yao", "half_yao") for b in lineage.BLOODLINES]:
-        write("hero_" + who.replace(":", "_"), {f"{c.key}/{sex}": lambda c=c, sex=sex: art.figure((who, sex, c.key), SIZE) for c in classes.CLASSES for sex in ("female", "male")})
+        write("hero_" + who.replace(":", "_"), {f"{c.key}/{sex}": recipe(caught(lambda c=c, sex=sex: art.figure((who, sex, c.key), SIZE))) for c in classes.CLASSES for sex in ("female", "male")})
     edition()
 
 

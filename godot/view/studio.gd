@@ -14,7 +14,8 @@ const BUSY := 5.0                       # milliseconds a frame may take for this
 const MEMORY := 96 << 20
 const REST := 3.0                       # seconds without work before new pictures are written down
 
-static var off := false                 # draw today's fixed pictures instead
+static var off := false                 # the fixed pictures of ``art/creatures.png`` and ``art/heroes`` instead
+static var _blind := DisplayServer.get_name() == "headless"
 static var _me: Studio
 
 var count := 0                          # pictures painted since the start, how long that kept the game waiting and the longest wait, in ms
@@ -45,7 +46,7 @@ static func me() -> Studio:
 
 ## The picture in about ``pixels`` of the screen, or null if there is none yet or none at all.
 static func picture(name_: String, pixels: float) -> Texture2D:
-	if off:
+	if off or _blind:
 		return null
 	return me()._find(name_, pixels)
 
@@ -64,7 +65,6 @@ static func size_for(pixels_: float) -> int:
 
 func _init() -> void:
 	name = "Studio"
-	off = off or DisplayServer.get_name() == "headless"
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_brush.shader = preload("res://view/strokes.gdshader")
 	for v: SubViewport in [_sheet, _dried]:
@@ -86,6 +86,18 @@ func _exit_tree() -> void:
 	_me = null
 
 
+## Paints something small, for the device to prepare its brushes before anyone waits for a picture.
+func warm() -> void:
+	picture("element/flame", SIZES[0])
+
+
+## How the painting goes on this device, for the help page.
+func report() -> String:
+	if _blind:
+		return "This device does not paint."
+	return "%d painted, each held the game up for %.1f ms, at most %.0f ms at once; %d kept from before" % [count, spent / maxi(1, count), worst, loaded]
+
+
 func _find(name_: String, pixels_: float) -> Texture2D:
 	var sizes: Dictionary = _have.get_or_add(name_, {})
 	var size := size_for(pixels_)
@@ -103,7 +115,7 @@ func _find(name_: String, pixels_: float) -> Texture2D:
 
 
 func _process(delta: float) -> void:
-	if off or _at_work:
+	if off or _blind or _at_work:
 		return
 	if _wanted.is_empty():
 		if _new:
@@ -170,7 +182,7 @@ func _paint(jobs: Array, size: int, fine: int, took: float) -> void:
 		m.queue_free()
 	if all == null or all.is_empty() or all.is_invisible():
 		push_warning("This device does not paint; the fixed pictures stay.")
-		off = true
+		_blind = true
 		return
 	all.convert(Image.FORMAT_RGBA8)
 	for i in range(jobs.size()):
@@ -211,7 +223,7 @@ func _clear() -> void:
 # ------------------------------------------------------- kept on the device ----
 ## What an earlier start has painted. If the strokes or the way to paint have changed since, it is thrown away.
 func _open() -> void:
-	if off:
+	if _blind:
 		return
 	var edition := "%d %d %s" % [EDITION, (_brush.shader.code + _print.material.shader.code).hash(), FileAccess.get_file_as_string("res://data/strokes/edition.json")]
 	DirAccess.make_dir_recursive_absolute(HOME)
@@ -246,7 +258,7 @@ func _read(key: String, size: int) -> Image:
 
 
 func _write() -> void:
-	if _new.is_empty() or off:
+	if _new.is_empty():
 		return
 	var f := FileAccess.open("%s/%d" % [HOME, _files], FileAccess.WRITE)
 	if f == null:

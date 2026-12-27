@@ -88,8 +88,14 @@ Every people has crafts of its own: dwarves smith best, elves brew and enchant b
 found with a boss when a hero it suits first puts it on. It takes a tenth of its hero's experience until it is sated; then a master, or a hero of that
 skill, raises it for materials and 1 to 5 days in the workshop. `tests/treasure_walk.gd` tries it out.
 
-Creatures steeped in an element bear its signs (`view/signs.gd`): flames, ice, lightning, poison, iron, ghost fire, blood, or moss and an old sun. They follow
-the back of the creature, which `edges()` in `tools/build_godot.py` measures. Fallen cities below the mountains are open: dark, half buried, and lived in by what lives
+**Pictures from strokes.** Creatures and heroes are not kept as pictures but as what the brush does (`data/strokes/*.gz`, written by `python tools/build_strokes.py`
+from the painters in `gameui/`). `view/strokes.gd` lays a recipe out, `view/strokes.gdshader` paints it, and `view/studio.gd` does so for the size the screen needs,
+once for each device: what is painted is kept in `user://paintings`. Ask with `Studio.picture("creature/tiger", pixels)`; other books of recipes work the same way.
+An element is a picture of its own that lies between the paper and the creature (`tools/element_layers.py`). How to add a brush is said at the top of `view/strokes.gd`.
+`art/creatures.png` and `art/heroes` are the fallback, shown until a picture is painted, where a device cannot paint, or when chosen on the help page;
+there the signs of the elements follow the back of the creature (`view/signs.gd`, `edges()` in `tools/build_godot.py`). `tests/strokes.gd` paints creatures beside their fixed pictures and takes the time.
+
+Fallen cities below the mountains are open: dark, half buried, and lived in by what lives
 in caves, with the stair to their dungeon inside. A save keeps the wounds and trails of creatures. `tests/signs.gd` and `tests/last_walk.gd` try this out.
 
 **Left out on purpose:** the pixel look, the slanted view of the land, the plan in place of the view inside a dungeon, and a list of saves to load from.

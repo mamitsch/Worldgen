@@ -3,6 +3,8 @@ extends SceneTree
 
 
 func _init() -> void:
+	await process_frame
+	root.content_scale_mode = Window.CONTENT_SCALE_MODE_DISABLED
 	root.size = Vector2i(1500, 1000)
 	var on := Control.new()
 	root.add_child(on)
@@ -20,9 +22,10 @@ func _init() -> void:
 			for x in range(12):
 				var key: String = who[(x * 7 + y * 3) % who.size()]
 				var a: String = aspects[y].key
-				Signs.draw(sheet, key, a, Rect2(x * 124, y * 124, 120, 120), BeastView.tint(a), BeastView.place(key)))
-	for _k in range(6):
+				Signs.draw(sheet, key, a, Rect2(x * 124, y * 124, 120, 120), BeastView.tint(a), BeastView.place(key), 120))
+	for _k in range(90):
 		await process_frame
+		sheet.queue_redraw()
 	root.get_texture().get_image().save_png(OS.get_cmdline_user_args()[0].path_join("signs.png"))
 	print("all well" if wrong == 0 else "WRONG: %d without signs" % wrong)
 	quit()

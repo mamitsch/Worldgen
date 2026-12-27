@@ -302,7 +302,7 @@ func look() -> String:
 func show_roll() -> void:
 	var f := fate()
 	var p := Rules.entry("peoples", f.people)
-	_figure.texture = Pictures.hero(look())
+	_figure.look = look()
 	InkTheme.clear(_origin)
 	_origin.add_child(InkTheme.label(f.origin(), 24, InkTheme.TEXT, true))
 	for row: Array in [["race", f.people, "People", Hero.titled(p.name)], ["blood", f.blood, "Blood", Rules.entry("bloods", f.blood).name if f.blood else ""],
