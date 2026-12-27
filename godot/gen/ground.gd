@@ -2,7 +2,7 @@ class_name Ground
 extends RefCounted
 ## The surface of one chunk of 48 x 48 columns: height, material, water and plants. See ``worldgen/voxel.py``.
 ##
-## This is what the party walks on. Caves, ore, surface lenses, and volcano vents are not carried over yet, so
+## This is what the party walks on; ``veins.gd`` knows what lies below. Caves and volcano vents are not cut into it, so
 ## a column that shows one of those in the Python game shows plain ground here. A chunk depends on the world and its place only.
 
 const S := World.CHUNK
@@ -14,6 +14,10 @@ var surface := PackedInt32Array()       # its height
 var level := PackedInt32Array()         # height of the water on it, or of the ground
 var wet := PackedByteArray()
 var ice := PackedByteArray()
+var raw := PackedInt32Array()           # its height before rivers and lakes shaped it
+var tiles := PackedInt32Array()         # the tile whose rock it has
+var bed := PackedByteArray()            # 1 where a river laid down the ground of the column, 2 in its channel
+var washed := {}                        # Vector2i in the chunk -> mineral in the bed of a river
 var plants := {}                        # Vector2i in the chunk -> species, an entry of the flora table
 
 var _world: World
@@ -29,6 +33,7 @@ var _segs: Array
 var _clear := PackedByteArray()         # columns that people keep free of wild plants, or have built on
 var _columns := {}
 var _flora := {}
+var _near: Variant = null               # deposits at the surface
 
 
 func _init(world: World, chunk_x: int, chunk_y: int) -> void:
@@ -40,6 +45,9 @@ func _init(world: World, chunk_x: int, chunk_y: int) -> void:
 	wet.resize(n)
 	ice.resize(n)
 	top.resize(n)
+	raw.resize(n)
+	tiles.resize(n)
+	bed.resize(n)
 	_world = world
 	_lie = Relief.new(world)
 	_strata = Relief.scaled(world, 24.0)
@@ -67,6 +75,14 @@ func work(budget: int = 1 << 60) -> bool:
 	var ox := cx * S
 	var oy := cy * S
 	var until := Time.get_ticks_usec() + budget
+	if _near == null:
+		var low := World.Z_TOP
+		var high := 0
+		for k: Vector2i in [Vector2i(0, 0), Vector2i(S, 0), Vector2i(0, S), Vector2i(S, S), Vector2i(S / 2, S / 2)]:
+			var z := _lie.height(ox + k.x, oy + k.y, _lie.corners(ox + k.x, oy + k.y))
+			low = mini(low, z)
+			high = maxi(high, z)
+		_near = world.veins().around(Vector2i(cx, cy), low - 24, high + 24)
 	while _row < S and Time.get_ticks_usec() < until:
 		var ly := _row
 		_row += 1
@@ -85,6 +101,8 @@ func work(budget: int = 1 << 60) -> bool:
 			var river := {}
 			if _segs.size() and not is_lake and not (ocean and surf < World.Z_SEA):
 				river = _river(world, _segs, gx, gy, surf)
+			raw[i] = surf
+			tiles[i] = tile
 			var now := surf
 			var water_z := -1
 			var stuff := ""
@@ -93,8 +111,14 @@ func work(budget: int = 1 << 60) -> bool:
 				if river.channel:
 					water_z = river.water
 					stuff = "gravel" if river.steep else "sand"
+					bed[i] = 2
+					var gold := _washed(river.x, river.y)
+					if gold:
+						stuff = gold
+						washed[Vector2i(lx, ly)] = gold
 				elif now > surf:
 					stuff = "gravel" if river.steep else "silt"
+					bed[i] = 1
 			if is_lake:
 				var metres: float = world.lakes[f.lake[tile]].level
 				water_z = mini(int(World.Z_SEA + floorf(metres / World.METERS_PER_Z)), now)
@@ -103,6 +127,8 @@ func work(budget: int = 1 << 60) -> bool:
 				water_z = maxi(water_z, World.Z_SEA)
 			if stuff == "":
 				stuff = _stuff(col, surf, now, gx / _strata[0], gy / _strata[0], _strata_seed, _strata[1])
+				if _near:
+					stuff = Veins.mineral(_near, gx, gy, now, surf, stuff)
 			surface[i] = now
 			top[i] = stuff
 			level[i] = maxi(now, water_z)
@@ -142,8 +168,17 @@ func _segments(world: World, ox: int, oy: int) -> Array:
 	for s: Array in rows:
 		var shift := Grid.rint((ox - s[0] * t) / world.voxels()) * world.voxels()
 		out.append({"ax": s[0] * t + shift, "ay": s[1] * t, "bx": s[2] * t + shift, "by": s[3] * t,
-			"width": clampf(1.6 * sqrt(s[4]), 3, 40), "from": s[5], "to": s[6]})
+			"width": clampf(1.6 * sqrt(s[4]), 3, 40), "from": s[5], "to": s[6], "placers": world.veins().placers(s)})
 	return out
+
+
+## What lies in the bed of a river at a place, "" for sand and gravel.
+func _washed(mx: float, my: float) -> String:
+	for s: Dictionary in _segs:
+		for p: Array in s.placers:
+			if (mx - s.ax - p[1] * (s.bx - s.ax)) ** 2 + (my - s.ay - p[1] * (s.by - s.ay)) ** 2 <= p[2] ** 2:
+				return p[0]
+	return ""
 
 
 func _river(world: World, segs: Array, gx: int, gy: int, surf: int) -> Dictionary:
@@ -167,7 +202,7 @@ func _river(world: World, segs: Array, gx: int, gy: int, surf: int) -> Dictionar
 	var water := World.Z_SEA + floori((near.from + along * (near.to - near.from)) / World.METERS_PER_Z)
 	var steep: bool = near.from - near.to > 60
 	if edge <= 0:
-		return {"channel": true, "water": water, "ground": water - (2 if near.width < 10 else 3), "steep": steep}
+		return {"channel": true, "water": water, "ground": water - (2 if near.width < 10 else 3), "steep": steep, "x": mx, "y": my}
 	var k := clampf(edge / (near.width + 6), 0, 1)
 	k = k * k * (3 - 2 * k)
 	return {"channel": false, "ground": int(Grid.rint(water + 1 + (surf - (water + 1)) * k)), "steep": steep}
@@ -181,6 +216,8 @@ func _sprout(world: World, i: int, gx: int, gy: int, tile: int, c: Array) -> voi
 	var p_tree := 0.10 * thick * Relief.between(world.f.tree_cover, c) / 100.0
 	var p_under := 0.07 * Relief.between(world.f.vegetation, c) / 100.0
 	var soil: bool = Tables.of("materials").grounds[top[i]].soil
+	if not soil and not Tables.of("materials").grounds[top[i]].rock:
+		return
 	var tree := soil and u < p_tree
 	if not tree and (u < p_tree or u >= p_tree + p_under):
 		return

@@ -1,0 +1,2540 @@
+{
+ "minerals": [
+  {
+   "key": "hematite",
+   "id": 100,
+   "hosts": {
+    "sandstone": [
+     "vein",
+     1.0
+    ],
+    "siltstone": [
+     "vein",
+     1.0
+    ],
+    "mudstone": [
+     "vein",
+     1.0
+    ],
+    "shale": [
+     "vein",
+     1.0
+    ],
+    "claystone": [
+     "vein",
+     1.0
+    ],
+    "limestone": [
+     "vein",
+     1.0
+    ],
+    "dolomite": [
+     "vein",
+     1.0
+    ],
+    "conglomerate": [
+     "vein",
+     1.0
+    ],
+    "chalk": [
+     "vein",
+     1.0
+    ],
+    "chert": [
+     "vein",
+     1.0
+    ],
+    "rock_salt": [
+     "vein",
+     1.0
+    ],
+    "basalt": [
+     "vein",
+     0.7
+    ],
+    "andesite": [
+     "vein",
+     0.7
+    ],
+    "rhyolite": [
+     "vein",
+     0.7
+    ],
+    "dacite": [
+     "vein",
+     0.7
+    ],
+    "obsidian": [
+     "vein",
+     0.7
+    ]
+   },
+   "replaces": [
+    "sandstone",
+    "siltstone",
+    "mudstone",
+    "shale",
+    "claystone",
+    "limestone",
+    "dolomite",
+    "conglomerate",
+    "chalk",
+    "chert",
+    "rock_salt",
+    "basalt",
+    "andesite",
+    "rhyolite",
+    "dacite",
+    "obsidian"
+   ],
+   "rate": 0.16733552068748125,
+   "depth": [
+    0.0,
+    1.0
+   ],
+   "affinity": "",
+   "arcane": false,
+   "min_flux": 0,
+   "alignment": null
+  },
+  {
+   "key": "limonite",
+   "id": 101,
+   "hosts": {
+    "sandstone": [
+     "vein",
+     1.0
+    ],
+    "siltstone": [
+     "vein",
+     1.0
+    ],
+    "mudstone": [
+     "vein",
+     1.0
+    ],
+    "shale": [
+     "vein",
+     1.0
+    ],
+    "claystone": [
+     "vein",
+     1.0
+    ],
+    "limestone": [
+     "vein",
+     1.0
+    ],
+    "dolomite": [
+     "vein",
+     1.0
+    ],
+    "conglomerate": [
+     "vein",
+     1.0
+    ],
+    "chalk": [
+     "vein",
+     1.0
+    ],
+    "chert": [
+     "vein",
+     1.0
+    ],
+    "rock_salt": [
+     "vein",
+     1.0
+    ]
+   },
+   "replaces": [
+    "sandstone",
+    "siltstone",
+    "mudstone",
+    "shale",
+    "claystone",
+    "limestone",
+    "dolomite",
+    "conglomerate",
+    "chalk",
+    "chert",
+    "rock_salt"
+   ],
+   "rate": 0.11755391463352273,
+   "depth": [
+    0,
+    0.3
+   ],
+   "affinity": "",
+   "arcane": false,
+   "min_flux": 0,
+   "alignment": null
+  },
+  {
+   "key": "magnetite",
+   "id": 102,
+   "hosts": {
+    "sandstone": [
+     "cluster",
+     1.0
+    ],
+    "siltstone": [
+     "cluster",
+     1.0
+    ],
+    "mudstone": [
+     "cluster",
+     1.0
+    ],
+    "shale": [
+     "cluster",
+     1.0
+    ],
+    "claystone": [
+     "cluster",
+     1.0
+    ],
+    "limestone": [
+     "cluster",
+     1.0
+    ],
+    "dolomite": [
+     "cluster",
+     1.0
+    ],
+    "conglomerate": [
+     "cluster",
+     1.0
+    ],
+    "chalk": [
+     "cluster",
+     1.0
+    ],
+    "chert": [
+     "cluster",
+     1.0
+    ],
+    "rock_salt": [
+     "cluster",
+     1.0
+    ]
+   },
+   "replaces": [
+    "sandstone",
+    "siltstone",
+    "mudstone",
+    "shale",
+    "claystone",
+    "limestone",
+    "dolomite",
+    "conglomerate",
+    "chalk",
+    "chert",
+    "rock_salt"
+   ],
+   "rate": 0.0719556672499393,
+   "depth": [
+    0.0,
+    1.0
+   ],
+   "affinity": "",
+   "arcane": false,
+   "min_flux": 0,
+   "alignment": null
+  },
+  {
+   "key": "native_copper",
+   "id": 103,
+   "hosts": {
+    "basalt": [
+     "vein",
+     1.0
+    ],
+    "andesite": [
+     "vein",
+     1.0
+    ],
+    "rhyolite": [
+     "vein",
+     1.0
+    ],
+    "dacite": [
+     "vein",
+     1.0
+    ],
+    "obsidian": [
+     "vein",
+     1.0
+    ],
+    "granite": [
+     "vein",
+     1.0
+    ],
+    "diorite": [
+     "vein",
+     1.0
+    ],
+    "gabbro": [
+     "vein",
+     1.0
+    ]
+   },
+   "replaces": [
+    "basalt",
+    "andesite",
+    "rhyolite",
+    "dacite",
+    "obsidian",
+    "granite",
+    "diorite",
+    "gabbro"
+   ],
+   "rate": 0.11515434655263009,
+   "depth": [
+    0.0,
+    1.0
+   ],
+   "affinity": "volcanic",
+   "arcane": false,
+   "min_flux": 0,
+   "alignment": null
+  },
+  {
+   "key": "malachite",
+   "id": 104,
+   "hosts": {
+    "limestone": [
+     "vein",
+     1.0
+    ],
+    "marble": [
+     "vein",
+     1.0
+    ]
+   },
+   "replaces": [
+    "limestone",
+    "marble"
+   ],
+   "rate": 0.36013273051916017,
+   "depth": [
+    0,
+    0.45
+   ],
+   "affinity": "",
+   "arcane": false,
+   "min_flux": 0,
+   "alignment": null
+  },
+  {
+   "key": "tetrahedrite",
+   "id": 105,
+   "hosts": {
+    "sandstone": [
+     "vein",
+     1.0
+    ],
+    "siltstone": [
+     "vein",
+     1.0
+    ],
+    "mudstone": [
+     "vein",
+     1.0
+    ],
+    "shale": [
+     "vein",
+     1.0
+    ],
+    "claystone": [
+     "vein",
+     1.0
+    ],
+    "limestone": [
+     "vein",
+     1.0
+    ],
+    "dolomite": [
+     "vein",
+     1.0
+    ],
+    "conglomerate": [
+     "vein",
+     1.0
+    ],
+    "chalk": [
+     "vein",
+     1.0
+    ],
+    "chert": [
+     "vein",
+     1.0
+    ],
+    "rock_salt": [
+     "vein",
+     1.0
+    ],
+    "basalt": [
+     "vein",
+     1.0
+    ],
+    "andesite": [
+     "vein",
+     1.0
+    ],
+    "rhyolite": [
+     "vein",
+     1.0
+    ],
+    "dacite": [
+     "vein",
+     1.0
+    ],
+    "obsidian": [
+     "vein",
+     1.0
+    ],
+    "slate": [
+     "vein",
+     1.0
+    ],
+    "phyllite": [
+     "vein",
+     1.0
+    ],
+    "schist": [
+     "vein",
+     1.0
+    ],
+    "gneiss": [
+     "vein",
+     1.0
+    ],
+    "quartzite": [
+     "vein",
+     1.0
+    ],
+    "marble": [
+     "vein",
+     1.0
+    ],
+    "granite": [
+     "vein",
+     1.0
+    ],
+    "diorite": [
+     "vein",
+     1.0
+    ],
+    "gabbro": [
+     "vein",
+     1.0
+    ]
+   },
+   "replaces": [
+    "sandstone",
+    "siltstone",
+    "mudstone",
+    "shale",
+    "claystone",
+    "limestone",
+    "dolomite",
+    "conglomerate",
+    "chalk",
+    "chert",
+    "rock_salt",
+    "basalt",
+    "andesite",
+    "rhyolite",
+    "dacite",
+    "obsidian",
+    "slate",
+    "phyllite",
+    "schist",
+    "gneiss",
+    "quartzite",
+    "marble",
+    "granite",
+    "diorite",
+    "gabbro"
+   ],
+   "rate": 0.05836195500876888,
+   "depth": [
+    0.0,
+    1.0
+   ],
+   "affinity": "orogenic",
+   "arcane": false,
+   "min_flux": 0,
+   "alignment": null
+  },
+  {
+   "key": "cassiterite",
+   "id": 106,
+   "hosts": {
+    "granite": [
+     "vein",
+     1.0
+    ]
+   },
+   "replaces": [
+    "granite"
+   ],
+   "rate": 0.0538261801928269,
+   "depth": [
+    0.3,
+    1
+   ],
+   "affinity": "",
+   "arcane": false,
+   "min_flux": 0,
+   "alignment": null
+  },
+  {
+   "key": "galena",
+   "id": 107,
+   "hosts": {
+    "limestone": [
+     "vein",
+     1.0
+    ],
+    "basalt": [
+     "vein",
+     0.75
+    ],
+    "andesite": [
+     "vein",
+     0.75
+    ],
+    "rhyolite": [
+     "vein",
+     0.75
+    ],
+    "dacite": [
+     "vein",
+     0.75
+    ],
+    "obsidian": [
+     "vein",
+     0.75
+    ],
+    "slate": [
+     "vein",
+     1.0
+    ],
+    "phyllite": [
+     "vein",
+     1.0
+    ],
+    "schist": [
+     "vein",
+     1.0
+    ],
+    "gneiss": [
+     "vein",
+     1.0
+    ],
+    "quartzite": [
+     "vein",
+     1.0
+    ],
+    "marble": [
+     "vein",
+     1.0
+    ],
+    "granite": [
+     "vein",
+     0.75
+    ],
+    "diorite": [
+     "vein",
+     0.75
+    ],
+    "gabbro": [
+     "vein",
+     0.75
+    ]
+   },
+   "replaces": [
+    "limestone",
+    "basalt",
+    "andesite",
+    "rhyolite",
+    "dacite",
+    "obsidian",
+    "slate",
+    "phyllite",
+    "schist",
+    "gneiss",
+    "quartzite",
+    "marble",
+    "granite",
+    "diorite",
+    "gabbro"
+   ],
+   "rate": 0.06553585996646967,
+   "depth": [
+    0.0,
+    1.0
+   ],
+   "affinity": "orogenic",
+   "arcane": false,
+   "min_flux": 0,
+   "alignment": null
+  },
+  {
+   "key": "sphalerite",
+   "id": 108,
+   "hosts": {
+    "dolomite": [
+     "vein",
+     1.0
+    ],
+    "slate": [
+     "vein",
+     0.8333333333333334
+    ],
+    "phyllite": [
+     "vein",
+     0.8333333333333334
+    ],
+    "schist": [
+     "vein",
+     0.8333333333333334
+    ],
+    "gneiss": [
+     "vein",
+     0.8333333333333334
+    ],
+    "quartzite": [
+     "vein",
+     0.8333333333333334
+    ],
+    "marble": [
+     "vein",
+     0.8333333333333334
+    ]
+   },
+   "replaces": [
+    "dolomite",
+    "slate",
+    "phyllite",
+    "schist",
+    "gneiss",
+    "quartzite",
+    "marble"
+   ],
+   "rate": 0.24391840278977608,
+   "depth": [
+    0.0,
+    1.0
+   ],
+   "affinity": "orogenic",
+   "arcane": false,
+   "min_flux": 0,
+   "alignment": null
+  },
+  {
+   "key": "garnierite",
+   "id": 109,
+   "hosts": {
+    "gabbro": [
+     "vein",
+     1.0
+    ]
+   },
+   "replaces": [
+    "gabbro"
+   ],
+   "rate": 0.05971778866023888,
+   "depth": [
+    0.25,
+    0.8
+   ],
+   "affinity": "",
+   "arcane": false,
+   "min_flux": 0,
+   "alignment": null
+  },
+  {
+   "key": "native_gold",
+   "id": 110,
+   "hosts": {
+    "basalt": [
+     "vein",
+     1.0
+    ],
+    "andesite": [
+     "vein",
+     1.0
+    ],
+    "rhyolite": [
+     "vein",
+     1.0
+    ],
+    "dacite": [
+     "vein",
+     1.0
+    ],
+    "obsidian": [
+     "vein",
+     1.0
+    ],
+    "granite": [
+     "vein",
+     1.0
+    ],
+    "diorite": [
+     "vein",
+     1.0
+    ],
+    "gabbro": [
+     "vein",
+     1.0
+    ]
+   },
+   "replaces": [
+    "basalt",
+    "andesite",
+    "rhyolite",
+    "dacite",
+    "obsidian",
+    "granite",
+    "diorite",
+    "gabbro"
+   ],
+   "rate": 0.016218742175723992,
+   "depth": [
+    0.0,
+    1.0
+   ],
+   "affinity": "tectonic",
+   "arcane": false,
+   "min_flux": 0,
+   "alignment": null
+  },
+  {
+   "key": "native_silver",
+   "id": 111,
+   "hosts": {
+    "gneiss": [
+     "vein",
+     1.0
+    ],
+    "granite": [
+     "vein",
+     1.0
+    ]
+   },
+   "replaces": [
+    "gneiss",
+    "granite"
+   ],
+   "rate": 0.05813589575691289,
+   "depth": [
+    0.0,
+    1.0
+   ],
+   "affinity": "orogenic",
+   "arcane": false,
+   "min_flux": 0,
+   "alignment": null
+  },
+  {
+   "key": "bismuthinite",
+   "id": 112,
+   "hosts": {
+    "granite": [
+     "vein",
+     1.0
+    ]
+   },
+   "replaces": [
+    "granite"
+   ],
+   "rate": 0.025836566492556917,
+   "depth": [
+    0.0,
+    1.0
+   ],
+   "affinity": "",
+   "arcane": false,
+   "min_flux": 0,
+   "alignment": null
+  },
+  {
+   "key": "native_platinum",
+   "id": 113,
+   "hosts": {
+    "gabbro": [
+     "cluster_small",
+     1.0
+    ]
+   },
+   "replaces": [
+    "gabbro"
+   ],
+   "rate": 0.012236214741653127,
+   "depth": [
+    0.5,
+    1
+   ],
+   "affinity": "",
+   "arcane": false,
+   "min_flux": 0,
+   "alignment": null
+  },
+  {
+   "key": "bauxite",
+   "id": 114,
+   "hosts": {
+    "sandstone": [
+     "cluster",
+     1.0
+    ],
+    "siltstone": [
+     "cluster",
+     1.0
+    ],
+    "mudstone": [
+     "cluster",
+     1.0
+    ],
+    "shale": [
+     "cluster",
+     1.0
+    ],
+    "claystone": [
+     "cluster",
+     1.0
+    ],
+    "limestone": [
+     "cluster",
+     1.0
+    ],
+    "dolomite": [
+     "cluster",
+     1.0
+    ],
+    "conglomerate": [
+     "cluster",
+     1.0
+    ],
+    "chalk": [
+     "cluster",
+     1.0
+    ],
+    "chert": [
+     "cluster",
+     1.0
+    ],
+    "rock_salt": [
+     "cluster",
+     1.0
+    ]
+   },
+   "replaces": [
+    "sandstone",
+    "siltstone",
+    "mudstone",
+    "shale",
+    "claystone",
+    "limestone",
+    "dolomite",
+    "conglomerate",
+    "chalk",
+    "chert",
+    "rock_salt"
+   ],
+   "rate": 0.06299600495085603,
+   "depth": [
+    0,
+    0.25
+   ],
+   "affinity": "",
+   "arcane": false,
+   "min_flux": 0,
+   "alignment": null
+  },
+  {
+   "key": "lignite",
+   "id": 130,
+   "hosts": {
+    "sandstone": [
+     "vein",
+     1.0
+    ],
+    "siltstone": [
+     "vein",
+     1.0
+    ],
+    "mudstone": [
+     "vein",
+     1.0
+    ],
+    "shale": [
+     "vein",
+     1.0
+    ],
+    "claystone": [
+     "vein",
+     1.0
+    ],
+    "limestone": [
+     "vein",
+     1.0
+    ],
+    "dolomite": [
+     "vein",
+     1.0
+    ],
+    "conglomerate": [
+     "vein",
+     1.0
+    ],
+    "chalk": [
+     "vein",
+     1.0
+    ],
+    "chert": [
+     "vein",
+     1.0
+    ],
+    "rock_salt": [
+     "vein",
+     1.0
+    ]
+   },
+   "replaces": [
+    "sandstone",
+    "siltstone",
+    "mudstone",
+    "shale",
+    "claystone",
+    "limestone",
+    "dolomite",
+    "conglomerate",
+    "chalk",
+    "chert",
+    "rock_salt"
+   ],
+   "rate": 0.14280868990878096,
+   "depth": [
+    0,
+    0.2
+   ],
+   "affinity": "",
+   "arcane": false,
+   "min_flux": 0,
+   "alignment": null
+  },
+  {
+   "key": "bituminous_coal",
+   "id": 131,
+   "hosts": {
+    "sandstone": [
+     "vein",
+     1.0
+    ],
+    "siltstone": [
+     "vein",
+     1.0
+    ],
+    "mudstone": [
+     "vein",
+     1.0
+    ],
+    "shale": [
+     "vein",
+     1.0
+    ],
+    "claystone": [
+     "vein",
+     1.0
+    ],
+    "limestone": [
+     "vein",
+     1.0
+    ],
+    "dolomite": [
+     "vein",
+     1.0
+    ],
+    "conglomerate": [
+     "vein",
+     1.0
+    ],
+    "chalk": [
+     "vein",
+     1.0
+    ],
+    "chert": [
+     "vein",
+     1.0
+    ],
+    "rock_salt": [
+     "vein",
+     1.0
+    ]
+   },
+   "replaces": [
+    "sandstone",
+    "siltstone",
+    "mudstone",
+    "shale",
+    "claystone",
+    "limestone",
+    "dolomite",
+    "conglomerate",
+    "chalk",
+    "chert",
+    "rock_salt"
+   ],
+   "rate": 0.12763081001372192,
+   "depth": [
+    0.08,
+    0.5
+   ],
+   "affinity": "",
+   "arcane": false,
+   "min_flux": 0,
+   "alignment": null
+  },
+  {
+   "key": "gypsum",
+   "id": 132,
+   "hosts": {
+    "sandstone": [
+     "cluster",
+     1.0
+    ],
+    "siltstone": [
+     "cluster",
+     1.0
+    ],
+    "mudstone": [
+     "cluster",
+     1.0
+    ],
+    "shale": [
+     "cluster",
+     1.0
+    ],
+    "claystone": [
+     "cluster",
+     1.0
+    ],
+    "limestone": [
+     "cluster",
+     1.0
+    ],
+    "dolomite": [
+     "cluster",
+     1.0
+    ],
+    "conglomerate": [
+     "cluster",
+     1.0
+    ],
+    "chalk": [
+     "cluster",
+     1.0
+    ],
+    "chert": [
+     "cluster",
+     1.0
+    ],
+    "rock_salt": [
+     "cluster",
+     1.0
+    ]
+   },
+   "replaces": [
+    "sandstone",
+    "siltstone",
+    "mudstone",
+    "shale",
+    "claystone",
+    "limestone",
+    "dolomite",
+    "conglomerate",
+    "chalk",
+    "chert",
+    "rock_salt"
+   ],
+   "rate": 0.07347119664595171,
+   "depth": [
+    0,
+    0.3
+   ],
+   "affinity": "",
+   "arcane": false,
+   "min_flux": 0,
+   "alignment": null
+  },
+  {
+   "key": "saltpeter",
+   "id": 133,
+   "hosts": {
+    "sandstone": [
+     "cluster_small",
+     1.0
+    ],
+    "siltstone": [
+     "cluster_small",
+     1.0
+    ],
+    "mudstone": [
+     "cluster_small",
+     1.0
+    ],
+    "shale": [
+     "cluster_small",
+     1.0
+    ],
+    "claystone": [
+     "cluster_small",
+     1.0
+    ],
+    "limestone": [
+     "cluster_small",
+     1.0
+    ],
+    "dolomite": [
+     "cluster_small",
+     1.0
+    ],
+    "conglomerate": [
+     "cluster_small",
+     1.0
+    ],
+    "chalk": [
+     "cluster_small",
+     1.0
+    ],
+    "chert": [
+     "cluster_small",
+     1.0
+    ],
+    "rock_salt": [
+     "cluster_small",
+     1.0
+    ]
+   },
+   "replaces": [
+    "sandstone",
+    "siltstone",
+    "mudstone",
+    "shale",
+    "claystone",
+    "limestone",
+    "dolomite",
+    "conglomerate",
+    "chalk",
+    "chert",
+    "rock_salt"
+   ],
+   "rate": 0.044082717987571025,
+   "depth": [
+    0,
+    0.3
+   ],
+   "affinity": "",
+   "arcane": false,
+   "min_flux": 0,
+   "alignment": null
+  },
+  {
+   "key": "brimstone",
+   "id": 134,
+   "hosts": {
+    "basalt": [
+     "cluster",
+     1.0
+    ],
+    "andesite": [
+     "cluster",
+     1.0
+    ],
+    "rhyolite": [
+     "cluster",
+     1.0
+    ],
+    "dacite": [
+     "cluster",
+     1.0
+    ],
+    "obsidian": [
+     "cluster",
+     1.0
+    ]
+   },
+   "replaces": [
+    "basalt",
+    "andesite",
+    "rhyolite",
+    "dacite",
+    "obsidian"
+   ],
+   "rate": 0.612941649998059,
+   "depth": [
+    0.0,
+    1.0
+   ],
+   "affinity": "volcanic",
+   "arcane": false,
+   "min_flux": 0,
+   "alignment": null
+  },
+  {
+   "key": "kaolinite",
+   "id": 135,
+   "hosts": {
+    "sandstone": [
+     "cluster",
+     1.0
+    ],
+    "siltstone": [
+     "cluster",
+     1.0
+    ],
+    "mudstone": [
+     "cluster",
+     1.0
+    ],
+    "shale": [
+     "cluster",
+     1.0
+    ],
+    "claystone": [
+     "cluster",
+     1.0
+    ],
+    "limestone": [
+     "cluster",
+     1.0
+    ],
+    "dolomite": [
+     "cluster",
+     1.0
+    ],
+    "conglomerate": [
+     "cluster",
+     1.0
+    ],
+    "chalk": [
+     "cluster",
+     1.0
+    ],
+    "chert": [
+     "cluster",
+     1.0
+    ],
+    "rock_salt": [
+     "cluster",
+     1.0
+    ]
+   },
+   "replaces": [
+    "sandstone",
+    "siltstone",
+    "mudstone",
+    "shale",
+    "claystone",
+    "limestone",
+    "dolomite",
+    "conglomerate",
+    "chalk",
+    "chert",
+    "rock_salt"
+   ],
+   "rate": 0.058776957316761365,
+   "depth": [
+    0,
+    0.3
+   ],
+   "affinity": "",
+   "arcane": false,
+   "min_flux": 0,
+   "alignment": null
+  },
+  {
+   "key": "rock_crystal",
+   "id": 150,
+   "hosts": {
+    "sandstone": [
+     "cluster_small",
+     1.0
+    ],
+    "siltstone": [
+     "cluster_small",
+     1.0
+    ],
+    "mudstone": [
+     "cluster_small",
+     1.0
+    ],
+    "shale": [
+     "cluster_small",
+     1.0
+    ],
+    "claystone": [
+     "cluster_small",
+     1.0
+    ],
+    "limestone": [
+     "cluster_small",
+     1.0
+    ],
+    "dolomite": [
+     "cluster_small",
+     1.0
+    ],
+    "conglomerate": [
+     "cluster_small",
+     1.0
+    ],
+    "chalk": [
+     "cluster_small",
+     1.0
+    ],
+    "chert": [
+     "cluster_small",
+     1.0
+    ],
+    "rock_salt": [
+     "cluster_small",
+     1.0
+    ],
+    "basalt": [
+     "cluster_small",
+     1.0
+    ],
+    "andesite": [
+     "cluster_small",
+     1.0
+    ],
+    "rhyolite": [
+     "cluster_small",
+     1.0
+    ],
+    "dacite": [
+     "cluster_small",
+     1.0
+    ],
+    "obsidian": [
+     "cluster_small",
+     1.0
+    ],
+    "slate": [
+     "cluster_small",
+     1.0
+    ],
+    "phyllite": [
+     "cluster_small",
+     1.0
+    ],
+    "schist": [
+     "cluster_small",
+     1.0
+    ],
+    "gneiss": [
+     "cluster_small",
+     1.0
+    ],
+    "quartzite": [
+     "cluster_small",
+     1.0
+    ],
+    "marble": [
+     "cluster_small",
+     1.0
+    ],
+    "granite": [
+     "cluster_small",
+     1.0
+    ],
+    "diorite": [
+     "cluster_small",
+     1.0
+    ],
+    "gabbro": [
+     "cluster_small",
+     1.0
+    ]
+   },
+   "replaces": [
+    "sandstone",
+    "siltstone",
+    "mudstone",
+    "shale",
+    "claystone",
+    "limestone",
+    "dolomite",
+    "conglomerate",
+    "chalk",
+    "chert",
+    "rock_salt",
+    "basalt",
+    "andesite",
+    "rhyolite",
+    "dacite",
+    "obsidian",
+    "slate",
+    "phyllite",
+    "schist",
+    "gneiss",
+    "quartzite",
+    "marble",
+    "granite",
+    "diorite",
+    "gabbro"
+   ],
+   "rate": 0.019013498328922646,
+   "depth": [
+    0.0,
+    1.0
+   ],
+   "affinity": "",
+   "arcane": false,
+   "min_flux": 0,
+   "alignment": null
+  },
+  {
+   "key": "amethyst",
+   "id": 151,
+   "hosts": {
+    "basalt": [
+     "cluster_small",
+     1.0
+    ],
+    "andesite": [
+     "cluster_small",
+     1.0
+    ],
+    "rhyolite": [
+     "cluster_small",
+     1.0
+    ],
+    "dacite": [
+     "cluster_small",
+     1.0
+    ],
+    "obsidian": [
+     "cluster_small",
+     1.0
+    ],
+    "granite": [
+     "cluster_small",
+     1.0
+    ],
+    "diorite": [
+     "cluster_small",
+     1.0
+    ],
+    "gabbro": [
+     "cluster_small",
+     1.0
+    ]
+   },
+   "replaces": [
+    "basalt",
+    "andesite",
+    "rhyolite",
+    "dacite",
+    "obsidian",
+    "granite",
+    "diorite",
+    "gabbro"
+   ],
+   "rate": 0.034546303965789026,
+   "depth": [
+    0.0,
+    1.0
+   ],
+   "affinity": "volcanic",
+   "arcane": false,
+   "min_flux": 0,
+   "alignment": null
+  },
+  {
+   "key": "opal",
+   "id": 152,
+   "hosts": {
+    "sandstone": [
+     "cluster_small",
+     0.75
+    ],
+    "siltstone": [
+     "cluster_small",
+     0.75
+    ],
+    "mudstone": [
+     "cluster_small",
+     0.75
+    ],
+    "shale": [
+     "cluster_small",
+     0.75
+    ],
+    "claystone": [
+     "cluster_small",
+     0.75
+    ],
+    "limestone": [
+     "cluster_small",
+     0.75
+    ],
+    "dolomite": [
+     "cluster_small",
+     0.75
+    ],
+    "conglomerate": [
+     "cluster_small",
+     0.75
+    ],
+    "chalk": [
+     "cluster_small",
+     0.75
+    ],
+    "chert": [
+     "cluster_small",
+     0.75
+    ],
+    "rock_salt": [
+     "cluster_small",
+     0.75
+    ],
+    "basalt": [
+     "cluster_small",
+     1.0
+    ],
+    "andesite": [
+     "cluster_small",
+     1.0
+    ],
+    "rhyolite": [
+     "cluster_small",
+     1.0
+    ],
+    "dacite": [
+     "cluster_small",
+     1.0
+    ],
+    "obsidian": [
+     "cluster_small",
+     1.0
+    ]
+   },
+   "replaces": [
+    "sandstone",
+    "siltstone",
+    "mudstone",
+    "shale",
+    "claystone",
+    "limestone",
+    "dolomite",
+    "conglomerate",
+    "chalk",
+    "chert",
+    "rock_salt",
+    "basalt",
+    "andesite",
+    "rhyolite",
+    "dacite",
+    "obsidian"
+   ],
+   "rate": 0.03617430661993429,
+   "depth": [
+    0,
+    0.4
+   ],
+   "affinity": "",
+   "arcane": false,
+   "min_flux": 0,
+   "alignment": null
+  },
+  {
+   "key": "garnet",
+   "id": 153,
+   "hosts": {
+    "slate": [
+     "cluster_small",
+     1.0
+    ],
+    "phyllite": [
+     "cluster_small",
+     1.0
+    ],
+    "schist": [
+     "cluster_small",
+     1.0
+    ],
+    "gneiss": [
+     "cluster_small",
+     1.0
+    ],
+    "quartzite": [
+     "cluster_small",
+     1.0
+    ],
+    "marble": [
+     "cluster_small",
+     1.0
+    ]
+   },
+   "replaces": [
+    "slate",
+    "phyllite",
+    "schist",
+    "gneiss",
+    "quartzite",
+    "marble"
+   ],
+   "rate": 0.0893533143229193,
+   "depth": [
+    0.0,
+    1.0
+   ],
+   "affinity": "",
+   "arcane": false,
+   "min_flux": 0,
+   "alignment": null
+  },
+  {
+   "key": "jade",
+   "id": 154,
+   "hosts": {
+    "slate": [
+     "cluster_small",
+     1.0
+    ],
+    "phyllite": [
+     "cluster_small",
+     1.0
+    ],
+    "schist": [
+     "cluster_small",
+     1.0
+    ],
+    "gneiss": [
+     "cluster_small",
+     1.0
+    ],
+    "quartzite": [
+     "cluster_small",
+     1.0
+    ],
+    "marble": [
+     "cluster_small",
+     1.0
+    ]
+   },
+   "replaces": [
+    "slate",
+    "phyllite",
+    "schist",
+    "gneiss",
+    "quartzite",
+    "marble"
+   ],
+   "rate": 0.06520525391333408,
+   "depth": [
+    0.0,
+    1.0
+   ],
+   "affinity": "orogenic",
+   "arcane": false,
+   "min_flux": 0,
+   "alignment": null
+  },
+  {
+   "key": "topaz",
+   "id": 155,
+   "hosts": {
+    "granite": [
+     "cluster_small",
+     1.0
+    ],
+    "diorite": [
+     "cluster_small",
+     1.0
+    ],
+    "gabbro": [
+     "cluster_small",
+     1.0
+    ]
+   },
+   "replaces": [
+    "granite",
+    "diorite",
+    "gabbro"
+   ],
+   "rate": 0.009025422035181096,
+   "depth": [
+    0.3,
+    1
+   ],
+   "affinity": "",
+   "arcane": false,
+   "min_flux": 0,
+   "alignment": null
+  },
+  {
+   "key": "emerald",
+   "id": 156,
+   "hosts": {
+    "slate": [
+     "cluster_small",
+     1.0
+    ],
+    "phyllite": [
+     "cluster_small",
+     1.0
+    ],
+    "schist": [
+     "cluster_small",
+     1.0
+    ],
+    "gneiss": [
+     "cluster_small",
+     1.0
+    ],
+    "quartzite": [
+     "cluster_small",
+     1.0
+    ],
+    "marble": [
+     "cluster_small",
+     1.0
+    ]
+   },
+   "replaces": [
+    "slate",
+    "phyllite",
+    "schist",
+    "gneiss",
+    "quartzite",
+    "marble"
+   ],
+   "rate": 0.04139342081142932,
+   "depth": [
+    0.3,
+    1
+   ],
+   "affinity": "orogenic",
+   "arcane": false,
+   "min_flux": 0,
+   "alignment": null
+  },
+  {
+   "key": "ruby",
+   "id": 157,
+   "hosts": {
+    "slate": [
+     "cluster_small",
+     1.0
+    ],
+    "phyllite": [
+     "cluster_small",
+     1.0
+    ],
+    "schist": [
+     "cluster_small",
+     1.0
+    ],
+    "gneiss": [
+     "cluster_small",
+     1.0
+    ],
+    "quartzite": [
+     "cluster_small",
+     1.0
+    ],
+    "marble": [
+     "cluster_small",
+     1.0
+    ]
+   },
+   "replaces": [
+    "slate",
+    "phyllite",
+    "schist",
+    "gneiss",
+    "quartzite",
+    "marble"
+   ],
+   "rate": 0.03548007498122513,
+   "depth": [
+    0.3,
+    1
+   ],
+   "affinity": "orogenic",
+   "arcane": false,
+   "min_flux": 0,
+   "alignment": null
+  },
+  {
+   "key": "sapphire",
+   "id": 158,
+   "hosts": {
+    "slate": [
+     "cluster_small",
+     1.0
+    ],
+    "phyllite": [
+     "cluster_small",
+     1.0
+    ],
+    "schist": [
+     "cluster_small",
+     1.0
+    ],
+    "gneiss": [
+     "cluster_small",
+     1.0
+    ],
+    "quartzite": [
+     "cluster_small",
+     1.0
+    ],
+    "marble": [
+     "cluster_small",
+     1.0
+    ]
+   },
+   "replaces": [
+    "slate",
+    "phyllite",
+    "schist",
+    "gneiss",
+    "quartzite",
+    "marble"
+   ],
+   "rate": 0.02346363078569141,
+   "depth": [
+    0.3,
+    1
+   ],
+   "affinity": "",
+   "arcane": false,
+   "min_flux": 0,
+   "alignment": null
+  },
+  {
+   "key": "diamond",
+   "id": 159,
+   "hosts": {
+    "gabbro": [
+     "cluster_small",
+     1.0
+    ]
+   },
+   "replaces": [
+    "gabbro"
+   ],
+   "rate": 0.008827460227877943,
+   "depth": [
+    0.6,
+    1
+   ],
+   "affinity": "",
+   "arcane": false,
+   "min_flux": 0,
+   "alignment": null
+  },
+  {
+   "key": "aether_crystal",
+   "id": 200,
+   "hosts": {
+    "sandstone": [
+     "cluster_small",
+     1.0
+    ],
+    "siltstone": [
+     "cluster_small",
+     1.0
+    ],
+    "mudstone": [
+     "cluster_small",
+     1.0
+    ],
+    "shale": [
+     "cluster_small",
+     1.0
+    ],
+    "claystone": [
+     "cluster_small",
+     1.0
+    ],
+    "limestone": [
+     "cluster_small",
+     1.0
+    ],
+    "dolomite": [
+     "cluster_small",
+     1.0
+    ],
+    "conglomerate": [
+     "cluster_small",
+     1.0
+    ],
+    "chalk": [
+     "cluster_small",
+     1.0
+    ],
+    "chert": [
+     "cluster_small",
+     1.0
+    ],
+    "rock_salt": [
+     "cluster_small",
+     1.0
+    ],
+    "basalt": [
+     "cluster_small",
+     1.0
+    ],
+    "andesite": [
+     "cluster_small",
+     1.0
+    ],
+    "rhyolite": [
+     "cluster_small",
+     1.0
+    ],
+    "dacite": [
+     "cluster_small",
+     1.0
+    ],
+    "obsidian": [
+     "cluster_small",
+     1.0
+    ],
+    "slate": [
+     "cluster_small",
+     1.0
+    ],
+    "phyllite": [
+     "cluster_small",
+     1.0
+    ],
+    "schist": [
+     "cluster_small",
+     1.0
+    ],
+    "gneiss": [
+     "cluster_small",
+     1.0
+    ],
+    "quartzite": [
+     "cluster_small",
+     1.0
+    ],
+    "marble": [
+     "cluster_small",
+     1.0
+    ],
+    "granite": [
+     "cluster_small",
+     1.0
+    ],
+    "diorite": [
+     "cluster_small",
+     1.0
+    ],
+    "gabbro": [
+     "cluster_small",
+     1.0
+    ]
+   },
+   "replaces": [
+    "sandstone",
+    "siltstone",
+    "mudstone",
+    "shale",
+    "claystone",
+    "limestone",
+    "dolomite",
+    "conglomerate",
+    "chalk",
+    "chert",
+    "rock_salt",
+    "basalt",
+    "andesite",
+    "rhyolite",
+    "dacite",
+    "obsidian",
+    "slate",
+    "phyllite",
+    "schist",
+    "gneiss",
+    "quartzite",
+    "marble",
+    "granite",
+    "diorite",
+    "gabbro"
+   ],
+   "rate": 0.049220470793803144,
+   "depth": [
+    0.0,
+    1.0
+   ],
+   "affinity": "",
+   "arcane": true,
+   "min_flux": 55,
+   "alignment": null
+  },
+  {
+   "key": "mana_salt",
+   "id": 201,
+   "hosts": {
+    "sandstone": [
+     "cluster",
+     1.0
+    ],
+    "siltstone": [
+     "cluster",
+     1.0
+    ],
+    "mudstone": [
+     "cluster",
+     1.0
+    ],
+    "shale": [
+     "cluster",
+     1.0
+    ],
+    "claystone": [
+     "cluster",
+     1.0
+    ],
+    "limestone": [
+     "cluster",
+     1.0
+    ],
+    "dolomite": [
+     "cluster",
+     1.0
+    ],
+    "conglomerate": [
+     "cluster",
+     1.0
+    ],
+    "chalk": [
+     "cluster",
+     1.0
+    ],
+    "chert": [
+     "cluster",
+     1.0
+    ],
+    "rock_salt": [
+     "cluster",
+     1.0
+    ]
+   },
+   "replaces": [
+    "sandstone",
+    "siltstone",
+    "mudstone",
+    "shale",
+    "claystone",
+    "limestone",
+    "dolomite",
+    "conglomerate",
+    "chalk",
+    "chert",
+    "rock_salt"
+   ],
+   "rate": 0.09356007305170504,
+   "depth": [
+    0.0,
+    1.0
+   ],
+   "affinity": "",
+   "arcane": true,
+   "min_flux": 40,
+   "alignment": null
+  },
+  {
+   "key": "star_iron",
+   "id": 202,
+   "hosts": {
+    "granite": [
+     "vein",
+     1.0
+    ],
+    "diorite": [
+     "vein",
+     1.0
+    ],
+    "gabbro": [
+     "vein",
+     1.0
+    ]
+   },
+   "replaces": [
+    "granite",
+    "diorite",
+    "gabbro"
+   ],
+   "rate": 0.08098575865434063,
+   "depth": [
+    0.4,
+    1
+   ],
+   "affinity": "",
+   "arcane": true,
+   "min_flux": 60,
+   "alignment": null
+  },
+  {
+   "key": "void_glass",
+   "id": 203,
+   "hosts": {
+    "basalt": [
+     "cluster_small",
+     1.0
+    ],
+    "andesite": [
+     "cluster_small",
+     1.0
+    ],
+    "rhyolite": [
+     "cluster_small",
+     1.0
+    ],
+    "dacite": [
+     "cluster_small",
+     1.0
+    ],
+    "obsidian": [
+     "cluster_small",
+     1.0
+    ],
+    "slate": [
+     "cluster_small",
+     0.5
+    ],
+    "phyllite": [
+     "cluster_small",
+     0.5
+    ],
+    "schist": [
+     "cluster_small",
+     0.5
+    ],
+    "gneiss": [
+     "cluster_small",
+     0.5
+    ],
+    "quartzite": [
+     "cluster_small",
+     0.5
+    ],
+    "marble": [
+     "cluster_small",
+     0.5
+    ]
+   },
+   "replaces": [
+    "basalt",
+    "andesite",
+    "rhyolite",
+    "dacite",
+    "obsidian",
+    "slate",
+    "phyllite",
+    "schist",
+    "gneiss",
+    "quartzite",
+    "marble"
+   ],
+   "rate": 0.5703422053231939,
+   "depth": [
+    0.0,
+    1.0
+   ],
+   "affinity": "",
+   "arcane": true,
+   "min_flux": 35,
+   "alignment": -1
+  },
+  {
+   "key": "sunstone",
+   "id": 204,
+   "hosts": {
+    "sandstone": [
+     "cluster_small",
+     0.6
+    ],
+    "siltstone": [
+     "cluster_small",
+     0.6
+    ],
+    "mudstone": [
+     "cluster_small",
+     0.6
+    ],
+    "shale": [
+     "cluster_small",
+     0.6
+    ],
+    "claystone": [
+     "cluster_small",
+     0.6
+    ],
+    "limestone": [
+     "cluster_small",
+     0.6
+    ],
+    "dolomite": [
+     "cluster_small",
+     0.6
+    ],
+    "conglomerate": [
+     "cluster_small",
+     0.6
+    ],
+    "chalk": [
+     "cluster_small",
+     0.6
+    ],
+    "chert": [
+     "cluster_small",
+     0.6
+    ],
+    "rock_salt": [
+     "cluster_small",
+     0.6
+    ],
+    "slate": [
+     "cluster_small",
+     1.0
+    ],
+    "phyllite": [
+     "cluster_small",
+     1.0
+    ],
+    "schist": [
+     "cluster_small",
+     1.0
+    ],
+    "gneiss": [
+     "cluster_small",
+     1.0
+    ],
+    "quartzite": [
+     "cluster_small",
+     1.0
+    ],
+    "marble": [
+     "cluster_small",
+     1.0
+    ]
+   },
+   "replaces": [
+    "sandstone",
+    "siltstone",
+    "mudstone",
+    "shale",
+    "claystone",
+    "limestone",
+    "dolomite",
+    "conglomerate",
+    "chalk",
+    "chert",
+    "rock_salt",
+    "slate",
+    "phyllite",
+    "schist",
+    "gneiss",
+    "quartzite",
+    "marble"
+   ],
+   "rate": 0.07392640380080284,
+   "depth": [
+    0.0,
+    1.0
+   ],
+   "affinity": "",
+   "arcane": true,
+   "min_flux": 35,
+   "alignment": 1
+  }
+ ],
+ "lenses": [
+  [
+   "clay",
+   "riverside",
+   6
+  ],
+  [
+   "clay",
+   "wetland",
+   3
+  ],
+  [
+   "clay",
+   "grassland",
+   1.5
+  ],
+  [
+   "clay",
+   "forest",
+   1
+  ],
+  [
+   "peat",
+   "tundra",
+   4
+  ],
+  [
+   "peat",
+   "cold",
+   3
+  ],
+  [
+   "limonite",
+   "wetland",
+   5
+  ],
+  [
+   "rock_salt",
+   "arid",
+   6
+  ],
+  [
+   "saltpeter",
+   "arid",
+   3
+  ],
+  [
+   "saltpeter",
+   "desert",
+   1.5
+  ],
+  [
+   "brimstone",
+   "volcanic",
+   6
+  ],
+  [
+   "obsidian",
+   "volcanic",
+   4
+  ],
+  [
+   "bauxite",
+   "tropical",
+   4
+  ],
+  [
+   "kaolinite",
+   "tropical",
+   3
+  ],
+  [
+   "kaolinite",
+   "hills",
+   1
+  ]
+ ],
+ "placers": [
+  [
+   "native_gold",
+   [
+    "basalt",
+    "andesite",
+    "rhyolite",
+    "dacite",
+    "obsidian",
+    "granite",
+    "diorite",
+    "gabbro"
+   ],
+   3
+  ],
+  [
+   "cassiterite",
+   [
+    "granite"
+   ],
+   4
+  ],
+  [
+   "native_platinum",
+   [
+    "gabbro"
+   ],
+   1.5
+  ],
+  [
+   "garnet",
+   [
+    "slate",
+    "phyllite",
+    "schist",
+    "gneiss",
+    "quartzite",
+    "marble"
+   ],
+   2
+  ],
+  [
+   "sapphire",
+   [
+    "slate",
+    "phyllite",
+    "schist",
+    "gneiss",
+    "quartzite",
+    "marble"
+   ],
+   0.5
+  ],
+  [
+   "rock_crystal",
+   [
+    "sandstone",
+    "siltstone",
+    "mudstone",
+    "shale",
+    "claystone",
+    "limestone",
+    "dolomite",
+    "conglomerate",
+    "chalk",
+    "chert",
+    "rock_salt",
+    "basalt",
+    "andesite",
+    "rhyolite",
+    "dacite",
+    "obsidian",
+    "slate",
+    "phyllite",
+    "schist",
+    "gneiss",
+    "quartzite",
+    "marble",
+    "granite",
+    "diorite",
+    "gabbro"
+   ],
+   1.5
+  ]
+ ],
+ "ore_of": {
+  "hematite": [
+   "iron_ore"
+  ],
+  "limonite": [
+   "iron_ore"
+  ],
+  "magnetite": [
+   "iron_ore"
+  ],
+  "native_copper": [
+   "copper_ore"
+  ],
+  "malachite": [
+   "copper_ore"
+  ],
+  "tetrahedrite": [
+   "copper_ore",
+   "silver_ore"
+  ],
+  "cassiterite": [
+   "tin_ore"
+  ],
+  "galena": [
+   "lead_ore",
+   "silver_ore"
+  ],
+  "sphalerite": [
+   "white_ore"
+  ],
+  "garnierite": [
+   "white_ore"
+  ],
+  "bismuthinite": [
+   "white_ore"
+  ],
+  "bauxite": [
+   "white_ore"
+  ],
+  "native_gold": [
+   "gold_ore"
+  ],
+  "native_silver": [
+   "silver_ore"
+  ],
+  "native_platinum": [
+   "platinum_ore"
+  ],
+  "lignite": [
+   "coal"
+  ],
+  "bituminous_coal": [
+   "coal"
+  ],
+  "saltpeter": [
+   "saltpeter"
+  ],
+  "brimstone": [
+   "brimstone"
+  ],
+  "rock_crystal": [
+   "gemstone"
+  ],
+  "amethyst": [
+   "gemstone"
+  ],
+  "opal": [
+   "gemstone"
+  ],
+  "garnet": [
+   "gemstone"
+  ],
+  "jade": [
+   "gemstone"
+  ],
+  "topaz": [
+   "precious_gem"
+  ],
+  "emerald": [
+   "precious_gem"
+  ],
+  "ruby": [
+   "precious_gem"
+  ],
+  "sapphire": [
+   "precious_gem"
+  ],
+  "diamond": [
+   "precious_gem"
+  ],
+  "mana_salt": [
+   "arcane_dust"
+  ],
+  "star_iron": [
+   "star_iron_ore"
+  ],
+  "void_glass": [
+   "sun_or_void"
+  ],
+  "sunstone": [
+   "sun_or_void"
+  ],
+  "adamantine": [
+   "adamantine_ore"
+  ],
+  "aether_crystal": [
+   "aether_crystal"
+  ]
+ },
+ "attempts": 3.0,
+ "surface": 1.0,
+ "spires": 0.12
+}

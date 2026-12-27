@@ -37,7 +37,7 @@ from worldgen.data.reagents import GRADES  # noqa: E402
 from worldgen.data.trophies import PURSE_KINDS, PURSES  # noqa: E402
 from worldgen.data.races import COURTS, RACES, REALM_FOUNDERS, RETIRED  # noqa: E402
 from worldgen.history import sim as H  # noqa: E402
-from worldgen import rpg, words  # noqa: E402
+from worldgen import WorldConfig, rpg, voxel, words  # noqa: E402
 from worldgen.play import gather, reputation, rest, services, shops, supplies  # noqa: E402
 from worldgen.rpg import bags, beasts, branches, character, classes, dao, fate, forge, items, legends, lineage, loot, monsters, rally, rules, skills, spells, tiers, treasures  # noqa: E402
 from worldgen.play.trainers import _SPHERES  # noqa: E402
@@ -161,13 +161,27 @@ def fights() -> None:
         "mana_regen": rest.MANA_REGEN})
 
 
+def veins() -> None:
+    """What lies in the ground and how it got there."""
+    cfg = WorldConfig()
+    rocks = [m for m in M.MATERIALS if m.cls in M.LAYER_CLASSES]
+    rates, out = voxel._placement_rates(cfg), []
+    for m in M.DEPOSIT_MATERIALS:
+        hosts = {r.key: [form, pref] for r in rocks for o, form, pref in voxel._rock_options(r.key) if o is m}
+        out.append({"key": m.key, "id": m.id, "hosts": hosts, "replaces": [r.key for r in rocks if any(M.host_matches(o.host, r) for o in m.occurrences)], "rate": rates[m.key],
+                    "depth": m.depth, "affinity": m.affinity, "arcane": m.cls == M.ARCANE, "min_flux": m.min_flux, "alignment": m.alignment})
+    write("veins.json", {"minerals": out, "lenses": M.SURFACE_LENSES, "placers": [[m, [r.key for r in rocks if M.host_matches(src, r)], w] for m, src, w in M.PLACERS],
+                         "ore_of": {k: v for k, v in reagents.ORE_OF.items() if k in M.BY_KEY}, "attempts": 3.0 / cfg.mineral_scarcity, "surface": cfg.surface_resources,
+                         "spires": 0.12 / cfg.mineral_scarcity})
+
+
 def towns() -> None:
     """What inns, shops, temples and masters go by."""
     write("town.json", {
         "shop_kinds": [plain(k) for k in shops.SHOP_KINDS.values()], "shops_by_tier": services.SHOPS_BY_TIER, "rooms_by_tier": services.ROOMS_BY_TIER,
         "ranks": services._RANK_TIER, "rooms": [plain(r) for r in services.ROOMS.values()], "inn_adjectives": services._ADJ, "inn_nouns": services._NOUN,
         "masters": _SPHERES, "spheres": {c.race: c.spheres for c in CULTURES}, "people_of": {r.key: reputation.people_of(r.key) for r in RACES},
-        "regard": {f"{a}|{b}": n for (a, b), n in reputation.BLOOD.items()}})
+        "regard": {f"{a}|{b}": n for (a, b), n in sorted(reputation.BLOOD.items())}})
 
 
 def heroes() -> None:
@@ -242,8 +256,8 @@ def main() -> None:
 
     grounds = {}
     for m in M.MATERIALS:
-        if m.cls == M.SOIL or m.cls in M.LAYER_CLASSES:
-            grounds[m.key] = {"soil": m.cls == M.SOIL, "tint": ink.tint(art.colour_of(m.id)), "style": art.style_of(m.id)}
+        if m.cls in (M.SOIL, M.ORE, M.GEM, M.MINERAL, M.ARCANE) or m.cls in M.LAYER_CLASSES:
+            grounds[m.key] = {"soil": m.cls == M.SOIL, "tint": ink.tint(art.colour_of(m.id)), "style": art.style_of(m.id), "rock": m.cls in M.LAYER_CLASSES}
     covers = {name: {"tint": ink.tint(art.colour_of(k)), "style": art.style_of(k)} for name, k in (
         ("water", art.WATER), ("deep", art.DEEP), ("mid", art.MID), ("ice", art.ICE), ("snow", art.SNOW), ("stones", art.STONES),
         ("pool", art.POOL), ("mire", art.MIRE))}
@@ -291,6 +305,7 @@ def main() -> None:
     fights()
     fates()
     towns()
+    veins()
     battle_grounds()
 
     # four grains of the paper in one repeating picture: fine, wide, blotches, and the evenly spread patches of snow and pools
