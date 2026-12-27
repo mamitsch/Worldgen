@@ -555,5 +555,295 @@
   "yao|half": -20,
   "yao|human": -10,
   "yao|yao": 10
+ },
+ "echo": {
+  "human": [
+   [
+    "yao",
+    -0.15
+   ],
+   [
+    "dwarf",
+    0.3
+   ],
+   [
+    "goblin",
+    -0.3
+   ]
+  ],
+  "dwarf": [
+   [
+    "elf",
+    -0.6
+   ],
+   [
+    "human",
+    0.3
+   ],
+   [
+    "goblin",
+    -0.3
+   ],
+   [
+    "kobold",
+    -0.3
+   ]
+  ],
+  "elf": [
+   [
+    "yao",
+    0.3
+   ],
+   [
+    "dwarf",
+    -0.6
+   ],
+   [
+    "goblin",
+    -0.3
+   ]
+  ],
+  "yao": [
+   [
+    "human",
+    -0.15
+   ],
+   [
+    "elf",
+    0.3
+   ]
+  ],
+  "half": [
+   [
+    "human",
+    -0.15
+   ],
+   [
+    "dwarf",
+    -0.15
+   ],
+   [
+    "elf",
+    -0.15
+   ],
+   [
+    "yao",
+    -0.15
+   ]
+  ],
+  "goblin": [
+   [
+    "human",
+    -0.6
+   ],
+   [
+    "dwarf",
+    -0.6
+   ],
+   [
+    "elf",
+    -0.6
+   ]
+  ],
+  "kobold": [
+   [
+    "dwarf",
+    -0.3
+   ]
+  ]
+ },
+ "people_names": {
+  "human": "Humans",
+  "dwarf": "Dwarves",
+  "elf": "Elves",
+  "yao": "Yao",
+  "half": "Half people",
+  "goblin": "Goblins",
+  "kobold": "Kobolds"
+ },
+ "factions": [
+  {
+   "key": "golden_bell",
+   "name": "Golden Bell Monastery",
+   "kind": "sect",
+   "people": "human",
+   "text": "Monks who train fist and staff and shield the weak.",
+   "perk": "temple",
+   "work": [
+    "clear",
+    "cull"
+   ],
+   "rival": "yellow_springs"
+  },
+  {
+   "key": "cloud_sword",
+   "name": "Cloud Sword Sect",
+   "kind": "sect",
+   "people": "human",
+   "text": "Proud sword cultivators who seek the Dao in the duel.",
+   "perk": "school",
+   "work": [
+    "hunt",
+    "clear"
+   ],
+   "rival": "nine_tails"
+  },
+  {
+   "key": "iron_bone",
+   "name": "Iron Bone Mountain",
+   "kind": "sect",
+   "people": "dwarf",
+   "text": "Body cultivators who temper themselves like ore.",
+   "perk": "armor",
+   "work": [
+    "ore",
+    "hunt"
+   ],
+   "rival": "moon_mirror"
+  },
+  {
+   "key": "nine_herbs",
+   "name": "Valley of Nine Herbs",
+   "kind": "sect",
+   "people": "elf",
+   "text": "Healers and pill makers, keepers of old gardens.",
+   "perk": "alchemist",
+   "work": [
+    "plants",
+    "fetch"
+   ],
+   "rival": ""
+  },
+  {
+   "key": "moon_mirror",
+   "name": "Moon Mirror Court",
+   "kind": "sect",
+   "people": "elf",
+   "text": "Masters of illusion and of the soul.",
+   "perk": "magic",
+   "work": [
+    "relic",
+    "plants"
+   ],
+   "rival": "iron_bone"
+  },
+  {
+   "key": "nine_tails",
+   "name": "Court of Nine Tails",
+   "kind": "sect",
+   "people": "yao",
+   "text": "Fox envoys who make Yao welcome among strangers.",
+   "perk": "trust",
+   "work": [
+    "letter",
+    "relic"
+   ],
+   "rival": "cloud_sword"
+  },
+  {
+   "key": "thousand_beasts",
+   "name": "League of a Thousand Beasts",
+   "kind": "sect",
+   "people": "yao",
+   "text": "Trackers who hunt beside beasts, never against their will.",
+   "perk": "bounty",
+   "work": [
+    "hunt",
+    "cull"
+   ],
+   "rival": ""
+  },
+  {
+   "key": "yellow_springs",
+   "name": "Order of the Yellow Springs",
+   "kind": "sect",
+   "people": "half",
+   "text": "They bury the forgotten and know the roads of the dead.",
+   "perk": "stone",
+   "work": [
+    "clear",
+    "relic"
+   ],
+   "rival": "golden_bell"
+  },
+  {
+   "key": "star_forge",
+   "name": "Starfire Forge",
+   "kind": "organization",
+   "people": "dwarf",
+   "text": "The guild of weapon smiths, jealous of its secrets.",
+   "perk": "weapons",
+   "work": [
+    "ore",
+    "fetch"
+   ],
+   "rival": "black_feather"
+  },
+  {
+   "key": "jade_scale",
+   "name": "Trading House of the Jade Scale",
+   "kind": "organization",
+   "people": "human",
+   "text": "Auctions, loans and the best prices for loot.",
+   "perk": "sell",
+   "work": [
+    "letter",
+    "fetch"
+   ],
+   "rival": "empty_bowl"
+  },
+  {
+   "key": "black_feather",
+   "name": "Black Feather Network",
+   "kind": "organization",
+   "people": "elf",
+   "text": "Quiet people who know things and pay to know more.",
+   "perk": "bounty",
+   "work": [
+    "letter",
+    "relic"
+   ],
+   "rival": "star_forge"
+  },
+  {
+   "key": "red_lantern",
+   "name": "Red Lantern Escort",
+   "kind": "organization",
+   "people": "yao",
+   "text": "Caravan guards with a lamp in every inn.",
+   "perk": "inn",
+   "work": [
+    "cull",
+    "letter"
+   ],
+   "rival": ""
+  },
+  {
+   "key": "empty_bowl",
+   "name": "Brotherhood of the Empty Bowl",
+   "kind": "organization",
+   "people": "half",
+   "text": "Beggars and outcasts who look after their own.",
+   "perk": "general",
+   "work": [
+    "letter",
+    "hunt"
+   ],
+   "rival": "jade_scale"
+  }
+ ],
+ "faction_ranks": {
+  "sect": [
+   "Outer Disciple",
+   "Inner Disciple",
+   "Core Disciple",
+   "Elder"
+  ],
+  "organization": [
+   "Associate",
+   "Trusted Hand",
+   "Partner",
+   "Councillor"
+  ]
  }
 }

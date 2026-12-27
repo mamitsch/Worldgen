@@ -28,3 +28,11 @@ static func shares_text(shares: Dictionary, buyer: String = "") -> String:
 	if others.is_empty():
 		return ""
 	return " (%s %s)" % [", ".join(others), "chip in" if others.size() > 1 else "chips in"] if buyer else " (paid by %s)" % ", ".join(others)
+
+
+## Shares gold the party has received among the living.
+static func give(party: Party, amount: int) -> void:
+	var up := party.members.filter(func(m: Hero) -> bool: return m.alive())
+	var purses := Party.handy(up) if up else []
+	for i in range(purses.size()):
+		purses[i].gold += amount / purses.size() + int(i < amount % purses.size())
