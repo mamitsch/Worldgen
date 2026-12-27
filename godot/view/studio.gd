@@ -18,9 +18,10 @@ static var off := false                 # the fixed pictures of ``art/creatures.
 static var _blind := DisplayServer.get_name() == "headless"
 static var _me: Studio
 
-var count := 0                          # pictures painted since the start, how long that kept the game waiting and the longest wait, in ms
+var count := 0                          # pictures painted since the start, how long all but the first kept the game waiting and the longest wait, in ms
 var spent := 0.0
 var worst := 0.0
+var first := 0.0                        # for the first one the device had to prepare its brushes
 var loaded := 0
 
 var _have := {}                         # picture -> {size: [texture, frame of its last use]}
@@ -95,7 +96,8 @@ func warm() -> void:
 func report() -> String:
 	if _blind:
 		return "This device does not paint."
-	return "%d painted, each held the game up for %.1f ms, at most %.0f ms at once; %d kept from before" % [count, spent / maxi(1, count), worst, loaded]
+	var kept := "%d kept from before" % loaded
+	return kept if count == 0 else "%d painted, each held the game up for %.1f ms, at most %.0f ms at once, the first for %.0f ms; %s" % [count, spent / count, worst, first, kept]
 
 
 func _find(name_: String, pixels_: float) -> Texture2D:
@@ -190,9 +192,12 @@ func _paint(jobs: Array, size: int, fine: int, took: float) -> void:
 		_new["%s@%d" % [jobs[i][0], size]] = image
 		_hang(jobs[i][0], size, image)
 	took += (Time.get_ticks_usec() - began) / 1000.0
+	if count == 0:
+		first = took
+	else:
+		spent += took
+		worst = maxf(worst, took)
 	count += jobs.size()
-	spent += took
-	worst = maxf(worst, took)
 	_at_work = false
 
 

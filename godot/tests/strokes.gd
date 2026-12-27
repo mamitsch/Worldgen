@@ -38,7 +38,7 @@ func _init() -> void:
 	while studio.count < who.size() and not Studio.off and Time.get_ticks_msec() - began < 60000:
 		sheet.queue_redraw()
 		await process_frame
-	print("%d painted in %d ms, busy %.1f ms each, longest wait %.1f ms" % [studio.count, Time.get_ticks_msec() - began, studio.spent / maxi(1, studio.count), studio.worst])
+	print("%d painted in %d ms; %s" % [studio.count, Time.get_ticks_msec() - began, studio.report()])
 	for _k in range(4):
 		sheet.queue_redraw()
 		await process_frame
