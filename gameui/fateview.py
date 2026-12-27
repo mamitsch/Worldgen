@@ -77,7 +77,7 @@ def _gift(app, gift, r: pygame.Rect) -> int:
 
 def picture(gift, size: int = 40) -> "pygame.Surface | None":
     if gift.kind == "beast":
-        return None
+        return art.figure((f"beast:{gift.key}", "female", "young"), size)
     it = rpg.ITEM_BY_KEY[gift.key] if gift.key else rpg.ITEM_BY_KEY["heart_blood_dragon"]
     return art.item(it.key, it.kind, it.name, size)
 
