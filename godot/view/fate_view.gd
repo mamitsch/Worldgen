@@ -1,5 +1,5 @@
 class_name FateView
-extends HBoxContainer
+extends BoxContainer
 ## The part of the character creation on which fate rolls a hero. See ``gameui/fateroll.py`` and ``fateview.py``.
 ##
 ## People, blood, root, training, the seven values and the gift are fixed. Free are the profession and the place of each value.
@@ -33,6 +33,7 @@ var _kept := VBoxContainer.new()
 var _keep := Button.new()
 var _back := Button.new()
 var _next := Button.new()
+var rolls_: Array[ScrollContainer] = []      # the part that has a roll of its own when there is room
 var first := Button.new()            # who gets the keys first
 
 
@@ -49,8 +50,7 @@ func _build_origin() -> void:
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left.add_theme_constant_override("separation", 8)
 	add_child(left)
-	var line := HBoxContainer.new()
-	line.add_theme_constant_override("separation", 6)
+	var line := InkTheme.flow()
 	left.add_child(line)
 	first.text = "Roll (R)"
 	for b: Array in [[_back, "Earlier (B)", leaf.bind(-1)], [first, "Roll (R)", roll], [_next, "Later (N)", leaf.bind(1)], [_keep, "Keep (K)", keep]]:
@@ -77,6 +77,7 @@ func _build_origin() -> void:
 	_about.add_theme_constant_override("separation", 2)
 	page.add_child(_about)
 	left.add_child(page)
+	rolls_ = [page]
 
 
 func _build_classes() -> void:
@@ -323,9 +324,8 @@ func show_roll() -> void:
 	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	line.add_theme_constant_override("separation", 10)
 	_gift.add_child(line)
-	_gift.custom_minimum_size.y = 44
+	InkTheme.fit(_gift, line, 44)
 	if f.gift:
-		_gift.custom_minimum_size.y = 98
 		if f.gift.kind == "beast":
 			line.add_child(InkTheme.picture("beast:%s/0/female" % f.gift.key, 72))
 		var words := VBoxContainer.new()
@@ -335,7 +335,6 @@ func show_roll() -> void:
 		words.add_child(InkTheme.label(Rules.table("gift_words")[f.gift.kind], 13, InkTheme.RED))
 		words.add_child(InkTheme.label(f.gift.name, 19))
 		var text := InkTheme.label(Words.upper(f.gift.text) + ".", 14, InkTheme.DIM, true)
-		text.max_lines_visible = 2
 		words.add_child(text)
 		line.add_child(words)
 	else:

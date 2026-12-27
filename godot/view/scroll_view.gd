@@ -56,7 +56,7 @@ func _open(wide: float) -> void:
 		_before = get_viewport().gui_get_focus_owner()
 	visible = true
 	InkTheme.clear(_rows)
-	_rows.custom_minimum_size.x = wide
+	_rows.custom_minimum_size.x = minf(wide, size.x - 78)
 	_page.scroll_vertical = 0
 
 
@@ -67,12 +67,12 @@ func _place(at: Variant) -> void:
 	await get_tree().process_frame
 	if not visible:
 		return
-	var room := size - Vector2(80, 90)
+	var room := size - Vector2(78, 76 if Pages.low else 90)
 	_page.custom_minimum_size = Vector2(_rows.custom_minimum_size.x + 12, minf(_rows.get_combined_minimum_size().y, room.y))
 	_sheet.reset_size()
 	_page.set_deferred("scroll_vertical", 0)                 # the keys are on the last button, but one reads from the top
 	var spot: Vector2 = (size - _sheet.size) / 2 if at == null else at + Vector2(14, -20)
-	_sheet.position = spot.clamp(Vector2(30, 20), (size - _sheet.size - Vector2(30, 20)).max(Vector2(30, 20)))
+	_sheet.position = spot.clamp(Vector2(20, 14), (size - _sheet.size - Vector2(20, 14)).max(Vector2(20, 14)))
 	_sheet.pivot_offset = _sheet.size / 2
 	_sheet.scale.y = 0.2
 	var t := create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
@@ -105,7 +105,7 @@ func tell(title: String, parts: Array, wide: float = 460, does: Array = []) -> v
 			var line := HBoxContainer.new()
 			line.add_theme_constant_override("separation", 12)
 			var head := InkTheme.label(p[0], 15, InkTheme.RED, true)
-			head.custom_minimum_size.x = wide * 0.24
+			head.custom_minimum_size.x = _rows.custom_minimum_size.x * 0.24
 			head.size_flags_horizontal = Control.SIZE_FILL
 			head.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 			var about := InkTheme.label(p[1], 17, InkTheme.TEXT, true)
@@ -142,7 +142,7 @@ func _input(event: InputEvent) -> void:
 	if not visible or not event is InputEventKey or not event.pressed:
 		return
 	match event.keycode:
-		KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_TAB:
+		KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_TAB, KEY_PAGEUP, KEY_PAGEDOWN, KEY_HOME, KEY_END:
 			return
 		KEY_ESCAPE, KEY_H, KEY_X, KEY_I, KEY_BACKSPACE:
 			close()

@@ -8,11 +8,11 @@ const PACES := {"Slow": [0.32, 0.35], "Calm": [0.21, 0.5], "Brisk": [0.115, 1.0]
 const HELP := [["Walking", [["Arrows, W A S D", "walk, two keys at once go diagonally"], ["L", "look around"], ["F", "attack a creature next to you"], ["G", "gather herbs, food or wood"], ["T", "inn, shops and temple"], ["E", "search the ground"], ["B", "dig for ore, or into rock"], ["P", "pick up what lies near"], ["R", "camp for the night"],
 	["X", "menu for where you stand"], ["+  -", "closer, farther"]]],
 	["Heroes", [["C or 1 to 6", "sheet of a hero"], ["V", "take a new level, spend points"], ["left, right", "on a sheet: next hero"], ["Tab", "on a sheet: next page"], ["I", "making a hero: about a choice"], ["Enter", "put on, take off, use, choose"]]],
-	["World", [["M", "map of the world"], ["Z", "danger zones on the map"], ["N", "a new world"], ["H", "this page"], ["Escape", "close what is open"]]],
+	["World", [["M", "map of the world"], ["Z", "danger zones on the map"], ["N", "a new world"], ["H", "this page, and the size of the text"], ["Page up, Page down", "scroll a long page"], ["Escape", "close what is open"]]],
 	["In a shop or an inn", [["Tab", "next door"], ["left, right", "next hero"], ["S", "buy or sell"], ["Hold, right click", "look at a thing closely"]]],
 	["In a fight", [["Enter", "everybody as before"], ["F  P  S  U", "fight, parry, spell, use a thing"], ["R", "run, with Shift: all run"], ["W  H", "switch weapon, hide"], ["B  A  D", "berserk, breath, dispel"],
 		["1 to 9", "pick a target or a power"], ["I", "study a group: all about it, for a turn"], ["Backspace", "take the last order back"]]],
-	["By touch or mouse", [["Tap", "walk there, attack what is hostile, look at what is not, gather a herb or food nearby, dig where ore shows, take what lies there, enter a door or gate"], ["Drag", "lead the party"], ["Hold, or right click", "menu; the world waits meanwhile"]]]]
+	["By touch or mouse", [["Drag a page", "scroll it; a small arrow shows that there is more"], ["Tap", "walk there, attack what is hostile, look at what is not, gather a herb or food nearby, dig where ore shows, take what lies there, enter a door or gate"], ["Drag", "lead the party"], ["Hold, or right click", "menu; the world waits meanwhile"]]]]
 const LOSE_SIGHT := 40               # columns at which the party gives up going after a creature
 const LIFE_BUDGET := 3500            # microseconds per frame for the creatures
 const WAKE_WITHIN := Vector2i(70, 46)      # columns: creatures this near to the party live ...
@@ -68,9 +68,14 @@ var _curtain := ColorRect.new()
 var _curtain_text := Label.new()
 var _panel := PanelContainer.new()
 var _seed := LineEdit.new()
-var _buttons := HBoxContainer.new()
+var _buttons := HFlowContainer.new()
+var _extra: Array[Button] = []       # these are behind "More" on a small screen
+var _more: Button
+var _frame := MarginContainer.new()
+var _low := BoxContainer.new()       # the words and the buttons
+var _pages := Pages.new()
 var _side := 33
-var _end := HBoxContainer.new()      # what is left to do once the party has fallen
+var _end := BoxContainer.new()      # what is left to do once the party has fallen
 var _heroes := PartyView.new()
 var _fight := FightView.new()
 var _fights := 0                     # so far: no two are the same
@@ -90,6 +95,7 @@ func _ready() -> void:
 	var kept: Variant = JSON.parse_string(FileAccess.get_file_as_string(SETTINGS)) if FileAccess.file_exists(SETTINGS) else null
 	_pace = kept.pace if kept is Dictionary and kept.get("pace") in PACES else "Calm"
 	LandView.step_time = PACES[_pace][0]
+	_pages.text_size = kept.text if kept is Dictionary and kept.get("text") in Pages.SIZES else "Normal"
 	add_child(land)
 	var hud := CanvasLayer.new()
 	hud.layer = 5
@@ -98,7 +104,10 @@ func _ready() -> void:
 	map.theme = InkTheme.make()
 	map.picked.connect(_picked)
 	hud.add_child(map)
+	add_child(_pages)                                        # the last to come has the keys first; it watches what is built from here on
 	_build_hud(hud)
+	_pages.folded.connect(_fold)
+	_fold()
 	var top := CanvasLayer.new()
 	top.layer = 50
 	add_child(top)
@@ -121,27 +130,28 @@ func _ready() -> void:
 
 func _build_hud(hud: CanvasLayer) -> void:
 	hud.add_child(_hint)
-	var frame := MarginContainer.new()
-	frame.set_anchors_preset(Control.PRESET_FULL_RECT)
-	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	frame.theme = InkTheme.make()
-	for side: String in ["left", "right", "top", "bottom"]:
-		frame.add_theme_constant_override("margin_" + side, 22)
-	hud.add_child(frame)
+	_frame.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_frame.theme = InkTheme.make()
+	hud.add_child(_frame)
+	_low.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_low.size_flags_vertical = Control.SIZE_SHRINK_END
 	_place.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	_words.size_flags_vertical = Control.SIZE_SHRINK_END
-	_words.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	_words.custom_minimum_size.x = 390                      # beside the buttons
-	_words.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for l: Label in [_place, _words]:
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	for l: Label in [_place, _words]:                       # readable on any ground: letters with a rim of paper
 		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		l.add_theme_color_override("font_outline_color", Color.WHITE)
 		l.add_theme_constant_override("outline_size", 9)
-		frame.add_child(l)
-	_buttons.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_frame.add_child(_place)
+	_frame.add_child(_low)
+	_low.add_child(_words)
+	_low.add_child(_buttons)
+	_buttons.alignment = FlowContainer.ALIGNMENT_END
+	_buttons.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_buttons.size_flags_vertical = Control.SIZE_SHRINK_END
-	_buttons.add_theme_constant_override("separation", 10)
-	frame.add_child(_buttons)
 	for b: Array in [["Look", _look], ["Map", _toggle_map], ["Danger", _toggle_danger], ["Heroes", func() -> void: _open_sheet(_heroes.at)], ["Town", _visit], ["Camp", _camp], ["-", _zoom.bind(-1)], ["+", _zoom.bind(1)], ["New world", _ask], ["Help", _help]]:
 		var button := Button.new()
 		button.text = b[0]
@@ -149,6 +159,11 @@ func _build_hud(hud: CanvasLayer) -> void:
 		button.focus_mode = Control.FOCUS_NONE
 		button.pressed.connect(b[1])
 		_buttons.add_child(button)
+		if b[0] in ["Danger", "New world", "Help"]:
+			_extra.append(button)
+	_more = InkTheme.button("More", func() -> void:
+		_scroll.menu(null, "More", [["Danger zones on the map", _toggle_danger], ["A new world", _ask], ["Size of the text", _choose_size], ["Help", _help]]))
+	_buttons.add_child(_more)
 
 	_heroes.scroll = _scroll
 	_heroes.visible = false
@@ -186,6 +201,7 @@ func _build_hud(hud: CanvasLayer) -> void:
 	_curtain_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_curtain_text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_curtain_text.add_theme_font_size_override("font_size", 28)
+	_curtain_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_curtain_text.add_theme_color_override("font_color", TEXT)
 	_curtain.add_child(_curtain_text)
 	_end.theme = InkTheme.choices()
@@ -202,6 +218,7 @@ func _build_hud(hud: CanvasLayer) -> void:
 	_curtain.add_child(_end)
 	hud.add_child(_curtain)
 	_creation.build(_scroll)
+	_creation.letters = _choose_size
 	hud.add_child(_creation)
 
 	_scroll.visibility_changed.connect(_still)
@@ -219,14 +236,15 @@ func _build_hud(hud: CanvasLayer) -> void:
 	_panel.add_child(rows)
 	var title := Label.new()
 	title.text = "A new world. The same number always gives the same world."
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	title.custom_minimum_size.x = 280
 	rows.add_child(title)
 	_seed.placeholder_text = "Number of the world"
 	_seed.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER
 	_seed.max_length = 9
 	_seed.text_submitted.connect(func(_t: String) -> void: _begin(33))
 	rows.add_child(_seed)
-	var line := HBoxContainer.new()
-	line.add_theme_constant_override("separation", 10)
+	var line := InkTheme.flow(10)
 	rows.add_child(line)
 	for b: Array in [["Tiny", _begin.bind(17)], ["Small", _begin.bind(33)], ["Larger", _begin.bind(65)], ["Stay here", func() -> void: _panel.visible = false]]:
 		var button := Button.new()
@@ -234,6 +252,63 @@ func _build_hud(hud: CanvasLayer) -> void:
 		button.custom_minimum_size = Vector2(100, 50)
 		button.pressed.connect(b[1])
 		line.add_child(button)
+
+
+## The screen has another size, or the text has.
+func _fold() -> void:
+	var small := Pages.slim or Pages.low
+	var room := _frame.get_viewport_rect().size
+	for side: String in ["left", "right", "top", "bottom"]:
+		_frame.add_theme_constant_override("margin_" + side, 8 if small else 22)
+	_panel.custom_minimum_size.x = minf(560, room.x - 30)
+	var few := room.x < 1240
+	for b in _extra:
+		b.visible = not few
+	_more.visible = few
+	for b: Button in _buttons.get_children():
+		b.custom_minimum_size = Vector2(44, 44) if small else Vector2(54, 50)
+	_buttons.add_theme_constant_override("h_separation", 6 if few else 10)
+	_buttons.add_theme_constant_override("v_separation", 6)
+	_low.vertical = room.x < 1000                            # the words above the buttons, or beside them
+	_low.add_theme_constant_override("separation", 6 if _low.vertical else 20)
+	var wide := -6.0
+	for b: Button in _buttons.get_children():
+		wide += b.get_combined_minimum_size().x + (6 if few else 10) if b.visible else 0.0
+	_buttons.custom_minimum_size.x = minf(wide + 8, room.x - 16)
+	_words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_end.vertical = Pages.slim
+	for view: Control in [_heroes, _service, _fight, _creation]:
+		view.fold.call_deferred()
+	_set_place.call_deferred()
+	if _scroll.visible:
+		_scroll.close()
+
+
+## Where the party is stands beside the strip of heroes, or below it.
+func _set_place() -> void:
+	var strip := _heroes.strip_size()
+	var room := _frame.get_viewport_rect().size
+	var beside := room.x - strip.x > 300
+	_place.add_theme_font_size_override("font_size", 15 if Pages.slim or Pages.low else 18)
+	_place.size_flags_horizontal = Control.SIZE_FILL if not beside else Control.SIZE_SHRINK_BEGIN
+	_place.custom_minimum_size.x = room.x - strip.x - 40 if beside else 0.0
+	_frame.add_theme_constant_override("margin_top", int(strip.y) + 4 if not beside else 8 if Pages.slim or Pages.low else 22)
+
+
+## How large all text is. The page comes again in the new size.
+func _choose_size() -> void:
+	_still()
+	_scroll.tell("Size of the text", ["Everything grows with it: letters, buttons and the land."] + Pages.SIZES.keys().map(func(k: String) -> Button: return _size_button(k, _choose_size)), 330)
+
+
+func _size_button(which: String, then: Callable) -> Button:
+	var b := InkTheme.button(which, func() -> void:
+		_pages.set_size(which)
+		_keep_settings()
+		then.call_deferred(), true)
+	b.toggle_mode = true
+	b.set_pressed_no_signal(which == _pages.text_size)
+	return b
 
 
 # --------------------------------------------------------- worlds ----
@@ -291,6 +366,7 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 	_fights = int(saved.get("fights", 0))
 	_grace = 0
 	_heroes.show_party(party)
+	_set_place.call_deferred()
 	land.figure = Pictures.hero(party.leader().look())
 	var at := Vector2i(int(saved.get("x", -1)), int(saved.get("y", -1)))
 	minutes = int(saved.get("minutes", 8 * 60))
@@ -1450,8 +1526,9 @@ func _help() -> void:
 	if _busy:
 		return
 	_still()
-	var columns := HBoxContainer.new()
-	columns.add_theme_constant_override("separation", 36)
+	var columns := BoxContainer.new()
+	columns.vertical = land.get_viewport_rect().size.x < 1100
+	columns.add_theme_constant_override("separation", 8 if columns.vertical else 36)
 	for part: Array in [[HELP[0], HELP[3]], [HELP[4], HELP[2]], [HELP[5], HELP[1]]]:
 		var column := VBoxContainer.new()
 		column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1462,15 +1539,19 @@ func _help() -> void:
 			grid.add_theme_constant_override("h_separation", 12)
 			for row: Array in group[1]:
 				var key := InkTheme.label(row[0], 15, InkTheme.TEXT, true)
-				key.custom_minimum_size.x = 128
+				key.custom_minimum_size.x = 96 if Pages.slim else 128
+				key.size_flags_horizontal = Control.SIZE_FILL
 				grid.add_child(key)
 				var does := InkTheme.label(row[1], 15, InkTheme.DIM, true)
-				does.custom_minimum_size.x = 200
+				does.custom_minimum_size.x = 160
 				grid.add_child(does)
 			column.add_child(grid)
 		columns.add_child(column)
-	var pace := HBoxContainer.new()
-	pace.add_theme_constant_override("separation", 8)
+	var pace := InkTheme.flow(8)
+	var letters := InkTheme.flow(8)
+	letters.add_child(InkTheme.label("Size of the text", 17))
+	for k: String in Pages.SIZES:
+		letters.add_child(_size_button(k, _help))
 	pace.add_child(InkTheme.label("Pace of the world", 17))
 	var buttons := {}
 	for name: String in PACES:
@@ -1481,7 +1562,7 @@ func _help() -> void:
 		buttons[name].toggle_mode = true
 		buttons[name].set_pressed_no_signal(name == _pace)
 		pace.add_child(buttons[name])
-	_scroll.tell("Help", [columns, pace], 1060)
+	_scroll.tell("Help", [letters, pace, columns], 1060)
 
 
 func _set_pace(name: String) -> void:
@@ -1489,9 +1570,13 @@ func _set_pace(name: String) -> void:
 	LandView.step_time = PACES[name][0]
 	if _life:
 		_life.leisure = PACES[name][1]
+	_keep_settings()
+
+
+func _keep_settings() -> void:
 	var file := FileAccess.open(SETTINGS, FileAccess.WRITE)
 	if file:
-		file.store_string(JSON.stringify({"pace": name}))
+		file.store_string(JSON.stringify({"pace": _pace, "text": _pages.text_size}))
 
 
 func _way() -> Vector2i:
@@ -1736,7 +1821,7 @@ func _say(text: String) -> void:
 	if _log.is_empty() or _log[-1] != text:
 		_log.append(text)
 	_log = _log.slice(-3)
-	_words.text = "\n".join(_log)
+	_words.text = "\n".join(_log.slice(-2 if Pages.slim or Pages.low else -3))
 
 
 # --------------------------------------------------------- looking ----

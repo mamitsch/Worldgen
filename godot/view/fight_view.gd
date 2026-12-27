@@ -33,8 +33,14 @@ var _title := InkTheme.label("", 24, BLOOD)
 var _where := InkTheme.label("", 16, InkTheme.DIM)
 var _packs := VBoxContainer.new()
 var _tale := RichTextLabel.new()
+var _tale_roll := ScrollContainer.new()
 var _orders := VBoxContainer.new()
+var _orders_roll := ScrollContainer.new()
 var _strip := HBoxContainer.new()
+var _upper := HBoxContainer.new()    # the stage, and on a low screen the orders beside it
+var _over := VBoxContainer.new()     # the stage and what is told below it
+var _lower := BoxContainer.new()
+var _edge := MarginContainer.new()
 
 
 func _init() -> void:
@@ -49,12 +55,18 @@ func _init() -> void:
 	all.set_anchors_preset(Control.PRESET_FULL_RECT)
 	all.add_theme_constant_override("separation", 0)
 	add_child(all)
+	_upper.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_upper.add_theme_constant_override("separation", 6)
+	all.add_child(_upper)
+	_over.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_over.add_theme_constant_override("separation", 4)
+	_upper.add_child(_over)
 	_stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_stage.clip_contents = true
 	_stage.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_stage.draw.connect(_draw_stage)
 	_stage.gui_input.connect(_touched)
-	all.add_child(_stage)
+	_over.add_child(_stage)
 	for l: Array in [[_title, Control.PRESET_TOP_LEFT, 58, 14], [_where, Control.PRESET_TOP_RIGHT, -18, 18]]:
 		l[0].set_anchors_and_offsets_preset(l[1])
 		l[0].position = Vector2(l[2], l[3])
@@ -67,32 +79,49 @@ func _init() -> void:
 	_packs.add_theme_constant_override("separation", 3)
 	_packs.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_stage.add_child(_packs)
-	var frame := MarginContainer.new()
-	for side: String in ["left", "right", "top", "bottom"]:
-		frame.add_theme_constant_override("margin_" + side, 12)
-	all.add_child(frame)
+	all.add_child(_edge)
 	var low := VBoxContainer.new()
-	low.add_theme_constant_override("separation", 10)
-	frame.add_child(low)
-	var columns := HBoxContainer.new()
-	columns.add_theme_constant_override("separation", 18)
-	columns.custom_minimum_size.y = 244
-	low.add_child(columns)
-	_tale.custom_minimum_size.x = 400
-	_tale.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_tale.size_flags_stretch_ratio = 0.6
-	_tale.scroll_following = true
+	low.add_theme_constant_override("separation", 6)
+	_edge.add_child(low)
+	low.add_child(_lower)
+	_tale.fit_content = true
+	_tale.scroll_active = false
+	InkTheme.roll(_tale, _tale_roll)
+	_tale.resized.connect(func() -> void: _tale_roll.set_deferred("scroll_vertical", 1000000))      # the last line is the news
 	_tale.add_theme_color_override("default_color", InkTheme.TEXT)
 	_tale.add_theme_font_size_override("normal_font_size", 15)
-	columns.add_child(_tale)
-	_orders.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_orders.add_theme_constant_override("separation", 8)
-	columns.add_child(_orders)
-	_strip.add_theme_constant_override("separation", 8)
+	InkTheme.roll(_orders, _orders_roll)
+	_strip.add_theme_constant_override("separation", 6)
 	low.add_child(_strip)
 	_sign.z_index = 1
 	_stage.add_child(_sign)
 	_stage.mouse_exited.connect(func() -> void: _sign.show_sign("", Vector2.ZERO, false))
+
+
+## The screen has another size now: what is told and the orders lie side by side below the stage; on a slim screen below each other; on a low
+## one the orders stand beside the stage.
+func fold() -> void:
+	var beside := Pages.low and size.x > size.y * 1.4
+	for part: Control in [_tale_roll, _orders_roll]:
+		if part.get_parent():
+			part.get_parent().remove_child(part)
+	(_over if beside else _lower).add_child(_tale_roll)
+	(_upper if beside else _lower).add_child(_orders_roll)
+	_lower.vertical = Pages.slim
+	_where.visible = not Pages.slim
+	_lower.visible = not beside
+	_lower.add_theme_constant_override("separation", 6 if Pages.slim else 18)
+	_lower.custom_minimum_size.y = 0.0 if beside else size.y * 0.5 if Pages.slim else 250.0
+	_tale_roll.size_flags_vertical = Control.SIZE_FILL if beside else Control.SIZE_EXPAND_FILL
+	_tale_roll.size_flags_stretch_ratio = 0.45 if Pages.slim else 0.6
+	_tale_roll.custom_minimum_size.y = 66.0 if beside else 0.0
+	_orders_roll.size_flags_horizontal = Control.SIZE_FILL if beside else Control.SIZE_EXPAND_FILL
+	_orders_roll.custom_minimum_size.x = size.x * 0.46 if beside else 0.0
+	for side: String in ["left", "right", "top", "bottom"]:
+		_edge.add_theme_constant_override("margin_" + side, 5 if beside or Pages.slim else 12)
+	if battle:
+		_show()
 
 
 ## Opens the screen. ``ground``: the kind of land, "grassland"; ``where``: words for the corner.
@@ -231,7 +260,7 @@ func _input(event: InputEvent) -> void:
 	elif key in [KEY_BACKSPACE, KEY_ESCAPE]:
 		_back()
 	elif _list:
-		if key in [KEY_UP, KEY_DOWN, KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, KEY_TAB]:
+		if key in [KEY_UP, KEY_DOWN, KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, KEY_TAB, KEY_PAGEUP, KEY_PAGEDOWN, KEY_HOME, KEY_END]:
 			return                                           # the list has the keys
 	elif event.echo:
 		pass
@@ -308,6 +337,7 @@ func _show() -> void:
 	_show_groups()
 	_show_heroes()
 	InkTheme.clear(_orders)
+	_orders_roll.scroll_vertical = 0
 	if state != Battle.ONGOING:
 		_show_end(state)
 	elif battle.current() >= 0:
@@ -316,7 +346,7 @@ func _show() -> void:
 		var said: String = {"spell": "which spell?", "use": "use what?", "switch": "which weapon?"}.get(_list, "what now?")
 		if p:
 			said = "%s: %s" % [p.label, {"power": "how much power?", "group": "at which group?", "ally": "for whom?"}[p.ask]]
-		_orders.add_child(InkTheme.label("%s, %s" % [h.name, said], 20))
+		_orders.add_child(InkTheme.label("%s, %s" % [h.name, said], 18 if Pages.slim or Pages.low else 20, InkTheme.TEXT, true))
 		if _list:
 			_show_list(h)
 		elif p:
@@ -327,16 +357,14 @@ func _show() -> void:
 
 
 func _flow() -> HFlowContainer:
-	var f := HFlowContainer.new()
-	f.add_theme_constant_override("h_separation", 8)
-	f.add_theme_constant_override("v_separation", 8)
+	var f := InkTheme.flow(6 if Pages.slim or Pages.low else 8)
 	_orders.add_child(f)
 	return f
 
 
 func _wide(text: String, does: Callable, into: Control) -> Button:
 	var b := InkTheme.button(text, does)
-	b.custom_minimum_size = Vector2(112, 50)
+	b.custom_minimum_size = Vector2(80, 44) if Pages.slim or Pages.low else Vector2(112, 50)
 	into.add_child(b)
 	return b
 
@@ -346,10 +374,10 @@ func _show_verbs(h: Hero) -> void:
 	var flow := _flow()
 	for v: String in Battle.VERBS:
 		if v in can or v in ALWAYS:
-			var words := "%s  (%s)" % [v.capitalize(), OS.get_keycode_string(KEYS.find_key(v))]
+			var words: String = v.capitalize() if Pages.slim or Pages.low else "%s  (%s)" % [v.capitalize(), OS.get_keycode_string(KEYS.find_key(v))]
 			_wide(words + ("  %d %%" % battle.run_chance() if v == "run" else ""), _order.bind(v), flow).disabled = v not in can
 	_wide("Back", _back, flow).disabled = battle.orders.is_empty()
-	_wide("All as before  (Enter)" if battle.habits else "All fight  (Enter)", func() -> void: _do(battle.repeat), flow)
+	_wide(("All as before" if battle.habits else "All fight") + ("" if Pages.slim or Pages.low else "  (Enter)"), func() -> void: _do(battle.repeat), flow)
 	_wide("All run", func() -> void: _do(battle.run_all), flow)
 	var ways := h.attack_profiles().map(func(p: Dictionary) -> String: return "%s, %s damage" % [p.name, Rules.dice_text(p.dice)])
 	var shots := h.shots_left()
@@ -387,50 +415,26 @@ func _show_list(h: Hero) -> void:
 		"switch":
 			for it: Dictionary in o.equip:
 				rows.append([it.key, it.name, it.about, ""])
-	var roll := ScrollContainer.new()
-	roll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	roll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	roll.follow_focus = true
-	_orders.add_child(roll)
-	var rim := MarginContainer.new()
-	rim.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	for side: String in ["left", "right", "top", "bottom"]:
-		rim.add_theme_constant_override("margin_" + side, 5)
-	roll.add_child(rim)
+	_wide("Back", _back, _orders).size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 4)
-	rim.add_child(box)
+	_orders.add_child(box)
 	var verb := _list
 	for r: Array in rows:
 		var b := InkTheme.button("", func() -> void: _do(battle.choose.bind(verb, r[0])), true)
-		b.custom_minimum_size.y = 46
-		var line := HBoxContainer.new()
+		var line := InkTheme.line(r[1], r[2], r[3], 190)
 		line.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 8)
-		line.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		line.add_theme_constant_override("separation", 10)
-		var word := InkTheme.label(r[1], 16)
-		word.custom_minimum_size.x = 190
-		line.add_child(word)
-		var about := InkTheme.label(r[2], 13, InkTheme.DIM)
-		about.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		about.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		about.clip_text = true
-		line.add_child(about)
-		line.add_child(InkTheme.label(r[3], 14))
 		b.add_child(line)
+		InkTheme.fit(b, line)
 		box.add_child(b)
 	box.get_child(0).grab_focus.call_deferred()
-	_wide("Back", _back, _orders)
+	Pages.to_top(_orders_roll)
 
 
 func _show_end(state: String) -> void:
-	_orders.add_child(InkTheme.label({"won": "The fight is won.", "lost": "The party has fallen. Its story ends here.", "fled": "The party got away."}[state], 20))
-	var spoils := battle.spoils()
-	var roll := ScrollContainer.new()
-	roll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_orders.add_child(roll)
-	roll.add_child(InkTheme.label("\n".join(spoils), 16))
+	_orders.add_child(InkTheme.label({"won": "The fight is won.", "lost": "The party has fallen. Its story ends here.", "fled": "The party got away."}[state], 20, InkTheme.TEXT, true))
 	_wide("Go on  (Enter)", left.emit, _orders)
+	_orders.add_child(InkTheme.label("\n".join(battle.spoils()), 16, InkTheme.TEXT, true))
 
 
 func _show_groups() -> void:
@@ -444,7 +448,7 @@ func _show_groups() -> void:
 			if a.key == g.aspect and deep >= 3:
 				for r: String in a.resist:
 					weak = ", weak to " + r if a.resist[r] < 0 else weak
-		var l := InkTheme.label("%d  %s, level %d%s" % [k + 1, g.name, g.level, weak + (", studied" if deep >= Lore.ALL else "")], 17)
+		var l := InkTheme.label("%d  %s, level %d%s" % [k + 1, g.name, g.level, weak + (", studied" if deep >= Lore.ALL else "")], 14 if Pages.slim or Pages.low else 17)
 		l.add_theme_color_override("font_outline_color", Color.WHITE)
 		l.add_theme_constant_override("outline_size", 8)
 		_packs.add_child(l)
@@ -453,10 +457,11 @@ func _show_groups() -> void:
 func _show_heroes() -> void:
 	InkTheme.clear(_strip)
 	var now := battle.current()
+	var small := Pages.slim or Pages.low
 	for i in range(battle.party.members.size()):
 		var h := battle.party.members[i]
 		var cell := InkTheme.button("", _tapped.bind(i))
-		cell.custom_minimum_size = Vector2(0, 86)
+		cell.custom_minimum_size = Vector2(0, 62 if small else 86)
 		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cell.size_flags_stretch_ratio = 1.0
 		if i == now:
@@ -471,16 +476,18 @@ func _show_heroes() -> void:
 		line.add_theme_constant_override("separation", 6)
 		var figure := InkTheme.picture(h.look(), 64)
 		figure.modulate.a = 1.0 if h.alive() else 0.3
+		figure.visible = not small
 		line.add_child(figure)
 		var words := VBoxContainer.new()
 		words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		words.alignment = BoxContainer.ALIGNMENT_CENTER
-		words.add_theme_constant_override("separation", 3)
+		words.add_theme_constant_override("separation", 1 if small else 3)
 		words.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		line.add_child(words)
-		for t: Array in [[h.name, 15, InkTheme.TEXT], [_note(h, i), 12, BLOOD if _ailing(h) and not battle.orders.has(i) else InkTheme.DIM]]:
+		for t: Array in [[h.name, 13 if small else 15, InkTheme.TEXT], [_note(h, i), 12, BLOOD if _ailing(h) and not battle.orders.has(i) else InkTheme.DIM]]:
 			var l := InkTheme.label(t[0], t[1], t[2])
 			l.clip_text = true
+			l.add_theme_constant_override("line_spacing", 0)
 			l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			words.add_child(l)
 		words.add_child(InkTheme.bar(h.hp / float(h.max_hp), InkTheme.RED, 7))
