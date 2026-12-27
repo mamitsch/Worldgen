@@ -133,6 +133,13 @@ def pay(party, amount: int, payer=None) -> dict[str, int]:
     return shares
 
 
+def hand_gold(party, amount: int) -> None:
+    """Share gold the party has received among the living."""
+    alive = [m for m in _members(party) if m.alive]
+    for i, m in enumerate(alive):
+        m.gold += amount // len(alive) + (i < amount % len(alive))
+
+
 def shares_text(shares: dict[str, int], buyer: str | None) -> str:
     """" (Sil 10, Ol 5 chip in)" when others than the buyer paid, otherwise empty."""
     others = [f"{name} {gold}" for name, gold in shares.items() if name != buyer]
@@ -224,6 +231,7 @@ class Shop:
     settlement: object = None             # id of the settlement
     position: tuple | None = None         # global voxel position of its building, once settlements place it
     clock: object = None                  # GameClock; without one the shop never restocks
+    terms: object = None                  # function(shop) -> (factor on prices, factor on what it pays), see ``reputation``
     stock: dict = field(default_factory=dict)          # item key -> bundles on the shelf
     second_hand: dict = field(default_factory=dict)    # item key -> pieces bought from adventurers
     gold: int = 0
@@ -291,6 +299,9 @@ class Shop:
             self._restock(day)
 
     # ------------------------------------------------------------ prices
+    def _terms(self, which: int) -> float:
+        return self.terms(self)[which] if self.terms is not None else 1.0
+
     @staticmethod
     def haggle(ch) -> float:
         """Price factor from the Personality of the trading character: 0.92 (charming) .. 1.08."""
@@ -306,7 +317,7 @@ class Shop:
         value = it.value
         if it.kind == supplies.KIND and (party is not None or buyer is not None):
             value = supplies.value(party if party is not None else [buyer])
-        return max(1, math.ceil(value * pieces * MARKUP[self.tier] * self.haggle(buyer)))
+        return max(1, math.ceil(value * pieces * MARKUP[self.tier] * self.haggle(buyer) * self._terms(0) - 1e-9))
 
     def offer(self, it, seller=None, pieces: int = 1, party=None) -> int:
         """Gold the shop pays for ``pieces`` of an item; 0 if it does not want it.
@@ -320,7 +331,7 @@ class Shop:
         if kind.buys and shop_kind_of(it) not in kind.buys:
             return 0
         own = party.made_worth(it.key)[:pieces] if hasattr(party, "made_worth") else []
-        rate = kind.buy_rate * (2.0 - self.haggle(seller))
+        rate = kind.buy_rate * (2.0 - self.haggle(seller)) * self._terms(1)
         each = min(it.value * rate, PURSE[self.tier])
         if not own:
             return int(each * pieces)
@@ -464,7 +475,7 @@ class Shop:
 
     # ----------------------------------------------------------- service
     def uncurse_price(self, ch) -> int:
-        return math.ceil(100 * ch.level * MARKUP[self.tier])
+        return math.ceil(100 * ch.level * MARKUP[self.tier] * self._terms(0) - 1e-9)
 
     def uncurse(self, party, ch) -> Receipt:
         """Remove Curse as a service of the magic shop (needs the loot rules' ``remove_curse``)."""

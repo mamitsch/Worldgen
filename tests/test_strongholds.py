@@ -293,12 +293,12 @@ def _at_the_gate(world, seed=1):
 
 def test_the_town_screen_of_a_stronghold(world):
     g, site = _at_the_gate(world)
-    assert g.town_service == "keep" and g.keep["standing"] == 0
+    assert g.town_service == "keep" and g.keep["standing"] == round(g.reputation.regard_in(site))      # nothing done yet
     g.rpg.members[0].gold += 5000
     g.stay("common")
     h = g.keeps.holds[site]
     assert h.pledged_until > g.minutes
-    h.standing = 40
+    h.standing = 40 - g.keep["standing"]
     g.leave_town()
     g.open_town()
     assert g.town.inn.free and g.town.inn.price("room", g.rpg) == 0

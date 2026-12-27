@@ -9,6 +9,7 @@ hit points, and the stables of every inn are free. As in Wizardry, each return f
 """
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 
 from ..rpg import rules as R
@@ -54,12 +55,14 @@ class Temple:
     position: tuple | None = None          # global voxel position of its building
     clock: object = None                   # GameClock; remembers when the priests last worked for alms
     rules: TempleRules = TEMPLE_RULES
+    terms_for: object = None               # function(temple) -> (factor on prices, ...), see ``reputation``
 
     def price(self, ch) -> int:
         """Gold to raise a character."""
         level, r = max(1, ch.level), self.rules
         above = max(0, level - r.novice_level)
-        return (level - above) * r.novice_per_level + above * r.raise_per_level
+        full = (level - above) * r.novice_per_level + above * r.raise_per_level
+        return full if self.terms_for is None else math.ceil(full * self.terms_for(self)[0] - 1e-9)
 
     def charity_wait(self) -> int:
         """Minutes until the priests raise somebody for less than the price again; 0 = now."""

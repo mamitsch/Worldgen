@@ -12,6 +12,7 @@ from worldgen import World
 from worldgen.data import fauna as fauna_data
 from worldgen.data import materials as M
 from worldgen.data.aspects import BY_ASPECT
+from worldgen.data.factions import FACTION_BY_KEY
 from worldgen.data.lore import about, called
 from worldgen.data.races import RACE_BY_KEY
 from worldgen.data.relations import halves_of, quarter_name
@@ -22,8 +23,8 @@ from worldgen.words import a, count, listing
 from . import combat
 from worldgen import rpg
 from worldgen.play import light
-from worldgen.play import (ROOMS, Frontier, GameClock, Guards, Journey, Piles, ServiceBook, ShopError, Strongholds, TravelError,
-                           Waystone, Waystones, ailing, ailment_text, teachers_of, camp, fade_poison, gather, plan_route, supplies, total_gold)
+from worldgen.play import (ROOMS, Frontier, GameClock, Guards, Journey, Piles, Reputation, ServiceBook, ShopError, Strongholds, TravelError,
+                           Waystone, Waystones, ailing, ailment_text, teachers_of, camp, fade_poison, gather, halls, hand_gold, plan_route, supplies, total_gold)
 from worldgen.quests import CULL, GOODS, HUNT, LETTER, ORE, PLANTS, RESCUE, STRAY, QuestBook
 from worldgen.sim import LifeSim
 from worldgen.dungeon import BOSS, DungeonBook, dungeon_sites, trial_site
@@ -167,6 +168,9 @@ class Game:
         self.keeps = Strongholds(self.world, self.clock)
         self.keeps.quests = self.quests                   # a promise to defend one is a quest
         self.guards = Guards(self.world, self.clock, self.keeps)     # who meets the monsters that follow the party into a town
+        self.reputation = Reputation(self.world, self.clock, self.guards, lambda: self.rpg.members)    # what everybody thinks of the party
+        self.stones.discount = self.reputation.toll
+        self.book.terms = lambda service: self.reputation.terms(service)
 
     def _set_out(self, tx: int, ty: int) -> None:
         """Begin the game in a world tile."""
@@ -611,6 +615,7 @@ class Game:
             self.keeps.tick()
         for line in self.keeps.news():
             self.say(line)
+        self.repute_news()
 
     @property
     def keep(self) -> dict | None:
@@ -635,6 +640,47 @@ class Game:
         self.encounters += 1
         self.battle = combat.Battle.of(self.rpg, fight, indoors=False)
         self.battle_events(self.battle.opening())
+
+    # --------------------------------------------------------- reputation ----
+    def repute_news(self) -> None:
+        """Tell how the standings of the party have moved."""
+        for line in self.reputation.news():
+            self.say(line)
+
+    def town_halls(self) -> tuple[str, ...]:
+        """The sects and organizations with a hall in the open town."""
+        return halls(self.world).get(self.town.settlement, ()) if self.town is not None else ()
+
+    def hall(self) -> str | None:
+        """The sect or organization whose hall is open on the town screen."""
+        key = self.town_service.removeprefix("hall:")
+        return key if self.town is not None and key != self.town_service and key in self.town_halls() else None
+
+    def hall_work(self) -> list:
+        """What the open hall wants done."""
+        key = self.hall()
+        return self.quests.work(self.town.settlement, key, self.rpg) if key else []
+
+    def desk(self, q) -> str:
+        """The entry of the town screen where a quest is paid."""
+        return f"hall:{q.faction}" if q.faction and q.kind != LETTER else "people" if q.person else "quests"
+
+    def join_faction(self) -> None:
+        """Join the sect or organization of the open hall, or collect the wage of a member."""
+        key = self.hall()
+        if key is None:
+            return
+        try:
+            (self.reputation.take_wage if self.reputation.rank(key) else self.reputation.join)(key)
+        except ShopError as err:
+            self.say(str(err))
+        self.repute_news()
+        self.refresh()
+
+    def leave_faction(self) -> None:
+        if self.hall() is not None:
+            self.reputation.leave(self.hall())
+            self.repute_news()
 
     # ------------------------------------------------------------- guards ----
     def _on_ground_of(self, site_id: int, gx: int, gy: int, margin: int = 0) -> bool:
@@ -681,6 +727,7 @@ class Game:
             self._by_cell = None
             for line in clash.log:
                 self.say(line)
+            self.repute_news()
 
     @property
     def minutes(self) -> int:
@@ -1566,8 +1613,10 @@ class Game:
     # ------------------------------------------------------------- quests ----
     def quest_news(self, q, what: str) -> None:
         """The quest book tells what became of a quest."""
-        if what == "paid":
-            self.guards.helped(q.payer)
+        if what == "paid" and q.kind != "defend":         # what a defence is worth the stronghold has said itself
+            self.reputation.paid(q)
+        elif what in ("failed", "dropped"):
+            self.reputation.lost(q)
         if what == "done" and q.kind != "defend":         # the garrison pays on the walls, and says so
             self.say(f"{q.title}: done. {self.payer_name(q)} pays for it.")
         elif what == "found":
@@ -1577,6 +1626,8 @@ class Game:
 
     def payer_name(self, q) -> str:
         where = self.world.sites[q.payer].name
+        if q.faction in FACTION_BY_KEY and q.kind != LETTER:
+            return f"{FACTION_BY_KEY[q.faction].name} in {where}"
         return f"{q.person.split(',')[0]} in {where}" if q.person else \
             f"The garrison of {where}" if q.kind == "defend" else f"The mission hall of {where}"
 
@@ -1610,12 +1661,18 @@ class Game:
         """Collect the reward at the board of the open town."""
         if self.town is None:
             return
+        q = self.quests.get(quest_id)
+        more = self.reputation.bounty(q) if q is not None else 0
         try:
             for line in self.quests.claim(quest_id, self.town.settlement, self.rpg):
                 self.say(line)
         except ShopError as err:
             self.say(str(err))
             return
+        if more:
+            hand_gold(self.rpg, more)
+            self.say(f"As a member the party gets {more} gold on top.")
+        self.repute_news()
         self._tell_levels()
         self.refresh()
 
@@ -1623,6 +1680,7 @@ class Game:
         q = self.quests.drop(quest_id)
         if q is not None:
             self.say(f"The party gives up a quest: {q.title}.")
+            self.repute_news()
 
     def meet(self, q) -> None:
         """The party has come to the den of a monster it hunts, or to an animal it looks for."""
@@ -1646,7 +1704,8 @@ class Game:
         have = self.quests.carried(q, self.rpg) if q.kind in GOODS else 0
         if q.kind != LETTER and self.quests.ready(q, self.rpg):
             return ("Done. " if q.done else f"The party has all {q.count}. ") + "Collect the reward " + (
-                f"from {q.person.split(',')[0]} in" if q.person else "at the mission hall of") + f" {self._whereabouts(payer)}."
+                f"from {q.person.split(',')[0]} in" if q.person else f"at the hall of {FACTION_BY_KEY[q.faction].called} in"
+                if q.faction in FACTION_BY_KEY and q.kind != LETTER else "at the mission hall of") + f" {self._whereabouts(payer)}."
         text = f"{have} of {q.count} {'gathered' if q.kind in (ORE, PLANTS) else 'in the packs'}. " if q.kind in GOODS else "Found. Lead them out. " if q.kind == RESCUE and q.progress \
             else f"{q.progress} of {q.count} {'slain' if q.kind == CULL else 'done'}. " if q.count > 1 and q.kind != RESCUE else ""
         if q.kind in (ORE, PLANTS) and q.tile == self.tile_xy:
@@ -1670,7 +1729,7 @@ class Game:
         if self.town is None or self.town.temple is None:
             return
         try:
-            self.guards.admit(self.town.settlement)
+            self.reputation.admit(self.town.temple)
             self.say(self.town.temple.raise_dead(self.rpg, self.rpg.members[index]).text)
             self._served()
         except ShopError as err:
@@ -1682,7 +1741,7 @@ class Game:
         if self.town is None or self.town.school is None or self.member is None:
             return
         try:
-            self.guards.admit(self.town.settlement)
+            self.reputation.admit(self.town.school)
             self.say(self.town.school.teach(self.rpg, self.member, skill).text)
         except ShopError as err:
             self.say(str(err))
@@ -1705,6 +1764,11 @@ class Game:
         deed = "slay the last boss and meditate in its hall" if t.key == "legendary" \
             else "meditate in the hall of the last boss and beat its spirit"
         return f"{deed}. Dungeon of {self._whereabouts(site)}"
+
+    def tiles_to(self, s) -> int:
+        """World tiles from the party to a site."""
+        dx = abs(s.x - self.tile_xy[0])
+        return max(min(dx, self.cfg.width - dx) if self.cfg.wrap_x else dx, abs(s.y - self.tile_xy[1]))
 
     def _whereabouts(self, s) -> str:
         tx, ty = self.tile_xy
@@ -1816,7 +1880,7 @@ class Game:
         if self.town is None:
             return
         try:
-            self.guards.admit(self.town.settlement)
+            self.reputation.admit(self.town.inn)
             if self.town.inn.price(room, self.rpg) <= self.party_gold():
                 self._served()                            # before the night, in which a rider may come
             night = self.town.inn.stay(self.rpg, self.clock, room, until_morning=until_morning)
@@ -1831,7 +1895,8 @@ class Game:
         """Who lives in the quarter of the half peoples of a town, and how the town treats them."""
         s = self.world.sites[site_id]
         who = listing([f"{n} {RACE_BY_KEY[r].name}" for r, n in halves_of(s).items()])
-        return f"{who} live here, " + ("looked down on by the rest of the town." if s.quarter == "low" else "on good terms with the rest of the town.")
+        return f"{who} live here, " + ("looked down on by the rest of the town." if s.quarter == "low" else "on good terms with the rest of the town.") \
+            + f" Reputation here: {round(self.reputation.quarter(site_id)):+d}."
 
     @property
     def in_quarter(self) -> bool:
@@ -1848,7 +1913,7 @@ class Game:
         if shop is None:
             return
         try:
-            self.guards.admit(self.town.settlement)
+            self.reputation.admit(shop)
             deal = shop.sell if self.town_selling else shop.buy
             self.say(deal(self.rpg, self.member, key).text)
             self._served()
@@ -1866,7 +1931,7 @@ class Game:
         if shop is None:
             return
         try:
-            self.guards.admit(self.town.settlement)
+            self.reputation.admit(shop)
             for receipt in shop.sell_trophies(self.rpg, self.quests.wanted()):
                 self.say(receipt.text)
             self._served()

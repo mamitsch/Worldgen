@@ -79,6 +79,7 @@ class Inn:
     settlement: object = None
     position: tuple | None = None          # global voxel position of its building
     rooms: tuple[str, ...] = ("stable", "common", "room")
+    terms: object = None                   # function(inn) -> (factor on prices, ...), see ``reputation``
     free: bool = False                     # the house takes no money from this party, see ``strongholds``
 
     def price(self, room: str, party) -> int:
@@ -87,7 +88,7 @@ class Inn:
         if self.free:
             return 0
         heads = len(list(party.members if hasattr(party, "members") else party))
-        return math.ceil(r.price * MARKUP_INN[self.tier]) * heads
+        return math.ceil(r.price * MARKUP_INN[self.tier] * (self.terms(self)[0] if self.terms is not None else 1) - 1e-9) * heads
 
     def _room(self, room: str) -> Room:
         if room not in self.rooms:
@@ -266,6 +267,7 @@ class ServiceBook:
         self.world = world
         self.clock = clock or GameClock()
         self._services: dict = {}
+        self.terms = None                       # what the party pays here, see ``reputation.Reputation.terms``
         self.last_visit: int | None = None      # id of the settlement the party was in last
 
     def visit(self, settlement) -> Services:
@@ -305,7 +307,12 @@ class ServiceBook:
             settlement = self.world.sites[settlement]
         key = getattr(settlement, "id", id(settlement))
         if key not in self._services:
-            self._services[key] = services_for(self.world, settlement, self.clock)
+            new = self._services[key] = services_for(self.world, settlement, self.clock)
+            if self.terms is not None:
+                for s in filter(None, (new.inn, new.school, *new.shops)):
+                    s.terms = self.terms
+                if new.temple is not None:
+                    new.temple.terms_for = self.terms
         return self._services[key]
 
     def in_tile(self, tx: int, ty: int) -> Services | None:

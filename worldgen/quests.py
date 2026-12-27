@@ -18,6 +18,8 @@ Now and then somebody in a settlement needs help as well (``people``). They ask 
 * ``rescue``: find a party that is lost in a dungeon, and bring it out,
 * or a ``hunt``, for a reason of their own.
 
+Sects and organizations with a hall in a settlement have work of their own (``work``), of the kinds they care for.
+
 The targets follow the level of the party that reads the board, the rewards follow the level of the target.
 Experience is shared among the living as after a fight, so a small party gets more of it each.
 
@@ -49,6 +51,7 @@ import numpy as np
 
 from .core import py_rng
 from .data import fauna
+from .data.factions import FACTION_BY_KEY
 from .data.lore import called, folk
 from .data.races import COURTS
 from .data.relations import halves_of
@@ -86,6 +89,7 @@ _WEEK = 7 * 24 * 60
 class QuestRules:
     notices: tuple[int, ...] = (0, 3, 4, 6)      # on the board of a hamlet (none), village, town, city
     callers: tuple[float, ...] = (0, 0.6, 1.0, 1.6)     # people who need help in a week, on average, in the same places
+    work: int = 2                                # pieces of work in the hall of a sect or an organization
     max_open: int = 8                            # quests a party can carry at once
     level_share: float = 0.4                     # most of a level that one quest pays a member
     reach: int = 25                              # world tiles within which a board looks for work
@@ -152,6 +156,7 @@ class Quest:
     days: int | None = None            # urgent: days the party has once it takes the quest
     deadline: int | None = None        # and the minute of the clock at which they are over
     can_drop: bool = True              # whether the party may give it up
+    faction: str = ""                  # the sect or organization whose hall gave it out, see ``data.factions``
     data: dict = field(default_factory=dict)       # whatever a giver other than a board needs to remember (JSON values)
 
     @property
@@ -174,6 +179,7 @@ class QuestBook:
         self.clock = clock or GameClock()
         self.boards: dict[int, _Board] = {}
         self.callers: dict[int, _Board] = {}             # the people who need help, by settlement
+        self.halls: dict[str, _Board] = {}               # the work of sects and organizations, by "site:faction"
         self.open: list[Quest] = []                      # taken and not paid yet, oldest first
         self.finished = 0                                # how many the party has been paid for
         self._next = 1
@@ -229,6 +235,19 @@ class QuestBook:
                                                 "The watch does nothing. I pay out of my own pocket."))
         return b.notices
 
+    def work(self, site, faction: str, party) -> list[Quest]:
+        """What the hall of a sect or an organization in a settlement wants done this week."""
+        site, f = self._site(site), FACTION_BY_KEY[faction]
+        key = f"{site.id}:{faction}"
+        b = self.halls.get(key)
+        if b is None or b.week != self.week:
+            b = self.halls[key] = _Board(self.week)
+            rng = py_rng(self.cfg.seed, "quest-hall", site.id, faction, self.week)
+            b.notices = self._write(site, party, rng, [*f.work, CULL], self.rules.work)
+            for q in b.notices:
+                q.faction = faction
+        return b.notices
+
     def _half_blood(self, site) -> str:
         """The other parent of the half peoples in a town where humans live beside dwarves, elves or Yao, else ""."""
         if self.cfg.halves:                                       # those who live in the town
@@ -262,7 +281,7 @@ class QuestBook:
         return self.open + [q for b in self._lists() if b.week == self.week for q in b.notices] + notices
 
     def _lists(self) -> list[_Board]:
-        return [*self.boards.values(), *self.callers.values()]
+        return [*self.boards.values(), *self.callers.values(), *self.halls.values()]
 
     # ------------------------------------------------------ where to go ----
     def _offset(self, a: tuple[int, int], b: tuple[int, int]) -> tuple[int, int]:
@@ -814,7 +833,7 @@ class QuestBook:
         def boards(d: dict) -> dict:
             return {str(k): {"week": b.week, "notices": [asdict(q) for q in b.notices]} for k, b in d.items() if b.week == self.week}
         return {"next": self._next, "finished": self.finished, "open": [asdict(q) for q in self.open],
-                "boards": boards(self.boards), "callers": boards(self.callers)}
+                "boards": boards(self.boards), "callers": boards(self.callers), "halls": boards(self.halls)}
 
     def load(self, data: dict) -> None:
         def quest(d: dict) -> Quest:
@@ -822,6 +841,7 @@ class QuestBook:
             return Quest(**{**d, **pairs})
         self._next, self.finished = data["next"], data["finished"]
         self.open = [quest(d) for d in data["open"]]
-        self.boards, self.callers = ({int(k): _Board(b["week"], [quest(d) for d in b["notices"]]) for k, b in data.get(name, {}).items()}
-                                     for name in ("boards", "callers"))
+        def boards(name: str, key) -> dict:
+            return {key(k): _Board(b["week"], [quest(d) for d in b["notices"]]) for k, b in data.get(name, {}).items()}
+        self.boards, self.callers, self.halls = boards("boards", int), boards("callers", int), boards("halls", str)
 

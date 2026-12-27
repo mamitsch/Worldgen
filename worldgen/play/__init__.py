@@ -19,6 +19,7 @@
     stones = Waystones(world, clock, frontier)                   # where the game is saved, and a way to travel
     keeps = Strongholds(world, clock)         # the garrisons in the worst land: pledge, assaults, standing
     guards = Guards(world, clock, keeps)      # who meets the monsters that follow the party into a town, and its reputation there
+    rep = Reputation(world, clock, guards, lambda: party.members)      # what peoples, towns, sects and organizations think of it
     journey = Journey(world, party, clock, plan_route(world, tile, goal), frontier)   # days on the road, see travel.py
     stop = journey.go()                       # "encounter": fight, then go() again; "arrived": stop.tile
 """
@@ -27,10 +28,11 @@ from .clock import DAWN, DAY, DUSK, NIGHT, PHASES, GameClock
 from .explore import EXPLORE_RULES, CellRecord, Crossing, ExploreRules, Frontier
 from .guards import GUARD_RULES, Clash, GuardRules, Guards
 from .piles import Piles
+from .reputation import REPUTATION_RULES, Reputation, ReputationRules, halls, people_of
 from .rest import MANA_REGEN, REST_RULES, Ambush, RestResult, RestRules, ailing, ailment_text, ambush_chance, camp, fade_poison, mana_regen, sleep
 from .services import CITY_ROOMS, ROOMS, Inn, Room, ServiceBook, Services, services_for, settlement_tier
 from .strongholds import STRONGHOLD_RULES, StrongholdRules, Strongholds
-from .shops import (SHOP_KINDS, Receipt, Shop, ShopError, ShopKind, pay, pool_gold, share_gold, shop_kind_of,
+from .shops import (SHOP_KINDS, Receipt, Shop, ShopError, ShopKind, hand_gold, pay, pool_gold, share_gold, shop_kind_of,
                     total_gold)
 from .temple import TEMPLE_RULES, Defeat, Temple, TempleRules, defeat
 from .trainers import School, teachers_of, trainers
