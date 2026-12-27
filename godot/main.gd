@@ -1,5 +1,5 @@
 extends Node
-## The first playable step: a world is made, and the party walks it.
+## A world is made, and the party walks it from town to town.
 ##
 ## Keyboard: arrows, WASD or the number pad walk (two keys at once go diagonally), M the world map, + and - zoom,
 ## L look around, N a new world. By touch: hold a finger where the party should go, and use the buttons.
@@ -23,7 +23,8 @@ var _taps: Array[Vector2i] = []      # keys that went down: each is a step, howe
 var _finger: Variant = null          # where the ground is held
 var _wait := 0.0
 var _going := false
-var _region := -1
+var _region := ""                   # the name of where the party is
+var _house: Layout.Structure = null  # the one it stands in
 var _busy := true
 var _log: Array[String] = []
 
@@ -196,11 +197,12 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 	var at := Vector2i(int(saved.get("x", -1)), int(saved.get("y", -1)))
 	minutes = int(saved.get("minutes", 8 * 60))
 	_log.clear()
-	_region = -1
+	_region = ""
+	_house = null
 	if at.x < 0:
 		at = Vector2i(-1, -1)
 		land.enter(world, Vector2i.ZERO)
-		at = _dry_ground(world.start_tile())
+		at = _street(world.start_tile())
 	land.enter(world, at)
 	if saved.has("zoom") and int(saved.zoom) in LandView.ZOOMS:
 		land.zoom = int(saved.zoom)
@@ -210,7 +212,7 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 		await get_tree().process_frame
 	land.hurry = false
 	_arrive()
-	_say("The party stands in %s. Walk with the arrow keys, or hold a finger on the ground." % _in_words(_tile()))
+	_say("The party stands in %s. Walk with the arrow keys, or hold a finger on the ground." % _in_words(_name(_tile())))
 	_busy = false
 	_save()
 	var tween := create_tween()
@@ -228,6 +230,30 @@ func _dry_ground(tile: Vector2i) -> Vector2i:
 			if col and not col[0].wet[col[1]]:
 				return c + d * r
 	return c
+
+
+## In the open before the inn of the place in a tile, or among its houses; dry ground where there is none.
+func _street(tile: Vector2i) -> Vector2i:
+	var site := world.layout.site_in(tile.y * world.w + tile.x)
+	var from := _dry_ground(tile)
+	if site == null or not site.stands():
+		return from
+	var houses := world.layout.of(site).filter(func(st: Layout.Structure) -> bool: return st.kind in [Layout.BUILDING, Layout.ENTRANCE] and st.level == 0)
+	if houses.is_empty():
+		return from
+	var middle := Vector2.ZERO
+	for st: Layout.Structure in houses:
+		middle += Vector2(st.box.get_center()) / houses.size()
+	var best: Layout.Structure = Records.smallest(houses, func(st: Layout.Structure) -> float:
+		return -1.0 if st.role == "inn" else middle.distance_squared_to(st.box.get_center()))
+	for r in range(4, 40):
+		for d: Vector2i in [Vector2i(0, 1), Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, -1)]:
+			var at := best.box.get_center() + d * r
+			var col := land.column(at)
+			var st := world.layout.at(at.x, at.y)
+			if col and not col[0].wet[col[1]] and (st == null or st.kind == Layout.YARD):
+				return at
+	return from
 
 
 func _save() -> void:
@@ -347,6 +373,12 @@ func _step(d: Vector2i, quiet: bool = false) -> bool:
 		if not quiet:
 			_say("Deep water blocks the way.")
 		return false
+	var st := world.layout.at(to.x, to.y)
+	if st and st.kind == Layout.WALL and not st.ruined:     # houses and the rubble of ruins let the party through
+		if not quiet:
+			var gate: Variant = world.layout.gate_ahead(st.site, land.party)
+			_say("A wall blocks the way." + ("" if gate == null else " The nearest gate is %d steps %s." % [maxi(absi(gate.x), absi(gate.y)), _direction(gate)]))
+		return false
 	land.party = to
 	if d.x:
 		land.facing = signi(d.x)
@@ -361,22 +393,101 @@ func _tile() -> int:
 	return (land.party.y / World.TILE) * world.w + posmod(land.party.x, world.voxels()) / World.TILE
 
 
+const WINDS := ["east", "south-east", "south", "south-west", "west", "north-west", "north", "north-east"]
+
+
+static func _direction(d: Vector2i) -> String:
+	return WINDS[posmod(roundi(Vector2(d).angle() / (PI / 4)), 8)]
+
+
 func _arrive() -> void:
 	var tile := _tile()
-	if world.f.region[tile] != _region:
-		if _region >= 0:
-			_say("The party enters %s." % _in_words(tile))
-		_region = world.f.region[tile]
-	_place.text = "%s\n%s, day %d, %02d:%02d" % [world.region_name(tile), _biome(tile).capitalize(), minutes / 1440 + 1, minutes / 60 % 24, minutes % 60]
+	var name := _name(tile)
+	if name != _region:
+		if _region:
+			_say("The party enters %s." % _in_words(name))
+		_region = name
+	var st := world.layout.at(land.party.x, land.party.y)
+	if st and st.kind not in [Layout.BUILDING, Layout.ENTRANCE]:
+		st = null
+	if st != _house and st:
+		_say(_about(st))
+	_house = st
+	_place.text = "%s\n%s, day %d, %02d:%02d" % [name, _biome(tile).capitalize(), minutes / 1440 + 1, minutes / 60 % 24, minutes % 60]
+
+
+## The name of the place in a tile and of the region around it.
+func _name(tile: int) -> String:
+	var site := world.layout.site_in(tile)
+	return world.region_name(tile) if site == null else "%s (%s), %s" % [site.name, _kind(site), world.region_name(tile)]
+
+
+func _kind(site: Records.Site) -> String:
+	return "vault of the Ancients" if site.kind == "precursor_vault" else site.subtype if site.subtype else site.kind
+
+
+const SERVICES := {"inn": "The inn", "temple": "The temple", "shop_general": "The general store", "shop_weapons": "The weapon shop", "shop_armor": "The armour shop",
+	"shop_alchemist": "The alchemist's shop", "shop_fletcher": "The fletcher's shop", "shop_magic": "The magic shop", "shop_quarter": "The market of the half peoples"}
+
+
+func _about(st: Layout.Structure) -> String:
+	if st.role:
+		return "%s of %s." % [SERVICES[st.role], st.site.name] if st.kind == Layout.BUILDING else "A stair leads down to %s of %s." % [
+			SERVICES[st.role].replace("The ", "the "), st.site.name]
+	if st.kind == Layout.ENTRANCE:
+		return "A stair leads down to %s of %s." % [_a(st.label), st.site.name]
+	if st.kind == Layout.GATE:
+		return "A %sgate of %s." % ["broken " if st.ruined else "", st.site.name]
+	if st.kind == Layout.YARD:
+		return "A street of %s." % st.site.name if st.label == "streets" else "The %s of %s." % [st.label, st.site.name]
+	if st.kind == Layout.FIELD or st.kind == Layout.POND:
+		return "%s (%s) of %s." % [st.label.capitalize(), Layout.WORDS[st.kind], st.site.name]
+	var text := _a(("ruined " if st.ruined else "") + st.label)
+	return "%s of %s%s." % [text.left(1).to_upper() + text.substr(1), st.site.name, ", " + st.condition if st.ruined and st.condition != "intact" else ""]
+
+
+static func _a(word: String) -> String:
+	return ("an " if word.left(1) in ["a", "e", "i", "o", "u"] else "a ") + word
+
+
+## Who lives in a place, or how it fell, and the last thing the chronicle tells of it.
+func _story(site: Records.Site) -> String:
+	var text := ""
+	if site.kind == "precursor_vault":
+		text = "%s is a vault of the Ancients, silent for %d years." % [site.name, History.YEARS - site.ruined]
+	elif not site.stands():
+		text = "%s was %s, founded in the year %d and %s in the year %d." % [site.name, _a(site.original_kind), site.founded,
+			site.notes.get_slice("; ", site.notes.get_slice_count("; ") - 1), site.ruined]
+	else:
+		var realm := world.civilizations[site.civ]
+		text = "%s (\"%s\") is %s of %s, founded in the year %d. %d people live here" % [site.name, site.meaning, "the capital" if site.kind == "capital" else _a(_kind(site)), realm.name.replace("The ", "the "),
+			site.founded, site.population]
+		var others := []
+		for r: String in site.residents:
+			if r != realm.race:
+				others.append(_folk(r))
+		text += ", among them " + " and ".join(others) + "." if others else "."
+	for i in range(world.events.size() - 1, -1, -1):
+		var e := world.events[i]
+		if e.site == site.id and e.kind not in ["death", "succession", "book", "founding", "settlement", "trade_route"]:
+			return text + " Year %d: %s" % [e.year, e.text]
+	return text
+
+
+func _folk(race: String) -> String:
+	for r: Dictionary in Tables.of("peoples").races:
+		if r.key == race:
+			return r.name
+	return race
 
 
 func _biome(tile: int) -> String:
 	return Biomes.KEYS[world.f.biome[tile]].replace("_", " ")
 
 
-## The name of a region within a sentence.
-func _in_words(tile: int) -> String:
-	return world.region_name(tile).replace("The ", "the ")
+## A name within a sentence.
+static func _in_words(name: String) -> String:
+	return name.replace("The ", "the ")
 
 
 func _say(text: String) -> void:
@@ -423,6 +534,10 @@ func _look() -> void:
 					seen[p.key.replace("_", " ")] = seen.get(p.key.replace("_", " "), 0) + 1
 	var names := seen.keys()
 	names.sort_custom(func(a: String, b: String) -> bool: return seen[a] > seen[b])
+	var here := world.layout.at(land.party.x, land.party.y)
+	if here:
+		_say(_about(here) + " " + _story(here.site))
+		return
 	var height := (g.surface[col[1]] - World.Z_SEA) * int(World.METERS_PER_Z)
 	_say("The ground is %s, about %d m above the sea. %s" % [g.top[col[1]].replace("_", " "), maxi(height, 0),
 		"Around here grow " + ", ".join(names.slice(0, 4)) + "." if names else "Nothing grows here."])
@@ -441,4 +556,9 @@ func _describe_tile(t: Vector2i) -> String:
 	for v in world.volcanoes:
 		if v.x == t.x and v.y == t.y:
 			text += ", at the foot of " + v.name
+	var site := world.layout.site_in(i)
+	if site:
+		return text + ". " + _story(site)
+	if world.f.territory[i] >= 0:
+		text += ", land of " + _in_words(world.civilizations[world.f.territory[i]].name)
 	return text + "."

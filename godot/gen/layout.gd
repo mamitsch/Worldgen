@@ -1,0 +1,264 @@
+class_name Layout
+extends RefCounted
+## Where a place stands on the ground: houses, walls, gates, stairs, fields and ponds. See ``worldgen/layout.py``.
+##
+## Each structure has one fixed place in the world, so a chunk only lists those that touch it.
+
+enum { YARD, FIELD, POND, GATE, WALL, ENTRANCE, BUILDING }
+const WORDS := ["yard", "field", "pond", "gate", "wall", "entrance", "building"]
+const RANKS := [4, 3, 2, 1, 1, 0, 0]       # what one meets first on a column, by kind
+const S := World.CHUNK
+const DOORSTEP := 3                     # columns per side of a stair
+const SLANT := 8                        # how far beside its room a stair may start
+const ROLES := {"village": ["inn", "shop_general"],
+	"town": ["inn", "shop_general", "shop_weapons", "shop_armor", "shop_alchemist", "temple"],
+	"city": ["inn", "shop_general", "shop_weapons", "shop_armor", "shop_alchemist", "shop_fletcher", "shop_magic", "temple"]}
+const KEEP := ["throne hall", "keep", "sanctum", "temple", "treasury", "crypt", "royal tomb", "ley tap", "engine hall", "reliquary", "brood chamber", "command post"]
+const SPARE := ["armory", "forge", "barracks", "library", "cloister", "shrine", "refectory", "well"]
+
+
+class Structure:
+	var site: Records.Site
+	var kind: int
+	var label: String                   # the room, or what a field carries
+	var box: Rect2i                     # columns of the world
+	var level := 0
+	var condition := "intact"
+	var room := -1
+	var ruined := false
+	var role := ""                      # what the house is set aside for: inn, shop_general ... temple
+	var quarter := false                # in the quarter of the half peoples
+
+
+var w: World
+var _built := {}                        # site -> its structures
+var _tiles := {}                        # tile -> the first site in it
+var _cells := {}                        # chunk -> sites that touch it
+
+
+func _init(world: World) -> void:
+	w = world
+	for s in w.sites:
+		_tiles.get_or_add(s.y * w.w + s.x, s.id)
+		for j in range(s.extent):
+			for i in range(s.extent):
+				_cells.get_or_add(Vector2i(posmod(s.rx + i, w.voxels() / S), s.ry + j), []).append(s.id)
+
+
+func of(site: Records.Site) -> Array:
+	if not _built.has(site.id):
+		if _built.size() > 200:
+			_built.erase(_built.keys()[0])
+		_built[site.id] = _build(site)
+	return _built[site.id]
+
+
+## The structures on the ground of a chunk, those to be drawn first in front.
+func in_chunk(chunk: Vector2i) -> Array:
+	var around := Rect2i(Vector2i(posmod(chunk.x, w.voxels() / S), chunk.y) * S, Vector2i(S, S))
+	var out := []
+	for id: int in _cells.get(around.position / S, []):
+		for st: Structure in of(w.sites[id]):
+			if st.level == 0 and st.box.intersects(around):
+				out.append(st)
+	return Records.ordered(out, func(st: Structure) -> Array: return [st.kind, st.box.position.y])
+
+
+## What stands on a column of the world: a house or a stair before a wall, a pond or a field, and those before the street; or null.
+func at(gx: int, gy: int) -> Structure:
+	var spot := Vector2i(posmod(gx, w.voxels()), gy)
+	var best: Structure = null
+	for id: int in _cells.get(Vector2i(spot.x / S, floori(float(spot.y) / S)), []):
+		for st: Structure in of(w.sites[id]):
+			if st.level == 0 and st.box.has_point(spot) and (best == null or RANKS[st.kind] < RANKS[best.kind]):
+				best = st
+	return best
+
+
+## The way to the nearest gate of a walled place, for somebody who stands outside its wall; nothing for others.
+func gate_ahead(site: Records.Site, from: Vector2i) -> Variant:
+	var ring := Rect2i()
+	var gates := []
+	for st: Structure in of(site):
+		if st.kind == WALL:
+			ring = st.box if ring.size == Vector2i.ZERO else ring.merge(st.box)
+		elif st.kind == GATE:
+			gates.append(st.box.get_center())
+	var spot := Vector2i(posmod(from.x, w.voxels()), from.y)
+	if gates.is_empty() or ring.has_point(spot):
+		return null
+	return Records.smallest(gates.map(func(g: Vector2i) -> Vector2i:
+		var d := g - spot
+		d.x = posmod(d.x + w.voxels() / 2, w.voxels()) - w.voxels() / 2
+		return d), func(d: Vector2i) -> int: return maxi(absi(d.x), absi(d.y)))
+
+
+func site_in(tile: int) -> Records.Site:
+	return w.sites[_tiles[tile]] if _tiles.has(tile) else null
+
+
+## Whether wild plants are kept off its ground. Grove builders leave the trees standing in their fields.
+static func clears(st: Structure) -> bool:
+	return not st.ruined and not (st.kind == FIELD and st.site.style == "grove")
+
+
+func _put(out: Array, site: Records.Site, kind: int, label: String, x: int, y: int, wide: int, high: int, level: int = 0) -> Structure:
+	var st := Structure.new()
+	st.site = site
+	st.kind = kind
+	st.label = label
+	st.box = Rect2i(x, y, wide, high)
+	st.level = level
+	st.ruined = not site.stands()
+	out.append(st)
+	return st
+
+
+func _build(site: Records.Site) -> Array:
+	var out := []
+	var plan := SitePlan.new(w, site)
+	var ox := plan.corner.x * S
+	var oy := plan.corner.y * S
+	var roles := _roles(site, plan)
+	var apart := _quarter(site, plan, roles)
+	if site.lives() and site.style != "grove":              # grove builders live among the trees
+		_put(out, site, YARD, "farmyard" if site.kind == "farm" else "pit head" if site.kind == "mine" else "streets", ox, oy, plan.size, plan.size)
+	for r in plan.rooms:
+		_dress(_put(out, site, BUILDING, r.kind, ox + r.x, oy + r.y, r.w, r.h, r.level), r, roles, apart)
+	if site.style == "walled" and site.defenses:
+		_walls(out, site, ox, oy, plan.size)
+	if site.lives():
+		for e: Array in _entrances(plan, roles):
+			_dress(_put(out, site, ENTRANCE, e[0].kind, ox + e[1], oy + e[2], DOORSTEP, DOORSTEP), e[0], roles, apart)
+	if site.kind == "farm" and site.extent >= 3:
+		_fields(out, site, plan.corner)
+	return out
+
+
+static func _dress(st: Structure, r: SitePlan.Room, roles: Dictionary, apart: Dictionary) -> void:
+	st.condition = r.condition
+	st.room = r.id
+	st.role = roles.get(r.id, "")
+	st.quarter = apart.has(r.id)
+
+
+## A gate two columns wide in the middle of each side, between two towers.
+func _walls(out: Array, site: Records.Site, ox: int, oy: int, n: int) -> void:
+	var c := n / 2
+	for far: int in [0, n - 1]:
+		var deep := 0 if far == 0 else n - 2
+		for p: Array in [[WALL, "curtain wall", 0, far, c - 2, 1], [WALL, "gate tower", c - 2, deep, 2, 2], [GATE, "town gate", c, far, 2, 1],
+				[WALL, "gate tower", c + 2, deep, 2, 2], [WALL, "curtain wall", c + 4, far, n - c - 4, 1]]:
+			var along: int = p[2]
+			var wide: int = p[4]
+			var made := [_put(out, site, p[0], p[1], ox + along, oy + p[3], wide, p[5])]
+			if p[1] == "curtain wall":                      # the corners belong to the walls in the north and south
+				wide -= 1
+				if along == 0:
+					along = 1
+			made.append(_put(out, site, p[0], p[1], ox + p[3], oy + along, p[5], wide))
+			for st: Structure in made:
+				st.condition = "intact" if site.stands() else "breached"
+
+
+func _fields(out: Array, site: Records.Site, home: Vector2i) -> void:
+	var table: Dictionary = Tables.of("peoples")
+	var rng := w.rng(["fields", site.id])
+	var level := -1 if site.subtype == "fungus caverns" else 0
+	var kind := POND if site.subtype in table.pond_farms else FIELD
+	var crops: Array = ["pasture"] if site.subtype in table.pasture_farms else site.resources if site.resources else ["grain"]
+	var k := 0
+	for j in range(site.extent):
+		for i in range(site.extent):
+			var chunk := Vector2i(site.rx + i, site.ry + j)
+			if chunk == home:
+				continue
+			for top: int in [3, S / 2 + 2]:
+				var crop: String = "fallow" if kind == FIELD and crops.size() > 1 and rng.random() < 0.15 else crops[k % crops.size()]
+				k += 1
+				_put(out, site, kind, crop, chunk.x * S + 3, chunk.y * S + top, S - 6, S / 2 - 5, level)
+
+
+## Room -> what it is set aside for: ordinary rooms nearest to the middle, on the ground where the people build on it.
+func _roles(site: Records.Site, plan: SitePlan) -> Dictionary:
+	var wanted: Array = ROLES.get(site.rank, []).duplicate() if site.stands() else []
+	var c := Vector2.ONE * (plan.size / 2.0)
+	var out := {}
+	var holy := plan.rooms_of("temple")
+	if "temple" in wanted and holy:                         # the people's own temple serves, if they built one
+		out[Records.smallest(holy, func(r: SitePlan.Room) -> Array: return [absi(r.level), r.id]).id] = "temple"
+		wanted.erase("temple")
+	var free := Records.ordered(plan.rooms.filter(func(r: SitePlan.Room) -> bool: return r.kind not in KEEP), func(r: SitePlan.Room) -> Array:
+		return [int(r.kind in SPARE), int(r.kind in ["market", "meeting hall"]), absi(r.level), r.apart(c), r.id])
+	for i in range(mini(free.size(), wanted.size())):
+		out[free[i].id] = wanted[i]
+	return out
+
+
+## Rooms of the quarter of the half peoples: homes and stores side by side at the edge. The one nearest to the middle is its market.
+func _quarter(site: Records.Site, plan: SitePlan, roles: Dictionary) -> Dictionary:
+	if site.quarter == "" or not site.stands():
+		return {}
+	var open := plan.rooms.filter(func(r: SitePlan.Room) -> bool: return not roles.has(r.id))
+	var free := open.filter(func(r: SitePlan.Room) -> bool: return r.kind in SitePlan.DWELLING.values() or r.kind in ["workshop", "storehouse"])
+	if free.is_empty():                                     # a tiny one: whatever is left
+		free = open.filter(func(r: SitePlan.Room) -> bool: return r.kind not in KEEP)
+	if free.is_empty():
+		free = open
+	if free.is_empty():
+		return {}
+	var c := Vector2.ONE * (plan.size / 2.0)
+	var people := 0
+	for half: String in Tables.of("peoples").halves:
+		people += site.residents.get(half, 0)
+	var share := float(people) / maxi(1, site.population)
+	var n := mini(maxi(1, int(Grid.rint(free.size() / 2.0))), maxi(3, int(Grid.rint(2 * share * plan.rooms.size()))))
+	var outer := Records.ordered(free, func(r: SitePlan.Room) -> Array: return [-r.apart(c), r.id]).slice(0, maxi(1, free.size() / 3))
+	var first: SitePlan.Room = w.rng(["quarter", site.id]).choice(outer)
+	var homes := Records.ordered(free, func(r: SitePlan.Room) -> Array: return [absi(r.level - first.level), r.apart(first.middle()), r.id]).slice(0, n)
+	roles[Records.smallest(homes, func(r: SitePlan.Room) -> Array: return [absi(r.level), r.apart(c), r.id]).id] = "shop_quarter"
+	var out := {}
+	for r: SitePlan.Room in homes:
+		out[r.id] = true
+	return out
+
+
+## [room, x, y] of the stairs down to the rooms below the ground: one to every inn, shop and temple down there and one to every
+## other room of the first level. Each lies above its room where nothing else stands, or beside it.
+func _entrances(plan: SitePlan, roles: Dictionary) -> Array:
+	var n := DOORSTEP
+	var taken: Array[Rect2i] = []
+	for r in plan.rooms:
+		if r.level == 0:
+			taken.append(Rect2i(r.x, r.y, r.w, r.h))
+	var free := func(spots: Array, gap: int) -> Array:
+		for q: Array in spots:
+			var step := Rect2i(q[-2] - gap, q[-1] - gap, n + 2 * gap, n + 2 * gap)
+			if not taken.any(func(t: Rect2i) -> bool: return step.intersects(t)):
+				return [q[-2], q[-1]]
+		return []
+	var out := []
+	var below := plan.rooms.filter(func(r: SitePlan.Room) -> bool: return r.level < 0 and (roles.has(r.id) or r.level == -1))
+	for r: SitePlan.Room in Records.ordered(below, func(q: SitePlan.Room) -> Array: return [int(not roles.has(q.id)), q.id]):
+		var mx := r.x + floori((r.w - n) / 2.0)
+		var my := r.y + floori((r.h - n) / 2.0)
+		var spots := []
+		for x in range(r.x, r.x + r.w - n + 1):
+			for y in range(r.y, r.y + r.h - n + 1):
+				spots.append([absi(x - mx) + absi(y - my), x, y])
+		spots.sort()
+		var spot: Array = free.call(spots, 1)
+		if spot.is_empty() and roles.has(r.id):
+			spot = free.call(spots, 0)
+			if spot.is_empty():
+				var beside := []
+				for d in range(1, SLANT + 1):
+					for y: int in [r.y - d, r.y + r.h - n + d]:
+						for x in range(r.x, r.x + r.w - n + 1):
+							if y >= 0 and y <= plan.size - n:
+								beside.append([x, y])
+				spot = free.call(beside, 0)
+		if spot:
+			taken.append(Rect2i(spot[0], spot[1], n, n))
+			out.append([r, spot[0], spot[1]])
+	return out

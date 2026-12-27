@@ -76,7 +76,7 @@ func _play() -> void:
 	await press(KEY_M)
 	check("M closes it", not game.map.visible)
 	await press(KEY_L)
-	check("L looks around", game._log[-1].begins_with("The ground is"))
+	check("L looks around", "The ground is" in game._log[-1] or "people live here" in game._log[-1])
 	await press(KEY_PLUS)
 	await picture("close")
 	for k in range(3):
@@ -93,17 +93,31 @@ func _play() -> void:
 	check("the journey goes on where it ended", game.land.party == at)
 	var i := 0
 	for tile: Vector2i in _places():
-		game.land.enter(game.world, game._dry_ground(tile))
+		var site: Records.Site = game.world.layout.site_in(tile.y * game.world.w + tile.x)
+		game.land.enter(game.world, game._street(tile) if site == null or site.stands() else Vector2i(site.rx, site.ry) * 48 + Vector2i(24, 24))
+		game._arrive()
+		game._look()
 		game.land.zoom = 20
 		await create_timer(2.5).timeout
 		await picture("place%d" % i)
 		i += 1
+	game._toggle_map()
+	for k in range(3):
+		game._zoom(1)
+	await picture("map_near")
+	game.map.picked.emit(game.world.start_tile())
+	check("the map tells about a town", "people live here" in game._log[-1])
+	await picture("map_story")
+	game._toggle_map()
+	game._make(3, 65, {})
+	await calm()
+	await _walls()
 	print("frames per second: ", Engine.get_frames_per_second())
 	print("all well" if bad == 0 else "%d WRONG" % bad)
 	quit(1 if bad else 0)
 
 
-## A mountain, a river, a cold place and a wet one.
+## A mountain, a river, a cold place, a wet one, and one of each kind of settlement.
 func _places() -> Array:
 	var w: World = game.world
 	var found := {}
@@ -119,4 +133,29 @@ func _places() -> Array:
 			kind = "wet"
 		if kind and not found.has(kind):
 			found[kind] = Vector2i(i % w.w, i / w.w)
+	for s in w.sites:
+		var kind := "ruin" if not s.stands() and s.civ != Records.NOBODY else "field" if s.kind == "farm" and s.extent > 1 else s.kind
+		if kind in ["city", "ruin", "field", "mine", "village"] and not found.has(kind):
+			found[kind] = Vector2i(s.x, s.y)
 	return found.values()
+
+
+## A town wall holds the party up, its gate lets it in.
+func _walls() -> void:
+	var layout: Layout = game.world.layout
+	for s: Records.Site in game.world.sites:
+		if s.style != "walled" or not s.defenses or not s.stands():
+			continue
+		for st: Layout.Structure in layout.of(s):
+			if st.kind == Layout.GATE and st.box.size.x == 2:
+				var gate := st.box.position
+				var out_ := Vector2i.UP if layout.at(gate.x, gate.y + 1).kind == Layout.YARD else Vector2i.DOWN
+				game.land.enter(game.world, gate + out_ + Vector2i(6, 0))
+				check("a wall blocks the way", not game._step(-out_) and "nearest gate" in game._log[-1])
+				game.land.enter(game.world, gate + out_)
+				check("a gate lets through", game._step(-out_) and game._step(-out_))
+				game.land.zoom = 20
+				await create_timer(2.5).timeout
+				await picture("walled")
+				return
+	print("      no walled town in this world")

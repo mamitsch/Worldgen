@@ -2,11 +2,10 @@ class_name Ground
 extends RefCounted
 ## The surface of one chunk of 48 x 48 columns: height, material, water and plants. See ``worldgen/voxel.py``.
 ##
-## This is what the party walks on. Caves, ore, surface lenses, volcano vents and buildings are not carried over yet, so
+## This is what the party walks on. Caves, ore, surface lenses, and volcano vents are not carried over yet, so
 ## a column that shows one of those in the Python game shows plain ground here. A chunk depends on the world and its place only.
 
 const S := World.CHUNK
-const WARP := 110.0
 
 var cx := 0
 var cy := 0
@@ -19,11 +18,7 @@ var plants := {}                        # Vector2i in the chunk -> species, an e
 
 var _world: World
 var _row := 0
-var _detail: Array
-var _detail_seeds: PackedInt64Array
-var _warp: Array
-var _warp_x: PackedInt64Array
-var _warp_y: PackedInt64Array
+var _lie: Relief
 var _strata: Array
 var _strata_seed: int
 var _grove: Array
@@ -31,31 +26,9 @@ var _grove_seed: int
 var _plant_seed: int
 var _species_seed: int
 var _segs: Array
+var _clear := PackedByteArray()         # columns that people keep free of wild plants, or have built on
 var _columns := {}
 var _flora := {}
-
-
-static func scaled(world: World, scale: float) -> Array:
-	var period := maxi(1, int(Grid.rint(world.voxels() / scale)))
-	return [float(world.voxels()) / period, period]
-
-
-## The four tiles around a column and their shares; the same for every map.
-static func _corners(world: World, gx: int, gy: int) -> Array:
-	var u := float(gx) / World.TILE - 0.5
-	var v := clampf(float(gy) / World.TILE - 0.5, 0, world.h - 1)
-	var y0 := mini(int(v), world.h - 2)
-	var xf := floorf(u)
-	var fx := u - xf
-	var fy := v - y0
-	var x0 := posmod(int(xf), world.w)
-	var x1 := posmod(int(xf) + 1, world.w)
-	return [y0 * world.w + x0, y0 * world.w + x1, (y0 + 1) * world.w + x0, (y0 + 1) * world.w + x1,
-		(1 - fx) * (1 - fy), fx * (1 - fy), (1 - fx) * fy, fx * fy]
-
-
-static func _between(map: Variant, c: Array) -> float:
-	return map[c[0]] * c[4] + map[c[1]] * c[5] + map[c[2]] * c[6] + map[c[3]] * c[7]
 
 
 func _init(world: World, chunk_x: int, chunk_y: int) -> void:
@@ -68,18 +41,23 @@ func _init(world: World, chunk_x: int, chunk_y: int) -> void:
 	ice.resize(n)
 	top.resize(n)
 	_world = world
-	_detail = scaled(world, 96.0)
-	_detail_seeds = Lattice.octave_seeds(world.seeded(["detail"]), 5)
-	_warp = scaled(world, 220.0)
-	_warp_x = Lattice.octave_seeds(world.seeded(["warp_x"]), 3)
-	_warp_y = Lattice.octave_seeds(world.seeded(["warp_y"]), 3)
-	_strata = scaled(world, 24.0)
+	_lie = Relief.new(world)
+	_strata = Relief.scaled(world, 24.0)
 	_strata_seed = world.seeded(["strata"])
-	_grove = scaled(world, 28.0)
+	_grove = Relief.scaled(world, 28.0)
 	_grove_seed = world.seeded(["grove"])
 	_plant_seed = world.seeded(["plant"])
 	_species_seed = world.seeded(["plant_species"])
 	_segs = _segments(world, cx * S, cy * S)
+	_clear.resize(n)
+	if world.layout:
+		var own := Rect2i(cx * S, cy * S, S, S)
+		for st: Layout.Structure in world.layout.in_chunk(Vector2i(cx, cy)):
+			if Layout.clears(st):
+				var part := st.box.intersection(own)
+				for y in range(part.position.y - own.position.y, part.end.y - own.position.y):
+					for x in range(part.position.x - own.position.x, part.end.x - own.position.x):
+						_clear[y * S + x] = 1
 
 
 ## Works out the next rows, until all are done or ``budget`` microseconds have passed. Returns whether the chunk is finished.
@@ -96,20 +74,14 @@ func work(budget: int = 1 << 60) -> bool:
 			var i := ly * S + lx
 			var gx := ox + lx
 			var gy := oy + ly
-			var c := _corners(world, gx, gy)
-			var rough := clampf(_between(f.slope, c) * 0.25, 12.0, 320.0)
-			var fine := Lattice.fbm(gx / _detail[0], gy / _detail[0], 0.0, _detail_seeds, _detail[1]) - 0.5
-			var surf := clampi(int(World.Z_SEA + floorf((_between(f.elevation, c) + 2.0 * rough * fine) / World.METERS_PER_Z)), World.Z_MAGMA + 24, World.Z_TOP - 2)
-			var wx := (Lattice.fbm(gx / _warp[0], gy / _warp[0], 3.7, _warp_x, _warp[1]) - 0.5) * 2 * WARP
-			var wy := (Lattice.fbm(gx / _warp[0], gy / _warp[0], 9.1, _warp_y, _warp[1]) - 0.5) * 2 * WARP
-			var tx := posmod(floori((gx + wx) / World.TILE), world.w)
-			var ty := clampi(floori((gy + wy) / World.TILE), 0, world.h - 1)
-			var tile := ty * world.w + tx
+			var c := _lie.corners(gx, gy)
+			var surf := _lie.height(gx, gy, c)
+			var tile := _lie.owner(gx, gy)
 			if not _columns.has(tile):
-				_columns[tile] = Geology.column(world, tx, ty)
+				_columns[tile] = Geology.column(world, tile % world.w, tile / world.w)
 			var col: Dictionary = _columns[tile]
 			var is_lake: bool = f.lake[tile] >= 0
-			var ocean := _between(f.ocean, c) > 0.0
+			var ocean := Relief.between(f.ocean, c) > 0.0
 			var river := {}
 			if _segs.size() and not is_lake and not (ocean and surf < World.Z_SEA):
 				river = _river(world, _segs, gx, gy, surf)
@@ -135,11 +107,11 @@ func work(budget: int = 1 << 60) -> bool:
 			top[i] = stuff
 			level[i] = maxi(now, water_z)
 			if water_z > now:
-				if _between(f.temperature, c) < -4 and water_z == now + 1:
+				if Relief.between(f.temperature, c) < -4 and water_z == now + 1:
 					ice[i] = 1
 				else:
 					wet[i] = 1
-			elif not is_lake and not (river and river.channel):
+			elif not _clear[i] and not is_lake and not (river and river.channel):
 				_sprout(world, i, gx, gy, tile, c)
 	return _row == S
 
@@ -175,7 +147,7 @@ func _segments(world: World, ox: int, oy: int) -> Array:
 
 
 func _river(world: World, segs: Array, gx: int, gy: int, surf: int) -> Dictionary:
-	var bend := scaled(world, 70.0)
+	var bend := Relief.scaled(world, 70.0)
 	var mx := gx + (Lattice.noise3(gx / bend[0], gy / bend[0], 2.2, world.seeded(["meander_x"]), bend[1]) - 0.5) * 60
 	var my := gy + (Lattice.noise3(gx / bend[0], gy / bend[0], 8.8, world.seeded(["meander_y"]), bend[1]) - 0.5) * 60
 	var edge := INF
@@ -206,8 +178,8 @@ func _sprout(world: World, i: int, gx: int, gy: int, tile: int, c: Array) -> voi
 	if u > 0.25:                                            # more than any place can bear
 		return
 	var thick := 0.4 + 1.2 * Lattice.noise3(gx / _grove[0], gy / _grove[0], 4.4, _grove_seed, _grove[1])
-	var p_tree := 0.10 * thick * _between(world.f.tree_cover, c) / 100.0
-	var p_under := 0.07 * _between(world.f.vegetation, c) / 100.0
+	var p_tree := 0.10 * thick * Relief.between(world.f.tree_cover, c) / 100.0
+	var p_under := 0.07 * Relief.between(world.f.vegetation, c) / 100.0
 	var soil: bool = Tables.of("materials").grounds[top[i]].soil
 	var tree := soil and u < p_tree
 	if not tree and (u < p_tree or u >= p_tree + p_under):

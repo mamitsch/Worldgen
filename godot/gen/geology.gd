@@ -90,19 +90,24 @@ static func column(world: World, x: int, y: int) -> Dictionary:
 	var total := sed + ext + meta + intr
 	var rocks: Array[String] = []
 	var upto := PackedFloat64Array()
+	var share := PackedFloat64Array()                       # of the whole depth, for each rock
 	var sum := 0.0
 	if ext:
 		rocks.append(prov.extrusive)
+		share.append(ext / total)
 		sum += ext / total
 		upto.append(sum)
 	for r: String in prov.sedimentary:
 		rocks.append(r)
-		sum += sed / total / prov.sedimentary.size()
+		share.append(sed / total / prov.sedimentary.size())
+		sum += share[-1]
 		upto.append(sum)
 	for r: String in prov.metamorphic:
 		rocks.append(r)
-		sum += meta / total / prov.metamorphic.size()
+		share.append(meta / total / prov.metamorphic.size())
+		sum += share[-1]
 		upto.append(sum)
 	rocks.append(prov.intrusive)
+	share.append(intr / total)
 	upto.append(sum + intr / total)
-	return {"soil": soil, "thick": thick, "rocks": rocks, "upto": upto}
+	return {"soil": soil, "thick": thick, "rocks": rocks, "upto": upto, "share": share}

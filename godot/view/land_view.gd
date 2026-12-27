@@ -19,7 +19,10 @@ var hurry := false                   # nothing is shown yet, so that frames may 
 var _grounds := {}                   # Vector2i -> Ground, ready ones
 var _making := {}                    # ... those in work
 var _chunks := {}                    # Vector2i -> [ground node, plant node]
+var _built := {}                     # structure -> its node, for all that touch a painted chunk
+var _to_build: Array[Layout.Structure] = []
 var _low := Node2D.new()
+var _town := Node2D.new()
 var _high := Node2D.new()
 var _figure := Node2D.new()
 var _brush := Pictures.brush()
@@ -28,7 +31,7 @@ var _drifts: Image = preload("res://art/drifts.png").get_image()
 
 func _init() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	for part: Node2D in [_low, _high, _figure]:
+	for part: Node2D in [_low, _town, _high, _figure]:
 		add_child(part)
 	_figure.draw.connect(_draw_figure)
 
@@ -41,6 +44,7 @@ func enter(new_world: World, at: Vector2i) -> void:
 	_making.clear()
 	for key: Vector2i in _chunks.keys():
 		_drop(key)
+	_survey()
 
 
 static func chunk_of(at: Vector2i) -> Vector2i:
@@ -86,7 +90,7 @@ func _middle() -> Vector2:
 
 ## Whether the land around the party is painted.
 func ready_here() -> bool:
-	return _chunks.has(chunk_of(party))
+	return _chunks.has(chunk_of(party)) and _to_build.is_empty()
 
 
 func _process(delta: float) -> void:
@@ -104,18 +108,30 @@ func _process(delta: float) -> void:
 		for x in range(from.x, to.x + 1):
 			wanted.append(Vector2i(x, y))
 	_work(wanted)
+	var dropped := false
 	for key: Vector2i in _chunks.keys():
 		if key.x < from.x - 1 or key.x > to.x + 1 or key.y < from.y - 1 or key.y > to.y + 1:
 			_drop(key)
+			dropped = true
 			continue
 		var at := Vector2(key * S) - shown - Vector2(0.5, 0.5)
 		for part: Node2D in _chunks[key]:
 			part.position = at
+	if dropped:
+		_survey()
+	for st: Layout.Structure in _built:                      # the copy of it that is nearest on the round planet
+		var at := Vector2(st.box.position)
+		at.x += roundf((shown.x - at.x) / world.voxels()) * world.voxels()
+		_built[st].position = at - shown - Vector2(0.5, 0.5)
 	_figure.queue_redraw()
 
 
 func _work(wanted: Array[Vector2i]) -> void:
 	var until := Time.get_ticks_usec() + (BUDGET * 12 if hurry else BUDGET)
+	if _to_build:
+		while _to_build and Time.get_ticks_usec() < until:
+			_build(_to_build.pop_front())
+		return
 	var centre := shown / S - Vector2(0.5, 0.5)
 	wanted.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return centre.distance_squared_to(a) < centre.distance_squared_to(b))
 	for key in wanted:
@@ -133,6 +149,7 @@ func _work(wanted: Array[Vector2i]) -> void:
 			else:
 				return
 		_paint(key)
+		_survey()
 		return                                              # one a frame
 	if _grounds.size() > 160:
 		for c: Vector2i in _grounds.keys():
@@ -144,6 +161,28 @@ func _drop(key: Vector2i) -> void:
 	for part: Node2D in _chunks[key]:
 		part.queue_free()
 	_chunks.erase(key)
+
+
+## Finds out what stands on the painted chunks: what is new gets into the queue, what is far away goes.
+func _survey() -> void:
+	var near := {}
+	for key: Vector2i in _chunks:
+		for st: Layout.Structure in world.layout.in_chunk(key):
+			near[st] = true
+	for st: Layout.Structure in _built.keys():
+		if not near.has(st):
+			_built[st].queue_free()
+			_built.erase(st)
+	_to_build.assign(near.keys().filter(func(st: Layout.Structure) -> bool: return not _built.has(st)))
+
+
+func _build(st: Layout.Structure) -> void:
+	var node := TownView.paint(st, _brush)
+	node.z_index = st.kind
+	_town.add_child(node)
+	_built[st] = node
+	node.modulate.a = 0.0
+	create_tween().tween_property(node, "modulate:a", 1.0, 0.35)
 
 
 # --------------------------------------------------------- painting ----
@@ -253,16 +292,18 @@ func _paint(key: Vector2i) -> void:
 	_low.add_child(low)
 
 	var stand := InkMesh.new()
+	var roofs := world.layout.in_chunk(key).filter(func(st: Layout.Structure) -> bool: return st.kind in [Layout.BUILDING, Layout.WALL]).map(
+		func(st: Layout.Structure) -> Rect2i: return st.box)
 	var spots := g.plants.keys()
 	spots.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.y < b.y or (a.y == b.y and a.x < b.x))
 	for spot: Vector2i in spots:
+		if roofs.any(func(b: Rect2i) -> bool: return b.has_point(Vector2i(wx, wy) + spot)):
+			continue                                        # none grows through the roof of a ruin
 		_plant(stand, g.plants[spot], spot, wx + spot.x, wy + spot.y, 1.0)
 	var high := _drawn(stand, Pictures.ATLAS)
-	high.z_index = clampi(key.y - chunk_of(party).y, -50, 50)
+	high.z_index = 10 + key.y                                # those in the south stand before those in the north
 	_high.add_child(high)
 	_chunks[key] = [low, high]
-	for other: Vector2i in _chunks:
-		_chunks[other][1].z_index = clampi(other.y - key.y, -50, 50)
 	low.modulate.a = 0.0
 	high.modulate.a = 0.0
 	var tween := create_tween().set_parallel()
@@ -290,7 +331,7 @@ static func _plant(into: InkMesh, species: Dictionary, at: Vector2, gx: int, gy:
 func _draw_figure() -> void:
 	if not ready_here():
 		return
-	_figure.z_index = 60
+	_figure.z_index = 4000
 	var loop := PackedVector2Array()
 	for k in range(26):
 		var a := -1.9 + 5.9 * k / 25

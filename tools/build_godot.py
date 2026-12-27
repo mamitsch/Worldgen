@@ -7,8 +7,10 @@ The tables and the painter's code stay the single source. Run this again after c
 from __future__ import annotations
 
 import json
+import math
 import os
 import sys
+from dataclasses import asdict
 from pathlib import Path
 
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
@@ -19,9 +21,16 @@ sys.path.insert(0, str(ROOT))
 import numpy as np  # noqa: E402
 import pygame  # noqa: E402
 
-from gameui import art, brush, folk, ink  # noqa: E402
+from gameui import art, brush, folk, ink, mapview  # noqa: E402
+from worldgen import language as L  # noqa: E402
 from worldgen.data import flora as F  # noqa: E402
 from worldgen.data import materials as M  # noqa: E402
+from worldgen.data import relations as R  # noqa: E402
+from worldgen.data.cultures import CULTURES  # noqa: E402
+from worldgen.data.lore import folk as folk_name  # noqa: E402
+from worldgen.data.races import COURTS, RACES, REALM_FOUNDERS, RETIRED  # noqa: E402
+from worldgen.history import sim as H  # noqa: E402
+from worldgen.stages.settlements import PASTURES, PONDS  # noqa: E402
 
 OUT = ROOT / "godot"
 CELL = 128                                      # pixels per side of a picture in the atlas; shown at 16 to 80
@@ -47,7 +56,51 @@ def shape_of(sp: F.Species) -> tuple[str, tuple | None]:
     return (sp.kind if sp.kind in ("moss", "fungus") else "herb"), None
 
 
+def peoples() -> None:
+    """Peoples, tongues, and what the history stage draws from."""
+    sounds = {k: asdict(p) for k, p in L.PHONOLOGIES.items()}
+    folk = [r.key for r in RACES if r.civilized]
+    write("peoples.json", {
+        "races": [asdict(r) | {"folk": folk_name(r.key)} for r in RACES], "cultures": {c.race: asdict(c) for c in CULTURES},
+        "founders": REALM_FOUNDERS, "retired": sorted(RETIRED), "courts": COURTS,
+        "sounds": sounds, "eastern": {k: asdict(p) for k, p in L.EASTERN.items()}, "sound": asdict(L._DEFAULT),
+        "nature": L.NATURE, "quality": L.QUALITY, "place": L.PLACE, "person": L.PERSON, "object": L.OBJECT, "landscape": L.LANDSCAPE,
+        "spheres": L.SPHERES, "epithet": L._EPITHET,
+        "relations": {f"{a}|{b}": n for a in folk for b in folk if (n := R.relations_at_first(a, b))},
+        "hated": [f"{a}|{b}" for a in folk for b in folk if R.between(a, b) == R.HATED],
+        "compatible": {f"{a}|{b}": R.compatibility(a, b) for a in folk for b in folk}, "mixing": R.MIXING, "halves": R.HALVES,
+        "great": {r.key: R.great(r.key) for r in RACES}, "pond_farms": sorted(PONDS), "pasture_farms": sorted(PASTURES)})
+    write("history.json", {
+        "traits": H._TRAITS, "site_cap": H._SITE_CAP, "travel": H._TRAVEL, "goods": H._GOODS, "metals": H._METALS, "fine": H._FINE,
+        "default_material": H._DEFAULT_MATERIAL, "arcane": H._ARCANE, "landscape_sphere": H._LANDSCAPE_SPHERE, "powers": H._POWERS,
+        "device_powers": H._DEVICE_POWERS, "tenets": H._TENETS, "ailments": H._AILMENT, "techs": [asdict(t) for t in H.TECHS],
+        "starfarer_techs": H._STARFARER_TECHS, "chances": H._BASE_CHANCES})
+    # what each rock can carry, for the mines of a countryside
+    rocks = [m for m in M.MATERIALS if m.cls in M.LAYER_CLASSES]
+    ores = []
+    for m in M.DEPOSIT_MATERIALS:
+        weight = {r.key: max(ws) for r in rocks if (ws := [o.weight for o in m.occurrences if o.form in M.UNDERGROUND_FORMS and M.host_matches(o.host, r)])}
+        if weight:
+            ores.append({"key": m.key, "gem": m.cls == M.GEM, "arcane": m.cls == M.ARCANE, "worth": 0.4 + 0.25 * math.log1p(m.value), "yields": m.yields, "min_flux": m.min_flux,
+                         "alignment": m.alignment, "depth": m.depth, "abundance": m.abundance, "affinity": m.affinity, "weight": weight})
+    write("ores.json", ores)
+
+
+def houses() -> None:
+    """Colours of roofs and fields."""
+    roof = lambda colour: brush.pale(colour, 0.55, 0.66)
+    meadows = ("pasture", "livestock", "fallow", "honey")
+    colours = mapview._FIELD_COLOUR | {"": (150, 160, 80)}      # "": any other crop
+    write("houses.json", {
+        "roofs": {r.key: roof(mapview._HOME_ROOFS[sum(map(ord, r.key)) % len(mapview._HOME_ROOFS)]) for r in RACES},
+        "roles": {k: roof(v) for k, v in mapview.ROLE_COLOUR.items()}, "quarters": {k: roof(v) for k, v in mapview.QUARTER_ROOFS.items()},
+        "ruin": ink.tint((120, 110, 100)),
+        "fields": {k: {"tint": ink.tint(v), "crop": brush.pale(v, 0.6, 0.56), "grows": k not in meadows} for k, v in colours.items()}})
+
+
 def main() -> None:
+    peoples()
+    houses()
     pygame.init()
     pygame.display.set_mode((8, 8))
     art.set_ink(True)
@@ -88,6 +141,14 @@ def main() -> None:
         for k in range(6):
             keep(f"mark/{kind}/{k}", ink._mark(kind, CELL, k))
     keep("shadow", art.fit(art.shadow(96), CELL))
+    stair = pygame.Surface((CELL, CELL), pygame.SRCALPHA)
+    ink.stair(stair, stair.get_rect(), True, (0, -1), True)
+    keep("stair", stair)
+    for role in art.SIGNS:
+        keep(f"sign/{role}", art.sign(role, CELL))
+    for name, kind, rank, ruined in [("farm", "farm", "hamlet", False), ("mine", "mine", "hamlet", False), ("ruin", "town", "", True), ("vault", "precursor_vault", "", False)] + [
+            (f"{what}/{rank}", kind, rank, False) for what, kind in (("capital", "capital"), ("place", "town")) for rank in ("city", "town", "village")]:
+        keep(f"site/{name}", ink.site_mark(kind, rank, ruined, CELL))
     keep("figure", folk.figure("human", False, "fighter", CELL))
 
     rows = -(-len(pictures) // COLUMNS)

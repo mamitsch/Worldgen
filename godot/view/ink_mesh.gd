@@ -5,6 +5,7 @@ extends RefCounted
 const SUMI := Color8(34, 32, 40)
 const PATCH := 20.5
 const DOT := 21
+const WASH := 23                      # and more: the place in the grain of the paper is added to it
 
 var points := PackedVector2Array()
 var uvs := PackedVector2Array()
@@ -61,6 +62,16 @@ func shaded(corners: Array, shades: Array) -> void:
 		colours.append(shades[i])
 		if i > 1:
 			indices.append_array([first, first + i - 1, first + i])
+
+
+## A box in one colour, a little uneven like a wash. ``place``: where it lies in the world, for the grain.
+func wash(box: Rect2, colour: Color, place: Vector2 = Vector2.ZERO) -> void:
+	var first := points.size()
+	for c: Vector2 in [Vector2.ZERO, Vector2.RIGHT, Vector2.ONE, Vector2.DOWN]:
+		points.append(box.position + c * box.size)
+		uvs.append(place + c * box.size + Vector2(0, WASH))
+		colours.append(colour)
+	indices.append_array([first, first + 1, first + 2, first, first + 2, first + 3])
 
 
 func dot(at: Vector2, r: float, colour: Color) -> void:

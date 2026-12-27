@@ -1,0 +1,3389 @@
+{
+ "races": [
+  {
+   "key": "dwarf",
+   "name": "Dwarves",
+   "source": "Dwarf Fortress",
+   "habitats": [
+    "mountain",
+    "hills"
+   ],
+   "aggression": 0.4,
+   "magic": 0.3,
+   "tech": 0.8,
+   "civilized": true,
+   "underground": true,
+   "starfaring": false,
+   "folk": "dwarf"
+  },
+  {
+   "key": "elf",
+   "name": "Elves",
+   "source": "Dwarf Fortress",
+   "habitats": [
+    "forest"
+   ],
+   "aggression": 0.45,
+   "magic": 0.8,
+   "tech": 0.2,
+   "civilized": true,
+   "underground": false,
+   "starfaring": false,
+   "folk": "elf"
+  },
+  {
+   "key": "human",
+   "name": "Humans",
+   "source": "Dwarf Fortress",
+   "habitats": [
+    "grassland",
+    "hills",
+    "forest"
+   ],
+   "aggression": 0.5,
+   "magic": 0.5,
+   "tech": 0.6,
+   "civilized": true,
+   "underground": false,
+   "starfaring": false,
+   "folk": "human"
+  },
+  {
+   "key": "goblin",
+   "name": "Goblins",
+   "source": "Dwarf Fortress",
+   "habitats": [
+    "mountain",
+    "tundra",
+    "desert",
+    "hills"
+   ],
+   "aggression": 0.9,
+   "magic": 0.4,
+   "tech": 0.4,
+   "civilized": true,
+   "underground": false,
+   "starfaring": false,
+   "folk": "goblin"
+  },
+  {
+   "key": "kobold",
+   "name": "Kobolds",
+   "source": "Dwarf Fortress",
+   "habitats": [
+    "hills",
+    "forest"
+   ],
+   "aggression": 0.3,
+   "magic": 0.1,
+   "tech": 0.2,
+   "civilized": true,
+   "underground": true,
+   "starfaring": false,
+   "folk": "kobold"
+  },
+  {
+   "key": "gnome",
+   "name": "Dokkaebi",
+   "source": "Korean folklore",
+   "habitats": [
+    "hills",
+    "forest"
+   ],
+   "aggression": 0.2,
+   "magic": 0.7,
+   "tech": 0.7,
+   "civilized": true,
+   "underground": true,
+   "starfaring": false,
+   "folk": "dokkaebi"
+  },
+  {
+   "key": "hobbit",
+   "name": "Tanuki",
+   "source": "Japanese folklore",
+   "habitats": [
+    "grassland",
+    "hills"
+   ],
+   "aggression": 0.1,
+   "magic": 0.3,
+   "tech": 0.3,
+   "civilized": true,
+   "underground": false,
+   "starfaring": false,
+   "folk": "tanuki"
+  },
+  {
+   "key": "faerie",
+   "name": "Flower Spirits",
+   "source": "Chinese folklore (huaxian)",
+   "habitats": [
+    "forest",
+    "wetland"
+   ],
+   "aggression": 0.2,
+   "magic": 1.0,
+   "tech": 0.1,
+   "civilized": true,
+   "underground": false,
+   "starfaring": false,
+   "folk": "flower spirit"
+  },
+  {
+   "key": "lizardman",
+   "name": "Kappa",
+   "source": "Japanese folklore",
+   "habitats": [
+    "wetland",
+    "desert"
+   ],
+   "aggression": 0.7,
+   "magic": 0.1,
+   "tech": 0.2,
+   "civilized": true,
+   "underground": false,
+   "starfaring": false,
+   "folk": "kappa"
+  },
+  {
+   "key": "dracon",
+   "name": "Dragon Yao",
+   "source": "Chinese myth",
+   "habitats": [
+    "mountain",
+    "desert"
+   ],
+   "aggression": 0.6,
+   "magic": 0.5,
+   "tech": 0.4,
+   "civilized": true,
+   "underground": false,
+   "starfaring": false,
+   "folk": "dragon yao"
+  },
+  {
+   "key": "felpurr",
+   "name": "Tiger Yao",
+   "source": "Chinese folklore",
+   "habitats": [
+    "grassland",
+    "forest"
+   ],
+   "aggression": 0.4,
+   "magic": 0.5,
+   "tech": 0.3,
+   "civilized": true,
+   "underground": false,
+   "starfaring": false,
+   "folk": "tiger yao"
+  },
+  {
+   "key": "rawulf",
+   "name": "Wolf Yao",
+   "source": "Chinese folklore",
+   "habitats": [
+    "tundra",
+    "forest",
+    "hills"
+   ],
+   "aggression": 0.3,
+   "magic": 0.6,
+   "tech": 0.3,
+   "civilized": true,
+   "underground": false,
+   "starfaring": false,
+   "folk": "wolf yao"
+  },
+  {
+   "key": "mook",
+   "name": "Bai Ze",
+   "source": "Chinese myth",
+   "habitats": [
+    "tundra",
+    "mountain"
+   ],
+   "aggression": 0.3,
+   "magic": 0.7,
+   "tech": 0.6,
+   "civilized": true,
+   "underground": false,
+   "starfaring": true,
+   "folk": "bai ze"
+  },
+  {
+   "key": "trang",
+   "name": "Tsuchigumo",
+   "source": "Japanese folklore",
+   "habitats": [
+    "wetland",
+    "desert"
+   ],
+   "aggression": 0.7,
+   "magic": 0.3,
+   "tech": 1.0,
+   "civilized": true,
+   "underground": false,
+   "starfaring": true,
+   "folk": "tsuchigumo"
+  },
+  {
+   "key": "umpani",
+   "name": "Niumo",
+   "source": "Chinese myth",
+   "habitats": [
+    "grassland",
+    "hills",
+    "mountain"
+   ],
+   "aggression": 0.7,
+   "magic": 0.2,
+   "tech": 1.0,
+   "civilized": true,
+   "underground": false,
+   "starfaring": true,
+   "folk": "niumo"
+  },
+  {
+   "key": "rattkin",
+   "name": "Nezumi",
+   "source": "Japanese folklore",
+   "habitats": [
+    "forest",
+    "wetland"
+   ],
+   "aggression": 0.6,
+   "magic": 0.3,
+   "tech": 0.5,
+   "civilized": true,
+   "underground": true,
+   "starfaring": false,
+   "folk": "nezumi"
+  },
+  {
+   "key": "munk",
+   "name": "Tengu",
+   "source": "Japanese folklore",
+   "habitats": [
+    "mountain",
+    "hills"
+   ],
+   "aggression": 0.4,
+   "magic": 0.8,
+   "tech": 0.2,
+   "civilized": true,
+   "underground": false,
+   "starfaring": false,
+   "folk": "tengu"
+  },
+  {
+   "key": "gorn",
+   "name": "Yaksha",
+   "source": "Indian and Buddhist myth",
+   "habitats": [
+    "forest",
+    "hills"
+   ],
+   "aggression": 0.6,
+   "magic": 0.3,
+   "tech": 0.5,
+   "civilized": true,
+   "underground": false,
+   "starfaring": false,
+   "folk": "yaksha"
+  },
+  {
+   "key": "dane",
+   "name": "Fox Yao",
+   "source": "Chinese folklore",
+   "habitats": [
+    "hills",
+    "grassland"
+   ],
+   "aggression": 0.5,
+   "magic": 0.9,
+   "tech": 0.3,
+   "civilized": true,
+   "underground": false,
+   "starfaring": false,
+   "folk": "fox yao"
+  },
+  {
+   "key": "helazoid",
+   "name": "Peng Yao",
+   "source": "Chinese myth",
+   "habitats": [
+    "mountain"
+   ],
+   "aggression": 0.5,
+   "magic": 0.6,
+   "tech": 0.9,
+   "civilized": true,
+   "underground": false,
+   "starfaring": false,
+   "folk": "peng yao"
+  },
+  {
+   "key": "trynnie",
+   "name": "Kodama",
+   "source": "Japanese folklore",
+   "habitats": [
+    "forest"
+   ],
+   "aggression": 0.1,
+   "magic": 0.5,
+   "tech": 0.3,
+   "civilized": true,
+   "underground": false,
+   "starfaring": false,
+   "folk": "kodama"
+  },
+  {
+   "key": "rapax",
+   "name": "Oni",
+   "source": "Japanese folklore",
+   "habitats": [
+    "mountain",
+    "desert"
+   ],
+   "aggression": 1.0,
+   "magic": 0.7,
+   "tech": 0.5,
+   "civilized": true,
+   "underground": false,
+   "starfaring": false,
+   "folk": "oni"
+  },
+  {
+   "key": "animal_people",
+   "name": "Animal people",
+   "source": "Dwarf Fortress",
+   "habitats": [
+    "forest",
+    "grassland",
+    "wetland"
+   ],
+   "aggression": 0.3,
+   "magic": 0.1,
+   "tech": 0.1,
+   "civilized": false,
+   "underground": false,
+   "starfaring": false,
+   "folk": "animal people"
+  },
+  {
+   "key": "serpent_man",
+   "name": "Serpent men",
+   "source": "Dwarf Fortress",
+   "habitats": [
+    "wetland"
+   ],
+   "aggression": 0.6,
+   "magic": 0.2,
+   "tech": 0.1,
+   "civilized": false,
+   "underground": true,
+   "starfaring": false,
+   "folk": "serpent man"
+  },
+  {
+   "key": "amphibian_man",
+   "name": "Amphibian men",
+   "source": "Dwarf Fortress",
+   "habitats": [
+    "wetland"
+   ],
+   "aggression": 0.4,
+   "magic": 0.1,
+   "tech": 0.1,
+   "civilized": false,
+   "underground": true,
+   "starfaring": false,
+   "folk": "amphibian man"
+  },
+  {
+   "key": "gorlak",
+   "name": "Gorlaks",
+   "source": "Dwarf Fortress",
+   "habitats": [
+    "mountain"
+   ],
+   "aggression": 0.1,
+   "magic": 0.1,
+   "tech": 0.1,
+   "civilized": false,
+   "underground": true,
+   "starfaring": false,
+   "folk": "gorlak"
+  },
+  {
+   "key": "yao",
+   "name": "Yao",
+   "source": "Chinese folklore",
+   "habitats": [
+    "forest",
+    "mountain",
+    "hills"
+   ],
+   "aggression": 0.4,
+   "magic": 0.6,
+   "tech": 0.3,
+   "civilized": false,
+   "underground": false,
+   "starfaring": false,
+   "folk": "yao"
+  },
+  {
+   "key": "half_dwarf",
+   "name": "Half-Dwarves",
+   "source": "original",
+   "habitats": [
+    "mountain",
+    "hills"
+   ],
+   "aggression": 0.4,
+   "magic": 0.4,
+   "tech": 0.7,
+   "civilized": false,
+   "underground": false,
+   "starfaring": false,
+   "folk": "half-dwarf"
+  },
+  {
+   "key": "half_elf",
+   "name": "Half-Elves",
+   "source": "original",
+   "habitats": [
+    "forest",
+    "grassland"
+   ],
+   "aggression": 0.4,
+   "magic": 0.6,
+   "tech": 0.4,
+   "civilized": false,
+   "underground": false,
+   "starfaring": false,
+   "folk": "half-elf"
+  },
+  {
+   "key": "half_yao",
+   "name": "Half-Yao",
+   "source": "Chinese folklore",
+   "habitats": [
+    "forest",
+    "hills"
+   ],
+   "aggression": 0.4,
+   "magic": 0.5,
+   "tech": 0.4,
+   "civilized": false,
+   "underground": false,
+   "starfaring": false,
+   "folk": "half-yao"
+  },
+  {
+   "key": "ancient",
+   "name": "The Ancients",
+   "source": "original: immortals who ascended and shut the gate of heaven",
+   "habitats": [
+    "grassland",
+    "mountain",
+    "hills",
+    "forest",
+    "desert",
+    "tundra",
+    "wetland"
+   ],
+   "aggression": 0.2,
+   "magic": 1.0,
+   "tech": 1.0,
+   "civilized": false,
+   "underground": false,
+   "starfaring": true,
+   "folk": "ancient"
+  }
+ ],
+ "cultures": {
+  "dwarf": {
+   "race": "dwarf",
+   "government": "monarchy",
+   "ruler_title": "High Thane",
+   "lifespan": 160,
+   "adult": 20,
+   "architecture": "hall",
+   "material": "stone",
+   "spheres": [
+    "earth",
+    "forge",
+    "trade",
+    "death"
+   ],
+   "piety": 0.5,
+   "scholarship": 0.5,
+   "trade": 0.7,
+   "craft": 1.0,
+   "crafts": [
+    "steel goods",
+    "stonework"
+   ],
+   "artifact_kinds": [
+    "weapon",
+    "armor",
+    "regalia",
+    "jewel"
+   ]
+  },
+  "elf": {
+   "race": "elf",
+   "government": "council",
+   "ruler_title": "Archon",
+   "lifespan": 700,
+   "adult": 60,
+   "architecture": "grove",
+   "material": "wood",
+   "spheres": [
+    "nature",
+    "moon",
+    "stars",
+    "dreams"
+   ],
+   "piety": 0.7,
+   "scholarship": 0.7,
+   "trade": 0.3,
+   "craft": 0.6,
+   "crafts": [
+    "wood carvings",
+    "wine"
+   ],
+   "artifact_kinds": [
+    "instrument",
+    "jewel",
+    "weapon"
+   ]
+  },
+  "human": {
+   "race": "human",
+   "government": "monarchy",
+   "ruler_title": "Sovereign",
+   "lifespan": 70,
+   "adult": 16,
+   "architecture": "walled",
+   "material": "stone",
+   "spheres": [
+    "sun",
+    "war",
+    "harvest",
+    "law",
+    "trade"
+   ],
+   "piety": 0.6,
+   "scholarship": 0.6,
+   "trade": 0.8,
+   "craft": 0.6,
+   "crafts": [
+    "cloth",
+    "ale"
+   ],
+   "artifact_kinds": [
+    "weapon",
+    "regalia",
+    "relic",
+    "armor"
+   ]
+  },
+  "goblin": {
+   "race": "goblin",
+   "government": "warband",
+   "ruler_title": "Overlord",
+   "lifespan": 300,
+   "adult": 14,
+   "architecture": "tower",
+   "material": "stone",
+   "spheres": [
+    "night",
+    "war",
+    "trickery",
+    "death"
+   ],
+   "piety": 0.3,
+   "scholarship": 0.1,
+   "trade": 0.2,
+   "craft": 0.3,
+   "crafts": [
+    "slaves",
+    "crude iron"
+   ],
+   "artifact_kinds": [
+    "weapon",
+    "statue"
+   ]
+  },
+  "kobold": {
+   "race": "kobold",
+   "government": "clan",
+   "ruler_title": "Chief",
+   "lifespan": 30,
+   "adult": 6,
+   "architecture": "warren",
+   "material": "earth",
+   "spheres": [
+    "trickery",
+    "night",
+    "hunt"
+   ],
+   "piety": 0.3,
+   "scholarship": 0.0,
+   "trade": 0.2,
+   "craft": 0.2,
+   "crafts": [
+    "trinkets"
+   ],
+   "artifact_kinds": [
+    "jewel"
+   ]
+  },
+  "gnome": {
+   "race": "gnome",
+   "government": "council",
+   "ruler_title": "Elder",
+   "lifespan": 250,
+   "adult": 30,
+   "architecture": "hall",
+   "material": "stone",
+   "spheres": [
+    "knowledge",
+    "machines",
+    "earth",
+    "trickery"
+   ],
+   "piety": 0.3,
+   "scholarship": 0.9,
+   "trade": 0.6,
+   "craft": 0.9,
+   "crafts": [
+    "clockwork",
+    "lucky clubs"
+   ],
+   "artifact_kinds": [
+    "device",
+    "jewel",
+    "instrument"
+   ]
+  },
+  "hobbit": {
+   "race": "hobbit",
+   "government": "council",
+   "ruler_title": "Village Elder",
+   "lifespan": 95,
+   "adult": 22,
+   "architecture": "warren",
+   "material": "earth",
+   "spheres": [
+    "harvest",
+    "healing",
+    "trade"
+   ],
+   "piety": 0.4,
+   "scholarship": 0.4,
+   "trade": 0.7,
+   "craft": 0.5,
+   "crafts": [
+    "rice wine",
+    "sweet cakes"
+   ],
+   "artifact_kinds": [
+    "instrument",
+    "jewel"
+   ]
+  },
+  "faerie": {
+   "race": "faerie",
+   "government": "magocracy",
+   "ruler_title": "First Blossom",
+   "lifespan": 500,
+   "adult": 12,
+   "architecture": "grove",
+   "material": "crystal",
+   "spheres": [
+    "dreams",
+    "nature",
+    "stars",
+    "trickery"
+   ],
+   "piety": 0.6,
+   "scholarship": 0.6,
+   "trade": 0.2,
+   "craft": 0.5,
+   "crafts": [
+    "flower honey"
+   ],
+   "artifact_kinds": [
+    "jewel",
+    "instrument",
+    "device"
+   ]
+  },
+  "lizardman": {
+   "race": "lizardman",
+   "government": "clan",
+   "ruler_title": "River Lord",
+   "lifespan": 60,
+   "adult": 10,
+   "architecture": "pyramid",
+   "material": "stone",
+   "spheres": [
+    "sun",
+    "hunt",
+    "war",
+    "sea"
+   ],
+   "piety": 0.7,
+   "scholarship": 0.1,
+   "trade": 0.2,
+   "craft": 0.3,
+   "crafts": [
+    "hides",
+    "obsidian blades"
+   ],
+   "artifact_kinds": [
+    "weapon",
+    "statue",
+    "relic"
+   ]
+  },
+  "dracon": {
+   "race": "dracon",
+   "government": "monarchy",
+   "ruler_title": "Dragon Lord",
+   "lifespan": 110,
+   "adult": 18,
+   "architecture": "pyramid",
+   "material": "stone",
+   "spheres": [
+    "sky",
+    "forge",
+    "war",
+    "law"
+   ],
+   "piety": 0.6,
+   "scholarship": 0.5,
+   "trade": 0.4,
+   "craft": 0.6,
+   "crafts": [
+    "scalemail"
+   ],
+   "artifact_kinds": [
+    "weapon",
+    "armor",
+    "regalia"
+   ]
+  },
+  "felpurr": {
+   "race": "felpurr",
+   "government": "clan",
+   "ruler_title": "Matriarch",
+   "lifespan": 75,
+   "adult": 14,
+   "architecture": "walled",
+   "material": "wood",
+   "spheres": [
+    "moon",
+    "hunt",
+    "trickery",
+    "dreams"
+   ],
+   "piety": 0.5,
+   "scholarship": 0.4,
+   "trade": 0.5,
+   "craft": 0.5,
+   "crafts": [
+    "silk",
+    "perfume"
+   ],
+   "artifact_kinds": [
+    "jewel",
+    "weapon",
+    "instrument"
+   ]
+  },
+  "rawulf": {
+   "race": "rawulf",
+   "government": "theocracy",
+   "ruler_title": "Pack Elder",
+   "lifespan": 80,
+   "adult": 14,
+   "architecture": "walled",
+   "material": "wood",
+   "spheres": [
+    "healing",
+    "moon",
+    "hunt",
+    "law"
+   ],
+   "piety": 0.9,
+   "scholarship": 0.5,
+   "trade": 0.4,
+   "craft": 0.4,
+   "crafts": [
+    "furs",
+    "healing salves"
+   ],
+   "artifact_kinds": [
+    "relic",
+    "instrument",
+    "armor"
+   ]
+  },
+  "mook": {
+   "race": "mook",
+   "government": "magocracy",
+   "ruler_title": "Keeper of Names",
+   "lifespan": 180,
+   "adult": 25,
+   "architecture": "tower",
+   "material": "stone",
+   "spheres": [
+    "knowledge",
+    "stars",
+    "dreams"
+   ],
+   "piety": 0.4,
+   "scholarship": 1.0,
+   "trade": 0.5,
+   "craft": 0.7,
+   "crafts": [
+    "star charts"
+   ],
+   "artifact_kinds": [
+    "device",
+    "relic",
+    "jewel"
+   ]
+  },
+  "trang": {
+   "race": "trang",
+   "government": "hive",
+   "ruler_title": "Queen",
+   "lifespan": 90,
+   "adult": 8,
+   "architecture": "grid",
+   "material": "metal",
+   "spheres": [
+    "machines",
+    "trade",
+    "night",
+    "trickery"
+   ],
+   "piety": 0.2,
+   "scholarship": 0.7,
+   "trade": 0.9,
+   "craft": 0.8,
+   "crafts": [
+    "machine parts",
+    "venom"
+   ],
+   "artifact_kinds": [
+    "device",
+    "weapon"
+   ]
+  },
+  "umpani": {
+   "race": "umpani",
+   "government": "warband",
+   "ruler_title": "Marshal",
+   "lifespan": 85,
+   "adult": 16,
+   "architecture": "grid",
+   "material": "metal",
+   "spheres": [
+    "war",
+    "law",
+    "machines",
+    "trade"
+   ],
+   "piety": 0.2,
+   "scholarship": 0.5,
+   "trade": 0.8,
+   "craft": 0.8,
+   "crafts": [
+    "firearms",
+    "rations"
+   ],
+   "artifact_kinds": [
+    "weapon",
+    "device",
+    "armor"
+   ]
+  },
+  "rattkin": {
+   "race": "rattkin",
+   "government": "syndicate",
+   "ruler_title": "Ring Master",
+   "lifespan": 45,
+   "adult": 10,
+   "architecture": "warren",
+   "material": "wood",
+   "spheres": [
+    "trickery",
+    "trade",
+    "night"
+   ],
+   "piety": 0.2,
+   "scholarship": 0.3,
+   "trade": 0.9,
+   "craft": 0.5,
+   "crafts": [
+    "contraband"
+   ],
+   "artifact_kinds": [
+    "jewel",
+    "weapon"
+   ]
+  },
+  "munk": {
+   "race": "munk",
+   "government": "theocracy",
+   "ruler_title": "Abbot",
+   "lifespan": 85,
+   "adult": 18,
+   "architecture": "tower",
+   "material": "stone",
+   "spheres": [
+    "knowledge",
+    "law",
+    "sky",
+    "healing"
+   ],
+   "piety": 1.0,
+   "scholarship": 0.9,
+   "trade": 0.2,
+   "craft": 0.5,
+   "crafts": [
+    "incense",
+    "manuscripts"
+   ],
+   "artifact_kinds": [
+    "relic",
+    "instrument"
+   ]
+  },
+  "gorn": {
+   "race": "gorn",
+   "government": "monarchy",
+   "ruler_title": "Yaksha King",
+   "lifespan": 75,
+   "adult": 16,
+   "architecture": "walled",
+   "material": "stone",
+   "spheres": [
+    "war",
+    "earth",
+    "law",
+    "harvest"
+   ],
+   "piety": 0.5,
+   "scholarship": 0.3,
+   "trade": 0.5,
+   "craft": 0.6,
+   "crafts": [
+    "arms"
+   ],
+   "artifact_kinds": [
+    "weapon",
+    "armor",
+    "regalia"
+   ]
+  },
+  "dane": {
+   "race": "dane",
+   "government": "theocracy",
+   "ruler_title": "Nine-Tails",
+   "lifespan": 80,
+   "adult": 18,
+   "architecture": "tower",
+   "material": "stone",
+   "spheres": [
+    "night",
+    "knowledge",
+    "death",
+    "stars"
+   ],
+   "piety": 0.9,
+   "scholarship": 0.8,
+   "trade": 0.3,
+   "craft": 0.5,
+   "crafts": [
+    "ritual wares"
+   ],
+   "artifact_kinds": [
+    "relic",
+    "device",
+    "statue"
+   ]
+  },
+  "helazoid": {
+   "race": "helazoid",
+   "government": "monarchy",
+   "ruler_title": "Sky Sovereign",
+   "lifespan": 100,
+   "adult": 18,
+   "architecture": "tower",
+   "material": "crystal",
+   "spheres": [
+    "sky",
+    "stars",
+    "machines",
+    "war"
+   ],
+   "piety": 0.5,
+   "scholarship": 0.6,
+   "trade": 0.3,
+   "craft": 0.8,
+   "crafts": [
+    "sky lances"
+   ],
+   "artifact_kinds": [
+    "device",
+    "weapon",
+    "regalia"
+   ]
+  },
+  "trynnie": {
+   "race": "trynnie",
+   "government": "council",
+   "ruler_title": "Oldest Tree",
+   "lifespan": 60,
+   "adult": 12,
+   "architecture": "grove",
+   "material": "wood",
+   "spheres": [
+    "nature",
+    "harvest",
+    "trickery"
+   ],
+   "piety": 0.5,
+   "scholarship": 0.3,
+   "trade": 0.5,
+   "craft": 0.5,
+   "crafts": [
+    "tree sap",
+    "baskets"
+   ],
+   "artifact_kinds": [
+    "instrument",
+    "jewel"
+   ]
+  },
+  "rapax": {
+   "race": "rapax",
+   "government": "monarchy",
+   "ruler_title": "Oni King",
+   "lifespan": 120,
+   "adult": 16,
+   "architecture": "tower",
+   "material": "stone",
+   "spheres": [
+    "war",
+    "forge",
+    "night",
+    "death"
+   ],
+   "piety": 0.7,
+   "scholarship": 0.4,
+   "trade": 0.1,
+   "craft": 0.6,
+   "crafts": [
+    "war gear"
+   ],
+   "artifact_kinds": [
+    "weapon",
+    "armor",
+    "statue"
+   ]
+  },
+  "ancient": {
+   "race": "ancient",
+   "government": "council",
+   "ruler_title": "Architect",
+   "lifespan": 1000,
+   "adult": 40,
+   "architecture": "vault",
+   "material": "metal",
+   "spheres": [
+    "machines",
+    "stars",
+    "knowledge"
+   ],
+   "piety": 0.2,
+   "scholarship": 1.0,
+   "trade": 0.5,
+   "craft": 1.0,
+   "crafts": [
+    "machines"
+   ],
+   "artifact_kinds": [
+    "device"
+   ]
+  }
+ },
+ "founders": [
+  "human",
+  "dwarf",
+  "elf",
+  "goblin",
+  "kobold",
+  "dracon",
+  "dane",
+  "rawulf",
+  "felpurr",
+  "helazoid"
+ ],
+ "retired": [
+  "lizardman",
+  "munk",
+  "trang",
+  "umpani"
+ ],
+ "courts": {
+  "dracon": "dragon",
+  "dane": "fox",
+  "rawulf": "wolf",
+  "felpurr": "tiger",
+  "helazoid": "peng"
+ },
+ "sounds": {
+  "dwarf": {
+   "onsets": [
+    "k",
+    "d",
+    "g",
+    "z",
+    "th",
+    "r",
+    "b",
+    "m",
+    "n",
+    "kh",
+    "dr",
+    "gr",
+    "st",
+    "v",
+    "l",
+    "t",
+    "sh"
+   ],
+   "vowels": [
+    "a",
+    "u",
+    "o",
+    "i",
+    "e"
+   ],
+   "codas": [
+    "r",
+    "l",
+    "n",
+    "k",
+    "m",
+    "th",
+    "d",
+    "z",
+    "g",
+    "rn"
+   ],
+   "coda_chance": 0.6,
+   "joiner": "",
+   "open": false
+  },
+  "elf": {
+   "onsets": [
+    "l",
+    "th",
+    "s",
+    "v",
+    "n",
+    "f",
+    "m",
+    "r",
+    "c",
+    "el",
+    "y",
+    "h",
+    "t",
+    "d"
+   ],
+   "vowels": [
+    "a",
+    "e",
+    "i",
+    "ae",
+    "ia",
+    "ie",
+    "o",
+    "ea",
+    "y"
+   ],
+   "codas": [
+    "l",
+    "n",
+    "r",
+    "s",
+    "th",
+    "nd"
+   ],
+   "coda_chance": 0.35,
+   "joiner": "",
+   "open": false
+  },
+  "human": {
+   "onsets": [
+    "b",
+    "br",
+    "d",
+    "f",
+    "g",
+    "h",
+    "k",
+    "l",
+    "m",
+    "n",
+    "p",
+    "r",
+    "s",
+    "st",
+    "t",
+    "v",
+    "w",
+    "tr",
+    "gr"
+   ],
+   "vowels": [
+    "a",
+    "e",
+    "i",
+    "o",
+    "u",
+    "ea",
+    "ai"
+   ],
+   "codas": [
+    "n",
+    "r",
+    "l",
+    "s",
+    "d",
+    "m",
+    "rd",
+    "nd",
+    "ck",
+    "th"
+   ],
+   "coda_chance": 0.5,
+   "joiner": "",
+   "open": false
+  },
+  "goblin": {
+   "onsets": [
+    "g",
+    "z",
+    "k",
+    "sn",
+    "gr",
+    "sk",
+    "r",
+    "b",
+    "d",
+    "x",
+    "m",
+    "sl"
+   ],
+   "vowels": [
+    "a",
+    "o",
+    "u",
+    "e",
+    "i"
+   ],
+   "codas": [
+    "k",
+    "g",
+    "z",
+    "b",
+    "sh",
+    "rg",
+    "x",
+    "t",
+    "m"
+   ],
+   "coda_chance": 0.7,
+   "joiner": "",
+   "open": false
+  },
+  "kobold": {
+   "onsets": [
+    "sh",
+    "k",
+    "ch",
+    "j",
+    "f",
+    "l",
+    "n",
+    "y",
+    "b",
+    "s"
+   ],
+   "vowels": [
+    "i",
+    "a",
+    "ee",
+    "u",
+    "ay",
+    "o"
+   ],
+   "codas": [
+    "s",
+    "k",
+    "l",
+    "r",
+    "b"
+   ],
+   "coda_chance": 0.3,
+   "joiner": "",
+   "open": false
+  },
+  "gnome": {
+   "onsets": [
+    "p",
+    "t",
+    "n",
+    "w",
+    "f",
+    "gl",
+    "b",
+    "m",
+    "tw",
+    "d",
+    "z",
+    "kn"
+   ],
+   "vowels": [
+    "i",
+    "o",
+    "e",
+    "a",
+    "u",
+    "oo"
+   ],
+   "codas": [
+    "ck",
+    "n",
+    "m",
+    "p",
+    "s",
+    "ng",
+    "t"
+   ],
+   "coda_chance": 0.5,
+   "joiner": "",
+   "open": false
+  },
+  "hobbit": {
+   "onsets": [
+    "b",
+    "p",
+    "d",
+    "m",
+    "s",
+    "t",
+    "w",
+    "f",
+    "h",
+    "l",
+    "r",
+    "fr",
+    "dr"
+   ],
+   "vowels": [
+    "o",
+    "a",
+    "i",
+    "e",
+    "u",
+    "oo"
+   ],
+   "codas": [
+    "n",
+    "m",
+    "b",
+    "ck",
+    "ll",
+    "d",
+    "w",
+    "s"
+   ],
+   "coda_chance": 0.45,
+   "joiner": "",
+   "open": false
+  },
+  "faerie": {
+   "onsets": [
+    "l",
+    "s",
+    "f",
+    "n",
+    "y",
+    "v",
+    "th",
+    "w",
+    "t"
+   ],
+   "vowels": [
+    "i",
+    "ii",
+    "e",
+    "a",
+    "ia",
+    "ae",
+    "y",
+    "ei"
+   ],
+   "codas": [
+    "l",
+    "n",
+    "s",
+    "th"
+   ],
+   "coda_chance": 0.25,
+   "joiner": "",
+   "open": false
+  },
+  "lizardman": {
+   "onsets": [
+    "ss",
+    "s",
+    "z",
+    "x",
+    "t",
+    "k",
+    "ch",
+    "h",
+    "sl",
+    "sk"
+   ],
+   "vowels": [
+    "a",
+    "i",
+    "u",
+    "e"
+   ],
+   "codas": [
+    "ss",
+    "x",
+    "k",
+    "th",
+    "z",
+    "sh"
+   ],
+   "coda_chance": 0.6,
+   "joiner": "",
+   "open": false
+  },
+  "dracon": {
+   "onsets": [
+    "dr",
+    "v",
+    "k",
+    "r",
+    "z",
+    "gh",
+    "th",
+    "s",
+    "d",
+    "kr"
+   ],
+   "vowels": [
+    "a",
+    "o",
+    "ae",
+    "u",
+    "e",
+    "y"
+   ],
+   "codas": [
+    "x",
+    "r",
+    "th",
+    "k",
+    "n",
+    "s",
+    "rn"
+   ],
+   "coda_chance": 0.55,
+   "joiner": "",
+   "open": false
+  },
+  "felpurr": {
+   "onsets": [
+    "m",
+    "r",
+    "p",
+    "f",
+    "s",
+    "sh",
+    "mr",
+    "pr",
+    "n",
+    "l"
+   ],
+   "vowels": [
+    "ee",
+    "i",
+    "a",
+    "ao",
+    "u",
+    "ia"
+   ],
+   "codas": [
+    "r",
+    "w",
+    "rr",
+    "sh",
+    "l",
+    "n"
+   ],
+   "coda_chance": 0.4,
+   "joiner": "",
+   "open": false
+  },
+  "rawulf": {
+   "onsets": [
+    "r",
+    "w",
+    "h",
+    "g",
+    "b",
+    "v",
+    "gr",
+    "hr"
+   ],
+   "vowels": [
+    "u",
+    "a",
+    "o",
+    "ou",
+    "e"
+   ],
+   "codas": [
+    "f",
+    "lf",
+    "r",
+    "g",
+    "rn",
+    "k",
+    "w"
+   ],
+   "coda_chance": 0.55,
+   "joiner": "",
+   "open": false
+  },
+  "mook": {
+   "onsets": [
+    "m",
+    "h",
+    "b",
+    "g",
+    "w",
+    "th",
+    "n"
+   ],
+   "vowels": [
+    "oo",
+    "o",
+    "u",
+    "a",
+    "aa"
+   ],
+   "codas": [
+    "k",
+    "m",
+    "n",
+    "g",
+    "b"
+   ],
+   "coda_chance": 0.5,
+   "joiner": "",
+   "open": false
+  },
+  "trang": {
+   "onsets": [
+    "t'",
+    "k'",
+    "x'",
+    "z",
+    "r",
+    "s",
+    "t",
+    "k",
+    "ch",
+    "q"
+   ],
+   "vowels": [
+    "a",
+    "i",
+    "e",
+    "u",
+    "ee"
+   ],
+   "codas": [
+    "x",
+    "k",
+    "ng",
+    "rr",
+    "z",
+    "t"
+   ],
+   "coda_chance": 0.6,
+   "joiner": "'",
+   "open": false
+  },
+  "umpani": {
+   "onsets": [
+    "m",
+    "b",
+    "g",
+    "p",
+    "d",
+    "mb",
+    "ng",
+    "k",
+    "r",
+    "w"
+   ],
+   "vowels": [
+    "u",
+    "a",
+    "o",
+    "i"
+   ],
+   "codas": [
+    "m",
+    "n",
+    "ng",
+    "b",
+    "p",
+    "r"
+   ],
+   "coda_chance": 0.55,
+   "joiner": "",
+   "open": false
+  },
+  "rattkin": {
+   "onsets": [
+    "sk",
+    "r",
+    "t",
+    "k",
+    "sn",
+    "n",
+    "ch",
+    "skr",
+    "sq",
+    "v"
+   ],
+   "vowels": [
+    "i",
+    "e",
+    "a",
+    "ee",
+    "u"
+   ],
+   "codas": [
+    "k",
+    "t",
+    "ch",
+    "x",
+    "ss",
+    "n",
+    "rk"
+   ],
+   "coda_chance": 0.6,
+   "joiner": "",
+   "open": false
+  },
+  "munk": {
+   "onsets": [
+    "t",
+    "s",
+    "l",
+    "p",
+    "d",
+    "n",
+    "j",
+    "th",
+    "ch",
+    "y"
+   ],
+   "vowels": [
+    "e",
+    "a",
+    "o",
+    "i",
+    "u"
+   ],
+   "codas": [
+    "n",
+    "ng",
+    "m",
+    "l",
+    "p"
+   ],
+   "coda_chance": 0.5,
+   "joiner": "",
+   "open": false
+  },
+  "gorn": {
+   "onsets": [
+    "g",
+    "th",
+    "b",
+    "r",
+    "h",
+    "w",
+    "d",
+    "m",
+    "gr",
+    "br"
+   ],
+   "vowels": [
+    "o",
+    "a",
+    "u",
+    "e"
+   ],
+   "codas": [
+    "rn",
+    "r",
+    "d",
+    "n",
+    "g",
+    "m",
+    "th",
+    "ld"
+   ],
+   "coda_chance": 0.65,
+   "joiner": "",
+   "open": false
+  },
+  "dane": {
+   "onsets": [
+    "d",
+    "v",
+    "s",
+    "m",
+    "l",
+    "kh",
+    "z",
+    "n",
+    "ph",
+    "x"
+   ],
+   "vowels": [
+    "a",
+    "ae",
+    "e",
+    "i",
+    "o",
+    "y"
+   ],
+   "codas": [
+    "s",
+    "n",
+    "th",
+    "x",
+    "l",
+    "r"
+   ],
+   "coda_chance": 0.45,
+   "joiner": "",
+   "open": false
+  },
+  "helazoid": {
+   "onsets": [
+    "h",
+    "l",
+    "z",
+    "j",
+    "s",
+    "n",
+    "k",
+    "hy",
+    "v"
+   ],
+   "vowels": [
+    "a",
+    "e",
+    "i",
+    "ia",
+    "oi",
+    "ae"
+   ],
+   "codas": [
+    "l",
+    "z",
+    "d",
+    "n",
+    "s",
+    "x"
+   ],
+   "coda_chance": 0.35,
+   "joiner": "",
+   "open": false
+  },
+  "trynnie": {
+   "onsets": [
+    "tr",
+    "ch",
+    "p",
+    "t",
+    "w",
+    "n",
+    "y",
+    "k",
+    "pw"
+   ],
+   "vowels": [
+    "i",
+    "ee",
+    "y",
+    "a",
+    "u"
+   ],
+   "codas": [
+    "p",
+    "k",
+    "n",
+    "t",
+    "ck"
+   ],
+   "coda_chance": 0.35,
+   "joiner": "",
+   "open": false
+  },
+  "rapax": {
+   "onsets": [
+    "r",
+    "x",
+    "g",
+    "k",
+    "z",
+    "v",
+    "t",
+    "kr",
+    "sk",
+    "d"
+   ],
+   "vowels": [
+    "a",
+    "u",
+    "e",
+    "o"
+   ],
+   "codas": [
+    "x",
+    "k",
+    "z",
+    "g",
+    "th",
+    "rr"
+   ],
+   "coda_chance": 0.7,
+   "joiner": "",
+   "open": false
+  },
+  "ancient": {
+   "onsets": [
+    "ph",
+    "th",
+    "z",
+    "x",
+    "l",
+    "n",
+    "s",
+    "v",
+    "q"
+   ],
+   "vowels": [
+    "ae",
+    "o",
+    "y",
+    "a",
+    "e",
+    "io",
+    "u"
+   ],
+   "codas": [
+    "th",
+    "s",
+    "n",
+    "x",
+    "l",
+    "on"
+   ],
+   "coda_chance": 0.4,
+   "joiner": "-",
+   "open": false
+  }
+ },
+ "eastern": {
+  "human": {
+   "onsets": [
+    "zh",
+    "ch",
+    "sh",
+    "l",
+    "w",
+    "y",
+    "m",
+    "h",
+    "j",
+    "q",
+    "x",
+    "b",
+    "d",
+    "t",
+    "g",
+    "f",
+    "s"
+   ],
+   "vowels": [
+    "a",
+    "a",
+    "ai",
+    "ao",
+    "e",
+    "e",
+    "i",
+    "i",
+    "o",
+    "u",
+    "u",
+    "ia",
+    "ei"
+   ],
+   "codas": [
+    "n",
+    "ng"
+   ],
+   "coda_chance": 0.5,
+   "joiner": "",
+   "open": true
+  },
+  "gnome": {
+   "onsets": [
+    "g",
+    "n",
+    "d",
+    "r",
+    "m",
+    "b",
+    "s",
+    "j",
+    "ch",
+    "k",
+    "t",
+    "p",
+    "h"
+   ],
+   "vowels": [
+    "a",
+    "eo",
+    "o",
+    "u",
+    "eu",
+    "i",
+    "ae"
+   ],
+   "codas": [
+    "n",
+    "m",
+    "ng",
+    "k",
+    "l"
+   ],
+   "coda_chance": 0.4,
+   "joiner": "",
+   "open": true
+  },
+  "hobbit": {
+   "onsets": [
+    "p",
+    "b",
+    "k",
+    "t",
+    "m",
+    "n",
+    "s",
+    "h",
+    "y"
+   ],
+   "vowels": [
+    "a",
+    "i",
+    "u",
+    "o"
+   ],
+   "codas": [
+    "n"
+   ],
+   "coda_chance": 0.2,
+   "joiner": "",
+   "open": true
+  },
+  "faerie": {
+   "onsets": [
+    "l",
+    "h",
+    "m",
+    "y",
+    "s",
+    "x",
+    "r"
+   ],
+   "vowels": [
+    "a",
+    "i",
+    "i",
+    "u",
+    "ia",
+    "ue",
+    "ei"
+   ],
+   "codas": [
+    "n"
+   ],
+   "coda_chance": 0.3,
+   "joiner": "",
+   "open": true
+  },
+  "lizardman": {
+   "onsets": [
+    "k",
+    "g",
+    "s",
+    "t",
+    "m",
+    "n",
+    "z"
+   ],
+   "vowels": [
+    "a",
+    "i",
+    "u",
+    "e",
+    "o"
+   ],
+   "codas": [
+    "n"
+   ],
+   "coda_chance": 0.15,
+   "joiner": "",
+   "open": true
+  },
+  "dracon": {
+   "onsets": [
+    "l",
+    "j",
+    "zh",
+    "q",
+    "r",
+    "x",
+    "ch",
+    "g"
+   ],
+   "vowels": [
+    "o",
+    "a",
+    "a",
+    "ao",
+    "i",
+    "i",
+    "e",
+    "u",
+    "u"
+   ],
+   "codas": [
+    "ng",
+    "n"
+   ],
+   "coda_chance": 0.35,
+   "joiner": "",
+   "open": true
+  },
+  "felpurr": {
+   "onsets": [
+    "n",
+    "m",
+    "r",
+    "t",
+    "k",
+    "h"
+   ],
+   "vowels": [
+    "e",
+    "a",
+    "i",
+    "o",
+    "u"
+   ],
+   "codas": [
+    "n"
+   ],
+   "coda_chance": 0.1,
+   "joiner": "",
+   "open": true
+  },
+  "rawulf": {
+   "onsets": [
+    "m",
+    "k",
+    "h",
+    "y",
+    "w",
+    "r",
+    "t"
+   ],
+   "vowels": [
+    "a",
+    "o",
+    "i",
+    "u"
+   ],
+   "codas": [
+    "n"
+   ],
+   "coda_chance": 0.15,
+   "joiner": "",
+   "open": true
+  },
+  "mook": {
+   "onsets": [
+    "b",
+    "p",
+    "m",
+    "z",
+    "d",
+    "t",
+    "w"
+   ],
+   "vowels": [
+    "ai",
+    "e",
+    "a",
+    "a",
+    "o",
+    "o",
+    "ei"
+   ],
+   "codas": [
+    "n",
+    "ng"
+   ],
+   "coda_chance": 0.2,
+   "joiner": "",
+   "open": true
+  },
+  "trang": {
+   "onsets": [
+    "ts",
+    "ch",
+    "g",
+    "k",
+    "m",
+    "s",
+    "r"
+   ],
+   "vowels": [
+    "u",
+    "u",
+    "i",
+    "o",
+    "a",
+    "a"
+   ],
+   "codas": [
+    "n"
+   ],
+   "coda_chance": 0.15,
+   "joiner": "",
+   "open": true
+  },
+  "umpani": {
+   "onsets": [
+    "n",
+    "m",
+    "d",
+    "g",
+    "w",
+    "h",
+    "t"
+   ],
+   "vowels": [
+    "iu",
+    "o",
+    "u",
+    "a",
+    "a",
+    "ao"
+   ],
+   "codas": [
+    "ng",
+    "n"
+   ],
+   "coda_chance": 0.45,
+   "joiner": "",
+   "open": true
+  },
+  "rattkin": {
+   "onsets": [
+    "n",
+    "z",
+    "ch",
+    "sh",
+    "j",
+    "k"
+   ],
+   "vowels": [
+    "e",
+    "u",
+    "i",
+    "o"
+   ],
+   "codas": [
+    "n"
+   ],
+   "coda_chance": 0.1,
+   "joiner": "",
+   "open": true
+  },
+  "munk": {
+   "onsets": [
+    "t",
+    "k",
+    "s",
+    "y",
+    "h",
+    "r",
+    "g"
+   ],
+   "vowels": [
+    "e",
+    "u",
+    "u",
+    "a",
+    "a",
+    "o",
+    "i"
+   ],
+   "codas": [
+    "n"
+   ],
+   "coda_chance": 0.3,
+   "joiner": "",
+   "open": true
+  },
+  "gorn": {
+   "onsets": [
+    "v",
+    "r",
+    "k",
+    "d",
+    "y",
+    "sh",
+    "m",
+    "j",
+    "dh",
+    "bh"
+   ],
+   "vowels": [
+    "a",
+    "aa",
+    "i",
+    "u",
+    "e"
+   ],
+   "codas": [
+    "n",
+    "r",
+    "sh",
+    "m"
+   ],
+   "coda_chance": 0.35,
+   "joiner": "",
+   "open": true
+  },
+  "dane": {
+   "onsets": [
+    "h",
+    "l",
+    "y",
+    "q",
+    "x",
+    "sh",
+    "s"
+   ],
+   "vowels": [
+    "u",
+    "i",
+    "i",
+    "ui",
+    "a",
+    "a",
+    "ia"
+   ],
+   "codas": [
+    "n"
+   ],
+   "coda_chance": 0.3,
+   "joiner": "",
+   "open": true
+  },
+  "helazoid": {
+   "onsets": [
+    "y",
+    "f",
+    "h",
+    "l",
+    "q",
+    "w"
+   ],
+   "vowels": [
+    "u",
+    "a",
+    "a",
+    "i",
+    "ei",
+    "ing",
+    "iao"
+   ],
+   "codas": [
+    "n"
+   ],
+   "coda_chance": 0.2,
+   "joiner": "",
+   "open": true
+  },
+  "trynnie": {
+   "onsets": [
+    "k",
+    "d",
+    "m",
+    "h",
+    "n",
+    "t"
+   ],
+   "vowels": [
+    "o",
+    "a",
+    "e",
+    "i"
+   ],
+   "codas": [
+    "n"
+   ],
+   "coda_chance": 0.1,
+   "joiner": "",
+   "open": true
+  },
+  "rapax": {
+   "onsets": [
+    "g",
+    "d",
+    "r",
+    "b",
+    "z",
+    "k",
+    "sh"
+   ],
+   "vowels": [
+    "o",
+    "a",
+    "a",
+    "u",
+    "u",
+    "e",
+    "i"
+   ],
+   "codas": [
+    "n"
+   ],
+   "coda_chance": 0.3,
+   "joiner": "",
+   "open": true
+  }
+ },
+ "sound": {
+  "onsets": [
+   "b",
+   "d",
+   "f",
+   "g",
+   "k",
+   "l",
+   "m",
+   "n",
+   "r",
+   "s",
+   "t",
+   "v"
+  ],
+  "vowels": [
+   "a",
+   "e",
+   "i",
+   "o",
+   "u"
+  ],
+  "codas": [
+   "n",
+   "r",
+   "l",
+   "s",
+   "th"
+  ],
+  "coda_chance": 0.4,
+  "joiner": "",
+  "open": false
+ },
+ "nature": [
+  "stone",
+  "iron",
+  "gold",
+  "silver",
+  "copper",
+  "river",
+  "mountain",
+  "forest",
+  "star",
+  "fire",
+  "ice",
+  "storm",
+  "sea",
+  "sun",
+  "moon",
+  "shadow",
+  "ash",
+  "salt",
+  "bone",
+  "blood",
+  "thorn",
+  "root",
+  "leaf",
+  "mist",
+  "sand",
+  "glass",
+  "crystal",
+  "rain",
+  "wind",
+  "ember",
+  "marsh",
+  "snow",
+  "dawn",
+  "dusk",
+  "aether"
+ ],
+ "quality": [
+  "old",
+  "deep",
+  "high",
+  "bright",
+  "dark",
+  "red",
+  "white",
+  "black",
+  "green",
+  "swift",
+  "strong",
+  "silent",
+  "holy",
+  "lost",
+  "broken",
+  "last",
+  "first",
+  "hidden",
+  "bitter",
+  "golden",
+  "pale",
+  "wild",
+  "true"
+ ],
+ "place": [
+  "hold",
+  "hall",
+  "gate",
+  "ford",
+  "haven",
+  "watch",
+  "crown",
+  "hearth",
+  "market",
+  "well",
+  "bridge",
+  "tower",
+  "field",
+  "grove",
+  "den",
+  "nest",
+  "spire",
+  "vault",
+  "home",
+  "rest",
+  "reach",
+  "wall"
+ ],
+ "person": [
+  "hammer",
+  "blade",
+  "shield",
+  "wolf",
+  "hawk",
+  "serpent",
+  "seer",
+  "singer",
+  "walker",
+  "warden",
+  "keeper",
+  "hand",
+  "eye",
+  "heart",
+  "oath",
+  "bearer",
+  "born",
+  "friend",
+  "bane",
+  "child",
+  "speaker",
+  "smith",
+  "rider"
+ ],
+ "object": {
+  "weapon": [
+   "blade",
+   "hammer",
+   "spear",
+   "fang",
+   "bane",
+   "edge"
+  ],
+  "armor": [
+   "shield",
+   "helm",
+   "ward",
+   "scale",
+   "wall"
+  ],
+  "regalia": [
+   "crown",
+   "sceptre",
+   "seal",
+   "throne",
+   "ring"
+  ],
+  "instrument": [
+   "horn",
+   "drum",
+   "harp",
+   "bell",
+   "voice"
+  ],
+  "jewel": [
+   "eye",
+   "tear",
+   "heart",
+   "star",
+   "ember"
+  ],
+  "statue": [
+   "watcher",
+   "idol",
+   "guardian",
+   "face"
+  ],
+  "device": [
+   "engine",
+   "lens",
+   "compass",
+   "key",
+   "mirror",
+   "loom"
+  ],
+  "relic": [
+   "hand",
+   "skull",
+   "robe",
+   "staff",
+   "word"
+  ]
+ },
+ "landscape": {
+  "mountain": [
+   "stone",
+   "iron",
+   "high",
+   "deep",
+   "snow",
+   "mountain",
+   "silver"
+  ],
+  "hills": [
+   "stone",
+   "copper",
+   "green",
+   "wind",
+   "old",
+   "gold"
+  ],
+  "forest": [
+   "leaf",
+   "root",
+   "green",
+   "forest",
+   "shadow",
+   "thorn"
+  ],
+  "grassland": [
+   "wind",
+   "golden",
+   "sun",
+   "river",
+   "swift",
+   "dawn"
+  ],
+  "wetland": [
+   "marsh",
+   "mist",
+   "dark",
+   "rain",
+   "bitter",
+   "root"
+  ],
+  "desert": [
+   "sand",
+   "sun",
+   "salt",
+   "red",
+   "glass",
+   "bone"
+  ],
+  "tundra": [
+   "ice",
+   "snow",
+   "white",
+   "pale",
+   "wind",
+   "last"
+  ]
+ },
+ "spheres": {
+  "earth": [
+   "stone",
+   "mountain",
+   "deep",
+   "root"
+  ],
+  "forge": [
+   "fire",
+   "iron",
+   "hammer",
+   "ember"
+  ],
+  "war": [
+   "blade",
+   "blood",
+   "shield",
+   "red"
+  ],
+  "death": [
+   "bone",
+   "ash",
+   "silent",
+   "last"
+  ],
+  "nature": [
+   "leaf",
+   "forest",
+   "green",
+   "root"
+  ],
+  "sky": [
+   "storm",
+   "wind",
+   "hawk",
+   "high"
+  ],
+  "sun": [
+   "sun",
+   "dawn",
+   "bright",
+   "golden"
+  ],
+  "moon": [
+   "moon",
+   "silver",
+   "pale",
+   "dusk"
+  ],
+  "stars": [
+   "star",
+   "aether",
+   "high",
+   "first"
+  ],
+  "sea": [
+   "sea",
+   "salt",
+   "deep",
+   "rain"
+  ],
+  "knowledge": [
+   "eye",
+   "seer",
+   "hidden",
+   "true"
+  ],
+  "trade": [
+   "gold",
+   "market",
+   "bridge",
+   "walker"
+  ],
+  "harvest": [
+   "field",
+   "golden",
+   "rain",
+   "hearth"
+  ],
+  "night": [
+   "shadow",
+   "dark",
+   "dusk",
+   "black"
+  ],
+  "trickery": [
+   "mist",
+   "hidden",
+   "serpent",
+   "swift"
+  ],
+  "law": [
+   "oath",
+   "seal",
+   "true",
+   "warden"
+  ],
+  "healing": [
+   "well",
+   "hand",
+   "bright",
+   "heart"
+  ],
+  "machines": [
+   "engine",
+   "crystal",
+   "glass",
+   "key"
+  ],
+  "hunt": [
+   "wolf",
+   "fang",
+   "wild",
+   "swift"
+  ],
+  "dreams": [
+   "mist",
+   "moon",
+   "singer",
+   "lost"
+  ]
+ },
+ "epithet": [
+  "Father",
+  "Mother",
+  "Keeper",
+  "Warden",
+  "Lord",
+  "Lady",
+  "Watcher",
+  "Maker",
+  "Voice",
+  "Shepherd"
+ ],
+ "relations": {
+  "dwarf|elf": -40,
+  "dwarf|human": 25,
+  "elf|dwarf": -40,
+  "elf|dracon": 25,
+  "elf|felpurr": 25,
+  "elf|rawulf": 25,
+  "elf|dane": 25,
+  "elf|helazoid": 25,
+  "human|dwarf": 25,
+  "human|dracon": -5,
+  "human|felpurr": -5,
+  "human|rawulf": -5,
+  "human|dane": -5,
+  "human|helazoid": -5,
+  "dracon|elf": 25,
+  "dracon|human": -5,
+  "felpurr|elf": 25,
+  "felpurr|human": -5,
+  "rawulf|elf": 25,
+  "rawulf|human": -5,
+  "dane|elf": 25,
+  "dane|human": -5,
+  "helazoid|elf": 25,
+  "helazoid|human": -5
+ },
+ "hated": [
+  "dwarf|elf",
+  "elf|dwarf"
+ ],
+ "compatible": {
+  "dwarf|dwarf": 1.0,
+  "dwarf|elf": 0.0,
+  "dwarf|human": 0.85,
+  "dwarf|goblin": 0.0,
+  "dwarf|kobold": 0.0,
+  "dwarf|gnome": 0.85,
+  "dwarf|hobbit": 0.85,
+  "dwarf|faerie": 0.52,
+  "dwarf|lizardman": 0.36,
+  "dwarf|dracon": 0.65,
+  "dwarf|felpurr": 0.65,
+  "dwarf|rawulf": 0.65,
+  "dwarf|mook": 0.54,
+  "dwarf|trang": 0.39,
+  "dwarf|umpani": 0.39,
+  "dwarf|rattkin": 0.45,
+  "dwarf|munk": 0.52,
+  "dwarf|gorn": 0.85,
+  "dwarf|dane": 0.65,
+  "dwarf|helazoid": 0.65,
+  "dwarf|trynnie": 0.54,
+  "dwarf|rapax": 0.0,
+  "elf|dwarf": 0.0,
+  "elf|elf": 1.0,
+  "elf|human": 0.65,
+  "elf|goblin": 0.0,
+  "elf|kobold": 0.3,
+  "elf|gnome": 0.85,
+  "elf|hobbit": 0.85,
+  "elf|faerie": 0.85,
+  "elf|lizardman": 0.34,
+  "elf|dracon": 0.85,
+  "elf|felpurr": 0.85,
+  "elf|rawulf": 0.85,
+  "elf|mook": 0.49,
+  "elf|trang": 0.37,
+  "elf|umpani": 0.37,
+  "elf|rattkin": 0.43,
+  "elf|munk": 0.48,
+  "elf|gorn": 0.41,
+  "elf|dane": 0.85,
+  "elf|helazoid": 0.85,
+  "elf|trynnie": 0.85,
+  "elf|rapax": 0.0,
+  "human|dwarf": 0.85,
+  "human|elf": 0.65,
+  "human|human": 1.0,
+  "human|goblin": 0.0,
+  "human|kobold": 0.3,
+  "human|gnome": 0.85,
+  "human|hobbit": 0.85,
+  "human|faerie": 0.47,
+  "human|lizardman": 0.36,
+  "human|dracon": 0.6,
+  "human|felpurr": 0.6,
+  "human|rawulf": 0.6,
+  "human|mook": 0.49,
+  "human|trang": 0.4,
+  "human|umpani": 0.39,
+  "human|rattkin": 0.45,
+  "human|munk": 0.47,
+  "human|gorn": 0.85,
+  "human|dane": 0.6,
+  "human|helazoid": 0.6,
+  "human|trynnie": 0.49,
+  "human|rapax": 0.0,
+  "goblin|dwarf": 0.0,
+  "goblin|elf": 0.0,
+  "goblin|human": 0.0,
+  "goblin|goblin": 1.0,
+  "goblin|kobold": 0.85,
+  "goblin|gnome": 0.0,
+  "goblin|hobbit": 0.0,
+  "goblin|faerie": 0.22,
+  "goblin|lizardman": 0.22,
+  "goblin|dracon": 0.23,
+  "goblin|felpurr": 0.24,
+  "goblin|rawulf": 0.23,
+  "goblin|mook": 0.24,
+  "goblin|trang": 0.26,
+  "goblin|umpani": 0.25,
+  "goblin|rattkin": 0.85,
+  "goblin|munk": 0.22,
+  "goblin|gorn": 0.24,
+  "goblin|dane": 0.3,
+  "goblin|helazoid": 0.3,
+  "goblin|trynnie": 0.24,
+  "goblin|rapax": 0.0,
+  "kobold|dwarf": 0.0,
+  "kobold|elf": 0.3,
+  "kobold|human": 0.3,
+  "kobold|goblin": 0.85,
+  "kobold|kobold": 1.0,
+  "kobold|gnome": 0.0,
+  "kobold|hobbit": 0.3,
+  "kobold|faerie": 0.3,
+  "kobold|lizardman": 0.3,
+  "kobold|dracon": 0.3,
+  "kobold|felpurr": 0.3,
+  "kobold|rawulf": 0.3,
+  "kobold|mook": 0.3,
+  "kobold|trang": 0.3,
+  "kobold|umpani": 0.3,
+  "kobold|rattkin": 0.3,
+  "kobold|munk": 0.3,
+  "kobold|gorn": 0.3,
+  "kobold|dane": 0.3,
+  "kobold|helazoid": 0.3,
+  "kobold|trynnie": 0.3,
+  "kobold|rapax": 0.0,
+  "gnome|dwarf": 0.85,
+  "gnome|elf": 0.85,
+  "gnome|human": 0.85,
+  "gnome|goblin": 0.0,
+  "gnome|kobold": 0.0,
+  "gnome|gnome": 1.0,
+  "gnome|hobbit": 0.85,
+  "gnome|faerie": 0.63,
+  "gnome|lizardman": 0.35,
+  "gnome|dracon": 0.42,
+  "gnome|felpurr": 0.53,
+  "gnome|rawulf": 0.58,
+  "gnome|mook": 0.85,
+  "gnome|trang": 0.39,
+  "gnome|umpani": 0.38,
+  "gnome|rattkin": 0.44,
+  "gnome|munk": 0.85,
+  "gnome|gorn": 0.42,
+  "gnome|dane": 0.3,
+  "gnome|helazoid": 0.3,
+  "gnome|trynnie": 0.65,
+  "gnome|rapax": 0.0,
+  "hobbit|dwarf": 0.85,
+  "hobbit|elf": 0.85,
+  "hobbit|human": 0.85,
+  "hobbit|goblin": 0.0,
+  "hobbit|kobold": 0.3,
+  "hobbit|gnome": 0.85,
+  "hobbit|hobbit": 1.0,
+  "hobbit|faerie": 0.64,
+  "hobbit|lizardman": 0.0,
+  "hobbit|dracon": 0.42,
+  "hobbit|felpurr": 0.85,
+  "hobbit|rawulf": 0.85,
+  "hobbit|mook": 0.59,
+  "hobbit|trang": 0.39,
+  "hobbit|umpani": 0.39,
+  "hobbit|rattkin": 0.45,
+  "hobbit|munk": 0.52,
+  "hobbit|gorn": 0.43,
+  "hobbit|dane": 0.3,
+  "hobbit|helazoid": 0.3,
+  "hobbit|trynnie": 0.7,
+  "hobbit|rapax": 0.0,
+  "faerie|dwarf": 0.52,
+  "faerie|elf": 0.85,
+  "faerie|human": 0.47,
+  "faerie|goblin": 0.22,
+  "faerie|kobold": 0.3,
+  "faerie|gnome": 0.63,
+  "faerie|hobbit": 0.64,
+  "faerie|faerie": 1.0,
+  "faerie|lizardman": 0.33,
+  "faerie|dracon": 0.4,
+  "faerie|felpurr": 0.51,
+  "faerie|rawulf": 0.56,
+  "faerie|mook": 0.57,
+  "faerie|trang": 0.0,
+  "faerie|umpani": 0.36,
+  "faerie|rattkin": 0.42,
+  "faerie|munk": 0.5,
+  "faerie|gorn": 0.4,
+  "faerie|dane": 0.3,
+  "faerie|helazoid": 0.3,
+  "faerie|trynnie": 0.85,
+  "faerie|rapax": 0.0,
+  "lizardman|dwarf": 0.36,
+  "lizardman|elf": 0.34,
+  "lizardman|human": 0.36,
+  "lizardman|goblin": 0.22,
+  "lizardman|kobold": 0.3,
+  "lizardman|gnome": 0.35,
+  "lizardman|hobbit": 0.0,
+  "lizardman|faerie": 0.33,
+  "lizardman|lizardman": 1.0,
+  "lizardman|dracon": 0.85,
+  "lizardman|felpurr": 0.35,
+  "lizardman|rawulf": 0.34,
+  "lizardman|mook": 0.35,
+  "lizardman|trang": 0.37,
+  "lizardman|umpani": 0.36,
+  "lizardman|rattkin": 0.37,
+  "lizardman|munk": 0.33,
+  "lizardman|gorn": 0.35,
+  "lizardman|dane": 0.3,
+  "lizardman|helazoid": 0.3,
+  "lizardman|trynnie": 0.35,
+  "lizardman|rapax": 0.0,
+  "dracon|dwarf": 0.65,
+  "dracon|elf": 0.85,
+  "dracon|human": 0.6,
+  "dracon|goblin": 0.23,
+  "dracon|kobold": 0.3,
+  "dracon|gnome": 0.42,
+  "dracon|hobbit": 0.42,
+  "dracon|faerie": 0.4,
+  "dracon|lizardman": 0.85,
+  "dracon|dracon": 1.0,
+  "dracon|felpurr": 0.41,
+  "dracon|rawulf": 0.41,
+  "dracon|mook": 0.41,
+  "dracon|trang": 0.38,
+  "dracon|umpani": 0.37,
+  "dracon|rattkin": 0.43,
+  "dracon|munk": 0.4,
+  "dracon|gorn": 0.41,
+  "dracon|dane": 0.3,
+  "dracon|helazoid": 0.3,
+  "dracon|trynnie": 0.41,
+  "dracon|rapax": 0.0,
+  "felpurr|dwarf": 0.65,
+  "felpurr|elf": 0.85,
+  "felpurr|human": 0.6,
+  "felpurr|goblin": 0.24,
+  "felpurr|kobold": 0.3,
+  "felpurr|gnome": 0.53,
+  "felpurr|hobbit": 0.85,
+  "felpurr|faerie": 0.51,
+  "felpurr|lizardman": 0.35,
+  "felpurr|dracon": 0.41,
+  "felpurr|felpurr": 1.0,
+  "felpurr|rawulf": 0.85,
+  "felpurr|mook": 0.53,
+  "felpurr|trang": 0.38,
+  "felpurr|umpani": 0.38,
+  "felpurr|rattkin": 0.44,
+  "felpurr|munk": 0.51,
+  "felpurr|gorn": 0.42,
+  "felpurr|dane": 0.3,
+  "felpurr|helazoid": 0.3,
+  "felpurr|trynnie": 0.53,
+  "felpurr|rapax": 0.0,
+  "rawulf|dwarf": 0.65,
+  "rawulf|elf": 0.85,
+  "rawulf|human": 0.6,
+  "rawulf|goblin": 0.23,
+  "rawulf|kobold": 0.3,
+  "rawulf|gnome": 0.58,
+  "rawulf|hobbit": 0.85,
+  "rawulf|faerie": 0.56,
+  "rawulf|lizardman": 0.34,
+  "rawulf|dracon": 0.41,
+  "rawulf|felpurr": 0.85,
+  "rawulf|rawulf": 1.0,
+  "rawulf|mook": 0.58,
+  "rawulf|trang": 0.38,
+  "rawulf|umpani": 0.37,
+  "rawulf|rattkin": 0.43,
+  "rawulf|munk": 0.85,
+  "rawulf|gorn": 0.41,
+  "rawulf|dane": 0.3,
+  "rawulf|helazoid": 0.3,
+  "rawulf|trynnie": 0.58,
+  "rawulf|rapax": 0.0,
+  "mook|dwarf": 0.54,
+  "mook|elf": 0.49,
+  "mook|human": 0.49,
+  "mook|goblin": 0.24,
+  "mook|kobold": 0.3,
+  "mook|gnome": 0.85,
+  "mook|hobbit": 0.59,
+  "mook|faerie": 0.57,
+  "mook|lizardman": 0.35,
+  "mook|dracon": 0.41,
+  "mook|felpurr": 0.53,
+  "mook|rawulf": 0.58,
+  "mook|mook": 1.0,
+  "mook|trang": 0.38,
+  "mook|umpani": 0.85,
+  "mook|rattkin": 0.44,
+  "mook|munk": 0.85,
+  "mook|gorn": 0.42,
+  "mook|dane": 0.3,
+  "mook|helazoid": 0.85,
+  "mook|trynnie": 0.58,
+  "mook|rapax": 0.0,
+  "trang|dwarf": 0.39,
+  "trang|elf": 0.37,
+  "trang|human": 0.4,
+  "trang|goblin": 0.26,
+  "trang|kobold": 0.3,
+  "trang|gnome": 0.39,
+  "trang|hobbit": 0.39,
+  "trang|faerie": 0.0,
+  "trang|lizardman": 0.37,
+  "trang|dracon": 0.38,
+  "trang|felpurr": 0.38,
+  "trang|rawulf": 0.38,
+  "trang|mook": 0.38,
+  "trang|trang": 1.0,
+  "trang|umpani": 0.0,
+  "trang|rattkin": 0.85,
+  "trang|munk": 0.37,
+  "trang|gorn": 0.38,
+  "trang|dane": 0.3,
+  "trang|helazoid": 0.3,
+  "trang|trynnie": 0.38,
+  "trang|rapax": 0.0,
+  "umpani|dwarf": 0.39,
+  "umpani|elf": 0.37,
+  "umpani|human": 0.39,
+  "umpani|goblin": 0.25,
+  "umpani|kobold": 0.3,
+  "umpani|gnome": 0.38,
+  "umpani|hobbit": 0.39,
+  "umpani|faerie": 0.36,
+  "umpani|lizardman": 0.36,
+  "umpani|dracon": 0.37,
+  "umpani|felpurr": 0.38,
+  "umpani|rawulf": 0.37,
+  "umpani|mook": 0.85,
+  "umpani|trang": 0.0,
+  "umpani|umpani": 1.0,
+  "umpani|rattkin": 0.4,
+  "umpani|munk": 0.36,
+  "umpani|gorn": 0.38,
+  "umpani|dane": 0.3,
+  "umpani|helazoid": 0.3,
+  "umpani|trynnie": 0.38,
+  "umpani|rapax": 0.0,
+  "rattkin|dwarf": 0.45,
+  "rattkin|elf": 0.43,
+  "rattkin|human": 0.45,
+  "rattkin|goblin": 0.85,
+  "rattkin|kobold": 0.3,
+  "rattkin|gnome": 0.44,
+  "rattkin|hobbit": 0.45,
+  "rattkin|faerie": 0.42,
+  "rattkin|lizardman": 0.37,
+  "rattkin|dracon": 0.43,
+  "rattkin|felpurr": 0.44,
+  "rattkin|rawulf": 0.43,
+  "rattkin|mook": 0.44,
+  "rattkin|trang": 0.85,
+  "rattkin|umpani": 0.4,
+  "rattkin|rattkin": 1.0,
+  "rattkin|munk": 0.42,
+  "rattkin|gorn": 0.44,
+  "rattkin|dane": 0.3,
+  "rattkin|helazoid": 0.3,
+  "rattkin|trynnie": 0.0,
+  "rattkin|rapax": 0.0,
+  "munk|dwarf": 0.52,
+  "munk|elf": 0.48,
+  "munk|human": 0.47,
+  "munk|goblin": 0.22,
+  "munk|kobold": 0.3,
+  "munk|gnome": 0.85,
+  "munk|hobbit": 0.52,
+  "munk|faerie": 0.5,
+  "munk|lizardman": 0.33,
+  "munk|dracon": 0.4,
+  "munk|felpurr": 0.51,
+  "munk|rawulf": 0.85,
+  "munk|mook": 0.85,
+  "munk|trang": 0.37,
+  "munk|umpani": 0.36,
+  "munk|rattkin": 0.42,
+  "munk|munk": 1.0,
+  "munk|gorn": 0.4,
+  "munk|dane": 0.0,
+  "munk|helazoid": 0.3,
+  "munk|trynnie": 0.51,
+  "munk|rapax": 0.0,
+  "gorn|dwarf": 0.85,
+  "gorn|elf": 0.41,
+  "gorn|human": 0.85,
+  "gorn|goblin": 0.24,
+  "gorn|kobold": 0.3,
+  "gorn|gnome": 0.42,
+  "gorn|hobbit": 0.43,
+  "gorn|faerie": 0.4,
+  "gorn|lizardman": 0.35,
+  "gorn|dracon": 0.41,
+  "gorn|felpurr": 0.42,
+  "gorn|rawulf": 0.41,
+  "gorn|mook": 0.42,
+  "gorn|trang": 0.38,
+  "gorn|umpani": 0.38,
+  "gorn|rattkin": 0.44,
+  "gorn|munk": 0.4,
+  "gorn|gorn": 1.0,
+  "gorn|dane": 0.0,
+  "gorn|helazoid": 0.3,
+  "gorn|trynnie": 0.42,
+  "gorn|rapax": 0.0,
+  "dane|dwarf": 0.65,
+  "dane|elf": 0.85,
+  "dane|human": 0.6,
+  "dane|goblin": 0.3,
+  "dane|kobold": 0.3,
+  "dane|gnome": 0.3,
+  "dane|hobbit": 0.3,
+  "dane|faerie": 0.3,
+  "dane|lizardman": 0.3,
+  "dane|dracon": 0.3,
+  "dane|felpurr": 0.3,
+  "dane|rawulf": 0.3,
+  "dane|mook": 0.3,
+  "dane|trang": 0.3,
+  "dane|umpani": 0.3,
+  "dane|rattkin": 0.3,
+  "dane|munk": 0.0,
+  "dane|gorn": 0.0,
+  "dane|dane": 1.0,
+  "dane|helazoid": 0.3,
+  "dane|trynnie": 0.3,
+  "dane|rapax": 0.0,
+  "helazoid|dwarf": 0.65,
+  "helazoid|elf": 0.85,
+  "helazoid|human": 0.6,
+  "helazoid|goblin": 0.3,
+  "helazoid|kobold": 0.3,
+  "helazoid|gnome": 0.3,
+  "helazoid|hobbit": 0.3,
+  "helazoid|faerie": 0.3,
+  "helazoid|lizardman": 0.3,
+  "helazoid|dracon": 0.3,
+  "helazoid|felpurr": 0.3,
+  "helazoid|rawulf": 0.3,
+  "helazoid|mook": 0.85,
+  "helazoid|trang": 0.3,
+  "helazoid|umpani": 0.3,
+  "helazoid|rattkin": 0.3,
+  "helazoid|munk": 0.3,
+  "helazoid|gorn": 0.3,
+  "helazoid|dane": 0.3,
+  "helazoid|helazoid": 1.0,
+  "helazoid|trynnie": 0.3,
+  "helazoid|rapax": 0.0,
+  "trynnie|dwarf": 0.54,
+  "trynnie|elf": 0.85,
+  "trynnie|human": 0.49,
+  "trynnie|goblin": 0.24,
+  "trynnie|kobold": 0.3,
+  "trynnie|gnome": 0.65,
+  "trynnie|hobbit": 0.7,
+  "trynnie|faerie": 0.85,
+  "trynnie|lizardman": 0.35,
+  "trynnie|dracon": 0.41,
+  "trynnie|felpurr": 0.53,
+  "trynnie|rawulf": 0.58,
+  "trynnie|mook": 0.58,
+  "trynnie|trang": 0.38,
+  "trynnie|umpani": 0.38,
+  "trynnie|rattkin": 0.0,
+  "trynnie|munk": 0.51,
+  "trynnie|gorn": 0.42,
+  "trynnie|dane": 0.3,
+  "trynnie|helazoid": 0.3,
+  "trynnie|trynnie": 1.0,
+  "trynnie|rapax": 0.0,
+  "rapax|dwarf": 0.0,
+  "rapax|elf": 0.0,
+  "rapax|human": 0.0,
+  "rapax|goblin": 0.0,
+  "rapax|kobold": 0.0,
+  "rapax|gnome": 0.0,
+  "rapax|hobbit": 0.0,
+  "rapax|faerie": 0.0,
+  "rapax|lizardman": 0.0,
+  "rapax|dracon": 0.0,
+  "rapax|felpurr": 0.0,
+  "rapax|rawulf": 0.0,
+  "rapax|mook": 0.0,
+  "rapax|trang": 0.0,
+  "rapax|umpani": 0.0,
+  "rapax|rattkin": 0.0,
+  "rapax|munk": 0.0,
+  "rapax|gorn": 0.0,
+  "rapax|dane": 0.0,
+  "rapax|helazoid": 0.0,
+  "rapax|trynnie": 0.0,
+  "rapax|rapax": 1.0
+ },
+ "mixing": 0.55,
+ "halves": {
+  "half_dwarf": "dwarf",
+  "half_elf": "elf",
+  "half_yao": "yao"
+ },
+ "great": {
+  "dwarf": "dwarf",
+  "elf": "elf",
+  "human": "human",
+  "goblin": "goblin",
+  "kobold": "kobold",
+  "gnome": "gnome",
+  "hobbit": "hobbit",
+  "faerie": "faerie",
+  "lizardman": "lizardman",
+  "dracon": "yao",
+  "felpurr": "yao",
+  "rawulf": "yao",
+  "mook": "mook",
+  "trang": "trang",
+  "umpani": "umpani",
+  "rattkin": "rattkin",
+  "munk": "munk",
+  "gorn": "gorn",
+  "dane": "yao",
+  "helazoid": "yao",
+  "trynnie": "trynnie",
+  "rapax": "rapax",
+  "animal_people": "animal_people",
+  "serpent_man": "serpent_man",
+  "amphibian_man": "amphibian_man",
+  "gorlak": "gorlak",
+  "yao": "yao",
+  "half_dwarf": "half_dwarf",
+  "half_elf": "half_elf",
+  "half_yao": "half_yao",
+  "ancient": "ancient"
+ },
+ "pond_farms": [
+  "brood pools",
+  "reed and eel farm",
+  "rice paddies",
+  "spawning pools"
+ ],
+ "pasture_farms": [
+  "cattle ranch",
+  "goat herd",
+  "goat pasture",
+  "horse pasture",
+  "reindeer herd",
+  "sheep pasture"
+ ]
+}
