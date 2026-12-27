@@ -63,6 +63,8 @@ static func entry(name: String, key: String) -> Dictionary:
 static func item(key: String) -> Dictionary:
 	if key.begins_with("fate_"):                            # a gift of fate, see ``Fate``
 		return entry("fated", key)
+	if key.begins_with(Realms.PILL):                        # a pill for a breakthrough
+		return Realms.pill(key)
 	if "~" not in key:
 		return entry("items", key)
 	if not _made.has(key):
@@ -72,7 +74,7 @@ static func item(key: String) -> Dictionary:
 
 static func has_item(key: String) -> bool:
 	items()
-	return key.begins_with("fate_") or _maps["items"].has(key.get_slice("~", 0))
+	return key.begins_with("fate_") or key.begins_with(Realms.PILL) or _maps["items"].has(key.get_slice("~", 0))
 
 
 ## The whole catalogue, in its order.

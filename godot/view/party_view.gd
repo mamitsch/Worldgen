@@ -180,7 +180,7 @@ func close() -> void:
 func owes(h: Hero) -> bool:
 	if h is Beast:
 		return h.alive() and (h.open_arts() or h.meal(party.members) > 0)
-	return h.alive() and (h.can_level_up() or (h.spell_picks > 0 and not h.learnable_spells().is_empty()) or (h.element == "" and not h.element_options().is_empty())
+	return h.alive() and (h.can_level_up() or (Realms.obstacle(h) == "" and Realms.at_hand(h, party).any(func(it: Dictionary) -> bool: return Realms.suits(h, h.realm + 1, it))) or (h.spell_picks > 0 and not h.learnable_spells().is_empty()) or (h.element == "" and not h.element_options().is_empty())
 		or h.body_obstacle(party.members) == "" or h.skills.keys().any(func(k: String) -> bool: return not h.branch_options(k).is_empty())
 		or (h.skill_points > 0 and Rules.table("skills").any(func(s: Dictionary) -> bool: return _can_study(h, s) or h.tier_obstacle(s.key) == "")))
 
@@ -287,6 +287,8 @@ func _show_hero(h: Hero) -> void:
 		_pair(_left, "Gold", str(h.gold))
 		_pair(_left, "Load", "%.0f of %.0f" % [h.load_felt(), h.carrying_capacity()], InkTheme.RED if h.encumbrance() else InkTheme.TEXT)
 		_pair(_left, "Pack", "%d of %d slots" % [space.used, space.slots])
+	if not h is Beast:
+		_pair(_left, "Realm", Realms.called(h.realm) + (", flawed" if Realms.flaw(h) else ""))
 	_pair(_left, "Place", "%d, %s" % [h.place + 1, Ranks.NAMES[Ranks.of(h.place)]])
 	var order := HBoxContainer.new()
 	order.add_theme_constant_override("separation", 6)
@@ -371,6 +373,10 @@ func _show_gear(h: Hero) -> void:
 						else:
 							_tell(why, ""))
 					continue
+				if Realms.realm_of(it):
+					var next := h.realm + 1 == Realms.realm_of(it)
+					_choice(it.name + _times(t[1]), it.about, "take ..." if next and Realms.obstacle(h) == "" else "pass on ...", _breakthrough.bind(h, it) if next and Realms.obstacle(h) == "" else _pass_on.bind(h, it))
+					continue
 				if Treasure.loose(h, it):
 					_choice(it.name, it.about + Treasure.fed_text(h, it), "bind ...", _bond.bind(h, it))
 					continue
@@ -391,6 +397,22 @@ func _choice(called: String, about: String, does: String, on_press: Callable) ->
 
 func _put_on(h: Hero, it: Dictionary) -> void:
 	_tell(h.equip(it), "%s: %s." % [h.name, it.name])
+
+
+## What a pill would do to this hero, before it is swallowed.
+func _breakthrough(h: Hero, it: Dictionary) -> void:
+	var to := h.realm + 1
+	var fits := Realms.suits(h, to, it)
+	var of := Realms.nature(h).map(func(e: String) -> String: return Rules.entry("elements", e).name)
+	var parts := [it.about, ["Next realm", Realms.called(to)]]
+	if to >= Realms.NATURE:
+		parts.append(["Your nature", ", ".join(of) if of else "none yet: choose a Dao first"])
+	parts.append(["Foundation", "It stays sound." if fits else "It gets a FLAW. From this realm on the skills of your path and element, your blood and body and your treasure grow no further. To mend that costs %d gold and the right pill." % Realms.mend_price(to)])
+	scroll.tell("%s: a breakthrough" % h.name, parts, 540, [["Take it" if fits else "Take it all the same", func() -> void:
+		var line := Realms.take(h, it, party)
+		told.emit(line)
+		changed.emit()
+		_again(line)]])
 
 
 ## A treasure that belongs to nobody yet: what it would mean to bind it, and to whom it could go instead.
@@ -449,7 +471,9 @@ func _show_skills(h: Hero) -> void:
 	for category: String in groups:
 		_head({"weaponry": "Weapons", "physical": "Body", "academic": "Learning", "personal": "Inner strength", "craft": "Crafts"}.get(category, category.capitalize()))
 		for s: Dictionary in groups[category]:
-			var line := InkTheme.line(s.name, s.use, Rules.table("tiers")[h.skill_tier(s.key)].name if h.skill(s.key) else "")
+			var next := h.next_tier(s.key)
+			var shut := Realms.shut(h, s.key, h.skill_tier(s.key) + 1) if next and h.skill(s.key) else ""
+			var line := InkTheme.line(s.name, s.use + (" %s %s." % [next.name, shut] if shut else ""), Rules.table("tiers")[h.skill_tier(s.key)].name if h.skill(s.key) else "")
 			var bar := InkTheme.bar(h.skill(s.key) / 100.0, InkTheme.TEXT)
 			bar.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 			bar.custom_minimum_size.x = 110
@@ -589,6 +613,17 @@ func _show_growth(h: Hero) -> void:
 		return _show_beast(h)
 	if owes(h) and not h.can_level_up():
 		_choice("Decide for me", "%s spends points and picks spells as an experienced player would." % h.name, "do it", _decide.bind(h))
+	_head("Realm: %s, %d of %d" % [Realms.called(h.realm), h.realm, Realms.TOP])
+	if Realms.flaw(h):
+		_rows.add_child(InkTheme.label("The foundation has a flaw in %s. Only a temple can mend it, for %d gold and the right pill." % [Realms.called(Realms.flaw(h)), Realms.mend_price(Realms.flaw(h))], 15, InkTheme.RED, true))
+	if h.realm < Realms.TOP:
+		var why := Realms.obstacle(h)
+		var pills := Realms.at_hand(h, party)
+		for it: Dictionary in pills if why == "" else []:
+			_choice("Break through to " + Realms.called(h.realm + 1), "With the %s. " % it.name + ("The foundation stays sound." if Realms.suits(h, h.realm + 1, it) else "It is not of your nature and leaves a flaw."), "take ...", _breakthrough.bind(h, it))
+		if why or pills.is_empty():
+			_rows.add_child(InkTheme.line("Next: " + Realms.called(h.realm + 1), "Takes a pill or a night in a temple." if h.realm + 1 < Realms.NATURE else "Takes a pill of your own nature%s. Another one or a temple leaves a flaw." % (" (%s)" % ", ".join(Realms.nature(h).map(func(e: String) -> String: return Rules.entry("elements", e).name)) if Realms.nature(h) else ""), why if why else "no pill at hand"))
+	_choice("The seven realms", "What each of them needs and opens.", "read", func() -> void: scroll.tell("The seven realms", Realms.words(), 600))
 	if h.spell_picks > 0 and h.learnable_spells():
 		_head("New spells: %d to learn" % h.spell_picks)
 		for s: Dictionary in h.learnable_spells():

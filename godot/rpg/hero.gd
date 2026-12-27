@@ -41,6 +41,8 @@ var roots: Array = [""]              # the strong element, "" for humans, and th
 var element := ""                    # the Dao
 var path := ""
 var fed := {}                        # experience its treasures have taken in for their next shape, see ``Treasure``
+var realm := 1                       # 1 to 7, see ``Realms``
+var flaws := []                      # realms it entered the wrong way
 var place := -1                      # 0 to 5 in the order of march, see ``Ranks``
 var bound := ""                      # the treasure its soul is bound to, without the shape: "fate_sword_fire"
 var news := []                       # lines for the log, not kept
@@ -296,6 +298,10 @@ func body_obstacle(party: Array = [], trainer: bool = false) -> String:
 	var step: Array = Rules.table("steps")[body_steps]
 	if highest_level < step[0]:
 		return "needs level %d" % step[0]
+	if Ranks.on and realm < Realms.at(step[0]):
+		return "needs the realm of " + Realms.called(Realms.at(step[0]))
+	if Ranks.on and Realms.flaw(self):
+		return "stopped by the flaw in " + Realms.called(Realms.flaw(self))
 	if skill_points < step[1]:
 		return "needs %d points" % step[1]
 	if _needs_rites() and not trainer:
@@ -813,7 +819,11 @@ func tier_obstacle(key: String, trainer: bool = false) -> String:
 		return "not on this path"
 	if skill(key) < skill_ceiling(key):
 		return "needs skill %d" % skill_ceiling(key)
-	if highest_level < t.level:
+	if Ranks.on:
+		var shut := Realms.shut(self, key, skill_tier(key) + 1)
+		if shut:
+			return shut
+	elif highest_level < t.level:
 		return "needs level %d" % t.level
 	if skill_points < tier_price(key):
 		return "needs %d points" % tier_price(key)
@@ -827,7 +837,8 @@ func tier_obstacle(key: String, trainer: bool = false) -> String:
 ## The tier above Grandmaster whose trial the hero is ready for (points can still be missing), or an empty dictionary.
 func trial_open(key: String) -> Dictionary:
 	var t := next_tier(key)
-	if not t or not t.insight or not on_path(key) or insights.has("%s:%s" % [t.key, key]) or skill(key) < skill_ceiling(key) or highest_level < t.level:
+	if not t or not t.insight or not on_path(key) or insights.has("%s:%s" % [t.key, key]) or skill(key) < skill_ceiling(key) \
+			or (Realms.shut(self, key, skill_tier(key) + 1) != "" if Ranks.on else highest_level < t.level):
 		return {}
 	return t
 
@@ -1115,6 +1126,8 @@ func level_up(rng: PyRandom, auto: bool = true, trainer: bool = false) -> Dictio
 		highest_level = level
 		more = _hp_gain(rng)
 		_lower_miss_chance(rng)
+	if trainer:                                             # nobody played this life: it went well
+		realm = maxi(realm, Realms.at(highest_level))
 	max_hp += more
 	hp += more
 	var gains := {}                                         # one attribute rises; a coin decides whether another one does too
@@ -1348,6 +1361,9 @@ func to_dict() -> Dictionary:
 		out.bound = bound
 	if place >= 0:
 		out.place = place
+	out.realm = realm
+	if flaws:
+		out.flaws = flaws
 	out.equipment = {}
 	for slot: String in equipment:
 		if equipment[slot]:
@@ -1366,6 +1382,8 @@ static func from_dict(d: Dictionary) -> Hero:
 	h.fed = d.get("fed", {})
 	h.bound = d.get("bound", "")
 	h.place = d.get("place", -1)
+	h.realm = d.get("realm", Realms.at(h.highest_level))
+	h.flaws = d.get("flaws", [])
 	for s: String in Rules.SLOTS:
 		h.equipment[s] = Rules.item(d.equipment[s]) if d.equipment.has(s) else null
 	h.inventory = d.inventory.map(Rules.item)

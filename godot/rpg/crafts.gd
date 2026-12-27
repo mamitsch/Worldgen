@@ -171,6 +171,13 @@ static func all() -> Dictionary:
 	for key: String in BREWS:
 		var it := Rules.item(key)
 		_add(Recipe.new("brewing:" + key, it.name, it.level, _needs(BREWS[key]), 20 + 2 * int(it.level), key, 2 * it.bundle if it.kind == "ammo" else 1))
+	for it: Dictionary in Realms.pills() if Ranks.on else []:       # for breakthroughs
+		var realm := Realms.realm_of(it)
+		var own: bool = it.key.count("_") > 1
+		var grade := 1
+		for i in range(grades.size()):
+			grade = i + 1 if grades[i].level <= it.level else grade
+		_add(Recipe.new("brewing:" + it.key, it.name, it.level, [[of_grade("herb", grade), 4 if own else 2]] + ([[of_grade("essence", grade), 3], ["precious_gem" if realm > 4 else "gemstone", 1]] if own else []), 60 * realm, it.key))
 	for key: String in SMALL_WARES:
 		var it := Rules.item(key)
 		_add(Recipe.new("%s:%s" % [SMALL_WARES[key][0], key], it.name, it.level, _needs(SMALL_WARES[key][1]), 30, key, it.bundle))

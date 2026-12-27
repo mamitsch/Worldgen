@@ -165,6 +165,8 @@ static func obstacle(party: Party, h: Hero, it: Dictionary) -> String:
 		return "it is bound to nobody yet"
 	if not sated(h, it):
 		return "it is still hungry: %d of %d experience" % [fed(h, it), need(h, it)]
+	if Realms.flaw(h):
+		return "stopped by the flaw of %s in %s" % [h.name, Realms.called(Realms.flaw(h))]
 	if h.level < level(it):
 		return "%s must be level %d" % [h.name, level(it)]
 	var lacks := needs(it).filter(func(n: Array) -> bool: return Crafts.held(party, n[0]) < n[1])

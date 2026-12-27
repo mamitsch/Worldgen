@@ -287,7 +287,7 @@ func options(h: Hero) -> Dictionary:
 
 
 static func usable(it: Dictionary) -> bool:
-	return (it.spell or it.effect) and it.kind != "treasure"
+	return (it.spell or it.effect) and it.kind != "treasure" and Realms.realm_of(it) == 0
 
 
 func _spells_now(a: Actor) -> Array:
