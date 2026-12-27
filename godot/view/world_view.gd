@@ -18,6 +18,8 @@ var party := Vector2.ZERO            # in tiles
 var cursor := Vector2i(-1, -1)
 var danger := false                  # the land in the colours of its danger, and the hearts of its zones
 var marks: Array = []                # [tile, whether only the reward is left] of the quests of the party
+var stones: Array = []               # tiles of the array stones the party has touched
+var route: Array = []                # tiles of the way it would take, or takes
 var choosing := false                # stars mark the places where a journey may begin
 var _centre := Vector2.ZERO
 var _closer := 1.0
@@ -169,6 +171,20 @@ func _draw_signs() -> void:
 				_signs.draw_string(font, at + Vector2(9, 5), v.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color8(98, 95, 102))
 	if danger:
 		_draw_hearts(s, font)
+	for t: Vector2i in stones if not choosing else []:
+		var at := (Vector2(t) + Vector2(0.78, 0.25)) * s
+		var r := clampf(s * 0.24, 4, 9)
+		_signs.draw_colored_polygon([at + Vector2(-r * 0.6, r), at + Vector2(-r * 0.4, -r), at + Vector2(r * 0.4, -r), at + Vector2(r * 0.6, r)], Color8(72, 138, 196))
+		_signs.draw_polyline([at + Vector2(-r * 0.6, r), at + Vector2(-r * 0.4, -r), at + Vector2(r * 0.4, -r), at + Vector2(r * 0.6, r), at + Vector2(-r * 0.6, r)], InkMesh.SUMI, 1.5, true)
+	if route and not choosing:                               # dots along the way
+		for k in range(1, route.size()):
+			var a := Vector2(route[k - 1]) + Vector2(0.5, 0.5)
+			var b := Vector2(route[k]) + Vector2(0.5, 0.5)
+			if absf(a.x - b.x) < 2:
+				for j in range(3):
+					var at := a.lerp(b, (j + 0.5) / 3) * s
+					_signs.draw_circle(at, clampf(s * 0.1, 2, 4) + 1.2, Color.WHITE)
+					_signs.draw_circle(at, clampf(s * 0.1, 2, 4), InkTheme.RED)
 	if choosing:
 		for i in range(world.starts.size() - 1, -1, -1):
 			_star(Vector2(world.starts[i]) * s + Vector2(s, s) / 2, clampf(s * 0.62, 8, 22))

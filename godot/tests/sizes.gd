@@ -114,6 +114,23 @@ func _play() -> void:
 		game._show_beast(game.party.pouch[0])
 		await shot("beast")
 		game._scroll.close()
+		var stone: Waystones.Stone = game._stones.of(home.site)
+		game._stones.touch(stone, 0)
+		game._open_stone(stone)
+		await shot("stone")
+		game._scroll.close()
+		game._toggle_map()
+		var far: Vector2i = game._tile_at()
+		for r in range(3, 9):
+			for t: Vector2i in Waystones.AROUND:
+				if Journey.plan(game.world, game._tile_at(), game._tile_at() + t * r, 1):
+					far = game._tile_at() + t * r
+		game._picked(far)
+		await shot("way")
+		game._ask_journey()
+		await shot("journey")
+		game._scroll.close()
+		game._toggle_map()
 		for s: String in doors:
 			game._service.open(home, game._towns, game.party, s)
 			await shot("town_" + s)

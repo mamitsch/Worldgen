@@ -47,6 +47,9 @@ var _dark := Node2D.new()             # over the caves, where no light falls
 var _eyes := Node2D.new()             # of those who see in the dark
 var sight := 0.0                      # columns the party sees in the caves; 0: everything is lit
 var _lit_to := 40.0
+var night := 0.0                      # how thick the darkness lies on the open land
+var glow := 9.0                       # columns the party sees there
+var stones: Array = []               # [Vector2i, whether the party has touched it] of the array stones near by
 var _brush := Pictures.brush()
 var _drifts: Image = preload("res://art/drifts.png").get_image()
 
@@ -249,11 +252,13 @@ func _process(delta: float) -> void:
 		_built[st].position = at - shown - Vector2(0.5, 0.5)
 	_figure.queue_redraw()
 	_beasts.show_near(shown, half, delta)
-	_dark.visible = sight > 0 and depth > 0
+	var outside := depth == 0 and night > 0.01
+	_dark.visible = (sight > 0 and depth > 0) or outside
 	_eyes.visible = _dark.visible
-	_lit_to = lerpf(_lit_to, sight, minf(1, delta * 4)) if _dark.visible else 40.0
+	_lit_to = lerpf(_lit_to, glow if outside else sight, minf(1, delta * 4)) if _dark.visible else 40.0
 	if _dark.visible:
 		_dark.material.set_shader_parameter("reach", _lit_to)
+		_dark.material.set_shader_parameter("night", Vector4(0.05, 0.06, 0.15, night) if outside else Vector4(0.075, 0.075, 0.105, 0.96))
 		_dark.queue_redraw()
 		_eyes.queue_redraw()
 
@@ -524,6 +529,25 @@ func _draw_mouth(p: Vector2) -> void:
 		_figure.draw_polyline(stone, InkMesh.SUMI, 0.08, true)
 
 
+## An array stone with a rope of straw around it, and a sign that shines blue once the party has touched it.
+func _draw_stone(p: Vector2, awake: bool) -> void:
+	var at := func(x: float, y: float) -> Vector2: return p + Vector2(x - 0.5, y - 0.8) * 2.6
+	_disc(p + Vector2(0, 0.35), 0.95, Color(InkMesh.SUMI, 0.22))
+	var shape := PackedVector2Array([at.call(0.22, 0.96), at.call(0.28, 0.4), at.call(0.42, 0.08), at.call(0.6, 0.06), at.call(0.74, 0.36), at.call(0.8, 0.96)])
+	_figure.draw_colored_polygon(shape, Color8(238, 238, 243))
+	_figure.draw_colored_polygon(PackedVector2Array([shape[3], shape[4], shape[5], at.call(0.6, 0.96)]), Color8(170, 174, 190, 150))
+	_figure.draw_polyline(shape + PackedVector2Array([shape[0]]), InkMesh.SUMI, 0.13, true)
+	_figure.draw_polyline(PackedVector2Array([at.call(0.26, 0.5), at.call(0.5, 0.56), at.call(0.77, 0.49)]), Color8(182, 142, 84), 0.17, true)
+	for x: float in [0.38, 0.62]:
+		_figure.draw_polyline(PackedVector2Array([at.call(x, 0.57), at.call(x - 0.03, 0.64), at.call(x + 0.02, 0.71)]), InkMesh.SUMI, 0.12, true)
+		_figure.draw_polyline(PackedVector2Array([at.call(x, 0.57), at.call(x - 0.03, 0.64), at.call(x + 0.02, 0.71)]), Color.WHITE, 0.07, true)
+	if awake:
+		_disc(at.call(0.5, 0.29), 0.5, Color8(150, 200, 240, 200))
+	var blue := Color8(52, 118, 186) if awake else Color8(150, 150, 160)
+	_figure.draw_line(at.call(0.5, 0.15), at.call(0.5, 0.42), blue, 0.12, true)
+	_figure.draw_line(at.call(0.41, 0.27), at.call(0.6, 0.24), blue, 0.12, true)
+
+
 func _draw_eyes() -> void:
 	for e: Array in _beasts.eyes(shown):
 		var far: float = e[0].length()
@@ -551,6 +575,11 @@ func _draw_figure() -> void:
 			_figure.draw_circle(p, 0.5, Color8(150, 96, 60), false, 0.08, true)
 			_figure.draw_line(p + Vector2(-0.22, 0.3), p + Vector2(0.14, -0.14), Color8(112, 74, 52), 0.12, true)
 			_figure.draw_polyline(PackedVector2Array([p + Vector2(-0.2, -0.24), p + Vector2(0.14, -0.2), p + Vector2(0.27, 0.16)]), InkMesh.SUMI, 0.11, true)
+	for s: Array in stones:
+		var p := Vector2(s[0]) - shown
+		p.x -= roundf(p.x / world.voxels()) * world.voxels()
+		if depth == 0 and absf(p.x) < 80:
+			_draw_stone(p, s[1])
 	for at: Vector3i in stairs:                              # a stair into a dungeon
 		var p := Vector2(at.x, at.y) - shown
 		p.x -= roundf(p.x / world.voxels()) * world.voxels()
