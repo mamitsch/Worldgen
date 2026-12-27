@@ -26,6 +26,7 @@ var gathered: Dictionary:
 	get: return gone[depth]
 var dug := {}                        # chunk of the map -> {place: true} where rock was taken away below
 var piles: Array = []                # Vector3i of what lies on the ground
+var stairs: Array = []               # Vector3i of the ways down into dungeons
 var signs: Array = []                # Vector2i of places where ore is known to lie
 var _making := {}                    # ... those in work
 var _chunks := {}                    # Vector2i -> [ground node, plant node]
@@ -497,6 +498,13 @@ func _draw_figure() -> void:
 			_figure.draw_circle(p, 0.5, Color8(150, 96, 60), false, 0.08, true)
 			_figure.draw_line(p + Vector2(-0.22, 0.3), p + Vector2(0.14, -0.14), Color8(112, 74, 52), 0.12, true)
 			_figure.draw_polyline(PackedVector2Array([p + Vector2(-0.2, -0.24), p + Vector2(0.14, -0.2), p + Vector2(0.27, 0.16)]), InkMesh.SUMI, 0.11, true)
+	for at: Vector3i in stairs:                              # a stair into a dungeon
+		var p := Vector2(at.x, at.y) - shown
+		p.x -= roundf(p.x / world.voxels()) * world.voxels()
+		if at.z == depth and absf(p.x) < 80:
+			_disc(p + Vector2(0, 0.3), 1.1, Color(InkMesh.SUMI, 0.25))
+			var picture := Pictures.part("stair")
+			_figure.draw_texture_rect_region(Pictures.ATLAS, Rect2(p.x - 1.0, p.y - 1.0, 2.0, 2.0), Rect2(picture.position * Vector2(Pictures.ATLAS.get_size()), picture.size * Vector2(Pictures.ATLAS.get_size())))
 	for at: Vector3i in piles:                               # a bundle on the ground
 		var p := Vector2(at.x, at.y) - shown
 		p.x -= roundf(p.x / world.voxels()) * world.voxels()

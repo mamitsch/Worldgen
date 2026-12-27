@@ -18,13 +18,17 @@ walk into the house, tap it or press T; prices follow how the peoples of the pla
 Ore, gems, clay and river gold lie in the ground as in the Python game (`gen/veins.gd`): a search shows where, a tap or B digs. What no pack has room
 for stays on the ground for a day (`rpg/piles.gd`), a tap or P takes it.
 
+Dungeons lie under towns, ruins and lairs (`gen/dungeons.gd`, `rpg/delve.gd`, `rpg/dungeon_book.gd`): a stair on the land leads down, Enter or a tap on it
+shows how deep and how dangerous it is. Below, the party sees through its own eyes (`view/crawl_view.gd`): the arrows walk and turn, or a tap ahead, left or
+right; M or a tap on the small plan opens the whole one, where a tap walks to a place. Torches burn down (`rpg/light.gd`). A journey can be saved anywhere below.
+
 **Different from the Python game on purpose** (`World.EDITION`): every shop, inn and temple is a house, no stairs lead to them. Dwarves settle in mountains only,
 elves in forests and jungles, each kind of Yao in its own land, humans everywhere (`History.HOMES`). The cities of dwarves and dokkaebi lie below the
 ground (`gen/halls.gd`, `gen/below.gd`): a gate leads to a cave with streets, houses, a lake, great halls and wild tunnels, and rock can be dug away.
 Journeys saved before that keep their places (edition 1), but get the houses and the caves.
 
 **Not carried over yet:** what lives in caves, taming of
-wild beasts, lights and torches (the party counts as lit), dungeons (lairs are only on the map), quests, sieges of strongholds, workshops,
+wild beasts, lights on the surface at night, quests, sieges of strongholds, workshops,
 what the party's deeds do to its name, and the paths of level 50. Ruined halls stay shut, and no natural cave opens to the surface. Wounds and
 trails of creatures are forgotten when a saved journey is opened, the dead stay dead for three days. Creatures steeped in an element are only tinted, not
 painted with its signs.

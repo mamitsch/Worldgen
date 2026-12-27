@@ -369,7 +369,7 @@ func actions() -> Array:
 func do(action: String, who: Hero = null) -> Array:
 	if action in WITH_SOMEBODY:
 		return call(action.replace(" ", "_"), who)
-	return leave() if action == "portal" else call(action)
+	return leave() if action == "portal" else call(action.replace(" ", "_"))
 
 
 func _near(test: Callable, radius: int = 1) -> Array:

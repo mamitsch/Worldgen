@@ -125,10 +125,10 @@ func fold() -> void:
 
 
 ## Opens the screen. ``ground``: the kind of land, "grassland"; ``where``: words for the corner.
-func begin(b: Battle, ground: String, night: bool, where: String, intro: String) -> void:
+func begin(b: Battle, ground: String, night: bool, where: String, intro: String, picture: Texture2D = null) -> void:
 	battle = b
 	var file := "res://art/grounds/%s%s.jpg" % [ground, "_night" if night else ""]
-	_ground = load(file if ResourceLoader.exists(file) else "res://art/grounds/grassland%s.jpg" % ("_night" if night else ""))
+	_ground = load(file if ResourceLoader.exists(file) else "res://art/grounds/grassland%s.jpg" % ("_night" if night else "")) if picture == null else picture
 	_where.text = where
 	_tale.clear()
 	_hurt.clear()
