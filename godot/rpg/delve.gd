@@ -326,7 +326,7 @@ func sign_below() -> Dictionary:
 		return {}
 	var below := depth + 1
 	var boss := dungeon.floor_at(below).boss
-	var guard := boss >= 0 and not state[below].cleared.has(boss)
+	var guard = boss >= 0 and not state[below].cleared.has(boss)
 	return {"depth": below, "level": dungeon.recommended(below), "ready": party.level() >= dungeon.recommended(below), "boss": guard,
 		"text": "Floor %d%s: recommended from level %s.%s" % [below, ", home of a boss" if guard else "", dungeon.recommended_text(below),
 			" Magic light is smothered down there." if dungeon.smothers(below) else ""]}
@@ -878,8 +878,9 @@ func _spring(kind: String, table: Dictionary, difficulty: int, at: Variant = nul
 	var notes := [note("trap", Words.upper(Words.a(row[0])) + "!", {"at": at})]
 	var up := alive()
 	var targets := []
+	var unlucky := [rng.choice(up)] if up else []           # always drawn, like in the Python game
 	match row[1]:
-		"one": targets = [rng.choice(up)] if up else []
+		"one": targets = unlucky
 		"front": targets = up.slice(0, 3)
 		"all": targets = up
 		"opener": targets = [opener if opener else up[0]] if up else []

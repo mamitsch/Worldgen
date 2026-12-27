@@ -266,13 +266,14 @@ static func called(key: String) -> String:
 	return species(key).name
 
 
-## A dungeon on its own. ``count`` is a multiple of three.
+## A dungeon on its own. ``count`` is rounded up to a multiple of three.
 static func generate(seed_: int, level: int = 1, count: int = 3, theme_: String = "lair", name_: String = "Dungeon") -> Dungeon:
 	var d := Dungeon.new()
 	d.seed_value = seed_
 	d.name = name_
 	d.theme = theme_
 	d.surface_level = maxi(1, level)
+	count = maxi(1, ceili(count / 3.0)) * 3
 	for k in range(1, count + 1):
 		d.floors.append(_build(seed_, k, d.surface_level + k, theme_, k == count))
 	return d
