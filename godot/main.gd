@@ -10,8 +10,9 @@ const HELP := [["Walking", [["Arrows, W A S D", "walk, two keys at once go diago
 	["Heroes", [["C or 1 to 6", "sheet of a hero"], ["V", "take a new level, spend points"], ["left, right", "on a sheet: next hero"], ["Tab", "on a sheet: next page"], ["Enter", "put on, take off, use, choose"]]],
 	["World", [["M", "map of the world"], ["Z", "danger zones on the map"], ["N", "a new world"], ["H", "this page"], ["Escape", "close what is open"]]],
 	["In a fight", [["Enter", "everybody as before"], ["F  P  S  U", "fight, parry, spell, use a thing"], ["R", "run, with Shift: all run"], ["W  H", "switch weapon, hide"], ["B  A  D", "berserk, breath, dispel"],
-		["1 to 9", "pick a target or a power"], ["Backspace", "take the last order back"]]],
-	["By touch or mouse", [["Tap", "walk there"], ["Drag", "lead the party"], ["Hold, or right click", "menu of a place, a creature or a hero"]]]]
+		["1 to 9", "pick a target or a power"], ["I", "study a group: all about it, for a turn"], ["Backspace", "take the last order back"]]],
+	["By touch or mouse", [["Tap", "walk there, attack what is hostile, look at what is not"], ["Drag", "lead the party"], ["Hold, or right click", "menu; the world waits meanwhile"]]]]
+const LOSE_SIGHT := 40               # columns at which the party gives up going after a creature
 const LIFE_BUDGET := 3500            # microseconds per frame for the creatures
 const WAKE_WITHIN := Vector2i(70, 46)      # columns: creatures this near to the party live ...
 const SLEEP_BEYOND := Vector2i(130, 110)   # ... and those farther away than this wait
@@ -36,6 +37,8 @@ var _taps: Array[Vector2i] = []      # keys that went down: each is a step, howe
 var _finger: Variant = null          # where the finger leads the party
 var _down := false                   # a finger is on the ground, and may still be a tap or a long touch
 var _goal: Variant = null            # the column the party walks to after a tap
+var _prey: Life.Being = null         # the creature the party goes for after a tap
+var _hint := HintView.new()
 var _pace := "Calm"
 var _scroll := ScrollView.new()
 var _wait := 0.0
@@ -102,6 +105,7 @@ func _ready() -> void:
 
 
 func _build_hud(hud: CanvasLayer) -> void:
+	hud.add_child(_hint)
 	var frame := MarginContainer.new()
 	frame.set_anchors_preset(Control.PRESET_FULL_RECT)
 	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -142,6 +146,7 @@ func _build_hud(hud: CanvasLayer) -> void:
 		_heroes_changed())
 	_heroes.told.connect(_say)
 	hud.add_child(_heroes)
+	_fight.scroll = _scroll
 	_fight.decided.connect(_settle)
 	_fight.left.connect(_leave_fight)
 	hud.add_child(_fight)
@@ -372,6 +377,7 @@ func _still() -> void:
 	_finger = null
 	_down = false
 	_goal = null
+	_prey = null
 
 
 ## The cells around the party live, one more a frame; those far away wait.
@@ -719,6 +725,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	if KEYS.has(key):
 		_goal = null
+		_prey = null
 		if not event.echo:
 			_held[key] = true
 			if _taps.size() < 4:
@@ -764,22 +771,29 @@ func _unhandled_input(event: InputEvent) -> void:
 			if event.pressed:
 				_still()
 				_down = true
+				_hint.show_sign(_deed(_column_at(event.position)), event.position, event.device == InputEvent.DEVICE_ID_EMULATION)
 				_scroll.hold(event.position, func(at: Vector2) -> void:
 					if _down and _finger == null:
 						_menu(at))
 			else:
 				_scroll.let_go()
-				_goal = _column_at(event.position) if _down and _finger == null else null
+				var tapped := _down and _finger == null
 				_finger = null
 				_down = false
+				_hint.show_sign("", event.position, false)
+				if tapped:
+					_tap(_column_at(event.position))
 		elif event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
 			_menu(event.position)
 		elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			_zoom(1)
 		elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			_zoom(-1)
-	elif event is InputEventMouseMotion and _down and (_finger != null or _scroll.moved(event.position)):
-		_finger = event.position
+	elif event is InputEventMouseMotion:
+		if _down and (_finger != null or _scroll.moved(event.position)):
+			_finger = event.position
+		var by_touch: bool = event.device == InputEvent.DEVICE_ID_EMULATION
+		_hint.show_sign(("walk" if _finger != null else _deed(_column_at(event.position))) if _down or not by_touch else "", event.position, by_touch)
 
 
 ## The column of the world under a place on the screen.
@@ -787,32 +801,71 @@ func _column_at(at: Vector2) -> Vector2i:
 	return Vector2i(((at - land.get_viewport_rect().size / 2) / land.zoom + Vector2(land.party)).round())
 
 
+## From the party to a creature, the short way around the planet.
+func _gap(b: Life.Being) -> Vector2i:
+	return Vector2i(posmod(b.x - land.party.x + world.voxels() / 2, world.voxels()) - world.voxels() / 2, b.y - land.party.y)
+
+
+## Near enough to inspect?
+func _close(gap: Vector2i) -> bool:
+	return maxi(absi(gap.x), absi(gap.y)) <= Lore.reach(Lore.eye(party))
+
+
+func _depth(b: Life.Being) -> int:
+	return Lore.depth(Lore.eye(party), b.level, _close(_gap(b)))
+
+
+## What a tap on a column does: a sign of ``HintView``.
+func _deed(to: Vector2i) -> String:
+	if to == land.party:
+		return "inspect"
+	var b := _being_near(to)
+	if b:
+		return "attack" if b.species.temper == "hostile" or _life.attacks(b) else "inspect" if _close(_gap(b)) else "look"
+	var col := land.column(to)
+	var st := world.layout.at(to.x, to.y)
+	return "no" if col.is_empty() or col[0].wet[col[1]] or (st and st.kind == Layout.WALL and not st.ruined) else "walk"
+
+
+func _tap(to: Vector2i) -> void:
+	match _deed(to):
+		"walk": _goal = to
+		"attack": _prey = _being_near(to)
+		"no": _say("The party cannot go there.")
+		_:
+			if to == land.party:
+				_look()
+			else:
+				_tell_being(_being_near(to))
+
+
 ## What can be done with what lies under a place on the screen.
 func _menu(at: Vector2) -> void:
 	if _busy or map.visible or _fight.battle:
 		return
 	_still()
+	_hint.show_sign("", at, false)
 	var to := _column_at(at)
 	var here := to == land.party
 	var b: Life.Being = null if here else _being_near(to)
 	var st := world.layout.at(to.x, to.y)
+	var close := _close(to - land.party)
 	var entries := []
 	var title := "The party"
 	if b:
-		title = "%s, level %d" % [CreationView._upper(_called(b)), b.level]
-		entries.append(["What is it?", _tell_being.bind(b)])
-		if maxi(absi(posmod(b.x - land.party.x + world.voxels() / 2, world.voxels()) - world.voxels() / 2), absi(b.y - land.party.y)) <= 1:
-			entries.push_front(["Attack", _meet.bind(b, true)])
+		title = Words.upper(Lore.called(b, _depth(b)))
+		entries.append(["Inspect" if _close(_gap(b)) else "Look", _tell_being.bind(b)])
+		entries.append(["Attack", func() -> void: _prey = b])
 	elif not here:
 		title = _short_name(to, st)
 	if not here:
 		entries.append(["Walk here", func() -> void: _goal = to])
+	if not b:
+		entries.append(["Inspect" if close else "Look", func() -> void: _scroll.tell(_name(_tile()) if here else title, _tell_ground(to, close))])
 	if st:
 		entries.append(["About %s" % st.site.name, func() -> void: _scroll.tell(st.site.name, [_about(st), _story(st.site)])])
-	if not b:
-		entries.append(["What is here?", func() -> void: _scroll.tell(title if not here else _name(_tile()), _tell_ground(to))])
 	if here:
-		entries += [["Camp for the night", _camp], ["Heroes", func() -> void: _open_sheet(_heroes.at)]]
+		entries += [["Look around", _look], ["Camp for the night", _camp], ["Heroes", func() -> void: _open_sheet(_heroes.at)]]
 	entries += [["Map", _toggle_map], ["Help", _help]]
 	_scroll.menu(at, title, entries)
 
@@ -836,15 +889,18 @@ func _short_name(at: Vector2i, st: Layout.Structure) -> String:
 	return "Water" if col[0].wet[col[1]] else CreationView._upper((p.key if p != null else col[0].top[col[1]]).replace("_", " "))
 
 
-func _tell_ground(at: Vector2i) -> Array:
+## From afar only what the land is like.
+func _tell_ground(at: Vector2i, close: bool) -> Array:
 	var col := land.column(at)
 	if col.is_empty():
 		return ["Nobody has ever come back from there."]
 	var g: Ground = col[0]
 	var out := ["The ground is %s, about %d m above the sea." % [g.top[col[1]].replace("_", " "), maxi((g.surface[col[1]] - World.Z_SEA) * int(World.METERS_PER_Z), 0)]]
 	var p: Variant = g.plants.get(Vector2i(posmod(at.x, 48), posmod(at.y, 48)))
-	if p != null:
-		out.append("Here grows %s." % _a(p.key.replace("_", " ")))
+	if not close:
+		out = ["The ground is %s." % g.top[col[1]].replace("_", " ")]
+	elif p != null:
+		out.append("Here grows %s." % Words.a(p.key.replace("_", " ")))
 	if g.wet[col[1]]:
 		out = ["Deep water. The party cannot cross it."]
 	var tile := at.y / World.TILE * world.w + posmod(at.x, world.voxels()) / World.TILE
@@ -853,24 +909,13 @@ func _tell_ground(at: Vector2i) -> Array:
 	return out
 
 
-const TEMPERS := {"hostile": "It attacks whoever comes near.", "shy": "It runs from people.", "calm": "It leaves people alone."}
-const MOODS := {"chase": "It is after the party.", "flee": "It is running away.", "graze": "It is grazing.", "hunt": "It is hunting.", "rest": "It is resting."}
-
-
+## Close by the party inspects a creature, from afar it only looks.
 func _tell_being(b: Life.Being) -> void:
-	var lives: String = {"grazer": " that lives on grass and leaves", "hunter": " that lives on what it catches"}.get(b.species.diet, "")
-	lives += {"day": ", awake by day", "night": ", awake by night"}.get(b.species.active, "")
-	var out := [CreationView._upper(b.species.about if b.species.about else _a(b.species.kind.replace("_", " ")) + lives) + "."]
-	if b.aspect:
-		for a: Dictionary in Tables.of("fauna").aspects:
-			if a.key == b.aspect:
-				out.append([CreationView._upper(b.aspect), CreationView._upper(a.about) + "."])
-	var gap := b.level - roundi(party.level())
-	out.append(["Level %d" % b.level, "Far above the party. Keep away." if gap >= 5 else "Stronger than the party." if gap >= 2 else "About as strong as one of the party." if gap >= -2 else "Weaker than the party."])
-	out.append(["Temper", TEMPERS.get(b.species.temper, TEMPERS.calm)])
-	if b.hurt > 0:
-		out.append(["Wounds", "It has lost %d %% of its life." % roundi(b.hurt * 100)])
-	_scroll.tell(CreationView._upper(_called(b)), out)
+	var gap := _gap(b)
+	var deep := _depth(b)
+	var parts := Lore.tells(b, deep, party, b.mood)
+	parts.push_front(InkTheme.label("%s, %d steps %s" % ["Inspected" if _close(gap) else "Seen from afar", maxi(absi(gap.x), absi(gap.y)), _direction(gap)], 15, InkTheme.DIM))
+	_scroll.tell(Words.upper(Lore.called(b, deep)), parts)
 
 
 ## All keys, and how fast the world goes.
@@ -936,6 +981,15 @@ func _way() -> Vector2i:
 		if to.length() > land.zoom * 0.8:
 			var a := roundi(to.angle() / (PI / 4))
 			d = Vector2i(roundi(cos(a * PI / 4)), roundi(sin(a * PI / 4)))
+	if d == Vector2i.ZERO and _prey and not map.visible:
+		var gap := _gap(_prey)
+		if _prey.dead or _prey not in _life.beings or gap.length() > LOSE_SIGHT:
+			_say("It got away.")
+			_prey = null
+		elif maxi(absi(gap.x), absi(gap.y)) <= 1:
+			_meet(_prey, true)
+		else:
+			d = gap.sign()
 	if d == Vector2i.ZERO and _goal != null and not map.visible:
 		d = (_goal - land.party).sign()
 		if d == Vector2i.ZERO:
@@ -943,7 +997,22 @@ func _way() -> Vector2i:
 	return d
 
 
+## The ring where the party is going; no sign where a button lies or nothing can be tapped.
+func _point() -> void:
+	var middle := land.get_viewport_rect().size / 2
+	var to: Variant = Vector2(land.party + _gap(_prey)) if _prey else Vector2(_goal) if _goal != null else null
+	_hint.goal = null if to == null else middle + (to - land.shown) * land.zoom
+	_hint.goal_sign = "attack" if _prey else "walk"
+	_hint.zoom = land.zoom
+	if get_viewport().gui_get_hovered_control() != null and not _down:
+		_hint.sign_ = ""
+	_hint.queue_redraw()
+
+
 func _process(delta: float) -> void:
+	_hint.visible = not (_busy or _panel.visible or _heroes.is_open() or _fight.battle or _scroll.visible or map.visible)
+	if _hint.visible:
+		_point()
 	if _busy or _panel.visible or _heroes.is_open() or _fight.battle or _scroll.visible:
 		return
 	if not map.visible:
@@ -964,6 +1033,7 @@ func _process(delta: float) -> void:
 		moved = _step(Vector2i(d.x, 0), true) or _step(Vector2i(0, d.y), true)
 	if not moved:
 		_goal = null
+		_prey = null
 
 
 func _step(d: Vector2i, quiet: bool = false) -> bool:
@@ -987,7 +1057,7 @@ func _step(d: Vector2i, quiet: bool = false) -> bool:
 		if _life.attacks(other):
 			_meet(other)
 		elif not quiet:
-			var name := _a(_called(other))
+			var name := Words.a(_called(other))
 			_say("%s is in the way." % (name.left(1).to_upper() + name.substr(1)))
 		return false
 	while _life.busy():                                      # the last minute has to be over before the next one
@@ -1058,19 +1128,15 @@ func _about(st: Layout.Structure) -> String:
 		return "%s of %s." % [SERVICES[st.role], st.site.name] if st.kind == Layout.BUILDING else "A stair leads down to %s of %s." % [
 			SERVICES[st.role].replace("The ", "the "), st.site.name]
 	if st.kind == Layout.ENTRANCE:
-		return "A stair leads down to %s of %s." % [_a(st.label), st.site.name]
+		return "A stair leads down to %s of %s." % [Words.a(st.label), st.site.name]
 	if st.kind == Layout.GATE:
 		return "A %sgate of %s." % ["broken " if st.ruined else "", st.site.name]
 	if st.kind == Layout.YARD:
 		return "A street of %s." % st.site.name if st.label == "streets" else "The %s of %s." % [st.label, st.site.name]
 	if st.kind == Layout.FIELD or st.kind == Layout.POND:
 		return "%s (%s) of %s." % [st.label.capitalize(), Layout.WORDS[st.kind], st.site.name]
-	var text := _a(("ruined " if st.ruined else "") + st.label)
+	var text := Words.a(("ruined " if st.ruined else "") + st.label)
 	return "%s of %s%s." % [text.left(1).to_upper() + text.substr(1), st.site.name, ", " + st.condition if st.ruined and st.condition != "intact" else ""]
-
-
-static func _a(word: String) -> String:
-	return ("an " if word.left(1) in ["a", "e", "i", "o", "u"] else "a ") + word
 
 
 ## Who lives in a place, or how it fell, and the last thing the chronicle tells of it.
@@ -1081,11 +1147,11 @@ func _story(site: Records.Site) -> String:
 	elif site.kind == "precursor_vault":
 		text = "%s is a vault of the Ancients, silent for %d years." % [site.name, History.YEARS - site.ruined]
 	elif not site.stands():
-		text = "%s was %s, founded in the year %d and %s in the year %d." % [site.name, _a(site.original_kind), site.founded,
+		text = "%s was %s, founded in the year %d and %s in the year %d." % [site.name, Words.a(site.original_kind), site.founded,
 			site.notes.get_slice("; ", site.notes.get_slice_count("; ") - 1), site.ruined]
 	else:
 		var realm := world.civilizations[site.civ]
-		text = "%s (\"%s\") is %s of %s, founded in the year %d. %d people live here" % [site.name, site.meaning, "the capital" if site.kind == "capital" else _a(_kind(site)), realm.name.replace("The ", "the "),
+		text = "%s (\"%s\") is %s of %s, founded in the year %d. %d people live here" % [site.name, site.meaning, "the capital" if site.kind == "capital" else Words.a(_kind(site)), realm.name.replace("The ", "the "),
 			site.founded, site.population]
 		var others := []
 		for r: String in site.residents:
@@ -1187,22 +1253,25 @@ func _look() -> void:
 		_say(tracks)
 
 
-## Who is near: the nearest of each kind, and what a creature of legend is.
+## Who is near: the nearest of each kind as far as the party knows it, and what a creature of legend is.
 func _tracks() -> String:
 	var found := {}
 	for b in _life.beings:
-		var gap := Vector2i(posmod(b.x - land.party.x + world.voxels() / 2, world.voxels()) - world.voxels() / 2, b.y - land.party.y)
-		if gap.length() <= 30 and (not found.has(_called(b)) or gap.length() < found[_called(b)][0].length()):
-			found[_called(b)] = [gap, b]
-	var near := Records.ordered(found.values(), func(f: Array) -> float: return f[0].length()).slice(0, 4)
+		var gap := _gap(b)
+		var name := Lore.called(b, _depth(b))
+		if gap.length() <= 30 and (not found.has(name) or gap.length() < found[name][0].length()):
+			found[name] = [gap, b]
+	var near := Records.ordered(found.keys(), func(name: String) -> float: return found[name][0].length()).slice(0, 4)
 	if near.is_empty():
 		return ""
-	var told: Array = near.map(func(f: Array) -> String:
-		return "%s (level %d), %d steps %s" % [_a(_called(f[1])), f[1].level, maxi(absi(f[0].x), absi(f[0].y)), _direction(f[0])])
+	var told: Array = near.map(func(name: String) -> String:
+		var gap: Vector2i = found[name][0]
+		var b: Life.Being = found[name][1]
+		return "%s (%s), %d steps %s" % [Words.a(name), "level %d" % b.level if _depth(b) >= 1 else Lore.strength(b.level, party.level()).get_slice(" ", 0), maxi(absi(gap.x), absi(gap.y)), _direction(gap)])
 	var text := "Nearby: %s." % "; ".join(told)
-	for f: Array in near:
-		if f[1].species.about:
-			return text + " %s: %s." % [f[1].species.name.capitalize(), f[1].species.about]
+	for name: String in near:
+		if found[name][1].species.about:
+			return text + " %s: %s." % [found[name][1].species.name.capitalize(), found[name][1].species.about]
 	return text
 
 

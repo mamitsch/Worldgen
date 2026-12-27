@@ -1,0 +1,70 @@
+class_name HintView
+extends Control
+## Shows what a click or tap would do: a sign in a small disc by the pointer, above the finger on a touch screen, and a ring on the ground
+## where the party is going.
+
+const DISC := 19.0
+const SIGNS := {"walk": Color8(110, 140, 96), "attack": Color8(168, 32, 38), "look": Color8(92, 124, 160), "inspect": Color8(214, 158, 62), "no": Color8(150, 140, 130)}
+
+var sign_ := ""                      # one of ``SIGNS``, or nothing
+var at := Vector2.ZERO               # of the pointer
+var touched := false
+var goal: Variant = null             # the place on the screen where the party is going
+var goal_sign := "walk"
+var zoom := 28.0
+
+
+func _init() -> void:
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+func show_sign(which: String, where: Vector2, by_touch: bool) -> void:
+	sign_ = which
+	at = where
+	touched = by_touch
+	queue_redraw()
+
+
+func _draw() -> void:
+	if goal != null:
+		draw_set_transform(goal + Vector2(0, zoom * 0.3), 0, Vector2(1, 0.4))
+		draw_circle(Vector2.ZERO, zoom * 0.62, Color(InkMesh.SUMI, 0.7), false, zoom * 0.2, true)
+		draw_circle(Vector2.ZERO, zoom * 0.62, SIGNS[goal_sign], false, zoom * 0.1, true)
+		draw_set_transform(Vector2.ZERO)
+	if sign_ == "":
+		return
+	var big := 1.5 if touched else 1.0
+	var middle := at + (Vector2(0, -78) if touched else Vector2(26, -22))
+	if middle.y < DISC * big:
+		middle.y = at.y + 60
+	draw_set_transform(middle, 0, Vector2.ONE * big)
+	draw_circle(Vector2(1, 2), DISC, Color(InkMesh.SUMI, 0.25), true, -1, true)
+	draw_circle(Vector2.ZERO, DISC, Color8(252, 249, 240), true, -1, true)
+	draw_circle(Vector2.ZERO, DISC, SIGNS[sign_], false, 3, true)
+	var ink := InkMesh.SUMI
+	match sign_:
+		"walk":                                                # two footprints
+			for f: Array in [[Vector2(-5, 3), -0.25], [Vector2(5, -3), 0.25]]:
+				draw_set_transform(middle + f[0] * big, f[1], Vector2(0.62, 1) * big)
+				draw_circle(Vector2(0, -2), 4.6, ink, true, -1, true)
+				draw_circle(Vector2(0, 5), 3.2, ink, true, -1, true)
+		"attack":                                              # crossed swords
+			for s: float in [-1.0, 1.0]:
+				draw_line(Vector2(-9 * s, -10), Vector2(6 * s, 7), ink, 3, true)
+				draw_line(Vector2(7.5 * s, 1.5), Vector2(1.5 * s, 7.5), ink, 2.5, true)
+				draw_line(Vector2(6 * s, 6), Vector2(9.5 * s, 10), Color8(112, 74, 52), 3.5, true)
+		"look":                                                # an eye
+			var lid := PackedVector2Array()
+			for k in range(17):
+				var a := TAU * k / 16
+				lid.append(Vector2(cos(a) * 12, sin(a) * 7 * absf(sin(a))))
+			draw_polyline(lid, ink, 2, true)
+			draw_circle(Vector2.ZERO, 4, ink, true, -1, true)
+		"inspect":                                             # a glass
+			draw_circle(Vector2(-2, -3), 7, ink, false, 2.5, true)
+			draw_line(Vector2(3.5, 2.5), Vector2(9.5, 9), ink, 4, true)
+		"no":
+			for s: float in [-1.0, 1.0]:
+				draw_line(Vector2(-7 * s, -7), Vector2(7 * s, 7), ink, 3, true)
+	draw_set_transform(Vector2.ZERO)
