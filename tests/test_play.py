@@ -813,3 +813,25 @@ def test_poison_wears_off_within_hours_and_then_wounds_close(party):
     assert a.hp == seven                                         # the first hour still belonged to the poison
     b.add_condition(R.POISONED, 2)
     assert fade_poison(party, 0, 5) == [] and fade_poison(party, 5, 13) == [b.name]     # minute by minute on foot, too
+
+
+def test_the_market_of_the_half_peoples():
+    from worldgen.data.relations import halves_of, quarter_name
+    w = generate_world(WorldConfig.preset("smaller", seed=2))
+    clock = GameClock()
+    book, kinds = ServiceBook(w, clock), set()
+    for s in w.sites:
+        if not s.quarter:
+            continue
+        town = book.at(s)
+        market = next(sh for sh in town.shops if sh.quarter)
+        assert market.race in halves_of(s) and market.quarter == quarter_name(s) and market.position
+        assert town.shop("general") is not market
+        assert market.tier == (town.tier if s.quarter == "fair" else town.tier - 1)          # a poor quarter has poorer wares
+        kinds.add(s.quarter)
+    assert kinds == {"low", "fair"}
+    market.gold, town.shop("general").gold = 7, 11
+    again = ServiceBook(w, GameClock())
+    again.load(book.to_dict())
+    both = again.at(town.settlement)
+    assert next(sh for sh in both.shops if sh.quarter).gold == 7 and both.shop("general").gold == 11

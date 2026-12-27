@@ -227,6 +227,7 @@ class Shop:
     stock: dict = field(default_factory=dict)          # item key -> bundles on the shelf
     second_hand: dict = field(default_factory=dict)    # item key -> pieces bought from adventurers
     gold: int = 0
+    quarter: str = ""                     # name of the quarter whose market this is, see ``relations.quarter_name``
     _day: int = 0
 
     def __post_init__(self):

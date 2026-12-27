@@ -599,7 +599,7 @@ class Area(VoxelBlock):
             s = world.sites[sid]
             mine = [st for st in self.structures if st.site_id == sid]
             out.append({"id": s.id, "name": s.name, "kind": s.kind, "subtype": s.subtype, "rank": s.rank,
-                        "people": s.population, "residents": dict(s.residents), "ruined": s.ruined,
+                        "people": s.population, "residents": dict(s.residents), "quarter": s.quarter, "ruined": s.ruined,
                         "civilization": s.civ_id, "parent": s.parent,
                         "structures_here": len(mine), "structures": len(world.structures(sid))})
         return out

@@ -6,6 +6,7 @@ generated here, so the same question always gets the same answer.
 from __future__ import annotations
 
 from ..data.races import RACE_BY_KEY
+from ..data.relations import quarter_name
 
 
 def _years(start, end) -> str:
@@ -111,7 +112,7 @@ def settlements(world, cid: int | None = None) -> str:
         for s in sites:
             if s.parent is not None:
                 continue
-            mixed = ", mixed" if s.mixed else ""
+            mixed = (", mixed" if s.mixed else "") + (f", with a {quarter_name(s)}" if s.quarter else "")
             out.append(f"  [{s.id}] {s.name}, {s.kind} ({s.rank}{mixed}), {_people(world, s)}")
             for d in world.settlements_of(s.id):
                 out.append(f"      [{d.id}] {d.name}, {d.subtype}, {d.population} people: {', '.join(d.resources)}")

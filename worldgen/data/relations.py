@@ -16,11 +16,15 @@ The score comes from three sources, strongest first:
   temper and are meant to be tuned.
 * everything else: a guess from temper. Peaceful trading peoples get along,
   warlike ones keep to themselves.
+
+In worlds with half peoples (``WorldConfig.halves``) the four great peoples follow ``REGARD`` instead: dwarves and
+elves hate each other, elves accept Yao, dwarves accept humans, humans and Yao distrust each other a little.
 """
 from __future__ import annotations
 
 from .cultures import CULTURE_BY_RACE
-from .races import RACE_BY_KEY
+from .lore import folk
+from .races import COURTS, RACE_BY_KEY
 
 MIXING = 0.55           # from this score on two peoples share a town
 
@@ -50,10 +54,48 @@ _FRIEND = {frozenset((a, b)) for group in FRIENDS for a in group for b in group 
 _FOE = {frozenset(p) for p in FOES}
 
 
-def compatibility(a: str, b: str) -> float:
+HALVES = {"half_dwarf": "dwarf", "half_elf": "elf", "half_yao": "yao"}      # and the parent who is not human
+HATED, DISTRUSTED, NEUTRAL, ACCEPTED = "hated", "distrusted", "neutral", "accepted"
+REGARD: dict[frozenset, str] = {frozenset(pair): how for *pair, how in (
+    ("dwarf", "elf", HATED), ("human", "yao", DISTRUSTED), ("elf", "yao", ACCEPTED), ("human", "dwarf", ACCEPTED),
+    ("human", "elf", NEUTRAL), ("dwarf", "yao", NEUTRAL))}
+RELATIONS = {HATED: -40, DISTRUSTED: -5, NEUTRAL: 0, ACCEPTED: 25}         # of two realms when they first meet
+_SHARE = {HATED: 0.0, DISTRUSTED: 0.6, NEUTRAL: 0.65, ACCEPTED: 0.85}       # see ``compatibility``
+
+
+def great(race: str) -> str:
+    """The great people a people belongs to: "yao" for all courts, the people itself for any other."""
+    return "yao" if race in COURTS else race
+
+
+def between(a: str, b: str) -> str | None:
+    """How two different great peoples look at each other; None for any other pair."""
+    return REGARD.get(frozenset((great(a), great(b))))
+
+
+def relations_at_first(a: str, b: str) -> int:
+    how = between(a, b)
+    return RELATIONS[how] if how else 0
+
+
+def halves_of(site) -> dict[str, int]:
+    """The half peoples among the residents of a place, the most numerous first."""
+    return dict(sorted(((r, n) for r, n in site.residents.items() if r in HALVES), key=lambda t: (-t[1], t[0])))
+
+
+def quarter_name(site) -> str:
+    """"half-elf quarter", or "quarter of the halves" where several kinds live; "" without one."""
+    kinds = list(halves_of(site)) if site.quarter else []
+    return "" if not kinds else f"{folk(kinds[0])} quarter" if len(kinds) == 1 else "quarter of the halves"
+
+
+def compatibility(a: str, b: str, halves: bool = True) -> float:
+    """``halves``: False in worlds made before the half peoples lived in towns."""
     if a == b:
         return 1.0
     pair = frozenset((a, b))
+    if halves and between(a, b):
+        return _SHARE[between(a, b)]
     if a in HOSTILE_TO_ALL or b in HOSTILE_TO_ALL or pair in _FOE:
         return 0.0
     if pair in _FRIEND:

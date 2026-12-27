@@ -51,6 +51,7 @@ from .core import py_rng
 from .data import fauna
 from .data.lore import called, folk
 from .data.races import COURTS
+from .data.relations import halves_of
 from .data.reagents import BY_KEY as MATERIAL
 from .dungeon.delve import monster_template, pack_scale, party_level
 from .dungeon.gen import BOSS_EVERY, BOSS_READY, dungeon_sites, site_floors, unique_name
@@ -221,6 +222,8 @@ class QuestBook:
                 half = self._half_blood(site)
                 if half and q.id % 3 == 0:                        # no draw: the quests stay the same
                     q.person += f", half {half}"
+                    if self.cfg.halves:                           # whoever counts reputation credits the quarter, not the town
+                        q.data["people"] = next(iter(halves_of(site)))
                 if q.kind == HUNT:
                     q.text += " " + rng.choice(("It killed my brother.", "It took my child's father. I want to hear that it is dead.",
                                                 "The watch does nothing. I pay out of my own pocket."))
@@ -228,6 +231,8 @@ class QuestBook:
 
     def _half_blood(self, site) -> str:
         """The other parent of the half peoples in a town where humans live beside dwarves, elves or Yao, else ""."""
+        if self.cfg.halves:                                       # those who live in the town
+            return next((folk(r).removeprefix("half-") for r in halves_of(site)), "")
         if not self.cfg.courts or not site.residents.get("human"):
             return ""
         others = {r: n for r, n in site.residents.items() if n and r in ("dwarf", "elf", *COURTS)}

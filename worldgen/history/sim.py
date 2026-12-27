@@ -25,6 +25,7 @@ from ..core import py_rng, wrap_delta
 from ..data import materials as M
 from ..data.cultures import CULTURE_BY_RACE, HEREDITARY
 from ..data.races import RACES, RACE_BY_KEY, REALM_FOUNDERS, RETIRED
+from ..data.relations import HATED, between, relations_at_first
 from ..language import NATURE, QUALITY, SPHERES
 from ..model import Civilization, HistoricalEvent, Site, World
 from ..stages.biomes import Biome, CATEGORY
@@ -335,6 +336,12 @@ class Simulation:
             plan.setdefault(year, []).append(race)
         return plan
 
+    def first_opinions(self, civ):
+        """What a new realm and those before it think of each other because of what they are."""
+        for other in self.w.civilizations if self.cfg.halves else ():
+            if other.fallen is None and other.id != civ.id and (n := relations_at_first(civ.race, other.race)):
+                civ.relations[other.id] = other.relations[civ.id] = n
+
     def found(self, race, year):
         rng, w = self.rng, self.w
         capitals = [s for s in w.sites if s.original_kind == "capital"]
@@ -356,6 +363,7 @@ class Simulation:
         civ = Civilization(len(w.civilizations), f"The {word} {race.name}", race.key, year, meaning=meaning,
                            origin="starfaring" if race.starfaring else "native", language=lang.name,
                            government=cul.government, ruler_title=cul.ruler_title, chances=dict(_BASE_CHANCES))
+        self.first_opinions(civ)
         w.civilizations.append(civ)
         self.living[civ.id], self.written[civ.id] = [], set()
         cat = self.cat[y][x]
@@ -667,7 +675,8 @@ class Simulation:
         best = None
         for b in self.w.sites:
             if (b.ruined is not None or b.civ_id is None or b.id == a.id or self.sdist2(a, b) > 256 * self.reach ** 2
-                    or frozenset((a.id, b.id)) in self.linked or self.at_war(civ.id, b.civ_id)):
+                    or frozenset((a.id, b.id)) in self.linked or self.at_war(civ.id, b.civ_id)
+                    or self.cfg.halves and between(civ.race, self.w.civilizations[b.civ_id].race) == HATED):
                 continue
             ab = [g for g in a.resources if g not in b.resources]
             ba = [g for g in b.resources if g not in a.resources]
@@ -1192,6 +1201,7 @@ class Simulation:
         leader.role, leader.dynasty_id = "ruler", None
         leader.titles.append(f"{cul.ruler_title} of {civ.name}")
         civ.ruler, civ.rulers = leader.id, [leader.id]
+        self.first_opinions(civ)
         civ.relations[parent.id] = parent.relations[civ.id] = -25
         return civ, leader, cap
 

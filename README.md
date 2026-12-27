@@ -117,6 +117,15 @@ from worldgen.data.relations import compatibility      # 0..1, ab 0.55 teilen zw
   Freundschaften aus den Spielen, sonst aus dem Temperament; lange gute Beziehungen in der Geschichte der Welt
   heben sie an, Krieg und schlechtes Ansehen schließen das Zusammenleben aus. Auf Karten über 129 Kacheln Breite handeln
   und kämpfen die Völker entsprechend weiter (`Simulation.reach`), sonst träfen sie sich dort nie.
+- **Viertel der Halben:** Wo Menschen mit Zwergen, Elfen oder Yao in einer Stadt leben, haben Halbzwerge, Halbelfen und
+  Halb-Yao fast immer ein eigenes Viertel; reichen Handel oder Grenze dafür, in der Hälfte der Städte (`_halves`). Es sind 2 bis 9 %
+  der Einwohner. `s.quarter` sagt, wie die Stadt sie ansieht: `low` (drei von vier, das arme Ende der Stadt) oder `fair`.
+  Die Häuser stehen beieinander am Rand (`Structure.quarter`, eigene Dachfarbe), eines ist der Markt (`shop_quarter`,
+  im Spiel ein zweiter Gemischtwarenladen mit `Shop.quarter`; im armen Viertel eine Ladenstufe schlechter).
+  `relations.halves_of(s)`, `relations.quarter_name(s)`, `Game.in_quarter`.
+- **Verhältnis der großen Völker** (`relations.REGARD`): Zwerge und Elfen hassen einander, handeln nicht und teilen keine Stadt.
+  Elfen mögen Yao, Zwerge Menschen; Menschen und Elfen, Zwerge und Yao sind neutral, Menschen und Yao leicht misstrauisch.
+  Die Reiche beginnen mit diesem Ansehen. Beides gilt nur für neue Welten (`WorldConfig.halves`), alte Spielstände bleiben gleich.
 - **Im Startgebiet:** Die Räume des Grundrisses (`world.site_plan`) liegen als `Structure` an festen Weltkoordinaten,
   Höfe haben Felder, Weiden oder Teiche auf den acht Regionskacheln um das Gehöft. Zwei Nachbargebiete nennen
   dieselbe `Structure`, wenn sie über die Grenze reicht, deshalb schließen Siedlungen so nahtlos an wie der Boden.

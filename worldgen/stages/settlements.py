@@ -13,6 +13,8 @@ turns them into a settled land:
   dwarves raise cave fungus under the mountain, elves keep forest gardens;
 * towns that trade with, border or were taken from a compatible people house
   some of them (``Site.residents``, ``Site.mixed``), see data/relations.py;
+* where humans live with or near dwarves, elves or Yao, their half children have a quarter
+  of their own (``Site.quarter``), mostly looked down on by the rest of the town;
 * every site is given its ground (``rx``, ``ry``, ``extent`` in region tiles),
   off the river, so that layout.py can put its buildings and fields into the
   detailed areas.
@@ -30,7 +32,7 @@ from ..core import py_rng, wrap_delta
 from ..data import materials as M
 from ..data.cultures import CULTURE_BY_RACE
 from ..data.races import RACE_BY_KEY
-from ..data.relations import MIXING, compatibility
+from ..data.relations import HALVES, MIXING, compatibility, great
 from ..model import Site, World
 from .biomes import Biome, CATEGORY
 
@@ -255,7 +257,7 @@ def _residents(world: World, land: _Land, rng, site: Site, majors: list[Site], r
     pull: dict[str, float] = {}
 
     def offer(race: str, other_civ: int | None, weight: float):
-        c = compatibility(own, race)
+        c = compatibility(own, race, cfg.halves)
         if race == own or c <= 0.0:
             return
         if other_civ is not None and other_civ != civ.id:
@@ -285,6 +287,32 @@ def _residents(world: World, land: _Land, rng, site: Site, majors: list[Site], r
             left -= people
     site.residents[own] = left
     site.mixed = left <= site.population * 0.9
+
+
+def _halves(world: World, land: _Land, site: Site, majors: list[Site], routes: dict[int, list]) -> None:
+    """The half peoples of a town: often where both parents live, sometimes where only trade or a border brings them together."""
+    own = world.civilizations[site.civ_id].race
+    if site.rank not in ("city", "town") or site.population < 200:
+        return
+    rng = py_rng(world.config.seed, "halves", site.id)
+    here = {great(r): r for r in site.residents}
+    near = {great(world.civilizations[o.civ_id].race) for o in routes.get(site.id, ())}
+    near |= {great(world.civilizations[o.civ_id].race) for o in majors if land.dist(site.x, site.y, o.x, o.y) <= 6}
+    for half, parent in HALVES.items():
+        if great(own) not in ("human", parent):
+            continue
+        both = "human" in here and parent in here
+        lucky, share = rng.random(), rng.uniform(0.04, 0.09) if both else rng.uniform(0.02, 0.05)
+        if not both and ({"human", parent} - {great(own)}).isdisjoint(near) or lucky >= (0.9 if both else 0.5) * world.config.mixing:
+            continue
+        people = max(20, int(site.population * share))
+        spare = max(0, site.residents[own] - math.ceil(site.population * 0.5))      # the people of the realm stay half of the town
+        if spare < people:
+            continue
+        site.residents[own] -= people
+        site.residents[half] = people
+        site.quarter = site.quarter or ("low" if rng.random() < 0.75 else "fair")
+    site.mixed = site.residents[own] <= site.population * 0.9
 
 
 # ------------------------------------------------------------------- run ----
@@ -411,6 +439,9 @@ def run(world: World) -> None:
                 routes.setdefault(b.id, []).append(a)
     for s in majors:
         _residents(world, land, rng, s, majors, routes)
+    if cfg.halves:
+        for s in majors:
+            _halves(world, land, s, majors, routes)
 
     # --- totals ------------------------------------------------------------
     for civ in world.civilizations:

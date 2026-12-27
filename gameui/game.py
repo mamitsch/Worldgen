@@ -13,6 +13,8 @@ from worldgen.data import fauna as fauna_data
 from worldgen.data import materials as M
 from worldgen.data.aspects import BY_ASPECT
 from worldgen.data.lore import about, called
+from worldgen.data.races import RACE_BY_KEY
+from worldgen.data.relations import halves_of, quarter_name
 from worldgen.stages import danger
 from worldgen.stages.biomes import Biome
 from worldgen.words import a, count, listing
@@ -1273,6 +1275,8 @@ class Game:
                 text += f" A street of {self.world.sites[st.site_id].name}."
             else:
                 text += f" {nice(st.label).capitalize()} ({st.kind}) of {self.world.sites[st.site_id].name}."
+            if st.quarter:
+                text += f" It is part of the {quarter_name(self.world.sites[st.site_id])}{', the poor end of the town' if self.world.sites[st.site_id].quarter == 'low' else ''}."
         w = self.wrap(gx)
         if (w, gy) in self.entrances_in({(w // self.cfg.voxels_per_tile, gy // self.cfg.voxels_per_tile)}):
             text += " A stair leads down into the dark."
@@ -1822,6 +1826,21 @@ class Game:
         for line in night.log:
             self.say(line)
         self.refresh()
+
+    def quarter_line(self, site_id: int) -> str:
+        """Who lives in the quarter of the half peoples of a town, and how the town treats them."""
+        s = self.world.sites[site_id]
+        who = listing([f"{n} {RACE_BY_KEY[r].name}" for r, n in halves_of(s).items()])
+        return f"{who} live here, " + ("looked down on by the rest of the town." if s.quarter == "low" else "on good terms with the rest of the town.")
+
+    @property
+    def in_quarter(self) -> bool:
+        """The party stands in a house of the half peoples' quarter, or trades at its market."""
+        shop = self.town_shop()
+        if shop is not None:
+            return bool(shop.quarter)
+        st = self.building_at(self.x, self.y) if self.town is None and self.delve is None else None
+        return st is not None and st.quarter
 
     def trade(self, key: str) -> None:
         """Buy from the open shop, or sell to it, for the active character."""

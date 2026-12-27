@@ -42,7 +42,8 @@ class Structure:
     condition: str = "intact"       # state of the room, see history/ruins.py
     room: int | None = None         # id of the room in ``world.site_plan(site_id)``
     ruined: bool = False
-    role: str = ""                  # service the building is set aside for: inn, shop_general ... temple (see ROLES)
+    role: str = ""                  # service the building is set aside for: inn, shop_general ... temple (see ROLES), shop_quarter
+    quarter: bool = False           # stands in the quarter of the half peoples, see ``_quarter``
 
     def covers(self, gx: int, gy: int) -> bool:
         return self.x <= gx < self.x + self.w and self.y <= gy < self.y + self.h
@@ -74,6 +75,32 @@ def _roles(site, plan) -> dict[int, str]:
         wanted = tuple(w for w in wanted if w != "temple")
     roles.update((r.id, role) for r, role in zip(free, wanted))
     return roles
+
+
+def _quarter(world, site, plan, roles: dict[int, str]) -> set[int]:
+    """Rooms of the quarter of the half peoples: homes, sheds and stores side by side at the edge of the town. One of them, the
+    nearest to the middle, becomes its market (role ``shop_quarter``, added to ``roles``)."""
+    from .data.relations import halves_of
+    from .history.ruins import DWELLINGS
+    if not site.quarter or site.ruined is not None:
+        return set()
+    free = [r for r in plan.rooms if r.id not in roles and (r.kind in DWELLINGS or r.kind in ("workshop", "storehouse"))]
+    if not free:                            # a tiny one: whatever is left
+        free = [r for r in plan.rooms if r.id not in roles and r.kind not in _KEEP] or [r for r in plan.rooms if r.id not in roles]
+    if not free:
+        return set()
+
+    def apart(r, x, y) -> float:
+        return (r.center[0] - x) ** 2 + (r.center[1] - y) ** 2
+
+    c = plan.size / 2
+    share = sum(halves_of(site).values()) / max(1, site.population)
+    n = min(max(1, round(len(free) / 2)), max(3, round(2 * share * len(plan.rooms))))      # small houses, so more of them than people
+    outer = sorted(free, key=lambda r: (-apart(r, c, c), r.id))[:max(1, len(free) // 3)]
+    first = py_rng(world.config.seed, "quarter", site.id).choice(outer)
+    homes = sorted(free, key=lambda r: (abs(r.level - first.level), apart(r, *first.center), r.id))[:n]
+    roles[min(homes, key=lambda r: (abs(r.level), apart(r, c, c), r.id)).id] = "shop_quarter"
+    return {r.id for r in homes}
 
 
 def _entrances(plan, roles: dict[int, str]) -> list[tuple]:
@@ -122,8 +149,9 @@ def _build(world, site) -> list[Structure]:
     ox, oy = plan.region_tile[0] * S, plan.region_tile[1] * S
     ruined = site.ruined is not None
     roles = _roles(site, plan)
+    apart = _quarter(world, site, plan, roles)
     out = [Structure(site.id, BUILDING, r.kind, ox + r.x, oy + r.y, r.w, r.h, r.level, r.condition, r.id, ruined,
-                     roles.get(r.id, "")) for r in plan.rooms]
+                     roles.get(r.id, ""), r.id in apart) for r in plan.rooms]
     if not ruined and site.civ_id is not None and site.style != "grove":      # grove builders live among the trees
         label = "farmyard" if site.kind == "farm" else "pit head" if site.kind == "mine" else "streets"
         out.insert(0, Structure(site.id, YARD, label, ox, oy, plan.size, plan.size))
@@ -141,7 +169,7 @@ def _build(world, site) -> list[Structure]:
                 out.append(Structure(site.id, kind, label, ox + across, oy + along, h, w, 0, state, None, ruined))
     if not ruined and site.civ_id is not None:
         out += [Structure(site.id, ENTRANCE, r.kind, ox + x, oy + y, DOORSTEP, DOORSTEP, 0, r.condition, r.id, False,
-                          roles.get(r.id, "")) for r, x, y in _entrances(plan, roles)]
+                          roles.get(r.id, ""), r.id in apart) for r, x, y in _entrances(plan, roles)]
     if site.kind == "farm" and site.extent >= 3 and site.rx >= 0:
         rng = py_rng(world.config.seed, "fields", site.id)
         below = site.subtype == "fungus caverns"
