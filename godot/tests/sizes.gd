@@ -1,0 +1,189 @@
+extends "res://tests/walk.gd"
+## Looks at every screen in the sizes of phones, tablets and desks: godot --path godot -s tests/sizes.gd -- OUTPUT_DIRECTORY [name of a device ...]
+## Nothing may stick out of the screen or of the roll it lies on, and what is longer than its place has to scroll.
+
+const DEVICES := {"phone": [390, 664, 1.5, "Normal"], "phone_wide": [844, 340, 2.0, "Normal"], "phone_large": [390, 664, 1.5, "Very large"], "phone_wide_large": [844, 340, 2.0, "Large"],
+	"tablet": [1180, 760, 1.0, "Normal"], "tablet_upright": [820, 1100, 1.0, "Normal"], "tablet_large": [1180, 760, 1.0, "Very large"], "desk": [1280, 800, 1.0, "Normal"], "desk_small": [1280, 800, 1.0, "Small"]}
+
+var device := ""
+
+
+func _device(which: String) -> void:
+	device = which
+	var d: Array = DEVICES[which]
+	Pages.density = d[2]
+	game._pages.text_size = d[3]
+	root.size = Vector2i(int(d[0] * d[2]), int(d[1] * d[2]))
+	game._pages.measure()
+	await create_timer(0.4).timeout
+
+
+func shot(name: String) -> void:
+	await create_timer(0.5).timeout
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png(out.path_join("%s_%s.png" % [device, name]))
+	var out_of := _outside(root, root.get_visible_rect(), false, [])
+	check("%s: %s fits" % [device, name], out_of.is_empty())
+	for line: String in out_of.slice(0, 6):
+		print("      ", line)
+
+
+## What cannot be seen or reached, though it is shown.
+func _outside(n: Node, where: Rect2, long: bool, found: Array) -> Array:
+	if n is CanvasLayer and not n.visible or n is CanvasItem and not n.visible:
+		return found
+	if n is Pages.Marks:
+		return found
+	if n is Control and (n is BaseButton or n is Label or n is LineEdit or n is RichTextLabel) and n.size.x > 1:
+		var r: Rect2 = n.get_global_rect()
+		if r.position.x < where.position.x - 1.5 or r.end.x > where.end.x + 1.5 or (not long and (r.position.y < where.position.y - 1.5 or r.end.y > where.end.y + 1.5)):
+			found.append("%s \"%s\" %s in %s" % [n.get_class(), str(n.get("text")).left(30).replace("\n", " "), r, where])
+	if n is ScrollContainer:
+		where = n.get_global_rect()
+		long = n.vertical_scroll_mode != ScrollContainer.SCROLL_MODE_DISABLED or long
+	for c in n.get_children():
+		_outside(c, where, long, found)
+	return found
+
+
+func _play() -> void:
+	game = load("res://main.tscn").instantiate()
+	root.add_child(game)
+	await forming()
+	var which: Array = OS.get_cmdline_user_args().slice(1)
+	which = which if which else DEVICES.keys()
+	for d: String in which:
+		await _device(d)
+		game._creation.set_way(false)
+		await shot("form")
+		game._creation.set_way(true)
+		game._creation._fate.roll()
+		await shot("fate")
+		game._creation._ask()
+		await shot("form_help")
+		game._scroll.close()
+	game._creation.set_way(false)
+	game._creation.fill()
+	await _device(which[0])
+	await shot("form_full")
+	game._creation._set_out()
+	await calm()
+	for h: Hero in game.party.members:
+		h.gain_xp(1500)
+	game._heroes_changed()
+	var home := _town_near()
+	for d: String in which:
+		await _device(d)
+		for line in ["The ground is grass on loam. Nearby: a wolf, three deer and a hut with smoke rising from its roof.", "Deep water blocks the way."]:
+			game._say(line)
+		await shot("land")
+		game._scroll.menu(root.get_visible_rect().size * 0.8, "Grass on loam", range(9).map(func(k: int) -> Array: return ["What can be done, %d" % k, func() -> void: pass]))
+		await shot("menu")
+		game._scroll.close()
+		game._help()
+		await shot("help")
+		game._scroll.close()
+		game._choose_size()
+		await shot("letters")
+		game._scroll.close()
+		game._ask()
+		await shot("new_world")
+		game._panel.visible = false
+		game._toggle_map()
+		await shot("map")
+		game._toggle_map()
+		for page in range(6 if Pages.slim else 5):
+			game._heroes.page = page
+			game._heroes.open(3)
+			await shot("sheet%d" % page)
+		game._heroes.close()
+		for s: String in home.services():
+			game._service.open(home, game._towns, game.party, s)
+			await shot("town_" + s)
+			if s == home.services()[-1] and Pages.slim:
+				game._service._aside = true
+				game._service.show_page()
+				await shot("town_aside")
+		game._service.close()
+	await _by_hand(home)
+	var foes := []
+	for key: String in ["wolf", "wolf", "wolf", "giant_wolf", "ice_wolf"]:
+		var b := Life.Being.new()
+		b.species = Tables.of("fauna").species.filter(func(sp: Dictionary) -> bool: return sp.key == key)[0]
+		b.level = 2
+		foes.append(b)
+	var battle := Battle.new(game.party, foes, 5)
+	game._fight.begin(battle, "grassland", false, "Grassland, morning", "Something comes out of the grass, and it is hungry.")
+	for d: String in which:
+		await _device(d)
+		await shot("fight")
+		for i in range(6):
+			if "spell" in battle.verbs():
+				break
+			battle.choose("parry")
+			game._fight._show()
+		game._fight._order("spell")
+		await shot("fight_spells")
+		game._fight._back()
+	print("all well" if bad == 0 else "%d things are wrong" % bad)
+	quit(int(bad > 0))
+
+
+## A finger, the wheel and the keys scroll a long page, and a finger that drags over a button does not press it.
+func _by_hand(home: Towns.Town) -> void:
+	await _device("phone")
+	Input.set_emulate_touch_from_mouse(true)                 # the game thinks that this is a touch screen
+	game._service.open(home, game._towns, game.party, home.services()[1])
+	await create_timer(0.5).timeout
+	var roll: ScrollContainer = game._service._roll
+	var gold := Purse.total(game.party)
+	check("a page opens at its beginning", roll.scroll_vertical == 0)
+	var from := roll.get_global_rect().get_center() + Vector2(0, 100)
+	print("      a touch screen: ", DisplayServer.is_touchscreen_available())
+	for k in range(-1, 12):
+		var e: InputEvent
+		if k in [-1, 11]:
+			e = InputEventScreenTouch.new()
+			e.pressed = k == -1
+		else:
+			e = InputEventScreenDrag.new()
+			e.relative = root.get_final_transform().basis_xform(Vector2(0, -15))
+		e.position = root.get_final_transform() * (from - Vector2(0, 15 * clampi(k + 1, 0, 11)))
+		Input.parse_input_event(e)
+		await create_timer(0.03).timeout
+	await create_timer(0.3).timeout
+	check("a finger drags it (%d)" % roll.scroll_vertical, roll.scroll_vertical > 60)
+	check("and buys nothing by that", Purse.total(game.party) == gold)
+	Input.set_emulate_touch_from_mouse(false)
+	var was := roll.scroll_vertical
+	var w := InputEventMouseButton.new()
+	w.button_index = MOUSE_BUTTON_WHEEL_DOWN
+	w.pressed = true
+	w.factor = 1
+	w.position = root.get_final_transform() * from
+	Input.parse_input_event(w)
+	await create_timer(0.2).timeout
+	check("the wheel moves it on", roll.scroll_vertical > was)
+	await press(KEY_HOME)
+	check("Home goes to its beginning", roll.scroll_vertical == 0)
+	await press(KEY_PAGEDOWN)
+	check("Page down moves it on", roll.scroll_vertical > 100)
+	await press(KEY_END)
+	check("End goes to its end", roll.scroll_vertical >= Pages._most(roll) - 2)
+	game._service.close()
+	game._help()
+	await create_timer(0.6).timeout
+	roll = game._scroll._page
+	check("the help opens at its beginning", roll.scroll_vertical == 0)
+	for k in range(3):
+		await press(KEY_DOWN)
+	check("the arrow keys scroll what has no choices", roll.scroll_vertical > 100)
+	game._scroll.close()
+
+
+func _town_near() -> Towns.Town:
+	for s: Records.Site in game.world.sites:
+		var t: Towns.Town = game._towns.at(s, game.party, game.minutes)
+		if t and t.services().size() > 3:
+			return t
+	return null

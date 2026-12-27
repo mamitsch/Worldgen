@@ -57,6 +57,10 @@ godot --path godot -s tests/walk.gd -- /tmp                           # plays by
 zsh godot/publish_web.sh                                              # builds the web version and puts it online (branch gh-pages)
 ```
 
+`tests/sizes.gd` opens every screen at the sizes of phones, tablets and desks, with all sizes of text, and reports what sticks out or cannot be
+reached: `godot --path godot -s tests/sizes.gd -- OUTPUT_DIRECTORY [phone phone_wide ...]`. How large text is and how pages fold and scroll is in
+`view/pages.gd`.
+
 Keep to GDScript and the Compatibility renderer, and do not rely on threads: the web version runs in Safari on the iPad.
 
 ## iPad app

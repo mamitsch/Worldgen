@@ -21,6 +21,12 @@ static func make() -> Theme:
 	t.set_stylebox("focus", "LineEdit", box(Color(1, 1, 1, 0)))
 	t.set_color("caret_color", "LineEdit", TEXT)
 	t.set_stylebox("panel", "PanelContainer", box(Color.WHITE, 22))
+	var track := _bar(Color(InkMesh.SUMI, 0.07))
+	track.content_margin_left = 4
+	track.content_margin_right = 4
+	t.set_stylebox("scroll", "VScrollBar", track)
+	for look: Array in [["grabber", 0.35], ["grabber_highlight", 0.55], ["grabber_pressed", 0.7]]:
+		t.set_stylebox(look[0], "VScrollBar", _bar(Color(InkMesh.SUMI, look[1])))
 	return t
 
 
@@ -91,17 +97,35 @@ static func label(text: String, size: int = 16, colour: Color = TEXT, wraps: boo
 
 
 ## A line of a page: what it is called, what is told of it, and a word at the right end.
-static func line(what: String, about: String, end: String = "", wide: int = 230) -> HBoxContainer:
+## On a narrow screen what is told stands below; ``head`` is the part with what it is called.
+static func line(what: String, about: String, end: String = "", wide: int = 230) -> BoxContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var word := label(what, 16)
-	word.custom_minimum_size.x = wide
+	var word := label(what, 16, TEXT, Pages.close)
+	if not Pages.close:
+		word.custom_minimum_size.x = wide
 	row.add_child(word)
-	row.add_child(label(about, 14, DIM, true))
+	var told := label(about, 14, DIM, true)
+	if not Pages.close:
+		row.add_child(told)
 	if end:
-		row.add_child(label(end, 16))
-	return row
+		var last := label(end, 16, TEXT, end.length() > 24)
+		last.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		row.add_child(last)
+	if not Pages.close:
+		return row
+	var both := VBoxContainer.new()
+	both.add_theme_constant_override("separation", 1)
+	both.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	both.add_child(row)
+	if about:
+		both.add_child(told)
+	return both
+
+
+static func head(line_: BoxContainer) -> BoxContainer:
+	return line_.get_child(0) if line_ is VBoxContainer else line_
 
 
 ## Such a line that can be pressed. ``can``: false for what is out of reach; pressing it then tells why.
@@ -112,8 +136,15 @@ static func choice(what: String, about: String, end: String, does: Callable, can
 	row.modulate.a = 1.0 if can else 0.45
 	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 8)
 	b.add_child(row)
-	b.custom_minimum_size.y = 24 + 20 * ceilf(about.length() / 62.0) if about.length() > 62 else 42.0
+	fit(b, row)
 	return b
+
+
+## A button as tall as what lies on it.
+static func fit(b: Button, what: Control, least: float = 42, room: float = 16) -> void:
+	var grow := func() -> void: b.custom_minimum_size.y = maxf(least, what.get_combined_minimum_size().y + room)
+	what.minimum_size_changed.connect(grow)
+	grow.call()
 
 
 static func bar(share: float, colour: Color, height: int = 8) -> ProgressBar:
@@ -141,6 +172,44 @@ static func picture(look: String, size: int) -> TextureRect:
 	t.custom_minimum_size = Vector2(size, size)
 	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return t
+
+
+## Buttons beside each other, on as many lines as they take.
+static func flow(gap: int = 6) -> HFlowContainer:
+	var f := HFlowContainer.new()
+	f.add_theme_constant_override("h_separation", gap)
+	f.add_theme_constant_override("v_separation", gap)
+	f.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return f
+
+
+## A roll with room for the golden rim of what lies on it.
+static func roll(what: Control, roll_: ScrollContainer = null) -> ScrollContainer:
+	if roll_ == null:
+		roll_ = ScrollContainer.new()
+	roll_.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	roll_.follow_focus = true
+	roll_.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	roll_.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var rim := MarginContainer.new()
+	rim.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for side: String in ["left", "right", "top", "bottom"]:
+		rim.add_theme_constant_override("margin_" + side, 5)
+	what.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rim.add_child(what)
+	roll_.add_child(rim)
+	return roll_
+
+
+## The sheet of paper of a page that fills the screen: narrow edges on a small one.
+static func spread(sheet: PanelContainer) -> void:
+	var small := Pages.slim or Pages.low
+	var edge := 5.0 if small else 24.0
+	for side: int in [SIDE_LEFT, SIDE_TOP]:
+		sheet.set_offset(side, edge)
+	for side: int in [SIDE_RIGHT, SIDE_BOTTOM]:
+		sheet.set_offset(side, -edge)
+	sheet.add_theme_stylebox_override("panel", box(Color.WHITE, 9 if small else 22))
 
 
 static func clear(box_: Node) -> void:

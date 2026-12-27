@@ -12,6 +12,7 @@ signal _done
 const BUYABLE := ["str", "int", "pie", "vit", "dex", "spd", "per"]      # karma is rolled, never bought
 
 var scroll: ScrollView
+var letters := Callable()            # opens the page with the size of the text
 var by_fate := false
 var party := Party.new()
 var rng: PyRandom
@@ -42,6 +43,11 @@ var _told := {}                      # button -> what to tell about it
 var _with_beast := {}                # hero -> its spirit beast, and the other way around
 var _fill := Button.new()
 var _go := Button.new()
+var _leaf := Pages.Leaf.new(Vector2(1100, 760))
+var _frame := MarginContainer.new()
+var _head := BoxContainer.new()
+var _side := VBoxContainer.new()
+var _starts := BoxContainer.new()
 
 
 func build(with: ScrollView) -> void:
@@ -53,37 +59,36 @@ func build(with: ScrollView) -> void:
 	paper.color = Color.WHITE
 	paper.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(paper)
-	var frame := MarginContainer.new()
-	frame.set_anchors_preset(Control.PRESET_FULL_RECT)
-	for side: String in ["left", "right", "top", "bottom"]:
-		frame.add_theme_constant_override("margin_" + side, 20)
-	add_child(frame)
+	_frame.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(_frame)
 	var all := VBoxContainer.new()
 	all.add_theme_constant_override("separation", 10)
-	frame.add_child(all)
-	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 24)
-	head.add_child(InkTheme.label("Who sets out?", 28))
+	_frame.add_child(all)
+	_head.add_theme_constant_override("separation", 24)
+	_head.add_child(InkTheme.label("Who sets out?", 26))
 	_message.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
-	head.add_child(_message)
-	all.add_child(head)
-	var columns := HBoxContainer.new()
+	_head.add_child(_message)
+	all.add_child(_head)
+	all.add_child(_leaf)
+	var columns := BoxContainer.new()
 	columns.add_theme_constant_override("separation", 24)
 	columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	all.add_child(columns)
+	columns.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_leaf.add_child(columns)
 	_build_party(columns)
 	var body := VBoxContainer.new()
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.add_theme_constant_override("separation", 10)
 	columns.add_child(body)
 	_build_name(body)
-	var made := HBoxContainer.new()
+	var made := BoxContainer.new()
 	made.add_theme_constant_override("separation", 24)
 	made.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_child(made)
 	_build_choices(made)
 	_build_hero(made)
 	_made = [made]
+	_leaf.rows = [columns, made, _fate]
 	_fate.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_fate.build(scroll)
 	_fate.said.connect(func(text: String) -> void: _message.text = text)
@@ -94,10 +99,24 @@ func build(with: ScrollView) -> void:
 	var join := _button("Join the party", join_party)
 	join.custom_minimum_size.y = 50
 	body.add_child(join)
+	_leaf.rolls.append_array(_fate.rolls_)
+
+
+## The screen has another size now.
+func fold() -> void:
+	for side: String in ["left", "right", "top", "bottom"]:
+		_frame.add_theme_constant_override("margin_" + side, 8 if Pages.slim or Pages.low else 20)
+	_head.vertical = Pages.slim
+	_head.add_theme_constant_override("separation", 0 if Pages.slim else 24)
+	_leaf.fold()
+	_side.move_child(_slots, _side.get_child_count() - 1 if _leaf.long() else 0)      # on a long page the buttons come first
+	_starts.vertical = not _leaf.long()
+	if visible:
+		_show()
 
 
 func _build_party(into: Control) -> void:
-	var left := VBoxContainer.new()
+	var left := _side
 	left.custom_minimum_size.x = 250
 	left.add_theme_constant_override("separation", 8)
 	into.add_child(left)
@@ -107,14 +126,15 @@ func _build_party(into: Control) -> void:
 	for b: Array in [[_fill, "", fill], [_go, "Set out", _set_out]]:
 		b[0].text = b[1]
 		b[0].custom_minimum_size.y = 50
+		b[0].size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b[0].pressed.connect(b[2])
-		left.add_child(b[0])
+		_starts.add_child(b[0])
+	left.add_child(_starts)
 
 
 ## Name and sex, and whether the hero is chosen or rolled.
 func _build_name(into: Control) -> void:
-	var line := HBoxContainer.new()
-	line.add_theme_constant_override("separation", 6)
+	var line := InkTheme.flow()
 	into.add_child(line)
 	for w: Array in [[false, "Choose a hero"], [true, "Roll by fate"]]:
 		_ways[w[0]] = _button(w[1], set_way.bind(w[0]))
@@ -122,6 +142,7 @@ func _build_name(into: Control) -> void:
 		line.add_child(_ways[w[0]])
 	_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_name.max_length = 16
+	_name.custom_minimum_size.x = 150
 	_name.placeholder_text = "Name"
 	_name.text_changed.connect(func(text: String) -> void: _named = text != "")
 	line.add_child(_name)
@@ -134,6 +155,7 @@ func _build_name(into: Control) -> void:
 	var ask := _button("?", _ask)
 	ask.custom_minimum_size.x = 44
 	line.add_child(ask)
+	line.add_child(_button("Size of the text", func() -> void: letters.call()))
 
 
 ## A button that tells about its choice.
@@ -163,19 +185,11 @@ func set_way(fate: bool) -> void:
 
 
 func _build_choices(into: Control) -> void:
-	var roll := ScrollContainer.new()
-	roll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	roll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	roll.follow_focus = true
-	into.add_child(roll)
-	var rim := MarginContainer.new()                         # room for the golden rim of the first and the last button
-	rim.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	for side: String in ["left", "right", "top", "bottom"]:
-		rim.add_theme_constant_override("margin_" + side, 5)
-	roll.add_child(rim)
 	var middle := VBoxContainer.new()
 	middle.add_theme_constant_override("separation", 5)
-	rim.add_child(middle)
+	var roll := InkTheme.roll(middle)
+	_leaf.rolls.append(roll)
+	into.add_child(roll)
 	for row: Array in [["race", "People", "peoples"], ["blood", "Blood", "bloods"], ["element", "Strong element", "elements"],
 			["technique", "Technique of the body", "techniques"], ["cls", "Profession", "classes"]]:
 		var part := VBoxContainer.new()
@@ -231,6 +245,7 @@ func _build_hero(into: Control) -> void:
 				part.custom_minimum_size = Vector2(46, 34)
 			grid.add_child(part)
 	var roll := ScrollContainer.new()
+	_leaf.rolls.append(roll)
 	roll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	roll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_about.size_flags_horizontal = Control.SIZE_EXPAND_FILL
