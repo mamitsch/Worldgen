@@ -276,6 +276,8 @@ func _bestow(h: Hero, seed_: int) -> Beast:
 	if gift.key:
 		var it := Rules.item(gift.key)
 		h.give(it)
+		if Ranks.on and Treasure.shape(it) and (it.kind != "weapon" or (h.can_use(it) and "unarmed" not in h.abilities)):
+			Treasure.bind(h, it)                             # what fate gives fits; what the hero cannot use waits for somebody else
 		if it.ammo and not h.count("arrow"):
 			h.give(Rules.item("arrow"), 60)
 		if it.kind == "accessory" or (it.kind == "weapon" and h.can_use(it) and "unarmed" not in h.abilities):

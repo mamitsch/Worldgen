@@ -1,0 +1,243 @@
+class_name Treasure
+extends RefCounted
+## The treasures of fate: weapons, Dao pearls and spatial rings that are fed and raised. Only in the Godot game; in the Python game they grow by
+## themselves with the level of their bearer.
+##
+## A treasure is bound to one soul for good. The gifts of fate are bound from the beginning, found ones when a hero they suit puts them on. A
+## hero has one bond. A bound treasure takes a share of the experience of its hero until it is sated. Then it can be raised to its next of seven
+## shapes, once the hero has reached the level of that shape. That takes materials, a master of that rank, a craftsman of the place or a skilled
+## hero, and days, during which the treasure stays in the workshop.
+
+const ONLY_WORN := false                # true: a treasure in the pack takes nothing
+const FOUND := 0.2                      # chance that a boss slain for the first time has one
+const SHARE := 0.1                      # of the experience of its bearer
+const SATED := 0.9                      # it is sated a little before its bearer reaches the level of the next shape
+const DAYS := [0, 1, 1, 2, 3, 4, 5]     # that raising to the next shape takes, by the shape it has
+const TOP := 7
+
+
+## "fate_sword_fire_3" -> 3; 0 for what is no treasure or has no shapes.
+static func shape(it: Dictionary) -> int:
+	var last: String = it.key.get_slice("_", it.key.count("_"))
+	return int(last) if it.fated and last.is_valid_int() else 0
+
+
+static func stem(it: Dictionary) -> String:
+	return it.key.left(it.key.rfind("_"))
+
+
+static func next(it: Dictionary) -> Dictionary:
+	return Rules.item("%s_%d" % [stem(it), shape(it) + 1])
+
+
+## The level its bearer must have for the next shape.
+static func level(it: Dictionary) -> int:
+	return Rules.table("growth")[shape(it)]
+
+
+## Experience it takes in before it is sated.
+static func need(h: Hero, it: Dictionary) -> int:
+	return maxi(1, int(SHARE * SATED * (h.xp_for(level(it)) - h.xp_for(Rules.table("growth")[shape(it) - 1]))))
+
+
+static func fed(h: Hero, it: Dictionary) -> int:
+	return h.fed.get(it.key, 0)
+
+
+static func sated(h: Hero, it: Dictionary) -> bool:
+	return shape(it) < TOP and fed(h, it) >= need(h, it)
+
+
+# --------------------------------------------------------------- bond ----
+static func is_bound(h: Hero, it: Dictionary) -> bool:
+	return h.bound != "" and shape(it) > 0 and stem(it) == h.bound
+
+
+## A treasure this hero carries and is not bound to.
+static func loose(h: Hero, it: Dictionary) -> bool:
+	return shape(it) > 0 and not is_bound(h, it)
+
+
+## Why a treasure does not bind itself to a hero, or "".
+static func unfit(h: Hero, it: Dictionary) -> String:
+	if is_bound(h, it):
+		return ""
+	if h is Beast:
+		return "it binds itself to people only"
+	if h.bound:
+		return "%s is bound to the %s already" % [h.name, Rules.item(h.bound + "_1").name]
+	if it.slot and not h.can_use(it):
+		return "%s cannot use it" % Rules.a(h.cls().name)
+	if it.kind == "bag":
+		return ""
+	var of: String = it.key.get_slice("_", 2)
+	var named: String = Rules.entry("elements", of).name
+	if it.kind == "weapon":
+		return "%s is the weak root of %s" % [named, h.name] if of in h.roots.slice(1) else ""
+	var follows: String = h.element if h.element else h.roots[0]
+	return "" if follows in ["", of] else "%s follows the Dao of %s, not of %s" % [h.name, Rules.entry("elements", follows).name, named]
+
+
+static func bind(h: Hero, it: Dictionary) -> void:
+	h.bound = stem(it)
+
+
+## A treasure for a party to find, one that at least one of the living can bind; {} when nobody has room for a bond.
+static func found(party: Party, rng: PyRandom) -> Dictionary:
+	var up := Crafts.members(party)
+	var held := {}
+	for h: Hero in party.members:
+		held[h.bound] = true
+		for it: Dictionary in h.inventory:
+			if shape(it):
+				held[stem(it)] = true
+	var fits: Array = Rules.table("fated").filter(func(it: Dictionary) -> bool: return shape(it) == 1 and not held.has(stem(it)) and up.any(func(h: Hero) -> bool: return unfit(h, it) == ""))
+	if fits.is_empty():
+		return {}
+	var reached: int = Rules.table("growth").filter(func(need: int) -> bool: return party.level() >= need).size()
+	return Rules.item("%s_%d" % [stem(rng.choice(fits)), maxi(1, reached - 1)])
+
+
+## The treasures that take their share from this hero. A ring is in use wherever it is carried.
+static func hungry(h: Hero) -> Array:
+	var out := h.equipment.values().filter(func(i: Variant) -> bool: return i != null)
+	out += Bags.worn(h) if ONLY_WORN else h.inventory
+	return out.filter(func(i: Dictionary) -> bool: return is_bound(h, i) and shape(i) in range(1, TOP) and not sated(h, i))
+
+
+## Lets the treasures of a hero feed on experience. Returns what is left for the hero.
+static func feed(h: Hero, xp: int) -> int:
+	var left := xp
+	for it: Dictionary in hungry(h):
+		var part := mini(Rules.rounded(xp * SHARE), need(h, it) - fed(h, it))
+		h.fed[it.key] = fed(h, it) + part
+		left -= part
+		if sated(h, it):
+			h.news.append("The %s of %s is sated. From level %d of its bearer on a master can raise it." % [it.name, h.name, level(it)])
+	return left
+
+
+## " Fed 40 %." for a sheet, or "".
+static func fed_text(h: Hero, it: Dictionary) -> String:
+	if shape(it) not in range(1, TOP):
+		return ""
+	if loose(h, it):
+		return " Bound to nobody yet."
+	return " Bound to %s, sated: a master can raise it." % h.name if sated(h, it) else " Bound to %s, fed %d %%." % [h.name, 100 * fed(h, it) / need(h, it)]
+
+
+# ------------------------------------------------------------ raising ----
+## The craft it takes.
+static func craft(it: Dictionary) -> String:
+	return "enchanting" if it.kind != "weapon" else "smithing" if Forge.stuff_of(it) == "metal" else "leatherworking"
+
+
+## [[material, pieces], ...] for the next shape.
+static func needs(it: Dictionary) -> Array:
+	var grade := 1
+	for i in range(Rules.table("grades").size()):
+		if Rules.table("grades")[i].level <= level(it):
+			grade = i + 1
+	var essence := Crafts.of_grade("essence", grade)
+	if it.kind == "bag":
+		return [[essence, 3], [Crafts.of_grade("hide", grade), 3]]
+	if it.kind != "weapon":
+		return [[essence, 4], ["precious_gem" if grade > 2 else "gemstone", 1]]
+	if craft(it) == "smithing":
+		return [[Crafts.of_grade("ore", grade) if grade > 1 else "iron_ore", 4], [essence, 2]]
+	return [["wood", 3], [essence, 3]]
+
+
+static func days(it: Dictionary) -> int:
+	return DAYS[shape(it)]
+
+
+static func price(it: Dictionary) -> int:
+	return Crafts.HIRE_PRICE * level(it) * level(it)
+
+
+## What still keeps it from being raised, whoever does the work; "" when nothing does.
+static func obstacle(party: Party, h: Hero, it: Dictionary) -> String:
+	if shape(it) >= TOP:
+		return "it is fully grown"
+	if loose(h, it):
+		return "it is bound to nobody yet"
+	if not sated(h, it):
+		return "it is still hungry: %d of %d experience" % [fed(h, it), need(h, it)]
+	if h.level < level(it):
+		return "%s must be level %d" % [h.name, level(it)]
+	var lacks := needs(it).filter(func(n: Array) -> bool: return Crafts.held(party, n[0]) < n[1])
+	if lacks:
+		return "lacks " + ", ".join(lacks.map(func(n: Array) -> String: return "%d %s" % [n[1] - Crafts.held(party, n[0]), Rules.item(n[0]).name]))
+	if it.kind == "bag" and not Bags.can_spare(h, it):
+		return "%s needs the ring for what is in it" % h.name
+	return ""
+
+
+## Why nobody of this settlement is master enough, or "".
+static func no_master(it: Dictionary, tier: int, people: String = "") -> String:
+	if tier < 1:
+		return "masters live in settlements"
+	var able := Crafts.mastery(craft(it), tier, people)
+	return "" if able >= Gather.difficulty(level(it)) else "%s; the best are in the cities of the %s" % ["beyond the masters of this place" if able else "no master of this craft lives here", Crafts.known_for(craft(it))]
+
+
+## Is this hero master enough to do it at the forge of a settlement, for nothing?
+static func is_master(h: Hero, it: Dictionary) -> bool:
+	return Gather.ability(h, craft(it)) >= Gather.difficulty(level(it))
+
+
+## Leaves a treasure in the workshop of a place. ``by``: the hero who does the work, or null for a master who is paid. The caller has asked before.
+static func leave(party: Party, t: Crafts.Target, site: int, where: String, now: int, by: Hero) -> String:
+	var it := t.item
+	for n: Array in needs(it):
+		Crafts._spend(party, n[0], n[1])
+	var note := ""
+	if by == null:
+		Purse.pay(party, price(it), t.owner)
+	elif Gather.practise(by, craft(it), level(it), Lattice.rng(["raise", it.key, now, by.name])):
+		note = " %s improves in %s." % [by.name, Rules.entry("skills", craft(it)).name]
+	t.owner.fed.erase(it.key)
+	if t.slot:
+		t.owner.equipment[t.slot] = null
+	else:
+		t.owner.inventory.remove_at(t.owner.inventory.find_custom(func(i: Dictionary) -> bool: return i.key == it.key))
+	t.owner.tally()
+	party.raising.append({"key": next(it).key, "site": site, "where": where, "ready": now + days(it) * 24 * 60, "owner": t.owner.name})
+	return "%s takes the %s into the fire. It can be fetched here in %s.%s" % [by.name if by else "The master", it.name, Words.count(days(it), "day"), note]
+
+
+## A raised treasure comes back to its owner, or to whoever has room.
+static func fetch(party: Party, row: Dictionary, now: int) -> Dictionary:
+	var it := Rules.item(row.key)
+	if now < row.ready:
+		return {"ok": false, "text": "It is not done yet: %s." % wait_text(row, now)}
+	var own := party.members.filter(func(h: Hero) -> bool: return h.name == row.owner)
+	if own and not own[0].alive():
+		return {"ok": false, "text": "It answers to nobody but %s." % row.owner}
+	for h: Hero in own if own else Crafts.members(party):
+		if Bags.room_for(h, it) > 0:
+			h.give(it)
+			party.raising.erase(row)
+			var worn := " and puts it on" if own and it.slot and h.equipment.get(it.slot) == null and h.equip(it) == "" else ""
+			return {"ok": true, "text": "%s takes the %s%s. It has its %s shape now: %s" % [h.name, it.name, worn, ORDINALS[shape(it)], it.about]}
+	return {"ok": false, "text": "%s has no room for it." % (row.owner if own else "Nobody")}
+
+
+const ORDINALS := ["", "first", "second", "third", "fourth", "fifth", "sixth", "last"]
+
+
+static func wait_text(row: Dictionary, now: int) -> String:
+	var left: int = row.ready - now
+	return "ready" if left <= 0 else "ready in %s" % (Words.count(ceili(left / 1440.0), "day") if left > 1440 else Words.count(ceili(left / 60.0), "hour"))
+
+
+## The words of a treasure in this game: it does not grow by itself.
+static func reword(it: Dictionary) -> void:
+	var s := shape(it)
+	if s == 0:
+		return
+	var old := "grows with its bearer, next at level %d" % Rules.table("growth")[s] if s < TOP else "fully grown"
+	var new := "shape %d of %d, can be raised at level %d" % [s, TOP, Rules.table("growth")[s]] if s < TOP else "fully grown"
+	it.description = it.description.replace(old, new)
+	it.about = it.about.replace(old, new)

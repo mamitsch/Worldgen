@@ -7,16 +7,20 @@ extends Control
 ## next kind of stuff, A shows everything or only what can be made now, Escape or J goes out again.
 
 signal opened
+signal raise(target: Crafts.Target, by: Hero)      # a treasure is left in the workshop; no hero: a master is paid
+signal fetched(row: Dictionary)
 signal work(recipe: Crafts.Recipe, who: Hero, target: Crafts.Target, hired: bool, to: Hero)      # no recipe: the target is taken apart
 
 const SALVAGE := "salvage"
-const TABS := [["smithing", "Smithing"], ["leatherworking", "Leather"], ["brewing", "Alchemy"], ["enchanting", "Enchanting"], [SALVAGE, "Take apart"]]
+const RAISE := "treasures"
+const TABS := [["smithing", "Smithing"], ["leatherworking", "Leather"], ["brewing", "Alchemy"], ["enchanting", "Enchanting"], [SALVAGE, "Take apart"], [RAISE, "Treasures"]]
 const GRADES := [[1, "Plain"], [2, "Silver"], [3, "Star iron"], [4, "Rune"], [5, "Adamant"], [6, "Aether"], [0, "Other"]]
 const SOURCES := "Ore comes from digging and from veins in dungeons, herbs from gathering, hides from beasts, essences from creatures of magic and from magic things taken apart. Shops sell the simpler ones."
 
 var scroll: ScrollView
 var party: Party
-var place := {}                      # where the bench stands: {"name", "tier"}, tier 0 in the open
+var place := {}                      # where the bench stands: {"name", "tier", "id"}, tier 0 in the open
+var now := Callable()                # the minute it is
 var craft := "brewing"
 var grade := 1                       # which gear is listed; 0: ammunition and other small things
 var ready_only := false
@@ -97,7 +101,7 @@ func say(text: String) -> void:
 func turn(to: String) -> void:
 	craft = to
 	_aside = false
-	if to != SALVAGE:
+	if to not in [SALVAGE, RAISE]:
 		who = Crafts.best(party, to)
 	elif who == null or who not in Crafts.members(party):
 		who = Crafts.best(party, "enchanting")
@@ -176,6 +180,8 @@ func show_page() -> void:
 	_show_left()
 	if craft == SALVAGE:
 		_show_salvage()
+	elif craft == RAISE:
+		_show_treasures()
 	elif craft == "enchanting":
 		_show_pieces()
 	else:
@@ -235,6 +241,10 @@ func _pair(what: String, value: String) -> void:
 func _show_left() -> void:
 	_left.add_child(InkTheme.label("The workbench", 23))
 	_left.add_child(InkTheme.label("%s: a forge, and craftsmen for hire" % place.name if _forge() else "In the open: no forge, no craftsmen", 15, InkTheme.DIM, true))
+	if _forge():
+		for c: String in Crafts.ALL:
+			var able := Crafts.mastery(c, place.tier, place.get("people", ""))
+			_pair("Best at %s here" % _called(c).to_lower(), str(able) if able else "nobody")
 	_left.add_child(InkTheme.label("Who works?", 19))
 	for h: Hero in Crafts.members(party):
 		var b := InkTheme.button("", pick.bind(h))
@@ -251,7 +261,7 @@ func _show_left() -> void:
 		words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		words.clip_text = true
 		row.add_child(words)
-		row.add_child(InkTheme.label("level %d" % h.level if craft == SALVAGE else "%s %d" % [Rules.entry("skills", craft).name, h.skill(craft)], 15, colour))
+		row.add_child(InkTheme.label("level %d" % h.level if craft in [SALVAGE, RAISE] else "%s %d" % [Rules.entry("skills", craft).name, h.skill(craft)], 15, colour))
 		b.add_child(row)
 		_left.add_child(b)
 	_pair("Gold of the party", str(Purse.total(party)))
@@ -318,6 +328,59 @@ func _show_salvage() -> void:
 		_tell("Nothing in the packs can be taken apart.")
 
 
+# --------------------------------------------------------- treasures ----
+func _show_treasures() -> void:
+	_tell("A treasure of fate is bound to one soul. It takes a tenth of its hero's experience until it is sated. Then a master can raise it to its next shape, for materials and some days in the workshop.")
+	for row: Dictionary in party.raising:
+		var it := Rules.item(row.key)
+		var here: bool = row.site == place.get("id", -1)
+		var done: bool = now.call() >= row.ready
+		_choice(it.name, "In the workshop of %s, for %s." % [row.where, row.owner], "fetch it" if here and done else Treasure.wait_text(row, now.call()), func() -> void:
+			if here and done:
+				fetched.emit(row)
+			else:
+				say("The %s is in %s, %s." % [it.name, row.where, Treasure.wait_text(row, now.call())]), here and done)
+	var any := not party.raising.is_empty()
+	for t: Crafts.Target in Crafts.targets(party):
+		var s := Treasure.shape(t.item)
+		if s == 0:
+			continue
+		any = true
+		var full := s >= Treasure.TOP
+		var why := Treasure.obstacle(party, t.owner, t.item)
+		var end := "not bound" if Treasure.loose(t.owner, t.item) else "full grown" if full else "sated" if Treasure.sated(t.owner, t.item) else "%d %%" % (100 * Treasure.fed(t.owner, t.item) / Treasure.need(t.owner, t.item))
+		_choice(t.item.name, "%s. Shape %d of %d%s." % [_owner(t), s, Treasure.TOP, "" if full else ", " + (why if why else "ready to be raised")], end, _look_treasure.bind(t), why == "")
+	if not any:
+		_tell("The party has no treasure of fate. Some heroes are born with one, and now and then a boss in a dungeon has slept on one.")
+
+
+func _look_treasure(t: Crafts.Target) -> void:
+	var it := t.item
+	if Treasure.shape(it) >= Treasure.TOP:
+		return scroll.tell(it.name, [it.about], 540)
+	var next := Treasure.next(it)
+	var why := Treasure.obstacle(party, t.owner, it)
+	var parts: Array = [it.about, ["Its next shape", next.about],
+		["Hunger", "It has taken %d of %d experience." % [Treasure.fed(t.owner, it), Treasure.need(t.owner, it)] + (" It has to be worn to feed." if Treasure.ONLY_WORN and t.slot == "" and it.slot and not Treasure.sated(t.owner, it) else "")],
+		["It takes", ", ".join(Treasure.needs(it).map(func(n: Array) -> String: return "%d %s (you have %d)" % [n[1], Rules.item(n[0]).name, Crafts.held(party, n[0])])) + ", and %s in the workshop." % Words.count(Treasure.days(it), "day")]]
+	if why:
+		parts.append(["Not yet", Words.upper(why) + "."])
+	var does := []
+	var none := Treasure.no_master(it, place.tier, place.get("people", ""))
+	var cost := Treasure.price(it)
+	if none == "" and cost > Purse.total(party):
+		none = "the master asks for %d gold, and the party has %d" % [cost, Purse.total(party)]
+	parts.append(["The master", "A master here does it for %d gold." % cost if none == "" else Words.upper(none) + "."])
+	if why == "" and none == "":
+		does.append(["Leave it with the master, %d gold" % cost, func() -> void: raise.emit(t, null)])
+	var able := Treasure.is_master(who, it)
+	parts.append([who.name, "%s %d, and the work needs about %d%s" % [Rules.entry("skills", Treasure.craft(it)).name, who.skill(Treasure.craft(it)), Gather.difficulty(Treasure.level(it)),
+		": master enough to do it for nothing." if able and _forge() else ". It also takes the forge of a settlement." if able else "."]])
+	if why == "" and able and _forge():
+		does.append(["Let %s do it" % who.name, func() -> void: raise.emit(t, who)])
+	scroll.tell(it.name, parts, 620, does)
+
+
 # --------------------------------------------------- one piece of work ----
 static func hours(n: int) -> String:
 	return " ".join([("%d h" % (n / 60)) if n >= 60 else "", ("%d min" % (n % 60)) if n % 60 or n < 60 else ""]).strip_edges()
@@ -355,7 +418,7 @@ func _look(r: Crafts.Recipe, t: Crafts.Target) -> void:
 	var does := []
 	if look.obstacle == "":
 		does.append([("Enchant it" if t else "Make it"), _for_whom.bind(r, t, false)])
-	var h := Crafts.hire(r, place.tier) if _forge() else {"price": 0, "obstacle": "craftsmen for hire live in settlements"}
+	var h := Crafts.hire(r, place.tier, place.get("people", "")) if _forge() else {"price": 0, "obstacle": "craftsmen for hire live in settlements"}
 	if h.obstacle == "" and look.lacks:
 		h.obstacle = "the materials are yours to bring"
 	elif h.obstacle == "" and h.price > Purse.total(party):

@@ -1046,7 +1046,7 @@ func _use(a: Actor, order: Order) -> void:
 func _spare_weapons(h: Hero) -> Array:
 	var pool := {}
 	for it: Dictionary in h.inventory:
-		if it.kind == "weapon" and h.can_use(it) and (not it.ammo or h.shots_left(it)):
+		if it.kind == "weapon" and h.can_use(it) and (not it.ammo or h.shots_left(it)) and not (Ranks.on and Treasure.loose(h, it)):
 			pool[it.key] = it
 	for k: String in h.ammo:
 		var it := Rules.item(k)

@@ -741,6 +741,8 @@ func after_fight() -> Array:
 			var fresh := depth > beaten
 			beaten = maxi(beaten, depth)
 			notes.append(note("boss_slain", "%s is dead. %s" % [pack.name.get_slice(",", 0), "Its hoard is yours." if last else "The stair down lies open."]))
+			if fresh and Ranks.on:
+				notes += _treasure()
 			if fresh:
 				notes.append(note("portal", ("A portal opens in the hall and leads out." if last else "Beside the foot of the stair a portal opens and leads out.")
 					+ " Whoever leaves comes back in there, and the floors above are closed for good."))
@@ -760,6 +762,17 @@ func after_fight() -> Array:
 		return [note("defeat", "The party has fallen in the dark.")]
 	pos = prev
 	return [note("fled", "The party runs back the way it came.")] + _hunted(f, pack)
+
+
+## Now and then a boss has slept on a treasure of fate. It is one that somebody in the party can bind.
+func _treasure() -> Array:
+	var luck := Lattice.rng(["treasure", dungeon.seed_value, depth])
+	var it := Treasure.found(party, luck) if luck.random() < Treasure.FOUND else {}
+	if it.is_empty():
+		return []
+	var whose: Hero = alive().filter(func(h: Hero) -> bool: return Treasure.unfit(h, it) == "")[0]
+	whose.give(it)
+	return [note("treasure", "Among the bones lies a treasure of fate: %s. %s picks it up. It belongs to nobody yet and will bind itself to one soul for good." % [it.name, whose.name])]
 
 
 # -------------------------------------------------------------- trials ----

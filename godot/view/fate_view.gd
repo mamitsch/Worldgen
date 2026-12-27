@@ -142,7 +142,7 @@ func tell(what: String, key: String) -> void:
 func _tell_gift() -> void:
 	var g := fate().gift
 	if g.is_empty():
-		scroll.tell("No gift of fate", ["About every other roll brings one: a weapon that grows with its bearer, a pearl of a Dao, a spatial ring, a spirit beast, or something in the blood."])
+		scroll.tell("No gift of fate", ["About every other roll brings one: a weapon that can be raised again and again, a pearl of a Dao, a spatial ring, a spirit beast, or something in the blood."])
 		return
 	var parts := Guide.parts("gift", g.kind)
 	parts.push_front(Words.upper(g.text) + ".")
