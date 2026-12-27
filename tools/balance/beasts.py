@@ -1,9 +1,10 @@
 """Is a spirit beast worth its place? Parties from ``career.py`` in which one member makes room for a beast of the same level.
 
-    python tools/balance/beasts.py [--careers 1 2 3 4] [--trials 6]
+    python tools/balance/beasts.py [--careers 1 2 3 4] [--trials 6] [--raised]
 
 One line per kind: share of the party's hit points lost and of fights won, by level, against foes some levels above it. The
-measures are ``hero``, the party as it was, and ``nobody``, the party with the place left empty. The one who makes room is
+measures are ``hero``, the party as it was, and ``nobody``, the party with the place left empty. ``--raised``: the beasts have
+spent their points on arts and fed on the best essence of their level, otherwise they are as wild ones come. The one who makes room is
 each of the others in turn (``--slots``), the foes are the same for all lines. The numbers to turn are ``HIDE``, ``AIM``, ``MIGHT`` and
 ``GENTLE`` in ``worldgen/rpg/beasts.py``.
 """
@@ -15,7 +16,7 @@ LEVELS = (3, 6, 10, 15, 20, 28, 36, 44)
 FOES_ABOVE = {3: 2, 6: 3, 10: 4, 15: 6, 20: 7, 28: 8, 36: 8, 44: 8}        # hard fights: an easy one shows no difference
 
 
-def fights(career: int, level: int, snaps: dict, trials: int, slots: list[int]) -> dict:
+def fights(career: int, level: int, snaps: dict, trials: int, slots: list[int], raised: bool) -> dict:
     from worldgen import rpg
     from worldgen.core import py_rng
     from worldgen.data import fauna
@@ -29,7 +30,12 @@ def fights(career: int, level: int, snaps: dict, trials: int, slots: list[int]) 
                 if who != "hero":
                     party.members.pop(slot)
                 if who not in ("hero", "nobody"):
-                    party.members.insert(slot, rpg.spirit_beast(who, seed=1000 * career + 10 * trial + slot, level=old.level))
+                    beast = rpg.spirit_beast(who, seed=1000 * career + 10 * trial + slot, level=old.level)
+                    if raised:
+                        beast.core = beast.appetite
+                        beast.follow_instinct()
+                        beast.rest()
+                    party.members.insert(slot, beast)
                 rng = py_rng("beasts", career, level, trial, slot)
                 groups = []
                 for _ in range(rng.randint(2, 3)):
@@ -47,8 +53,9 @@ def main() -> None:
     ap.add_argument("--careers", type=int, nargs="+", default=[1, 2, 3, 4])
     ap.add_argument("--trials", type=int, default=6)
     ap.add_argument("--slots", type=int, nargs="+", default=[0, 1, 2])
+    ap.add_argument("--raised", action="store_true")
     args = ap.parse_args()
-    jobs = [(s, lv, load_snapshots(args.out, s), args.trials, args.slots) for lv in reversed(LEVELS) for s in args.careers]
+    jobs = [(s, lv, load_snapshots(args.out, s), args.trials, args.slots, args.raised) for lv in reversed(LEVELS) for s in args.careers]
     got = dict(zip([(j[1], j[0]) for j in jobs], across(fights, jobs)))
     print(f"{'lost / won':12}" + "".join(f"{lv:>10}" for lv in LEVELS) + "      mean")
     for who in next(iter(got.values())):

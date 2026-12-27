@@ -798,7 +798,7 @@ class App:
         dao = "none yet" if not c.element else c.higher_dao or c.element + (f" and {c.path}" if c.path else "")
         strong, weak = c.roots[0] if c.roots else "", " and ".join(c.roots[1:])
         roots = f"{strong or 'even'}" + (f", {'closed' if c.closed else 'weak in'} {weak}" if weak else ", all open" if not strong else "")
-        rows = [("Dao", dao), ("Roots", roots)] + ([("Body", c.body_short)] if c.body_short else [])
+        rows = [("Arts", ", ".join(f"{name} {depth}" for name, depth, _ in c.arts) or "none yet") if c.beast else ("Dao", dao), ("Roots", roots)] + ([("Body", c.body_short)] if c.body_short else [])
         for label, value in rows:
             self.text(label, (r.x, ya), "body", C.DIM)
             self.text(value, (r.x + col, ya), "body", C.TEXT, "right", max_width=col - 50)
@@ -818,9 +818,10 @@ class App:
         y = max(ya, yb) + (4 if c.body_short else 10)
         if c.beast:
             self.text("Spirit beast", (r.x, y), "bold", C.ACCENT)
-            lines = [c.beast[:1].upper() + c.beast[1:] + ".", *(f"Attack: {t}." for t in c.attacks), *(f"{what}: {words}." for what, words in c.body),
-                     *([f"Follows {c.master}."] if c.master else []),
-                     "It levels up by itself, needs no gear, and grows at levels 20 and 40."]
+            lines = [c.beast[:1].upper() + c.beast[1:] + ".", *(f"Attack: {t}." for t in c.attacks), *(f"{what}: {words}." for what, words in c.body if what != "Sees"),
+                     (f"Follows {c.master}. " if c.master else "") + (
+                         f"{c.art_points} point{'s' * (c.art_points != 1)} to spend on arts: Level (V)." if c.art_points else
+                         "Its arts and its core are under Skills.")]
             y += 22
             for line in lines:
                 y = self.paragraph(line, r.x, y, r.w, "body", C.TEXT) + 2
@@ -1087,6 +1088,9 @@ class App:
 
     def tab_skills(self, r: pygame.Rect) -> None:
         c = self.game.character
+        if c.beast:
+            self.beast_skills(r, c)
+            return
         self.text(f"{c.name}'s skills", (r.x, r.y), "title", C.ACCENT)
         if c.body:                                          # blood and body below the skills, in full
             lines = [(label, line) for label, words in c.body
@@ -1113,6 +1117,26 @@ class App:
                 self.bar(pygame.Rect(x, y + 20 - tight // 2, col, 5 - tight // 3), s.value, s.cap, C.XP)
                 self.text(f"{s.tier}, {s.branch}" if s.branch else s.tier, (x, y + 26 - tight), "small", C.DIM, max_width=col - used - 6)
                 y += step
+
+    def beast_skills(self, r: pygame.Rect, c) -> None:
+        """What a spirit beast has learned and fed on, and how it goes on from here."""
+        self.text(f"{c.name}'s arts", (r.x, r.y), "title", C.ACCENT)
+        y = r.y + 34
+        for name, depth, words in c.arts:
+            self.text(name, (r.x, y), "bold", C.TEXT)
+            self.text(f"depth {depth} of {len(rpg.AGES)}", (r.right, y), "small", C.DIM, "right")
+            y = self.paragraph(words[:1].upper() + words[1:] + ".", r.x, y + 19, r.w) + 6
+        if not c.arts:
+            y = self.paragraph("It has learned no art yet.", r.x, y, r.w, "body", C.DIM) + 6
+        n = c.art_points
+        y = self.paragraph(f"{n} point{'s' * (n != 1)} to spend: Level (V)." if n else "A new point comes every fourth level.", r.x, y, r.w, "body",
+                           C.ACCENT if n else C.DIM) + 14
+        grade, gives, asks = c.core
+        self.text(f"Core of grade {grade}" if grade else "Raw core", (r.x, y), "bold", C.ACCENT)
+        y = self.paragraph((gives[:1].upper() + gives[1:] + ". " if grade else "") + asks + ". Essence is fed under Beasts (P).", r.x, y + 22, r.w) + 14
+        self.text("Age", (r.x, y), "bold", C.ACCENT)
+        self.paragraph(f"{c.race}. Beasts are grown at level 20 and ancient at level 40. Each age strengthens the blood and opens a deeper level of the arts.",
+                       r.x, y + 22, r.w)
 
     def tab_journal(self, r: pygame.Rect) -> None:
         g = self.game
@@ -1408,7 +1432,7 @@ class App:
     def ask_beasts(self) -> None:
         """The spirit beasts of the party: at its side and in the pouch."""
         g = self.game
-        if not g.has_beasts or not g.can_change_places:
+        if not g.has_beasts or not g.can_teach:
             g.tell_beasts()
             return
         rows = [(f"{self.beast_words(b)}, {'rests in the pouch' if b in g.rpg.pouch else 'walks with the party'}", lambda b=b: self.ask_beast(b))
@@ -1422,6 +1446,13 @@ class App:
 
     def ask_beast(self, b) -> None:
         g, resting = self.game, b in self.game.rpg.pouch
+        n = b.art_points if b.open_arts else 0
+        care = [(f"Teach it an art, {n} point{'s' * (n != 1)} to spend" if n else "Its arts", lambda: self.ask_arts(b)),
+                (f"Feed its core with {rpg.CORE_PIECES} {rpg.core_food(meal).name}" if (meal := b.meal(g.rpg.members)) else f"Its core: {b.hunger[:1].lower()}{b.hunger[1:]}",
+                 lambda: self.ask_meal(b))]
+        if not g.can_change_places:                       # in a dungeon the pouch stays shut
+            self.ask(self.beast_words(b), "The beast pouch stays shut here, but there is time for a lesson.", [("Back", pygame.K_ESCAPE, self.ask_beasts)], care)
+            return
         full = len(g.rpg.members) >= PARTY_SIZE
         out = [m for m in g.rpg.members if m.is_beast]
         rows = [(f"Let it out instead of {m.name}", lambda m=m: g.let_out(b, m)) for m in out] if resting else []
@@ -1431,7 +1462,34 @@ class App:
             rows.append(("Let it rest in the pouch", lambda: g.call_back(b)))
         words = b.kind.text[:1].upper() + b.kind.text[1:] + "." + (" The party is full. A hero can stay at an inn to make room." if resting and full and not out else "")
         self.ask(self.beast_words(b), words, [("Rename", pygame.K_r, lambda: (g.rename_beast(b), self.ask_beast(b))),
-                                              ("Set free", pygame.K_f, lambda: self.ask_free(b)), ("Back", pygame.K_ESCAPE, self.ask_beasts)], rows)
+                                              ("Set free", pygame.K_f, lambda: self.ask_free(b)), ("Back", pygame.K_ESCAPE, self.ask_beasts)], rows + care)
+
+    def ask_arts(self, b) -> None:
+        """The arts of a beast: what it knows, and what the next depth brings."""
+        def words(a) -> str:
+            depth = b.arts.get(a.key, 0)
+            now = f"{a.name} {depth}: {b.art_words(a.key, depth)}" if depth else a.name
+            if depth == len(a.words):
+                return now
+            if not depth:
+                return f"{now}: {b.art_words(a.key, 1)}"
+            return f"{now} · {a.words[depth]} at level {rpg.STEPS[depth][0]}" if depth >= b.blood_stage else f"{now} · then {a.words[depth]}"
+        n = b.art_points
+        rows = [(words(a), lambda a=a: (self.game.teach_beast(b, a.key), self.ask_arts(b))) for a in b.art_choices]
+        if b.open_arts:
+            rows.append(("Let it follow its instinct, for all points", lambda: (self.game.teach_beast(b), self.ask_arts(b))))
+        self.ask(f"The arts of {b.name}", f"{n or 'No'} point{'s' * (n != 1)} to spend. One comes every fourth level. "
+                 "The second depth needs a grown beast (level 20), the third an ancient one (level 40).",
+                 [("Back", pygame.K_ESCAPE, lambda: self.ask_beast(b))], rows)
+
+    def ask_meal(self, b) -> None:
+        """Feed the core. The best essence the beast can take in counts, lower grades may be left out."""
+        meal = b.meal(self.game.rpg.members)
+        now = f"Core of grade {b.core}: {b.core_words()}." if b.core else "Its core is still raw."
+        then = f" Then grade {meal}: {b.core_words(meal)}." if meal else f" {b.hunger}."
+        back = ("Back", pygame.K_ESCAPE, lambda: self.ask_beast(b))
+        self.ask(f"The core of {b.name}", now + then, [(f"Feed {rpg.CORE_PIECES} {rpg.core_food(meal).name}", pygame.K_RETURN, lambda: (
+            self.game.feed_beast(b), self.ask_beast(b))), back] if meal else [back])
 
     def ask_free(self, b) -> None:
         self.ask(f"Set {b.name} free?", f"{self.beast_words(b)}. It goes back into the wild and does not return.",
@@ -1453,6 +1511,8 @@ class App:
         self.log_scroll = 0
         if action.id == "beasts":
             return self.ask_beasts()
+        if action.id == "level" and self.game.can_teach and self.game.member is not None and self.game.member.is_beast:
+            return self.ask_arts(self.game.member)
         sick = self.game.ailments() if action.id in ("rest", "camp") and not self.game.busy else []
         if sick:
             self.ask("Camp all the same?", " ".join(sick), [("Camp", pygame.K_RETURN, lambda: action.run(self.game)),

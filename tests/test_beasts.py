@@ -107,6 +107,74 @@ def test_a_beast_fights_on_its_own_and_takes_its_share():
     assert enc.run().winner == "party" and b.xp > xp
 
 
+# -------------------------------------------------------- arts and the core ----
+def test_points_come_with_levels_and_depths_with_age():
+    b = rpg.spirit_beast("tiger", level=1)
+    assert b.art_points == 1 and "deep_spring" not in {a.key for a in b.art_choices}
+    b.learn_art("iron_hide")
+    assert b.art_points == 0 and "level 4" in b.art_obstacle("great_heart") and b.body_mod("physical") == 4
+    b = rpg.spirit_beast("tiger", level=19)                          # a late one has as many points as one raised
+    assert b.art_points == 5
+    b.learn_art("iron_hide")
+    assert "grown, level 20" in b.art_obstacle("iron_hide")
+    with pytest.raises(ValueError):
+        b.learn_art("iron_hide")
+    b.gain_xp(b.cls.xp_for_level(40))
+    b.learn_art("iron_hide")
+    b.learn_art("iron_hide")
+    assert b.arts["iron_hide"] == 3 and b.art_obstacle("iron_hide") == "fully learned" and b.body_mod("physical") == 12
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_every_art_does_something(kind):
+    def numbers(b):
+        rng = random.Random(1)
+        spell = rpg.SPELL_BY_KEY["heal_wounds"]
+        return (b.max_hp, b.armor_class(), b.resist("mental"), b.initiative(rng), b.body_mod("physical"), b.dao_strike, b.spell_mods(spell).get("heal"),
+                sum(p[1] for p in b.sp.values()), b.attack_profiles()[0].dice)
+    for art in rpg.spirit_beast(kind).art_choices:
+        b = rpg.spirit_beast(kind, level=40)
+        for depth in (1, 2, 3):
+            before = numbers(b)
+            assert b.learn_art(art.key) == b.art_words(art.key, depth)
+            assert numbers(b) != before, (art.key, depth)
+    b = rpg.spirit_beast(kind, level=50)
+    names = b.follow_instinct()
+    assert len(names) == 13 and not b.art_points and not b.open_arts
+
+
+def test_essence_refines_the_core():
+    hero, b = _pair("crane", 24)
+    party = rpg.Party([hero, b])
+    assert b.meal(party) == 0 and "Hungry" in b.hunger
+    hero.give("bright_dust", rpg.CORE_PIECES)
+    hero.give("runic_essence", rpg.CORE_PIECES)                      # too much for it yet
+    was = b.max_hp, b.armor_class(), b.spell_mods(rpg.SPELL_BY_KEY["make_wounds"])["damage"]
+    assert b.meal(party) == 2 and b.feed(party) == 2
+    now = b.max_hp, b.armor_class(), b.spell_mods(rpg.SPELL_BY_KEY["make_wounds"])["damage"]
+    assert now[0] > was[0] and now[1] == was[1] - 2 and now[2] > was[2]
+    assert hero.count("bright_dust") == 0 and hero.count("runic_essence") == rpg.CORE_PIECES
+    with pytest.raises(ValueError):
+        b.feed(party)
+    b.gain_xp(b.cls.xp_for_level(30))
+    assert b.meal(party) == 4
+
+
+def test_the_touch_leaves_the_wound_of_the_element():
+    hero, b = _pair("tiger", 40)
+    for _ in range(3):
+        b.learn_art("elemental_touch")
+    party = rpg.Party([hero, b])
+    seen = set()
+    for seed in range(12):
+        enc, foe = _tame_fight(party, "giant_rat", 1.0, seed, level=40)
+        foe.hp = foe.max_hp = 5000
+        for _ in range(5):
+            enc.round({b: rpg.Attack(0), hero: rpg.Defend()})
+            seen |= set(foe.conditions)
+    assert b.wound in seen
+
+
 # --------------------------------------------------------------- taming ----
 def test_only_worn_wild_beasts_can_be_tamed():
     hero, b = _pair(level=5)
@@ -239,12 +307,16 @@ def test_beasts_and_waiting_heroes_are_saved(game, world):
     p.remove(p.members[5])
     p.add(rpg.spirit_beast("phoenix", "Ling", seed=4, level=21))
     p.pouch.append(rpg.spirit_beast("fox", seed=5))
+    p.members[5].follow_instinct()
+    p.members[5].core = 2
     data = save.to_dict(game)
     again = save.restore(data, world).rpg
     beast = again.members[5]
     assert isinstance(beast, rpg.SpiritBeast) and beast.kind.key == "phoenix" and beast.master == "Ling" and beast.age == "grown"
     a, b = beast.sheet(), p.members[5].sheet()
-    assert a == b
+    assert a == b and beast.arts == p.members[5].arts and beast.core == 2
+    data["party"][5] = {k: v for k, v in data["party"][5].items() if k not in ("arts", "core")}      # from before beasts learned
+    assert save.restore(data, world).rpg.members[5].art_points == 6
     assert [m.name for m in again.waiting] == [m.name for m in p.waiting] and again.pouch[0].sheet() == p.pouch[0].sheet()
     del data["pouch"], data["waiting"]                              # a save from before there were beasts
     assert save.restore(data, world).rpg.pouch == []
@@ -284,6 +356,42 @@ def test_the_window_shows_beasts(game):
     for ink in (not was, was):                                        # pixels and ink
         art.set_ink(ink)
         assert all(art.figure((f"beast:{kind}", "female", age), 32) is not None for kind in KINDS for age in AGES)
+
+
+def test_a_beast_is_taught_and_fed_in_the_window(game):
+    os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
+    pygame = pytest.importorskip("pygame")
+    from gameui.app import App
+    app = App(game, size=(1280, 800))
+
+    def key(k):
+        app.handle(pygame.event.Event(pygame.KEYDOWN, key=k, mod=0, unicode=""))
+        app.draw()
+    game.rpg.remove(game.rpg.members[5])
+    crane = rpg.spirit_beast("crane", "Ling", seed=4, level=20)
+    game.rpg.add(crane)
+    game.active = 5
+    game.refresh()
+    assert game.party[5].owes_choices and game.party[5].art_points == 6
+    key(pygame.K_v)                                                   # Level opens the arts of a beast
+    assert len(app.dialog.rows) == 8
+    key(pygame.K_1)
+    key(pygame.K_1)
+    key(pygame.K_1)                                                   # the third depth is still shut
+    assert crane.arts == {"fierce_blood": 2} and "ancient" in game.log[-1]
+    key(pygame.K_8)
+    assert not crane.art_points and not game.party[5].owes_choices
+    key(pygame.K_ESCAPE)
+    key(pygame.K_3)
+    assert len(app.dialog.choices) == 1                              # nothing to feed it with
+    key(pygame.K_ESCAPE)
+    game.rpg.members[0].give("bright_dust", rpg.CORE_PIECES)
+    game.refresh()
+    key(pygame.K_ESCAPE)
+    key(pygame.K_1)
+    key(pygame.K_3)
+    key(pygame.K_RETURN)
+    assert crane.core == 2 and game.rpg.members[0].count("bright_dust") == 0
 
 
 def test_heroes_wait_at_the_inn(game):

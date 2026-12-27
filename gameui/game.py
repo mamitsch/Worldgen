@@ -1003,6 +1003,8 @@ class Game:
             if m.is_beast:                                # it has grown already
                 for up in m.new_levels:
                     self.say(f"{m.name} grows: {up.text()}.")
+                if m.new_levels and m.open_arts:
+                    self.say(f"{m.name} can learn an art. Open Level.")
                 m.new_levels.clear()
             elif m.alive and m.can_level_up:
                 self.say(f"{m.name} can reach level {m.level + 1}. Open Level up.")
@@ -1046,6 +1048,39 @@ class Game:
         old, beast.name = beast.name, rpg.beast_name(random.Random(f"{beast.name}{self.minutes}{beast.uid}"))
         return self._change(lambda: None, f"{old} answers to {beast.name} from now on.")
 
+    @property
+    def can_teach(self) -> bool:
+        """Beasts are taught and fed whenever nothing else is going on, in a dungeon or by the road, too."""
+        return self.can_change_places or not self.occupied and not self.choosing and self.delve_ask is None
+
+    def teach_beast(self, beast, art: str | None = None) -> bool:
+        """The next depth of an art. ``art`` None: the beast spends all its points as it likes."""
+        if not self.can_teach:
+            return False
+        try:
+            if art is None:
+                self.say(f"{beast.name} follows its instinct: {', '.join(beast.follow_instinct())}.")
+            else:
+                self.say(f"{beast.name} learns {rpg.ART_BY_KEY[art].name}: {beast.learn_art(art)}.")
+        except ValueError as err:
+            self.say(_sentence(err))
+            return False
+        self.refresh()
+        return True
+
+    def feed_beast(self, beast) -> bool:
+        """Essence from the packs refines the core of a beast."""
+        if not self.can_teach:
+            return False
+        try:
+            beast.feed(self.rpg.members)
+        except ValueError as err:
+            self.say(_sentence(err))
+            return False
+        self.say(f"{beast.name} takes in the essence, its core shines in grade {beast.core}: {beast.core_words()}.")
+        self.refresh()
+        return True
+
     def tell_beasts(self) -> None:
         """The window opens a list instead, see ``App.ask_beasts``."""
         beasts = [m for m in self.rpg.members if m.is_beast] + self.rpg.pouch
@@ -1084,6 +1119,9 @@ class Game:
             return
         m = self.member
         if m is None or not m.alive:
+            return
+        if m.is_beast:                                    # it levels by itself, the window opens its arts, see ``App.ask_arts``
+            self.say(f"{m.name} can learn an art." if m.open_arts else f"{m.name} grows by itself.")
             return
         if m.can_level_up:
             gained = m.level_up(auto_train=False, auto_spells=False)
