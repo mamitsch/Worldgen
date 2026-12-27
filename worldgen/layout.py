@@ -78,15 +78,15 @@ def _roles(site, plan) -> dict[int, str]:
 
 
 def _quarter(world, site, plan, roles: dict[int, str]) -> set[int]:
-    """Rooms of the quarter of the half peoples: plain houses side by side at the edge of the town. One of them, the
+    """Rooms of the quarter of the half peoples: homes, sheds and stores side by side at the edge of the town. One of them, the
     nearest to the middle, becomes its market (role ``shop_quarter``, added to ``roles``)."""
     from .data.relations import halves_of
     from .history.ruins import DWELLINGS
     if not site.quarter or site.ruined is not None:
         return set()
-    free = [r for r in plan.rooms if r.id not in roles and r.kind in DWELLINGS]
-    if len(free) < 4:                       # a small place: sheds and stores have to do
-        free += [r for r in plan.rooms if r.id not in roles and r.kind in ("workshop", "storehouse")]
+    free = [r for r in plan.rooms if r.id not in roles and (r.kind in DWELLINGS or r.kind in ("workshop", "storehouse"))]
+    if not free:                            # a tiny one: whatever is left
+        free = [r for r in plan.rooms if r.id not in roles and r.kind not in _KEEP] or [r for r in plan.rooms if r.id not in roles]
     if not free:
         return set()
 
@@ -95,7 +95,7 @@ def _quarter(world, site, plan, roles: dict[int, str]) -> set[int]:
 
     c = plan.size / 2
     share = sum(halves_of(site).values()) / max(1, site.population)
-    n = min(max(1, round(len(free) * 0.6)), max(3, round(2 * share * len(plan.rooms))))      # small houses, so more of them than people
+    n = min(max(1, round(len(free) / 2)), max(3, round(2 * share * len(plan.rooms))))      # small houses, so more of them than people
     outer = sorted(free, key=lambda r: (-apart(r, c, c), r.id))[:max(1, len(free) // 3)]
     first = py_rng(world.config.seed, "quarter", site.id).choice(outer)
     homes = sorted(free, key=lambda r: (abs(r.level - first.level), apart(r, *first.center), r.id))[:n]

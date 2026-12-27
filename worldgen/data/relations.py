@@ -18,9 +18,7 @@ The score comes from three sources, strongest first:
   warlike ones keep to themselves.
 
 In worlds with half peoples (``WorldConfig.halves``) the four great peoples follow ``REGARD`` instead: dwarves and
-elves hate each other, elves accept Yao, dwarves accept humans, humans and Yao distrust each other a little. The
-same table says what a town thinks of a character (``regard``), together with the lot of the half peoples: looked
-down on in every town, at home in their own quarter, where everybody else is a stranger.
+elves hate each other, elves accept Yao, dwarves accept humans, humans and Yao distrust each other a little.
 """
 from __future__ import annotations
 
@@ -61,10 +59,6 @@ HATED, DISTRUSTED, NEUTRAL, ACCEPTED = "hated", "distrusted", "neutral", "accept
 REGARD: dict[frozenset, str] = {frozenset(pair): how for *pair, how in (
     ("dwarf", "elf", HATED), ("human", "yao", DISTRUSTED), ("elf", "yao", ACCEPTED), ("human", "dwarf", ACCEPTED),
     ("human", "elf", NEUTRAL), ("dwarf", "yao", NEUTRAL))}
-REPUTATION = {HATED: -30, DISTRUSTED: -5, NEUTRAL: 0, ACCEPTED: 5}         # of one character in a town of the other people ...
-KIN = 10                                    # ... in one of the own people ...
-HALF = {"low": -15, "fair": -8, "": -15}    # ... of a half in any town, by ``Site.quarter`` ...
-QUARTER_KIN, QUARTER_STRANGER = 15, -10     # ... and in the quarter of the half peoples
 RELATIONS = {HATED: -40, DISTRUSTED: -5, NEUTRAL: 0, ACCEPTED: 25}         # of two realms when they first meet
 _SHARE = {HATED: 0.0, DISTRUSTED: 0.6, NEUTRAL: 0.65, ACCEPTED: 0.85}       # see ``compatibility``
 
@@ -82,20 +76,6 @@ def between(a: str, b: str) -> str | None:
 def relations_at_first(a: str, b: str) -> int:
     how = between(a, b)
     return RELATIONS[how] if how else 0
-
-
-def regard(host: str, guest: str, quarter: str = "") -> int:
-    """Reputation a character of the people ``guest`` has from birth in a town of the people ``host``."""
-    if guest in HALVES:
-        return HALF[quarter]
-    if great(host) == great(guest):
-        return KIN
-    how = between(host, guest)
-    return REPUTATION[how] if how else 0
-
-
-def regard_in_quarter(guest: str) -> int:
-    return QUARTER_KIN if guest in HALVES else QUARTER_STRANGER
 
 
 def halves_of(site) -> dict[str, int]:

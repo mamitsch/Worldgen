@@ -45,7 +45,7 @@ _FIELD_COLOUR = {"grain": (206, 184, 96), "pasture": (134, 170, 92), "orchard": 
                  "fruit": (96, 146, 70), "honey": (188, 176, 110), "livestock": (150, 164, 104), "fallow": (150, 132, 98)}
 ROLE_COLOUR = {"inn": (190, 120, 52), "shop": (72, 112, 150), "temple": (206, 196, 150)}
 ROLE_SIGN = {"inn": "I", "shop_general": "G", "shop_weapons": "W", "shop_armor": "A", "shop_alchemist": "P",
-             "shop_fletcher": "F", "shop_magic": "M", "temple": "T"}
+             "shop_fletcher": "F", "shop_magic": "M", "shop_quarter": "Q", "temple": "T"}
 
 
 def _palette() -> np.ndarray:
@@ -268,7 +268,8 @@ class LocalMap:
             elif st.kind == "wall":
                 surf.fill((70, 66, 64) if st.ruined else (150, 146, 140) if st.label == "gate tower" else (112, 108, 104), box)
             else:
-                roof = (86, 76, 70) if st.ruined else ROLE_COLOUR.get(st.role.split("_")[0], (132, 92, 62))
+                roof = (86, 76, 70) if st.ruined else \
+                    roof_of(self.game, st) if st.quarter else ROLE_COLOUR.get(st.role.split("_")[0], (132, 92, 62))
                 surf.fill(tuple(int(c * 0.55) for c in roof), box)
                 surf.fill(roof, box.inflate(-max(2, z // 3), -max(2, z // 3)))
 
@@ -548,10 +549,14 @@ _BUILT: dict[tuple[int, int], tuple[list, np.ndarray]] = {}
 
 
 _HOME_ROOFS = ((158, 80, 56), (124, 86, 60), (132, 62, 56), (184, 152, 90), (116, 122, 80))       # tile, wood, dark tile, thatch, turf
+QUARTER_ROOFS = {"low": (112, 104, 98), "fair": (150, 112, 128)}      # of the half peoples: weathered boards, or their own dyed tiles
 
 
 def roof_of(game: Game, st) -> tuple[int, int, int]:
-    """The colour of a roof: that of the service in the house, else that of the people who built the place."""
+    """The colour of a roof: that of the service in the house, else that of the people who built the place.
+    The quarter of the half peoples has one of its own, market and all."""
+    if st.quarter and not st.ruined:
+        return QUARTER_ROOFS[game.world.sites[st.site_id].quarter]
     role = st.role.split("_")[0]
     if role in ROLE_COLOUR:
         return ROLE_COLOUR[role]

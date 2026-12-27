@@ -225,7 +225,6 @@ class Shop:
     second_hand: dict = field(default_factory=dict)    # item key -> pieces bought from adventurers
     gold: int = 0
     quarter: str = ""                     # name of the quarter whose market this is, see ``relations.quarter_name``
-    rate: object = None                   # () -> price factor from the reputation of the party, see ``guards``; not saved
     _day: int = 0
 
     def __post_init__(self):
@@ -304,7 +303,7 @@ class Shop:
         value = it.value
         if it.kind == supplies.KIND and (party is not None or buyer is not None):
             value = supplies.value(party if party is not None else [buyer])
-        return max(1, math.ceil(value * pieces * MARKUP[self.tier] * self.haggle(buyer) * (self.rate() if self.rate else 1.0)))
+        return max(1, math.ceil(value * pieces * MARKUP[self.tier] * self.haggle(buyer)))
 
     def offer(self, it, seller=None, pieces: int = 1, party=None) -> int:
         """Gold the shop pays for ``pieces`` of an item; 0 if it does not want it.

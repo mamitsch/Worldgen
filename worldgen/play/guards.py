@@ -9,10 +9,6 @@ such a place is met by its guards:
 * **Reputation**, from -100 to 100. Every guard who dies and every one who is badly wounded lowers it, because the party
   has brought the monsters. Far down, inns, shops, temples and masters serve the party no longer. The quest board stays
   open: whoever works for the place earns its trust back, and with the weeks anger fades.
-* **Birth counts, too.** Every place thinks something of a people before it has met anybody (``data.relations``): its own
-  are welcome, elves and dwarves hate each other, half peoples are looked down on everywhere. The reputation of a party
-  starts from the average of its members. In the quarter of the half peoples it is the other way round.
-* **Prices** of inns and shops follow the reputation.
 * **Losses last.** Fallen guards are replaced one by one, over days. Until then the next pack meets fewer of them.
 
 Strongholds have guards, too. Their reputation is the standing that ``Strongholds`` keeps, so there is only one.
@@ -31,7 +27,6 @@ from dataclasses import asdict, dataclass, field
 
 from ..core import mix, py_rng
 from ..data.lore import called
-from ..data.relations import halves_of, quarter_name, regard, regard_in_quarter
 from ..words import count
 from .clock import MINUTES_PER_DAY, GameClock
 from .services import CITY, TOWN, VILLAGE, settlement_tier
@@ -55,8 +50,6 @@ class GuardRules:
     forgets_per_day: float = 1.0            # by which a bad reputation gets better
     closed: int = -50                       # at this reputation and below nobody serves the party
     recruits_per_day: float = 2.0           # guards who take the place of the fallen
-    price_per_point: float = 0.005          # what inns and shops ask more for each point of reputation below 0, less above it ...
-    cheapest: float = 0.9                   # ... down to this
 
 
 GUARD_RULES = GuardRules()
@@ -98,13 +91,9 @@ def word(standing: float) -> str:
 class Guards:
     """The guards of all places of one game."""
 
-    def __init__(self, world, clock: GameClock | None = None, keeps=None, rules: GuardRules = GUARD_RULES, party=None):
-        """``party``: () -> the characters whose reputation it is; without them only deeds count."""
+    def __init__(self, world, clock: GameClock | None = None, keeps=None, rules: GuardRules = GUARD_RULES):
         self.world, self.clock, self.keeps, self.rules = world, clock or GameClock(), keeps, rules
-        self.party = party or (lambda: ())
         self.watches: dict[int, Watch] = {}               # only places where something has happened
-        if keeps is not None:
-            keeps.regard = self.regard
 
     # -------------------------------------------------------------- facts ----
     def _keep(self, site: int) -> bool:
@@ -128,40 +117,23 @@ class Guards:
         w = self._now(site)
         return max(0, self.full(site) - round(w.missing if w is not None else 0))
 
-    def peoples(self, site: int, quarter: bool = False) -> dict[str, int]:
-        """What the place, or the quarter of its half peoples, thinks of each people in the party."""
-        s = self.world.sites[site]
-        host = next(iter(s.residents), s.race)
-        return {m.race: regard_in_quarter(m.race) if quarter else regard(host, m.race, s.quarter) for m in self.party()}
-
-    def regard(self, site: int, quarter: bool = False) -> int:
-        """The reputation the party has by birth: the average of its members."""
-        of, races = self.peoples(site, quarter), [m.race for m in self.party()]
-        return round(sum(of[r] for r in races) / len(races)) if races else 0
-
-    def standing(self, site: int, quarter: bool = False) -> int:
+    def standing(self, site: int) -> int:
         if self._keep(site):
             return self.keeps.standing(site)
         w = self._now(site)
-        return max(-100, min(100, round(w.standing if w is not None else 0) + self.regard(site, quarter)))
+        return round(w.standing) if w is not None else 0
 
-    def prices(self, site: int, quarter: bool = False) -> float:
-        """Factor on what inns and shops ask."""
-        return max(self.rules.cheapest, 1.0 - self.rules.price_per_point * self.standing(site, quarter))
-
-    def refusal(self, site: int, quarter: bool = False) -> str | None:
+    def refusal(self, site: int) -> str | None:
         """Why nobody serves the party here, or None."""
         if self._keep(site):
             return self.keeps.refusal(site)
-        if self.standing(site, quarter) > self.rules.closed:
+        if self.standing(site) > self.rules.closed:
             return None
-        if quarter:
-            return f"The {quarter_name(self.world.sites[site])} wants nothing to do with those who led monsters to it."
         return f"{self.world.sites[site].name} does not serve those who led monsters to it. Work from the mission hall or time may mend that."
 
-    def admit(self, site: int, quarter: bool = False) -> None:
+    def admit(self, site: int) -> None:
         """Raises ``ShopError`` if the party gets no service here."""
-        why = self.refusal(site, quarter)
+        why = self.refusal(site)
         if why is not None:
             raise ShopError(why)
 
@@ -169,13 +141,8 @@ class Guards:
         """All there is to say about the guards of a place, for a user interface."""
         full, ready, standing = self.full(site), self.ready(site), self.standing(site)
         squads = -(-ready // self.rules.squad)
-        s = self.world.sites[site]
-        quarter = {"name": quarter_name(s), "people": sum(halves_of(s).values()), "low": s.quarter == "low",
-                   "standing": self.standing(site, True), "peoples": self.peoples(site, True),
-                   "refusal": self.refusal(site, True)} if s.quarter else None
         return {"site": site, "guards": ready, "full": full, "level": self.level(site), "standing": standing,
                 "word": word(standing), "refusal": self.refusal(site),
-                "peoples": self.peoples(site), "birth": self.regard(site), "prices": self.prices(site), "quarter": quarter,
                 "text": "No guards." if not full else "No guards are left." if not ready else
                         f"{count(ready, 'guard')} of level {self.level(site)} in {count(squads, 'squad')}."}
 

@@ -1644,7 +1644,7 @@ class App:
             places.insert(0, ("guards", "Town guard", f"Reputation {watch['standing']}"))
         if g.callers() or any(q.person for q in g.quests.due(town.settlement, g.rpg)):
             places.append(("people", "People", "Somebody needs help"))
-        places += [(sh.id, sh.name, sh.kind_name) for sh in town.shops]
+        places += [(sh.id, sh.name, sh.quarter[:1].upper() + sh.quarter[1:] or sh.kind_name) for sh in town.shops]
         if town.temple:
             places.append(("temple", town.temple.name[:1].upper() + town.temple.name[1:], "Temple"))
         if town.school:
@@ -1732,6 +1732,8 @@ class App:
             self.button(pygame.Rect(x2 + w2 - 164 + k * 84, y - 4, 80, 26), label,
                         lambda _pos, k=k: setattr(g, "town_selling", bool(k)), active=g.town_selling == bool(k))
         yy = y + 30
+        if shop.quarter:
+            yy = self.paragraph(g.quarter_line(town.settlement), x2, yy - 2, w2, "small", C.DIM) + 6
         rows = shop.buying(g.member, g.rpg) if g.town_selling else g.shelf()
         if not rows:
             self.text(f"{g.character.name} carries nothing this shop wants." if g.town_selling else "The shelves are empty.",

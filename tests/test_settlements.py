@@ -13,7 +13,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from worldgen import WorldConfig, generate_world          # noqa: E402
 from worldgen.data import materials as M                  # noqa: E402
 from worldgen.data.races import RACES                     # noqa: E402
-from worldgen.data.relations import MIXING, compatibility, compatible   # noqa: E402
+from worldgen.data.relations import (HALVES, MIXING, RELATIONS, HATED, compatibility, compatible, great, halves_of,   # noqa: E402
+                                     quarter_name)
 from worldgen.export import ascii_map                     # noqa: E402
 from worldgen.history import legends                      # noqa: E402
 from worldgen.stages.biomes import Biome, CATEGORY        # noqa: E402
@@ -157,6 +158,8 @@ def test_mixed_towns_only_among_compatible_peoples():
             assert s.residents[own] >= s.population * 0.5
             assert s.mixed == (s.residents[own] <= s.population * 0.9)
             for race in s.residents:
+                if race in HALVES:
+                    continue                                              # see the tests of the quarters
                 assert race == own or compatibility(own, race) > 0.0      # never sworn enemies
                 if race != own and race != s.race:
                     others = [c for c in w.civilizations if c.race == race and c.fallen is None]
@@ -167,6 +170,39 @@ def test_mixed_towns_only_among_compatible_peoples():
                 assert s.rank in ("city", "town")
             mixed += s.mixed
     assert mixed >= 5
+
+
+def test_half_peoples_live_in_quarters_of_their_own():
+    seen, low = 0, 0
+    for seed in (1, 2, 3, 4, 6):
+        w = world(seed)
+        for s in _built(w):
+            halves, homes = halves_of(s), [st for st in w.structures(s.id) if st.quarter and st.kind == "building"]
+            assert bool(halves) == bool(s.quarter) == bool(homes) == bool(quarter_name(s))
+            if not halves:
+                continue
+            own = w.civilizations[s.civ_id].race
+            assert s.rank in ("city", "town") and s.quarter in ("low", "fair")
+            assert all(great(own) in ("human", HALVES[h]) for h in halves) and sum(halves.values()) < s.population / 4
+            assert [st.role for st in homes if st.role] == ["shop_quarter"]
+            assert len(homes) < len([st for st in w.structures(s.id) if st.kind == "building"]) / 2
+            seen, low = seen + 1, low + (s.quarter == "low")
+    assert seen > 20 and seen / 2 < low < seen
+
+
+def test_dwarves_and_elves_hate_each_other_and_others_get_along():
+    assert not compatible("dwarf", "elf") and compatible("dwarf", "elf") != compatibility("dwarf", "elf", halves=False)
+    assert compatibility("elf", "dane") > compatibility("elf", "human") > compatibility("human", "dane") >= MIXING
+    assert compatibility("human", "dwarf") > compatibility("dwarf", "dane") >= MIXING
+    w = world(9)                                                          # with a realm of dwarves and one of elves
+    a, b = (next(c for c in w.civilizations if c.race == r) for r in ("dwarf", "elf"))
+    assert a.relations[b.id] < 0 and RELATIONS[HATED] < -15
+    assert not any("elf" in s.residents and "dwarf" in s.residents for s in w.sites)
+
+
+def test_worlds_from_before_have_no_quarters():
+    w = generate_world(WorldConfig.preset("pocket", seed=2, halves=False))
+    assert not any(s.quarter or halves_of(s) for s in w.sites)
 
 
 def test_ground_and_structures():
@@ -200,7 +236,7 @@ def test_places_for_inn_and_shops():
                 assert not have
             else:
                 assert "inn" in have and "shop_general" in have, (s.kind, s.rank, s.style)
-                assert set(have) == set(ROLES[s.rank]), (s.kind, s.rank, s.style, sorted(have))
+                assert set(have) == set(ROLES[s.rank]) | ({"shop_quarter"} if s.quarter else set()), (s.kind, s.rank, s.style, sorted(have))
                 assert len({st.room for st in have.values()}) == len(have)
 
 

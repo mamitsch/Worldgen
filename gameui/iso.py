@@ -23,7 +23,7 @@ _EARTH = (112, 84, 58)
 _GREEN = ("loam", "peat")
 # what lies on a column besides the materials of art.columns
 _ROOF, _PLANKS, _BRICK, _RUIN, _COBBLE, _FIELD, _POND, _PLASTER = range(1000, 9000, 1000)
-_ROOFS = (*mapview.ROLE_COLOUR.values(), *mapview._HOME_ROOFS)
+_ROOFS = (*mapview.ROLE_COLOUR.values(), *mapview._HOME_ROOFS, *mapview.QUARTER_ROOFS.values())
 _COMPASS = ((0, -1), (1, 0), (0, 1), (-1, 0))
 
 

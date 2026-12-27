@@ -581,7 +581,7 @@ _GROWS = frozenset("thing/" + name for name in ("fungus", "moss", "herb", "reed"
                                                 "tree_conifer", "tree_dead", "tree_fungus", "tree_gold", "tree_pale", "tree_palm", "tree_wet"))
 SIGNS = {"inn": "item/stamina_potion", "shop_general": "item/gold", "shop_weapons": "item/long_sword", "shop_armor": "item/plate_mail",
          "shop_alchemist": "item/heal_potion", "shop_fletcher": "item/long_bow", "shop_magic": "item/staff_of_healing",
-         "temple": "item/holy_talisman"}
+         "temple": "item/holy_talisman", "shop_quarter": "item/gold"}
 
 
 def sign(role: str, size: int) -> pygame.Surface | None:

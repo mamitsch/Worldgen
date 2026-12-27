@@ -222,6 +222,8 @@ class QuestBook:
                 half = self._half_blood(site)
                 if half and q.id % 3 == 0:                        # no draw: the quests stay the same
                     q.person += f", half {half}"
+                    if self.cfg.halves:                           # whoever counts reputation credits the quarter, not the town
+                        q.data["people"] = next(iter(halves_of(site)))
                 if q.kind == HUNT:
                     q.text += " " + rng.choice(("It killed my brother.", "It took my child's father. I want to hear that it is dead.",
                                                 "The watch does nothing. I pay out of my own pocket."))

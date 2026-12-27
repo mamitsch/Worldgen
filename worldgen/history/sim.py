@@ -25,7 +25,7 @@ from ..core import py_rng, wrap_delta
 from ..data import materials as M
 from ..data.cultures import CULTURE_BY_RACE, HEREDITARY
 from ..data.races import RACES, RACE_BY_KEY, REALM_FOUNDERS, RETIRED
-from ..data.relations import relations_at_first
+from ..data.relations import HATED, between, relations_at_first
 from ..language import NATURE, QUALITY, SPHERES
 from ..model import Civilization, HistoricalEvent, Site, World
 from ..stages.biomes import Biome, CATEGORY
@@ -675,7 +675,8 @@ class Simulation:
         best = None
         for b in self.w.sites:
             if (b.ruined is not None or b.civ_id is None or b.id == a.id or self.sdist2(a, b) > 256 * self.reach ** 2
-                    or frozenset((a.id, b.id)) in self.linked or self.at_war(civ.id, b.civ_id)):
+                    or frozenset((a.id, b.id)) in self.linked or self.at_war(civ.id, b.civ_id)
+                    or self.cfg.halves and between(civ.race, self.w.civilizations[b.civ_id].race) == HATED):
                 continue
             ab = [g for g in a.resources if g not in b.resources]
             ba = [g for g in b.resources if g not in a.resources]
