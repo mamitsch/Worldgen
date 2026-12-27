@@ -14,6 +14,7 @@ var party := Vector2i.ZERO           # x may leave the map to the east or west; 
 var shown := Vector2.ZERO            # where the party is drawn, on its way to ``party``
 var zoom := 28
 var facing := 1
+var hurry := false                   # nothing is shown yet, so that frames may take longer
 
 var _grounds := {}                   # Vector2i -> Ground, ready ones
 var _making := {}                    # ... those in work
@@ -114,7 +115,7 @@ func _process(delta: float) -> void:
 
 
 func _work(wanted: Array[Vector2i]) -> void:
-	var until := Time.get_ticks_usec() + BUDGET
+	var until := Time.get_ticks_usec() + (BUDGET * 12 if hurry else BUDGET)
 	var centre := shown / S - Vector2(0.5, 0.5)
 	wanted.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return centre.distance_squared_to(a) < centre.distance_squared_to(b))
 	for key in wanted:

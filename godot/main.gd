@@ -205,8 +205,10 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 	if saved.has("zoom") and int(saved.zoom) in LandView.ZOOMS:
 		land.zoom = int(saved.zoom)
 	_curtain_text.text = "The brush touches the paper ..."
+	land.hurry = true
 	while not land.ready_here():
 		await get_tree().process_frame
+	land.hurry = false
 	_arrive()
 	_say("The party stands in %s. Walk with the arrow keys, or hold a finger on the ground." % _in_words(_tile()))
 	_busy = false
