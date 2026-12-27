@@ -5,19 +5,21 @@ extends Node
 ## click the right button, for a menu.
 
 const PACES := {"Slow": [0.32, 0.35], "Calm": [0.21, 0.5], "Brisk": [0.115, 1.0]}      # seconds between steps, and how much creatures move about for themselves
-const HELP := [["Walking", [["Arrows, W A S D", "walk, two keys at once go diagonally"], ["L", "look around"], ["F", "attack a creature next to you"], ["G", "gather herbs, food or wood"], ["E", "search the ground"], ["R", "camp for the night"],
+const HELP := [["Walking", [["Arrows, W A S D", "walk, two keys at once go diagonally"], ["L", "look around"], ["F", "attack a creature next to you"], ["G", "gather herbs, food or wood"], ["T", "inn, shops and temple"], ["E", "search the ground"], ["R", "camp for the night"],
 	["X", "menu for where you stand"], ["+  -", "closer, farther"]]],
 	["Heroes", [["C or 1 to 6", "sheet of a hero"], ["V", "take a new level, spend points"], ["left, right", "on a sheet: next hero"], ["Tab", "on a sheet: next page"], ["I", "making a hero: about a choice"], ["Enter", "put on, take off, use, choose"]]],
 	["World", [["M", "map of the world"], ["Z", "danger zones on the map"], ["N", "a new world"], ["H", "this page"], ["Escape", "close what is open"]]],
+	["In a shop or an inn", [["Tab", "next door"], ["left, right", "next hero"], ["S", "buy or sell"], ["Hold, right click", "look at a thing closely"]]],
 	["In a fight", [["Enter", "everybody as before"], ["F  P  S  U", "fight, parry, spell, use a thing"], ["R", "run, with Shift: all run"], ["W  H", "switch weapon, hide"], ["B  A  D", "berserk, breath, dispel"],
 		["1 to 9", "pick a target or a power"], ["I", "study a group: all about it, for a turn"], ["Backspace", "take the last order back"]]],
-	["By touch or mouse", [["Tap", "walk there, attack what is hostile, look at what is not, gather a herb or food nearby"], ["Drag", "lead the party"], ["Hold, or right click", "menu; the world waits meanwhile"]]]]
+	["By touch or mouse", [["Tap", "walk there, attack what is hostile, look at what is not, gather a herb or food nearby, enter an inn or a shop"], ["Drag", "lead the party"], ["Hold, or right click", "menu; the world waits meanwhile"]]]]
 const LOSE_SIGHT := 40               # columns at which the party gives up going after a creature
 const LIFE_BUDGET := 3500            # microseconds per frame for the creatures
 const WAKE_WITHIN := Vector2i(70, 46)      # columns: creatures this near to the party live ...
 const SLEEP_BEYOND := Vector2i(130, 110)   # ... and those farther away than this wait
 const JOIN_PACKS := 2                # most packs in one fight; the others keep out of it and leave the party alone
 const JOIN_FOES := 12
+const TOWN_REACH := 30               # steps from the nearest house within which one can go to the inn at once
 const SEARCH_MINUTES := 10
 const SEARCH_RADIUS := 10            # columns
 const GRACE := 6                     # steps after a flight during which nobody pounces
@@ -41,6 +43,7 @@ var _down := false                   # a finger is on the ground, and may still 
 var _goal: Variant = null            # the column the party walks to after a tap
 var _work := Callable()              # what the party does where it goes after a tap, once within ...
 var _work_reach := 0                 # ... so many columns
+var _entering := false               # the work is to walk into a house
 var _prey: Life.Being = null         # the creature the party goes for after a tap
 var _hint := HintView.new()
 var _pace := "Calm"
@@ -72,6 +75,8 @@ var _grace := 0
 var _fed := 0.0                      # hours of sleep the party has eaten for, but not slept
 var _quiet := 0                      # no camp is disturbed before this minute
 var _creation := CreationView.new()
+var _towns: Towns
+var _service := ServiceView.new()
 
 
 func _ready() -> void:
@@ -120,7 +125,7 @@ func _build_hud(hud: CanvasLayer) -> void:
 	_place.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	_words.size_flags_vertical = Control.SIZE_SHRINK_END
 	_words.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	_words.custom_minimum_size.x = 490
+	_words.custom_minimum_size.x = 390                      # beside the buttons
 	_words.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	for l: Label in [_place, _words]:                       # readable on any ground: letters with a rim of paper
 		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -131,7 +136,7 @@ func _build_hud(hud: CanvasLayer) -> void:
 	_buttons.size_flags_vertical = Control.SIZE_SHRINK_END
 	_buttons.add_theme_constant_override("separation", 10)
 	frame.add_child(_buttons)
-	for b: Array in [["Look", _look], ["Map", _toggle_map], ["Danger", _toggle_danger], ["Heroes", func() -> void: _open_sheet(_heroes.at)], ["Camp", _camp], ["-", _zoom.bind(-1)], ["+", _zoom.bind(1)], ["New world", _ask], ["Help", _help]]:
+	for b: Array in [["Look", _look], ["Map", _toggle_map], ["Danger", _toggle_danger], ["Heroes", func() -> void: _open_sheet(_heroes.at)], ["Town", _visit], ["Camp", _camp], ["-", _zoom.bind(-1)], ["+", _zoom.bind(1)], ["New world", _ask], ["Help", _help]]:
 		var button := Button.new()
 		button.text = b[0]
 		button.custom_minimum_size = Vector2(54, 50)
@@ -150,6 +155,20 @@ func _build_hud(hud: CanvasLayer) -> void:
 		_heroes_changed())
 	_heroes.told.connect(_say)
 	hud.add_child(_heroes)
+	_service.scroll = _scroll
+	_service.now = func() -> int: return minutes
+	_service.opened.connect(func() -> void:
+		_still()
+		_heroes.visible = false)
+	_service.visibility_changed.connect(func() -> void:
+		if not _service.visible and not _busy:
+			_heroes.visible = true
+			_heroes.refresh())
+	_service.told.connect(_say)
+	_service.changed.connect(_heroes_changed)
+	_service.night.connect(_night_at_inn)
+	_service.sheet.connect(_open_sheet)
+	hud.add_child(_service)
 	_fight.scroll = _scroll
 	_fight.decided.connect(_settle)
 	_fight.left.connect(_leave_fight)
@@ -234,6 +253,7 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 	_curtain.modulate.a = 1.0
 	map.visible = false
 	_heroes.close()
+	_service.close()
 	_heroes.visible = false
 	_fight.close()
 	var made := World.new(seed_value, side)
@@ -244,6 +264,8 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 		stage[1].call(made)
 	world = made
 	map.show_world(world)
+	_towns = Towns.new(world)
+	_towns.load_from(saved.get("towns", {}))
 	_life = null
 	_start = Vector2i(int(saved.get("start_x", -1)), int(saved.get("start_y", -1)))
 	if saved.has("choose") and world.starts.size() > 1:
@@ -561,6 +583,103 @@ func _attack() -> void:
 	_say("No creature within reach. Step next to one first.")
 
 
+# ------------------------------------------------- inns and shops ----
+## A house where the party is served?
+func _serves(st: Layout.Structure) -> bool:
+	return st != null and st.role != "" and st.kind in [Layout.BUILDING, Layout.ENTRANCE] and not st.ruined and Towns.tier_of(st.site) > 0
+
+
+func _door_name(st: Layout.Structure) -> String:
+	return SERVICES[st.role].replace("The ", "the ")
+
+
+## Walks to a house and in.
+func _go_in(st: Layout.Structure) -> void:
+	_still()
+	if world.layout.at(land.party.x, land.party.y) == st:
+		return _enter(st)
+	var way := posmod(st.box.get_center().x - land.party.x + world.voxels() / 2, world.voxels()) - world.voxels() / 2
+	_goal = Vector2i(land.party.x + way, st.box.get_center().y)
+	_work = _enter.bind(st)
+	_work_reach = 0
+	_entering = true
+
+
+func _enter(st: Layout.Structure) -> void:
+	_open_town(st.site, st.role if st.role in ["inn", "temple"] else "%d:%s" % [st.site.id, st.role.trim_prefix("shop_")])
+
+
+## The inn and the shops of the town the party is in, without looking for the door.
+func _visit() -> void:
+	if _busy or map.visible or _fight.battle:
+		return
+	var site := world.layout.site_in(_tile())
+	if site == null or not site.stands():
+		_say("There is no town here. The map shows where the next one lies.")
+		return
+	var way: Variant = world.layout.way_to(site, land.party)
+	if Towns.tier_of(site) == Towns.NONE:
+		_say("%s is %s without inn or shops." % [site.name, Words.a(_kind(site))])
+	elif way != null and maxi(absi(way.x), absi(way.y)) > TOWN_REACH:
+		_say("%s is too far away: %d steps %s." % [site.name, maxi(absi(way.x), absi(way.y)), _direction(way)])
+	else:
+		var gate: Variant = world.layout.gate_ahead(site, land.party)
+		if gate != null:
+			_say("%s lies behind its wall. The nearest gate is %d steps %s." % [site.name, maxi(absi(gate.x), absi(gate.y)), _direction(gate)])
+		else:
+			_open_town(site, "inn")
+
+
+func _open_town(site: Records.Site, service: String) -> void:
+	_still()
+	if not party.members.any(func(h: Hero) -> bool: return h.alive()):
+		return
+	if Towns.standing(site, party) <= Towns.CLOSED:
+		_say("%s does not serve the party: its people think too badly of it." % site.name)
+		return
+	var town := _towns.at(site, party, minutes)
+	if service in town.services():
+		_service.open(town, _towns, party, service)
+
+
+## A paid night under a roof: nobody comes, and the world goes on outside.
+func _night_at_inn(room: Dictionary, until_morning: bool) -> void:
+	_busy = true
+	_service.close()
+	_curtain.visible = true
+	_curtain_text.text = "A quiet night ..."
+	_curtain.modulate.a = 0.0
+	await create_tween().tween_property(_curtain, "modulate:a", 1.0, 0.4).finished
+	var hours := Towns.night(minutes, until_morning)
+	for _h in range(hours[0]):
+		await _hour("The party sits by the fire")
+	var night := Camp.new(party, minutes, 0.0, room.quality, true)
+	for _h in range(hours[1]):
+		await _hour("The party sleeps")
+		night.hour(minutes)
+	night.wake(minutes)
+	for line: String in night.log:
+		_say(line)
+	_curtain.visible = false
+	_busy = false
+	_heroes.visible = true
+	_arrive()
+	_heroes.refresh()
+	_measure()
+	_save()
+
+
+## An hour goes by behind the curtain, for the creatures as well.
+func _hour(what: String) -> void:
+	minutes += 60
+	_lived += 60
+	_curtain_text.text = "%s, %02d:%02d ..." % [what, minutes / 60 % 24, minutes % 60]
+	await get_tree().process_frame
+	while _lived or _life.busy():
+		if _live_on(12000):
+			await get_tree().process_frame
+
+
 # ------------------------------------------------------------ camp ----
 ## A night in the open. Whoever is on the trail of the party finds it, and others may stumble on it.
 func _camp() -> void:
@@ -599,13 +718,7 @@ func _camp() -> void:
 				if foes:
 					_quiet = minutes + Camp.AMBUSH_PAUSE * 60
 					break
-		minutes += 60
-		_lived += 60
-		_curtain_text.text = "The party sleeps, %02d:%02d ..." % [minutes / 60 % 24, minutes % 60]
-		await get_tree().process_frame
-		while _lived or _life.busy():
-			if _live_on(12000):
-				await get_tree().process_frame
+		await _hour("The party sleeps")
 		night.hour(minutes)
 	if night:
 		if foes:
@@ -691,7 +804,7 @@ func _save() -> void:
 	if file:
 		file.store_string(JSON.stringify({"seed": world.seed_value, "side": world.w, "x": posmod(land.party.x, world.voxels()), "y": land.party.y,
 			"start_x": _start.x, "start_y": _start.y, "minutes": minutes, "zoom": land.zoom, "party": party.to_list(),
-			"fed": _fed, "quiet": _quiet, "fights": _fights, "lost": _life.lost, "gathered": land.gathered_places()}))
+			"fed": _fed, "quiet": _quiet, "fights": _fights, "lost": _life.lost, "gathered": land.gathered_places(), "towns": _towns.to_dict()}))
 
 
 func _load() -> Dictionary:
@@ -728,7 +841,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		elif char(event.unicode) in ["+", "=", "-"]:
 			_zoom(-1 if char(event.unicode) == "-" else 1)
 		return
-	if _busy or _panel.visible or _heroes.is_open() or _fight.battle or _scroll.visible:
+	if _busy or _panel.visible or _heroes.is_open() or _service.visible or _fight.battle or _scroll.visible:
 		if event.keycode == KEY_ESCAPE:
 			_panel.visible = false
 		return
@@ -769,6 +882,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_gather_near()
 	elif event.keycode == KEY_E:
 		_search()
+	elif event.keycode == KEY_T:
+		_visit()
 	elif event.keycode == KEY_X and not map.visible:
 		_menu(land.get_viewport_rect().size / 2)
 	elif event.keycode in [KEY_H, KEY_F1] or sign == "?":
@@ -778,7 +893,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _busy or map.visible or _heroes.is_open() or _fight.battle or _scroll.visible:
+	if _busy or map.visible or _heroes.is_open() or _service.visible or _fight.battle or _scroll.visible:
 		return
 	if event is InputEventMouseButton:                      # touches arrive as mouse events too
 		if event.button_index == MOUSE_BUTTON_LEFT:
@@ -832,7 +947,7 @@ func _depth(b: Life.Being) -> int:
 ## What a tap on a column does: a sign of ``HintView``.
 func _deed(to: Vector2i) -> String:
 	if to == land.party:
-		return "inspect"
+		return "enter" if _serves(world.layout.at(to.x, to.y)) else "inspect"
 	var b := _being_near(to)
 	if b:
 		return "attack" if b.species.temper == "hostile" or _life.attacks(b) else "inspect" if _close(_gap(b)) else "look"
@@ -840,6 +955,8 @@ func _deed(to: Vector2i) -> String:
 	var st := world.layout.at(to.x, to.y)
 	if col.is_empty() or col[0].wet[col[1]] or (st and st.kind == Layout.WALL and not st.ruined):
 		return "no"
+	if _serves(st):
+		return "enter"
 	var p: Variant = _plant_at(to)                          # trees are only felled from the menu, and what is farther away is a place to walk to
 	return "gather" if p != null and Gather.use(p) in ["herb", "food"] and _far(to) <= Gather.RADIUS else "walk"
 
@@ -860,6 +977,7 @@ func _go_gather(to: Vector2i) -> void:
 	if p == null:
 		return
 	_goal = to
+	_entering = false
 	_work_reach = Gather.RADIUS if Gather.use(p) == "herb" else 1
 	_work = _gather.bind(to)
 
@@ -951,6 +1069,7 @@ func _tap(to: Vector2i) -> void:
 			_work = Callable()
 		"attack": _prey = _being_near(to)
 		"gather": _go_gather(to)
+		"enter": _go_in(world.layout.at(to.x, to.y))
 		"no": _say("The party cannot go there.")
 		_:
 			if to == land.party:
@@ -978,6 +1097,8 @@ func _menu(at: Vector2) -> void:
 		entries.append(["Attack", func() -> void: _prey = b])
 	elif not here:
 		title = _short_name(to, st)
+	if _serves(st) and not b:
+		entries.push_front(["Enter %s" % _door_name(st), _go_in.bind(st)])
 	if not here:
 		entries.append(["Walk here", func() -> void: _goal = to])
 	var p: Variant = null if b else _plant_at(to)
@@ -989,7 +1110,7 @@ func _menu(at: Vector2) -> void:
 	if st:
 		entries.append(["About %s" % st.site.name, func() -> void: _scroll.tell(st.site.name, [_about(st), _story(st.site)])])
 	if here:
-		entries += [["Gather nearby", _gather_near], ["Search the ground", _search], ["Look around", _look], ["Camp for the night", _camp], ["Heroes", func() -> void: _open_sheet(_heroes.at)]]
+		entries += [["Gather nearby", _gather_near], ["Search the ground", _search], ["Look around", _look], ["Go to the inn and shops", _visit], ["Camp for the night", _camp], ["Heroes", func() -> void: _open_sheet(_heroes.at)]]
 	entries += [["Map", _toggle_map], ["Help", _help]]
 	_scroll.menu(at, title, entries)
 
@@ -1050,7 +1171,7 @@ func _help() -> void:
 	_still()
 	var columns := HBoxContainer.new()
 	columns.add_theme_constant_override("separation", 36)
-	for part: Array in [[HELP[0], HELP[1]], [HELP[3]], [HELP[2], HELP[4]]]:
+	for part: Array in [[HELP[0], HELP[3]], [HELP[4], HELP[2]], [HELP[5], HELP[1]]]:
 		var column := VBoxContainer.new()
 		column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		for group: Array in part:
@@ -1132,7 +1253,7 @@ func _point() -> void:
 	var middle := land.get_viewport_rect().size / 2
 	var to: Variant = Vector2(land.party + _gap(_prey)) if _prey else Vector2(_goal) if _goal != null else null
 	_hint.goal = null if to == null else middle + (to - land.shown) * land.zoom
-	_hint.goal_sign = "attack" if _prey else "gather" if _work.is_valid() else "walk"
+	_hint.goal_sign = "attack" if _prey else "walk" if not _work.is_valid() else "enter" if _entering else "gather"
 	_hint.zoom = land.zoom
 	if get_viewport().gui_get_hovered_control() != null and not _down:
 		_hint.sign_ = ""
@@ -1140,10 +1261,10 @@ func _point() -> void:
 
 
 func _process(delta: float) -> void:
-	_hint.visible = not (_busy or _panel.visible or _heroes.is_open() or _fight.battle or _scroll.visible or map.visible)
+	_hint.visible = not (_busy or _panel.visible or _heroes.is_open() or _service.visible or _fight.battle or _scroll.visible or map.visible)
 	if _hint.visible:
 		_point()
-	if _busy or _panel.visible or _heroes.is_open() or _fight.battle or _scroll.visible:
+	if _busy or _panel.visible or _heroes.is_open() or _service.visible or _fight.battle or _scroll.visible:
 		return
 	if not map.visible:
 		_live()
@@ -1197,7 +1318,12 @@ func _step(d: Vector2i, quiet: bool = false) -> bool:
 		land.facing = signi(d.x)
 	_pass(1)
 	_grace = maxi(0, _grace - 1)
+	var was := _house
 	_arrive()
+	if _entering and _goal != null and _house == world.layout.at(_goal.x, _goal.y):
+		_enter(_house)
+	elif _serves(_house) and _goal == null and (was == null or was.role != _house.role or was.site != _house.site):
+		_enter(_house)                                      # who walks past on the way to somewhere else is not held up
 	if minutes % 50 == 0:
 		_save()
 	return true

@@ -90,6 +90,32 @@ static func label(text: String, size: int = 16, colour: Color = TEXT, wraps: boo
 	return l
 
 
+## A line of a page: what it is called, what is told of it, and a word at the right end.
+static func line(what: String, about: String, end: String = "", wide: int = 230) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var word := label(what, 16)
+	word.custom_minimum_size.x = wide
+	row.add_child(word)
+	row.add_child(label(about, 14, DIM, true))
+	if end:
+		row.add_child(label(end, 16))
+	return row
+
+
+## Such a line that can be pressed. ``can``: false for what is out of reach; pressing it then tells why.
+static func choice(what: String, about: String, end: String, does: Callable, can: bool = true) -> Button:
+	var b := Button.new()
+	b.pressed.connect(does)
+	var row := line(what, about, end, 270)
+	row.modulate.a = 1.0 if can else 0.45
+	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 8)
+	b.add_child(row)
+	b.custom_minimum_size.y = 24 + 20 * ceilf(about.length() / 62.0) if about.length() > 62 else 42.0
+	return b
+
+
 static func bar(share: float, colour: Color, height: int = 8) -> ProgressBar:
 	var p := ProgressBar.new()
 	p.show_percentage = false

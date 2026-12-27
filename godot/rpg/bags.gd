@@ -92,3 +92,18 @@ static func room_for(h: Hero, it: Dictionary, most: int = 999) -> int:
 		else:
 			high = mid
 	return low
+
+
+## Whether what a hero carries still fits, by slots and by weight, once this bag is gone.
+static func can_spare(h: Hero, bag: Dictionary) -> bool:
+	var bags := worn(h)
+	if h.inventory.filter(func(i: Dictionary) -> bool: return i.kind == "bag").size() > WORN or bag not in bags:
+		return true
+	bags.erase(bag)
+	var things := carried(h)
+	things[bag.key] = [bag, things[bag.key][1] - 1]
+	var s := pack(things.values(), bags, pack_slots(h.party_of))
+	var total: float = h.worn_weight() - s.light
+	for t: Array in things.values():
+		total += t[0].weight * t[1]
+	return s.used <= s.slots and total <= h.carrying_capacity()

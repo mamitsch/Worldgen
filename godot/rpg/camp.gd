@@ -169,8 +169,8 @@ func wake(minutes: int) -> void:
 		hp += s.who.hp - s.hp
 		for r: String in s.sp:
 			sp += s.who.sp[r][0] - s.sp[r]
-	log.append("The party sleeps for %d hours and wakes at %02d:%02d on day %d (%d hit points and %d spell points restored)." % [
-		slept, minutes / 60 % 24, minutes % 60, minutes / 1440 + 1, hp, sp])
+	log.append("The party sleeps for %d hour%s and wakes at %02d:%02d on day %d (%d hit points and %d spell points restored)." % [
+		slept, "" if slept == 1 else "s", minutes / 60 % 24, minutes % 60, minutes / 1440 + 1, hp, sp])
 	for m in party.members:
 		if m.alive() and m.hp < m.max_hp:
 			for c: String in ["poisoned", "diseased"]:

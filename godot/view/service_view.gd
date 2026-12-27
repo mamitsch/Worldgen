@@ -1,0 +1,430 @@
+class_name ServiceView
+extends Control
+## An inn, the shops, the temple and the masters of a place, one page each.
+##
+## Keys: Tab goes to the next door, left and right to the next hero, up and down along the page, Enter buys, sells or pays, S turns from
+## buying to selling, Escape or T goes out again. On a touch screen everything has a button; hold a thing, or click it with the right
+## button, to look at it closely.
+
+signal opened
+signal changed                       # gold, gear or life of the party
+signal told(line: String)
+signal night(room: Dictionary, until_morning: bool)      # a room is paid for
+signal sheet(hero: int)              # the party wants to look at its gear
+
+const GROUPS := [["Supplies and light", ["supply", "light"]], ["Pouches", ["bag"]], ["Weapons", ["weapon"]], ["Ammunition", ["ammo"]], ["Armour", ["armor", "shield"]], ["Jewellery", ["accessory"]],
+	["Pills, talismans and tools", ["potion", "bomb", "scroll", "wand", "instrument", "treasure"]], ["Trophies and materials", ["trophy", "material"]]]
+
+var scroll: ScrollView
+var town: Towns.Town = null
+var towns: Towns
+var party: Party
+var service := "inn"
+var at := 0                          # the hero who trades
+var selling := false
+var until_morning := true
+var now := Callable()                # the minute it is
+
+var _choices: Array[Button] = []
+var _left := VBoxContainer.new()
+var _tabs := HFlowContainer.new()
+var _roll := ScrollContainer.new()
+var _rows := VBoxContainer.new()
+var _note := InkTheme.label("", 16, InkTheme.TEXT, true)
+var _wear := InkTheme.button("", _put_on)
+var _bought := {}
+
+
+func _init() -> void:
+	theme = InkTheme.choices()
+	visible = false
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	var page := PanelContainer.new()
+	page.set_anchors_preset(Control.PRESET_FULL_RECT)
+	for side: int in [SIDE_LEFT, SIDE_TOP]:
+		page.set_offset(side, 24)
+	for side: int in [SIDE_RIGHT, SIDE_BOTTOM]:
+		page.set_offset(side, -24)
+	add_child(page)
+	var columns := HBoxContainer.new()
+	columns.add_theme_constant_override("separation", 28)
+	page.add_child(columns)
+	_left.custom_minimum_size.x = 270
+	_left.add_theme_constant_override("separation", 7)
+	columns.add_child(_left)
+	var right := VBoxContainer.new()
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right.add_theme_constant_override("separation", 10)
+	columns.add_child(right)
+	var top := HBoxContainer.new()
+	right.add_child(top)
+	_tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for way: String in ["h_separation", "v_separation"]:
+		_tabs.add_theme_constant_override(way, 6)
+	top.add_child(_tabs)
+	var out := InkTheme.button("Leave", close)
+	out.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	top.add_child(out)
+	_roll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_roll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_roll.follow_focus = true
+	right.add_child(_roll)
+	var rim := MarginContainer.new()
+	rim.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for side: String in ["left", "right", "top", "bottom"]:
+		rim.add_theme_constant_override("margin_" + side, 5)
+	_roll.add_child(rim)
+	_rows.add_theme_constant_override("separation", 4)
+	rim.add_child(_rows)
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 12)
+	foot.custom_minimum_size.y = 46
+	right.add_child(foot)
+	foot.add_child(_note)
+	foot.add_child(_wear)
+
+
+func is_open() -> bool:
+	return visible
+
+
+func open(in_: Towns.Town, books: Towns, who: Party, which: String) -> void:
+	town = in_
+	towns = books
+	party = who
+	service = which
+	selling = false
+	at = _able(at, 0)
+	visible = true
+	opened.emit()
+	_say("")
+	show_page()
+
+
+func close() -> void:
+	visible = false
+
+
+## The next hero in a direction who can trade: alive, and with hands.
+func _able(from: int, step: int) -> int:
+	var n := party.members.size()
+	for k in range(n):
+		var i := posmod(from + (k + 1) * step if step else from + k, n)
+		if party.members[i].alive() and not party.members[i] is Beast:
+			return i
+	return from
+
+
+func _hero() -> Hero:
+	return party.members[at]
+
+
+func _say(text: String, bought: Dictionary = {}) -> void:
+	_note.text = text
+	_bought = bought
+	_wear.visible = not bought.is_empty()
+	if bought:
+		_wear.text = "Put it on"
+
+
+func _go(which: String) -> void:
+	service = which
+	selling = false
+	_say("")
+	show_page()
+
+
+func _next(step: int) -> void:
+	at = _able(at, step)
+	_say("")
+	show_page()
+
+
+func _turn() -> void:
+	if town.shop(service):
+		selling = not selling
+		_say("")
+		show_page()
+
+
+func _input(event: InputEvent) -> void:
+	if not visible or scroll.visible or not event is InputEventKey or not event.pressed:
+		return
+	match event.keycode:
+		KEY_LEFT: _next(-1)
+		KEY_RIGHT: _next(1)
+		KEY_TAB:
+			var all := town.services()
+			_go(all[posmod(all.find(service) + (-1 if event.shift_pressed else 1), all.size())])
+		KEY_S: _turn()
+		KEY_C: _gear()
+		KEY_ESCAPE, KEY_T: close()
+		KEY_UP, KEY_DOWN when _choices.is_empty():
+			_roll.scroll_vertical += 60 if event.keycode == KEY_DOWN else -60
+		KEY_UP, KEY_DOWN, KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
+			return
+		_:
+			var i: int = event.keycode - KEY_1
+			if i >= 0 and i < party.members.size() and _able(i, 0) == i:
+				_next(0) if i == at else _pick(i)
+	get_viewport().set_input_as_handled()
+
+
+func _pick(i: int) -> void:
+	at = i
+	_say("")
+	show_page()
+
+
+func _gear() -> void:
+	close()
+	sheet.emit(at)
+
+
+# -------------------------------------------------------------- page ----
+func show_page() -> void:
+	InkTheme.clear(_tabs)
+	InkTheme.clear(_left)
+	InkTheme.clear(_rows)
+	_choices.clear()
+	for s: String in town.services():
+		var shop := town.shop(s)
+		var b := InkTheme.button({"inn": "Inn", "temple": "Temple", "school": "Masters"}.get(s, "") if shop == null else "Corner market" if shop.quarter else shop.about().name, _go.bind(s))
+		b.toggle_mode = true
+		b.set_pressed_no_signal(s == service)
+		_tabs.add_child(b)
+	_show_left()
+	match service:
+		"inn": _show_inn()
+		"temple": _show_temple()
+		"school": _show_masters()
+		_: _show_shop(town.shop(service))
+	_roll.scroll_vertical = 0
+	if _choices:
+		_choices[0].grab_focus.call_deferred()
+
+
+## The page once more after a deed, with the keys where they were.
+func _again() -> void:
+	var held := _choices.find(get_viewport().gui_get_focus_owner())
+	var down := _roll.scroll_vertical
+	show_page()
+	if held >= 0 and _choices:
+		_choices[mini(held, _choices.size() - 1)].grab_focus.call_deferred()
+	_roll.set_deferred("scroll_vertical", down)
+
+
+func _pair(what: String, value: String) -> void:
+	var line := HBoxContainer.new()
+	var word := InkTheme.label(what, 16, InkTheme.DIM)
+	word.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	line.add_child(word)
+	line.add_child(InkTheme.label(value, 16))
+	_left.add_child(line)
+
+
+func _show_left() -> void:
+	_left.add_child(InkTheme.label(Words.upper(town.name_of(service)), 23, InkTheme.TEXT, true))
+	var shop := town.shop(service)
+	var keeper: String = shop.keeper if shop else town.inn_keeper if service == "inn" else town.priest if service == "temple" else ""
+	_left.add_child(InkTheme.label("%s%s" % [town.site.name, ", " + {"inn": "kept by %s", "temple": "led by %s"}.get(service, "%s behind the counter") % keeper if keeper else ""], 15, InkTheme.DIM, true))
+	_pair("Gold of the party", str(Purse.total(party)))
+	_pair("Supplies", Camp.supplies_text(party).get_slice(",", 0))
+	if shop:
+		_pair("Gold of the shop", str(shop.gold))
+	_pair("The party is", Towns.standing_word(Towns.standing(town.site, party)))
+	if service not in ["inn", "temple"]:
+		_left.add_child(InkTheme.label("Who %s?" % ("learns" if service == "school" else "sells" if selling else "buys"), 19))
+		for i in range(party.members.size()):
+			var h := party.members[i]
+			if h is Beast:
+				continue
+			var b := InkTheme.button("", _pick.bind(i))
+			b.toggle_mode = true
+			b.disabled = not h.alive()
+			b.set_pressed_no_signal(i == at)
+			b.custom_minimum_size.y = 49
+			var row := HBoxContainer.new()
+			row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 5)
+			row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			row.add_theme_constant_override("separation", 8)
+			row.add_child(InkTheme.picture(h.look(), 44))
+			var colour := Color.WHITE if i == at else InkTheme.TEXT if h.alive() else InkTheme.DIM
+			var words := InkTheme.label("%s, %s" % [h.name, h.cls().name], 15, colour)
+			words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			words.clip_text = true
+			row.add_child(words)
+			row.add_child(InkTheme.label(str(h.gold), 15, colour))
+			b.add_child(row)
+			_left.add_child(b)
+		var space := Bags.space(_hero())
+		_pair("Pack", "%d of %d slots" % [space.used, space.slots])
+		_pair("Load", "%.0f of %.0f" % [_hero().load_felt(), _hero().carrying_capacity()])
+	else:
+		_left.add_child(InkTheme.label("The party", 19))
+		for h: Hero in party.members:
+			_pair(h.name, "%d of %d" % [h.hp, h.max_hp] if h.alive() else "dead")
+			_left.add_child(InkTheme.bar(h.hp / float(h.max_hp), InkTheme.RED, 6))
+	_left.add_child(InkTheme.button("Heroes and their gear", _gear))
+
+
+func _head(text: String) -> void:
+	_rows.add_child(InkTheme.label(text, 19))
+
+
+func _tell(text: String) -> void:
+	_rows.add_child(InkTheme.label(text, 16, InkTheme.DIM, true))
+
+
+func _choice(called: String, about: String, end: String, does: Callable, can: bool = true, into: Control = null) -> Button:
+	var b := InkTheme.choice(called, about, end, does, can)
+	(into if into else _rows).add_child(b)
+	_choices.append(b)
+	return b
+
+
+## Something came of it, or not.
+func _done(r: Dictionary, bought: Dictionary = {}) -> void:
+	_say(r.text, bought)
+	if r.ok:
+		told.emit(r.text)
+		changed.emit()
+	_again()
+
+
+# --------------------------------------------------------------- inn ----
+func _show_inn() -> void:
+	var hours := Towns.night(now.call(), until_morning)
+	var wakes: int = (now.call() / 60 + hours[0] + hours[1]) % 24
+	_head("Rooms for the night")
+	_tell("Nobody disturbs the guests of an inn, and supper is part of it.")
+	for room: Dictionary in towns.rooms(town):
+		var cost := towns.room_price(town, room, party)
+		_choice(room.name, room.description, "%d gold" % cost if cost else "free", func() -> void:
+			var r := towns.take_room(town, room, party)
+			if not r.ok:
+				return _done(r)
+			told.emit(r.text)
+			night.emit(room, until_morning)
+			for line: String in r.cured:
+				told.emit(line), cost <= Purse.total(party))
+	_head("When to rise")
+	for way: bool in [true, false]:
+		var h := Towns.night(now.call(), way)
+		if way or h != Towns.night(now.call(), true):
+			var b := _choice("In the morning" if way else "As soon as rested", ("%d hours by the fire, then " % h[0] if h[0] else "") + "%d hours of sleep, up at about %d o'clock." % [h[1], (now.call() / 60 + h[0] + h[1]) % 24],
+				"chosen" if way == until_morning else "choose", func() -> void:
+					until_morning = way
+					_again())
+			b.focus_mode = Control.FOCUS_ALL
+	if wakes >= 20 or wakes < 5:
+		_tell("It will still be dark then.")
+
+
+# -------------------------------------------------------------- shop ----
+func _show_shop(s: Shop) -> void:
+	var ways := HBoxContainer.new()
+	ways.add_theme_constant_override("separation", 8)
+	for way: bool in [false, true]:
+		var b := InkTheme.button("Sell" if way else "Buy", func() -> void:
+			selling = way
+			_say("")
+			show_page())
+		b.toggle_mode = true
+		b.custom_minimum_size.x = 110
+		b.set_pressed_no_signal(way == selling)
+		ways.add_child(b)
+	_rows.add_child(ways)
+	if s.kind == "magic":
+		for h: Hero in party.members:
+			if h.alive() and h.equipment.values().any(func(it: Variant) -> bool: return it != null and it.cursed):
+				_choice("Free %s of a curse" % h.name, "What is cursed crumbles to dust.", "%d gold" % s.uncurse_price(h), func() -> void: _done(s.uncurse(party, h)), s.uncurse_price(h) <= Purse.total(party))
+	if selling:
+		return _show_selling(s)
+	var rows := s.listing(_hero(), party)
+	if rows.is_empty():
+		_tell("The shelves are empty.")
+	for group: Array in GROUPS:
+		var of := rows.filter(func(r: Dictionary) -> bool: return r.item.kind in group[1])
+		if of:
+			_head(group[0])
+		for r: Dictionary in of:
+			var it: Dictionary = r.item
+			var words: String = it.name + (" x%d" % r.pieces if r.pieces > 1 else "")
+			var about: String = ("Second hand. " if r.used else "") + it.about + ("" if r.usable else " Not for %s." % Rules.a(_hero().cls().name))
+			var b := _choice(words, about, "%d gold" % r.price, func() -> void:
+				var got := s.buy(party, _hero(), it.key, r.used)
+				_done(got, it if got.ok and it.slot and _hero().can_use(it) else {}), r.affordable)
+			scroll.listen(b, func(_at: Vector2) -> void: _inspect(it, "%d gold. %d on the shelf." % [r.price, r.stock]))
+
+
+func _show_selling(s: Shop) -> void:
+	var bags := party.members.any(func(h: Hero) -> bool: return h.alive() and Bags.carried(h).values().any(func(t: Array) -> bool: return t[0].kind == "trophy" and s.offer(t[0], h) > 0))
+	if bags:
+		_choice("All trophies of the party", "Hides, fangs and glands from everybody's pack, the dearest first, as long as the shop has gold.", "sell", func() -> void: _done(s.sell_trophies(party)))
+	var rows := s.buying(_hero())
+	if rows.is_empty():
+		_tell("%s carries nothing this shop wants. What is worn has to be taken off first." % _hero().name)
+	for group: Array in GROUPS:
+		var of := rows.filter(func(r: Dictionary) -> bool: return r.item.kind in group[1])
+		if of:
+			_head(group[0])
+		for r: Dictionary in of:
+			var it: Dictionary = r.item
+			var line := HBoxContainer.new()
+			line.add_theme_constant_override("separation", 6)
+			_rows.add_child(line)
+			var b := _choice(it.name + (" x%d" % r.held if r.held > 1 else ""), it.about, "%d gold" % r.offer, func() -> void: _done(s.sell(_hero(), it.key)), true, line)
+			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			scroll.listen(b, func(_at: Vector2) -> void: _inspect(it, "The shop pays %d gold for one." % r.offer))
+			if r.held > 1:
+				var all := InkTheme.button("All", func() -> void: _done(s.sell(_hero(), it.key, r.held)))
+				line.add_child(all)
+
+
+## A thing in the hand, beside what the hero wears in its place.
+func _inspect(it: Dictionary, price: String) -> void:
+	var h := _hero()
+	var parts := [it.about, price]
+	if it.slot:
+		var worn: Variant = h.equipment.get(it.slot)
+		parts.append(["%s wears" % h.name, "nothing there" if worn == null else "%s. %s" % [worn.name, worn.about]])
+		if not h.can_use(it):
+			parts.append("It is not for %s." % Rules.a(h.cls().name))
+		var others := party.members.filter(func(m: Hero) -> bool: return not m is Beast and m.can_use(it)).map(func(m: Hero) -> String: return m.name)
+		parts.append(["Of use to", ", ".join(others) if others else "nobody in the party"])
+	scroll.tell(it.name, parts)
+
+
+func _put_on() -> void:
+	var it := _bought
+	var why := _hero().equip(it)
+	_done({"ok": why == "", "text": Words.upper(why) + "." if why else "%s puts on: %s." % [_hero().name, it.name]})
+
+
+# ------------------------------------------------- temple and masters ----
+func _show_temple() -> void:
+	_tell("The priests call the dead back to life: %d gold a level up to level %d, %d more for each level above. Every %d days they help a party that cannot pay for whatever it has. Each death costs a point of vitality." % [
+		Towns.RAISE_NOVICE, Towns.NOVICE, Towns.RAISE, Towns.ALMS_DAYS])
+	var fallen := party.members.filter(func(h: Hero) -> bool: return not h.alive())
+	if fallen.is_empty():
+		_tell("All of the party are alive.")
+	for h: Hero in fallen:
+		var r := towns.raising(town, h, party, now.call())
+		_choice("Raise %s" % h.name, "Level %d. " % h.level + ("The party cannot pay the full %d gold, and the priests take pity." % r.full if r.alms else ""), "%d gold" % r.price if r.price else "for nothing",
+			func() -> void: _done(towns.raise_dead(town, h, party, now.call())), r.affordable)
+
+
+func _show_masters() -> void:
+	var h := _hero()
+	_tell("Practice alone leads a skill only so far. A master opens the next tier, for gold and for skill points. %s has %d of these." % [h.name, h.skill_points])
+	var cost := towns.lesson_price(town)
+	for key: String in town.masters:
+		var s := Rules.entry("skills", key)
+		var why := Towns.lesson_obstacle(h, key)
+		var next := h.next_tier(key)
+		if why:
+			_rows.add_child(InkTheme.line("%s, %d" % [s.name, h.skill(key)], s.use, why))
+		else:
+			_choice("%s, %d" % [s.name, h.skill(key)], "%s becomes %s." % [h.name, Rules.a(next.name)], "%d gold, %d points" % [cost, h.tier_price(key)], func() -> void: _done(towns.teach(town, h, key, party)), cost <= Purse.total(party))

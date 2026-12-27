@@ -296,26 +296,12 @@ func _head(text: String) -> void:
 	_rows.add_child(l)
 
 
-## A line of a page: what it is called, what is told of it, and a word at the right end.
-func _line(what: String, about: String, end: String = "", wide: int = 230) -> HBoxContainer:
-	var line := HBoxContainer.new()
-	line.add_theme_constant_override("separation", 12)
-	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var word := InkTheme.label(what, 16)
-	word.custom_minimum_size.x = wide
-	line.add_child(word)
-	line.add_child(InkTheme.label(about, 14, InkTheme.DIM, true))
-	if end:
-		line.add_child(InkTheme.label(end, 16))
-	return line
-
-
 # -------------------------------------------------------------- pages ----
 func _show_gear(h: Hero) -> void:
 	_head("In a fight")
 	for p: Dictionary in h.attack_profiles():
 		var often: int = p.attacks * p.swings
-		_rows.add_child(_line(p.name, "%s damage, %d %% to hit%s" % [Rules.dice_text(p.dice), roundi(h.to_hit_base() + p.to_hit), ", up to %d times a round" % often if often > 1 else ""]))
+		_rows.add_child(InkTheme.line(p.name, "%s damage, %d %% to hit%s" % [Rules.dice_text(p.dice), roundi(h.to_hit_base() + p.to_hit), ", up to %d times a round" % often if often > 1 else ""]))
 	if h is Beast:
 		_rows.add_child(InkTheme.label("A beast wears nothing and carries nothing. Its arts are on the page Growth.", 15, InkTheme.DIM, true))
 		return
@@ -360,12 +346,7 @@ static func _times(n: int) -> String:
 
 ## A line that can be pressed. Without ``does`` it only tells about itself.
 func _choice(called: String, about: String, does: String, on_press: Callable) -> void:
-	var b := Button.new()
-	b.pressed.connect(on_press if does else func() -> void: _note.text = about)
-	var line := _line(called, about, does, 270)
-	line.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 8)
-	b.add_child(line)
-	b.custom_minimum_size.y = 24 + 20 * ceilf(about.length() / 62.0) if about.length() > 62 else 42.0
+	var b := InkTheme.choice(called, about, does, on_press if does else func() -> void: _note.text = about)
 	_rows.add_child(b)
 	_choices.append(b)
 
@@ -397,7 +378,7 @@ func _show_skills(h: Hero) -> void:
 	for category: String in groups:
 		_head({"weaponry": "Weapons", "physical": "Body", "academic": "Learning", "personal": "Inner strength", "craft": "Crafts"}.get(category, category.capitalize()))
 		for s: Dictionary in groups[category]:
-			var line := _line(s.name, s.use, Rules.table("tiers")[h.skill_tier(s.key)].name if h.skill(s.key) else "")
+			var line := InkTheme.line(s.name, s.use, Rules.table("tiers")[h.skill_tier(s.key)].name if h.skill(s.key) else "")
 			var bar := InkTheme.bar(h.skill(s.key) / 100.0, InkTheme.TEXT)
 			bar.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 			bar.custom_minimum_size.x = 110
@@ -423,22 +404,22 @@ func _show_spells(h: Hero) -> void:
 				if h.alive() and s.kind in HELPS and h.max_power(s) > 0:
 					_choice(s.name, CreationView._upper(s.about) + ".", "cast, %d points" % s.cost, _cast.bind(h, s))
 				else:
-					_rows.add_child(_line(s.name, CreationView._upper(s.about) + ".", "level %d, %d points" % [s.level, s.cost]))
+					_rows.add_child(InkTheme.line(s.name, CreationView._upper(s.about) + ".", "level %d, %d points" % [s.level, s.cost]))
 
 
 func _show_body(h: Hero) -> void:
 	_head("Blood and body")
 	if h.blood:
 		var b := Rules.entry("bloods", h.blood)
-		_rows.add_child(_line("%s: %s, %s" % ["Bloodline" if b.line else "Ancestry", b.name, Hero.STAGES[h.blood_stage]], ("" if h.blood_stage else "Wakes at level %d; " % Rules.table("steps")[1][0]) + Rules.stage_words(b, h.blood_stage) + "."))
+		_rows.add_child(InkTheme.line("%s: %s, %s" % ["Bloodline" if b.line else "Ancestry", b.name, Hero.STAGES[h.blood_stage]], ("" if h.blood_stage else "Wakes at level %d; " % Rules.table("steps")[1][0]) + Rules.stage_words(b, h.blood_stage) + "."))
 	for t: String in h.techniques:
 		var row := Rules.entry("techniques", t)
-		_rows.add_child(_line("%s, depth %d" % [row.name, h.techniques[t]], CreationView._upper(row.texts[h.techniques[t] - 1]) + "."))
-	_rows.add_child(_line("Sees", Rules.SIGHT[h.sight()] + "."))
+		_rows.add_child(InkTheme.line("%s, depth %d" % [row.name, h.techniques[t]], CreationView._upper(row.texts[h.techniques[t] - 1]) + "."))
+	_rows.add_child(InkTheme.line("Sees", Rules.SIGHT[h.sight()] + "."))
 	if h.body_options():
 		_head("The next step, at level %d" % Rules.table("steps")[h.body_steps][0])
 		for o: Dictionary in h.body_options():
-			_rows.add_child(_line(o.name, CreationView._upper(o.text) + "."))
+			_rows.add_child(InkTheme.line(o.name, CreationView._upper(o.text) + "."))
 	_head("Resistance in percent")
 	var names := []
 	for r: String in Rules.REALMS:
@@ -449,9 +430,9 @@ func _show_body(h: Hero) -> void:
 	_head("The Dao")
 	var called := func(e: String) -> String: return Rules.entry("elements", e).name
 	if h.roots[0]:
-		_rows.add_child(_line("Roots", "Strong in %s; %s %s." % [called.call(h.roots[0]), " and ".join(h.roots.slice(1).map(called)), "closed" if h.closed_elements() else "half as easy to learn"]))
-	_rows.add_child(_line("Element", "%s: %s." % [called.call(h.element), Rules.entry("elements", h.element).text] if h.element else "To be chosen at level %d." % Hero.ELEMENT_LEVEL))
-	_rows.add_child(_line("Path", Rules.entry("paths", h.path).name + "." if h.path else "To be chosen at level %d." % Hero.PATH_LEVEL))
+		_rows.add_child(InkTheme.line("Roots", "Strong in %s; %s %s." % [called.call(h.roots[0]), " and ".join(h.roots.slice(1).map(called)), "closed" if h.closed_elements() else "half as easy to learn"]))
+	_rows.add_child(InkTheme.line("Element", "%s: %s." % [called.call(h.element), Rules.entry("elements", h.element).text] if h.element else "To be chosen at level %d." % Hero.ELEMENT_LEVEL))
+	_rows.add_child(InkTheme.line("Path", Rules.entry("paths", h.path).name + "." if h.path else "To be chosen at level %d." % Hero.PATH_LEVEL))
 
 
 # ------------------------------------------------- spells and potions ----
@@ -537,7 +518,7 @@ func _show_growth(h: Hero) -> void:
 		_head("The body, %d points" % h.body_price())
 		for o: Dictionary in h.body_options():
 			if why:
-				_rows.add_child(_line(o.name, CreationView._upper(o.text) + ".", why))
+				_rows.add_child(InkTheme.line(o.name, CreationView._upper(o.text) + ".", why))
 			else:
 				_choice(o.name, CreationView._upper(o.text) + ".", "take", _grow.bind(h, func() -> bool: return h.train_body(o.key, party.members), "%s breaks through." % h.name))
 	_head("Skills: %d points to spend" % h.skill_points)
@@ -550,7 +531,7 @@ func _show_growth(h: Hero) -> void:
 			_choice("%s, %d of %d" % [s.name, h.skill(s.key), h.skill_ceiling(s.key)], s.use, "+%d" % mini(Rules.rule("study_per_point"), h.skill_ceiling(s.key) - h.skill(s.key)),
 				_grow.bind(h, func() -> bool: return h.train(s.key) > 0, ""))
 		elif h.may_learn(s.key) and h.skill(s.key) and h.skill(s.key) >= h.skill_ceiling(s.key) and t:
-			_rows.add_child(_line("%s, %d" % [s.name, h.skill(s.key)], "Full. The next tier, %s, %s." % [t.name, h.tier_obstacle(s.key)]))
+			_rows.add_child(InkTheme.line("%s, %d" % [s.name, h.skill(s.key)], "Full. The next tier, %s, %s." % [t.name, h.tier_obstacle(s.key)]))
 
 
 ## The arts of a spirit beast and what its core asks for.
@@ -563,7 +544,7 @@ func _show_beast(b: Beast) -> void:
 		var what: String = "%s, depth %d" % [a.name, deep] if deep else a.name
 		var next := CreationView._upper(b.art_words(a.key, mini(deep + 1, 3))) + "."
 		if why:
-			_rows.add_child(_line(what, next, why))
+			_rows.add_child(InkTheme.line(what, next, why))
 		else:
 			_choice(what, next, "learn", _grow.bind(b, func() -> bool: return b.learn_art(a.key), "%s learns %s." % [b.name, a.name]))
 	_head("The core")
