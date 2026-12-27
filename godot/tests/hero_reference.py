@@ -58,4 +58,5 @@ def main() -> None:
     print(len(rows), "heroes")
 
 
-main()
+if __name__ == "__main__":
+    main()

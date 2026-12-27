@@ -159,6 +159,7 @@ func _play() -> void:
 	await calm()
 	check("the journey begins at the chosen star", game._tile() == game.world.starts[2].y * 65 + game.world.starts[2].x)
 	await _walls()
+	await _fated_journey()
 	print("frames per second: ", Engine.get_frames_per_second())
 	print("all well" if bad == 0 else "%d WRONG" % bad)
 	quit(1 if bad else 0)
@@ -456,6 +457,106 @@ func _sheets() -> void:
 	check("one place forward", game._heroes.at == 4 and game.party.members[4].name == "Aldous")
 	await press(KEY_ESCAPE)
 	check("Escape closes it, and nobody walked", not game._heroes.is_open() and game.land.party == at)
+
+
+## Scrolls that explain, and a hero rolled by fate who brings a spirit beast.
+func _fated() -> void:
+	await forming()
+	var c: CreationView = game._creation
+	var f: FateView = c._fate
+	for b: Array in [["race", "human", "people"], ["blood", "fox", "blood"], ["cls", "samurai", "class"]]:
+		c._tell(b[0], b[1])
+		await picture("about_" + b[2])
+		c.scroll.close()
+	var dwarf: Button = c._choices.race.dwarf
+	await touch(dwarf.get_global_rect().get_center(), 0.7)
+	check("a long touch explains a choice and does not take it", c.scroll.visible and c.race != "dwarf")
+	await press(KEY_ESCAPE)
+	dwarf.grab_focus()
+	await press(KEY_I)
+	check("the key I explains it as well", c.scroll.visible)
+	await press(KEY_ESCAPE)
+	check("and Escape closes the scroll", not c.scroll.visible and c.visible)
+	for table: String in Guide.TABLES.values():
+		for row: Dictionary in Rules.table(table):
+			var what: String = Guide.TABLES.find_key(table)
+			if Guide.parts(what, row.key).size() < 2 or Guide.short(what, row.key).length() < 8:
+				check("a scroll for %s" % row.key, false)
+	c._ways[true].pressed.emit()
+	await create_timer(0.2).timeout
+	check("fate has rolled", f.visible and f.rolls.size() == 1)
+	await press(KEY_R)
+	await press(KEY_R)
+	await press(KEY_B)
+	check("two more rolls and one back", f.rolls.size() == 3 and f.at == 1)
+	await press(KEY_K)
+	check("one is kept", f.kept.size() == 1)
+	while f.fate().gift.is_empty() or f.fate().gift.kind != "beast":
+		f.roll()
+	await picture("fate")
+	f._tell_gift()
+	await picture("fate_gift")
+	c.scroll.close()
+	f.tell("cls", f.cls())
+	await picture("fate_class")
+	c.scroll.close()
+	var before := f.order().duplicate()
+	f.swap("int")
+	f.swap("pie")
+	check("two values change places", f.order().int == before.pie and f.order().pie == before.int)
+	f.set_class(f.cls())
+	c.join_party()
+	check("a hero and a spirit beast join", c.party.members.size() == 2 and c.party.members[1] is Beast)
+	c._dismiss(c.party.members[0])
+	check("and leave together", c.party.members.is_empty())
+	while f.fate().gift.is_empty() or f.fate().gift.kind != "beast":
+		f.roll()
+	c.join_party()
+	while f.fate().gift.is_empty() or f.fate().gift.kind != "weapon":
+		f.roll()
+	await picture("fate_weapon")
+	c.join_party()
+	await picture("fate_party")
+	c._set_out()
+	await calm()
+	check("three set out", game.party.members.size() == 3)
+	var b: Beast = game.party.members[1]
+	game._heroes.open(1)
+	for page in range(5):
+		game._heroes.page = page
+		game._heroes.refresh()
+		await picture("beast%d" % page)
+	b.follow_instinct()
+	game._heroes.refresh()
+	check("a beast has learned an art", b.arts.size() == 1)
+	await press(KEY_ESCAPE)
+	var again := Party.from_list(JSON.parse_string(JSON.stringify(game.party.to_list())))
+	check("a beast is still a beast when it was saved", again.members[1] is Beast and again.members[1].arts == b.arts and again.members[1].look() == b.look())
+
+
+## The game once more from the beginning, with a party rolled by fate that meets a pack.
+func _fated_journey() -> void:
+	DirAccess.remove_absolute("user://journey.json")
+	game.queue_free()
+	await process_frame
+	await process_frame
+	game = load("res://main.tscn").instantiate()
+	root.add_child(game)
+	await _fated()
+	var b: Beast = game.party.members[1]
+	var foe := Life.Being.new()
+	foe.species = Tables.of("fauna").species.filter(func(s: Dictionary) -> bool: return s.key == "orc")[0]
+	foe.level = 1
+	game._begin_fight([foe], "A test!")
+	game._fight.battle.enc.monsters.groups[0][0].hp = 1
+	await picture("beast_fight")
+	var view: FightView = game._fight
+	for k in range(40):
+		if view.battle == null:
+			break
+		await press(KEY_ESCAPE if game._scroll.visible else KEY_ENTER)
+	check("a spirit beast fights along", view.battle == null and (b.xp > 0 or not b.alive() or b.level > 1))
+	print("      ", b.name, ": ", b.hp, " hit points, ", b.xp, " experience")
 
 
 ## A party of two, made by hand.

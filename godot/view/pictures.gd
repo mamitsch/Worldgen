@@ -27,6 +27,10 @@ static func brush() -> ShaderMaterial:
 static func hero(look: String) -> AtlasTexture:
 	var who := look.split("/")
 	var t := AtlasTexture.new()
+	if who[0].begins_with("beast:"):
+		t.atlas = BeastView.ATLAS
+		t.region = BeastView.place(Rules.entry("beasts", who[0].get_slice(":", 1)).looks[int(who[1])][0])
+		return t
 	t.atlas = load("res://art/heroes/%s.png" % who[0].replace(":", "_"))
 	var cell := t.atlas.get_height() / 2.0
 	var trade := 0
@@ -36,3 +40,8 @@ static func hero(look: String) -> AtlasTexture:
 		trade += 1
 	t.region = Rect2(trade * cell, cell * int(who[2] == "male"), cell, cell).grow(-1)
 	return t
+
+
+## The colour that lies over such a picture: of a beast steeped in an element.
+static func tint(look: String) -> Color:
+	return BeastView.tint(Rules.entry("beasts", look.get_slice("/", 0).get_slice(":", 1)).looks[int(look.get_slice("/", 1))][1]) if look.begins_with("beast:") else Color.WHITE

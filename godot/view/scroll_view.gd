@@ -70,6 +70,7 @@ func _place(at: Variant) -> void:
 	var room := size - Vector2(80, 90)
 	_page.custom_minimum_size = Vector2(_rows.custom_minimum_size.x + 12, minf(_rows.get_combined_minimum_size().y, room.y))
 	_sheet.reset_size()
+	_page.set_deferred("scroll_vertical", 0)                 # the keys are on the last button, but one reads from the top
 	var spot: Vector2 = (size - _sheet.size) / 2 if at == null else at + Vector2(14, -20)
 	_sheet.position = spot.clamp(Vector2(30, 20), (size - _sheet.size - Vector2(30, 20)).max(Vector2(30, 20)))
 	_sheet.pivot_offset = _sheet.size / 2
@@ -93,18 +94,31 @@ func menu(at: Variant, title: String, entries: Array) -> void:
 	_place(at)
 
 
-## ``parts``: texts, or [what, about it], or controls. ``wide`` for a page with much on it.
-func tell(title: String, parts: Array, wide: float = 460) -> void:
+## ``parts``: texts, or [what, about it], or controls. ``wide`` for a page with much on it. ``does``: buttons besides Close, [text, what it does].
+func tell(title: String, parts: Array, wide: float = 460, does: Array = []) -> void:
 	_open(wide)
 	_rows.add_child(InkTheme.label(title, 23, InkTheme.TEXT, true))
 	for p: Variant in parts:
 		if p is Control:
 			_rows.add_child(p)
 		elif p is Array:
-			_rows.add_child(InkTheme.label(p[0], 15, InkTheme.RED))
-			_rows.add_child(InkTheme.label(p[1], 17, InkTheme.TEXT, true))
+			var line := HBoxContainer.new()
+			line.add_theme_constant_override("separation", 12)
+			var head := InkTheme.label(p[0], 15, InkTheme.RED, true)
+			head.custom_minimum_size.x = wide * 0.24
+			head.size_flags_horizontal = Control.SIZE_FILL
+			head.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+			var about := InkTheme.label(p[1], 17, InkTheme.TEXT, true)
+			about.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			line.add_child(head)
+			line.add_child(about)
+			_rows.add_child(line)
 		elif p:
 			_rows.add_child(InkTheme.label(p, 17, InkTheme.TEXT, true))
+	for e: Array in does:
+		_rows.add_child(InkTheme.button(e[0], func() -> void:
+			close()
+			e[1].call(), true))
 	var b := InkTheme.button("Close", close, true)
 	_rows.add_child(b)
 	b.grab_focus.call_deferred()
@@ -130,7 +144,7 @@ func _input(event: InputEvent) -> void:
 	match event.keycode:
 		KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_TAB:
 			return
-		KEY_ESCAPE, KEY_H, KEY_X, KEY_BACKSPACE:
+		KEY_ESCAPE, KEY_H, KEY_X, KEY_I, KEY_BACKSPACE:
 			close()
 	get_viewport().set_input_as_handled()
 

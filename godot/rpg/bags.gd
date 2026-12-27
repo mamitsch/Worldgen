@@ -69,6 +69,8 @@ static func space(h: Hero) -> Dictionary:
 
 ## How many more pieces of a thing fit into a pack, by slots and by weight.
 static func room_for(h: Hero, it: Dictionary, most: int = 999) -> int:
+	if h is Beast:
+		return 0
 	if it.kind == "bag":
 		return maxi(0, WORN - h.inventory.filter(func(i: Dictionary) -> bool: return i.kind == "bag").size())
 	var things := carried(h)

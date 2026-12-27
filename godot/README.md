@@ -8,13 +8,14 @@ and plants, 250 years of history (realms, rulers, faiths, trade, wars, works, bo
 their houses, walls, gates, fields and floor plans, danger zones with their hearts and strongholds, the choice of a starting place,
 220 kinds of creatures on land, in the air and in the water that graze, hunt, flee and come for the party, the ink look for land and world map, walking by keyboard and touch, a help page (H), a menu by right click or long touch that pauses the game, a sign that shows what a tap does, looking and inspecting (`rpg/lore.gd`, a rule the Python game does not have), saving where
 the party stands. The rules of the heroes: seven peoples with their bloodlines, 14 professions, skills and their tiers, the Dao, spells,
-641 pieces of gear, growing by levels; a ready-made party or heroes of one's own, and a sheet for each with gear to put on and off.
+641 pieces of gear, growing by levels; a ready-made party, heroes of one's own or heroes rolled by fate
+with growing treasures and spirit beasts, a scroll that explains every choice (`view/guide.gd`), and a sheet for each with gear to put on and off.
 Fights in rounds with everything the Python game knows: rows and ranges, spells, breath, hiding, leaders and their commands, running
 away and being followed; experience, loot with made and enchanted pieces, choosing what a new level brings, spells and potions outside
 of a fight, nights in the open with supplies and ambushes. A beaten party goes on from where it was last saved.
 
-**Not carried over yet:** caves and what lives in them, ore and other finds in the ground, heroes rolled by fate, spirit beasts and
-taming, lights and torches (the party counts as lit), dungeons (lairs are only on the map), quests, sieges of strongholds, and what
+**Not carried over yet:** caves and what lives in them, ore and other finds in the ground, taming of
+wild beasts, lights and torches (the party counts as lit), dungeons (lairs are only on the map), quests, sieges of strongholds, and what
 happens inside houses: inns, shops and temples have their place and their sign, but nobody serves there. So supplies cannot be bought yet,
 the dead come back only by a spell, and paths and trainers have to wait. What nobody can carry after a fight is lost. Wounds and
 trails of creatures are forgotten when a saved journey is opened, the dead stay dead for three days. Creatures steeped in an element are only tinted, not
@@ -33,6 +34,8 @@ python godot/tests/life_reference.py /tmp/life.json 7 smaller 160     # and for 
 godot --headless --path godot -s tests/life_compare.gd -- /tmp/life.json
 python godot/tests/hero_reference.py /tmp/heroes.json 7               # and for heroes of every people and profession, new and grown
 godot --headless --path godot -s tests/hero_compare.gd -- /tmp/heroes.json
+python godot/tests/fate_reference.py /tmp/fates.json 7                # rolls of fate, their heroes and spirit beasts
+godot --headless --path godot -s tests/fate_compare.gd -- /tmp/fates.json
 python godot/tests/fight_reference.py /tmp/fights.json 7 200          # and for whole fights, what they leave behind and the night after
 godot --headless --path godot -s tests/fight_compare.gd -- /tmp/fights.json
 godot --path godot -s tests/walk.gd -- /tmp                           # plays by keys and touch and saves pictures

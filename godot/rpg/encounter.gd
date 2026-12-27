@@ -321,8 +321,9 @@ func _finish() -> void:
 	var drop := Loot.of_fallen(fallen, rng)
 	gold = drop.gold
 	if gold and up:
-		for i in range(up.size()):
-			up[i].gold += gold / up.size() + int(i < gold % up.size())
+		var purses := Party.handy(up)
+		for i in range(purses.size()):
+			purses[i].gold += gold / purses.size() + int(i < gold % purses.size())
 		_say("loot", null, null, "The party finds %d gold." % gold, gold)
 	for found: Array in drop.items if up else []:
 		for part: Array in Loot.hand_out(up, found[0], found[1]):
