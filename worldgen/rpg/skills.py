@@ -45,7 +45,7 @@ SKILLS: list[Skill] = [
     _S("oratory", "Oratory", "physical", "per", "speaking a spell correctly under pressure"),
     _S("legerdemain", "Legerdemain", "physical", "dex", "picking pockets", by_study=True),
     _S("skulduggery", "Skulduggery", "physical", "dex", "locks and traps", by_study=True),
-    _S("ninjutsu", "Ninjutsu", "physical", "spd", "hiding in combat; armour class of monks and ninja", False, True),
+    _S("ninjutsu", "Ninjutsu", "physical", "spd", "hiding in combat; armour class of monks and shadow assassins", False, True),
     _S("swimming", "Swimming", "physical", "vit", "crossing water", by_study=True),
     _S("climbing", "Climbing", "physical", "str", "cliffs and pits", by_study=True),
     _S("artifacts", "Artifacts", "academic", "int", "identifying and invoking magic items", False, True),

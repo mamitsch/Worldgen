@@ -115,3 +115,10 @@ def test_packs_of_one_species_with_different_aspects_stand_apart():
     battle = Battle(rpg.create_party([("Vi", "dane", "samurai"), ("Bo", "dwarf", "fighter")], seed=3), foes)
     assert sorted(g.name for g in battle.groups) == ["1 Shanxiao", "1 Yin Shanxiao", "2 Flame Shanxiao"]
     assert all(battle.sources[m.uid].aspect == m.template.aspect for g in battle.groups for m in g.members)
+
+
+def test_no_class_has_a_japanese_name():
+    names = {c.key: c.name for c in rpg.CLASSES}
+    assert names["samurai"] == "Sword Cultivator" and names["ninja"] == "Shadow Assassin" and len(set(names.values())) == len(names)
+    texts = [*names.values(), *(i.name for i in rpg.ITEMS), *(f"{s.name} {s.description}" if hasattr(s, "description") else str(s) for s in rpg.SKILLS)]
+    assert not [t for t in texts if re.search(r"samurai|\bninjas?\b", t, re.I)]
