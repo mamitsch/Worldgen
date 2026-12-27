@@ -12,7 +12,9 @@ const HELP := [["Walking", [["Arrows, W A S D", "walk, two keys at once go diago
 	["In a shop or an inn", [["Tab", "next door"], ["left, right", "next hero"], ["S", "buy or sell"], ["Hold, right click", "look at a thing closely"]]],
 	["In a fight", [["Enter", "everybody as before"], ["F  P  S  U", "fight, parry, spell, use a thing"], ["R", "run, with Shift: all run"], ["W  H", "switch weapon, hide"], ["B  A  D", "berserk, breath, dispel"],
 		["1 to 9", "pick a target or a power"], ["I", "study a group: all about it, for a turn"], ["Backspace", "take the last order back"]]],
-	["By touch or mouse", [["Drag a page", "scroll it; a small arrow shows that there is more"], ["Tap", "walk there, attack what is hostile, look at what is not, gather a herb or food nearby, dig where ore shows, take what lies there, enter a door or gate"], ["Drag", "lead the party"], ["Hold, or right click", "menu; the world waits meanwhile"]]]]
+	["By touch or mouse", [["Drag a page", "scroll it; a small arrow shows that there is more"], ["Tap", "walk there, attack what is hostile, look at what is not, gather a herb or food nearby, dig where ore shows, take what lies there, enter a door or gate"], ["Drag", "lead the party"], ["Hold, or right click", "menu; the world waits meanwhile"]]],
+	["In a dungeon", [["Enter", "go down where a stair is"], ["Up, down", "walk ahead or back"], ["Left, right", "turn"], ["M", "plan of the floor; tap a place on it to walk there"], ["F", "search for secret doors and traps"], ["0", "put out or kindle the light"],
+		["L", "what is around"], ["Tap", "the middle goes ahead, the sides turn, the lower edge goes back"]]]]
 const LOSE_SIGHT := 40               # columns at which the party gives up going after a creature
 const LIFE_BUDGET := 3500            # microseconds per frame for the creatures
 const WAKE_WITHIN := Vector2i(70, 46)      # columns: creatures this near to the party live ...
@@ -88,6 +90,13 @@ var _service := ServiceView.new()
 var _mined := {}                     # ids of the seams that are dug out
 var _seams := {}                     # known signs of ore: id of the seam -> the column to dig at
 var _piles := Piles.new()
+var _book: DungeonBook               # the dungeons, and what the party did in them
+var _delve: Delve = null             # the one it is in
+var _below: Records.Site = null      # ... and the place it lies under
+var _crawl := CrawlView.new()
+var _deeds := HFlowContainer.new()   # what can be done in a dungeon, in place of the buttons of the land
+var _stair_site: Records.Site = null # the place whose stair the party stands on
+var _descend: Button
 
 
 func _ready() -> void:
@@ -129,6 +138,10 @@ func _ready() -> void:
 
 
 func _build_hud(hud: CanvasLayer) -> void:
+	_crawl.scroll = _scroll
+	_crawl.walked.connect(_below_notes)
+	_crawl.asked.connect(_below_menu)
+	hud.add_child(_crawl)
 	hud.add_child(_hint)
 	_frame.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -149,6 +162,11 @@ func _build_hud(hud: CanvasLayer) -> void:
 	_frame.add_child(_low)
 	_low.add_child(_words)
 	_low.add_child(_buttons)
+	_low.add_child(_deeds)
+	_deeds.alignment = FlowContainer.ALIGNMENT_END
+	_deeds.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_deeds.size_flags_vertical = Control.SIZE_SHRINK_END
+	_deeds.visible = false
 	_buttons.alignment = FlowContainer.ALIGNMENT_END
 	_buttons.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_buttons.size_flags_vertical = Control.SIZE_SHRINK_END
@@ -164,6 +182,10 @@ func _build_hud(hud: CanvasLayer) -> void:
 	_more = InkTheme.button("More", func() -> void:
 		_scroll.menu(null, "More", [["Danger zones on the map", _toggle_danger], ["A new world", _ask], ["Size of the text", _choose_size], ["Help", _help]]))
 	_buttons.add_child(_more)
+	_descend = InkTheme.button("Go down", func() -> void: _ask_stair(_stair_site))
+	_descend.visible = false
+	_buttons.add_child(_descend)
+	_buttons.move_child(_descend, 0)
 
 	_heroes.scroll = _scroll
 	_heroes.visible = false
@@ -173,9 +195,13 @@ func _build_hud(hud: CanvasLayer) -> void:
 		_pass(1)
 		for line: String in lines:
 			_say(line)
+		if _delve:
+			_delve.look()
+			_below_shown()
 		_heroes_changed())
 	_heroes.told.connect(_say)
 	hud.add_child(_heroes)
+	hud.add_child(_crawl.whole_plan())
 	_service.scroll = _scroll
 	_service.now = func() -> int: return minutes
 	_service.opened.connect(func() -> void:
@@ -275,6 +301,9 @@ func _fold() -> void:
 	for b: Button in _buttons.get_children():
 		wide += b.get_combined_minimum_size().x + (6 if few else 10) if b.visible else 0.0
 	_buttons.custom_minimum_size.x = minf(wide + 8, room.x - 16)
+	_deeds.add_theme_constant_override("h_separation", 6)
+	_deeds.add_theme_constant_override("v_separation", 6)
+	_deeds.custom_minimum_size.x = room.x - (16 if Pages.slim or Pages.low else 44) if _low.vertical else room.x * 0.62
 	_words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_end.vertical = Pages.slim
 	for view: Control in [_heroes, _service, _fight, _creation]:
@@ -293,6 +322,7 @@ func _set_place() -> void:
 	_place.size_flags_horizontal = Control.SIZE_FILL if not beside else Control.SIZE_SHRINK_BEGIN
 	_place.custom_minimum_size.x = room.x - strip.x - 40 if beside else 0.0
 	_frame.add_theme_constant_override("margin_top", int(strip.y) + 4 if not beside else 8 if Pages.slim or Pages.low else 22)
+	_crawl.fold(strip.y + 8)
 
 
 ## How large all text is. The page comes again in the new size.
@@ -313,7 +343,7 @@ func _size_button(which: String, then: Callable) -> Button:
 
 # --------------------------------------------------------- worlds ----
 func _ask() -> void:
-	if _busy:
+	if _busy or _delve:
 		return
 	_seed.text = str(randi_range(1, 99999))
 	_panel.visible = true
@@ -337,6 +367,7 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 	_service.close()
 	_heroes.visible = false
 	_fight.close()
+	_surface()
 	var made := World.new(seed_value, side, int(saved.get("edition", World.EDITION if not saved.has("x") else 1)))
 	for stage: Array in World.STAGES:                       # a frame between the stages, so that the words change
 		_curtain_text.text = stage[0] + " ..."
@@ -361,6 +392,12 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 		party = await _creation.form()
 	if not saved.has("fed"):                                # it sets out, or comes from before anybody had to eat
 		Camp.outfit(party)
+	if saved.has("light"):
+		party.lit = saved.light[0]
+		party.lamp = saved.light[1]
+		party.fuel = int(saved.light[2])
+	else:                                                   # torches came with the dungeons
+		Light.outfit(party)
 	_fed = saved.get("fed", 0.0)
 	_quiet = int(saved.get("quiet", 0))
 	_fights = int(saved.get("fights", 0))
@@ -393,6 +430,8 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 	if saved.has("zoom") and int(saved.zoom) in LandView.ZOOMS:
 		land.zoom = int(saved.zoom)
 	_bring_to_life()
+	_book = DungeonBook.new(world, land.ground_of, _start)
+	_book.load_from(saved.get("dungeons", {}))
 	for uid: String in saved.get("lost", {}):
 		_life.lost[int(uid)] = float(saved.lost[uid])
 	_curtain_text.text = "The brush touches the paper ..."
@@ -404,6 +443,9 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 	_say("The party stands in %s. Walk with the arrow keys, or tap where to go. H or Help shows all keys." % _in_words(_name(_tile())))
 	_busy = false
 	_heroes.visible = true
+	var under := int(saved.get("below", -1))
+	if under >= 0 and under < world.sites.size() and Dungeons.has(world.sites[under]):
+		_under(world.sites[under])
 	_save()
 	var tween := create_tween()
 	tween.tween_property(_curtain, "modulate:a", 0.0, 0.8)
@@ -640,6 +682,12 @@ func _leave_fight() -> void:
 	_fight.close()
 	if state == Battle.LOST:
 		return _fall()
+	if _delve:
+		_heroes.visible = true
+		_heroes_changed()
+		_below_notes(_delve.after_fight())
+		_save()
+		return
 	_grace = GRACE if state == Battle.FLED else 0
 	_heroes.visible = true
 	_heroes_changed()
@@ -649,7 +697,7 @@ func _leave_fight() -> void:
 ## The whole party is beaten: only what was saved before goes on.
 func _fall() -> void:
 	_busy = true
-	_curtain_text.text = "The party has fallen in %s.\nIts story ends here." % _in_words(_name(_tile()))
+	_curtain_text.text = "The party has fallen in %s.\nIts story ends here." % (_delve.dungeon.name if _delve else _in_words(_name(_tile())))
 	_curtain.visible = true
 	_curtain.modulate.a = 1.0
 	_end.visible = true
@@ -666,7 +714,11 @@ func _again() -> void:
 func _pass(n: int) -> void:
 	var cured := Camp.fade_poison(party, minutes, minutes + n)
 	minutes += n
-	_lived += 0 if land.depth else n
+	if _delve:
+		_delve.minutes = minutes
+		_delve.embers += Light.burn(party, n, _delve.smothered())
+	else:
+		_lived += 0 if land.depth else n
 	if cured:
 		_say("The poison has left %s." % ", ".join(cured))
 
@@ -754,7 +806,7 @@ func _enter(st: Layout.Structure) -> void:
 
 ## The inn and the shops of the town the party is in, without looking for the door.
 func _visit() -> void:
-	if _busy or map.visible or _fight.battle:
+	if _busy or map.visible or _fight.battle or _delve:
 		return
 	var site := world.layout.site_in(_tile())
 	if site == null or not site.stands():
@@ -826,6 +878,282 @@ func _hour(what: String) -> void:
 	while _lived or _life.busy():
 		if _live_on(12000):
 			await get_tree().process_frame
+
+
+# -------------------------------------------------------- dungeons ----
+const DEEDS := {"search": ["Search", KEY_F], "camp": ["Camp", KEY_R], "inspect chest": ["Inspect", KEY_I], "open chest": ["Open", KEY_O], "disarm chest": ["Disarm", KEY_X],
+	"pick lock": ["Pick lock", KEY_P], "force lock": ["Force lock", KEY_B], "drink": ["Drink", KEY_Q], "disarm trap": ["Clear trap", KEY_Z], "pick door": ["Pick door", KEY_J],
+	"force door": ["Force door", KEY_K], "meditate": ["Meditate", KEY_Y], "harvest": ["Gather", KEY_N], "portal": ["Portal out", KEY_G], "ascend": ["Stairs up", KEY_E], "descend": ["Go down", KEY_E]}
+const SPELLS := {"detect_secret": ["Detect", KEY_T], "knock_knock": ["Knock", KEY_KP_ADD], "divine_trap": ["Divine", KEY_U], "levitate": ["Levitate", KEY_KP_SUBTRACT]}
+const WHO := {"inspect chest": "Who looks for a trap?", "disarm chest": "Who disarms the chest?", "pick lock": "Who picks the lock?", "force lock": "Who breaks the lock?",
+	"disarm trap": "Who clears the trap?", "pick door": "Who picks the lock of the door?", "force door": "Who breaks the door?"}
+
+
+## The place whose stair lies on a column or next to it, or null.
+func _stair_near(at: Vector2i) -> Records.Site:
+	return _book.at(_on_map(at), land.depth) if _book else null
+
+
+## The stairs around the party, for the land to show.
+func _show_stairs() -> void:
+	land.stairs = _book.dungeons.around(_on_map(land.party), 60).map(func(s: Records.Site) -> Vector3i: return _book.stair(s))
+
+
+## Where the nearest stair into the depths lies.
+func _tell_stairs() -> void:
+	if land.depth:
+		return
+	var site := _book.dungeons.nearest(_on_map(land.party))
+	if site == null:
+		return
+	var e := _book.stair(site)
+	var gap := Vector2i(posmod(e.x - land.party.x + world.voxels() / 2, world.voxels()) - world.voxels() / 2, e.y - land.party.y)
+	if e.z == 0 and maxi(absi(gap.x), absi(gap.y)) <= DungeonBook.NEAR:
+		_say("A stair into the depths lies %s: %s" % [_where(gap), _book.sign_of(site, party).text])
+
+
+func _go_stair(site: Records.Site) -> void:
+	_still()
+	if site == _stair_site:
+		return _ask_stair(site)
+	var e := _book.stair(site)
+	_goal = Vector2i(land.party.x + posmod(e.x - land.party.x + world.voxels() / 2, world.voxels()) - world.voxels() / 2, e.y)
+	_work = _ask_stair.bind(site)
+	_work_reach = 0
+	_deed_sign = "down"
+	_entering = false
+
+
+## The sign at the stair, and whether the party dares.
+func _ask_stair(site: Records.Site) -> void:
+	if _busy or site == null:
+		return
+	_still()
+	var sign_ := _book.sign_of(site, party)
+	var go := InkTheme.button("Go down", func() -> void:
+		_scroll.close()
+		_go_below(site), true)
+	_scroll.tell(sign_.name, [Words.upper(sign_.text.trim_prefix(sign_.name + ", ")), "The party is ready for it." if sign_.ready else "The party is weaker than that. It may find its death down there.", "Light: %s." % Light.text(party), go])
+	go.grab_focus.call_deferred()
+
+
+func _go_below(site: Records.Site) -> void:
+	while _life.busy():
+		_live(1 << 40)
+	_busy = true
+	_curtain_text.text = "Down into the dark ..."
+	_curtain.modulate.a = 0.0
+	_curtain.visible = true
+	await create_tween().tween_property(_curtain, "modulate:a", 1.0, 0.3).finished
+	if not party.lit:
+		Light.kindle(party)
+	_under(site)
+	_delve.minutes = minutes
+	var notes := _delve.enter()
+	_crawl.begin(_delve, _is_night())
+	_busy = false
+	_below_notes(notes)
+	_save()
+	var tween := create_tween()
+	tween.tween_property(_curtain, "modulate:a", 0.0, 0.4)
+	tween.tween_callback(func() -> void: _curtain.visible = _busy)
+
+
+## Shows the dungeon the party is in.
+func _under(site: Records.Site) -> void:
+	_still()
+	_below = site
+	_delve = _book.delve(site, party)
+	_delve.minutes = minutes
+	_delve.fed = _fed
+	_delve.quiet = _quiet
+	land.visible = false
+	_buttons.visible = false
+	_deeds.visible = true
+	_log.clear()
+	_crawl.begin(_delve, _is_night())
+	_below_shown()
+
+
+## The land again, wherever the party was.
+func _surface() -> void:
+	_delve = null
+	_below = null
+	_crawl.close()
+	_deeds.visible = false
+	_buttons.visible = true
+	land.visible = true
+
+
+func _climb_out() -> void:
+	_surface()
+	_life.time = minutes
+	_region = ""
+	_grace = GRACE
+	_arrive()
+	_heroes.refresh()
+	_measure()
+	_save()
+
+
+## What happened below, and what comes of it: a fight, or the way out.
+func _below_notes(notes: Array) -> void:
+	if _delve == null:
+		return
+	var was := minutes
+	minutes = _delve.minutes
+	_fed = _delve.fed
+	_quiet = _delve.quiet
+	for n: Dictionary in notes + _delve.glow():
+		if n.kind == "gather" or n.kind == "loot" or n.kind == "item":
+			_lay_down(n.get("items", []))
+		if n.text and n.kind != "wall":
+			_say(n.text)
+	if _delve.over == "defeat":
+		return _fall()
+	if _delve.over == "left":
+		return _climb_out()
+	if _delve.fight and _fight.battle == null:
+		_below_fight(notes)
+		return
+	_below_shown()
+	if minutes / 50 != was / 50 or not notes.is_empty():
+		_save()
+
+
+func _below_fight(notes: Array) -> void:
+	_still()
+	_crawl.still()
+	_busy = true
+	_crawl.refresh()
+	var ground := await _crawl.backdrop()
+	_busy = false
+	_fights += 1
+	_heroes.close()
+	_heroes.visible = false
+	var said := notes.filter(func(n: Dictionary) -> bool: return n.kind in ["encounter", "hunted", "alarm"]).map(func(n: Dictionary) -> String: return n.text)
+	_fight.begin(Battle.of(party, _delve.fight), "", false, "%s, floor %d" % [_delve.dungeon.name, _delve.depth], " ".join(said) if said else "An encounter!", ground)
+
+
+func _below_shown() -> void:
+	_crawl.refresh()
+	_heroes.refresh()
+	_place.text = "%s\nFloor %d of %d, %s\nLight: %s" % [_delve.dungeon.name, _delve.depth, _delve.dungeon.depth(), _clock(), Light.text(party)]
+	InkTheme.clear(_deeds)
+	var small := Pages.slim or Pages.low
+	for row: Array in _below_deeds():
+		var b := InkTheme.button(row[0] if small or row[2] == 0 else "%s (%s)" % [row[0], OS.get_keycode_string(row[2])], row[1])
+		b.custom_minimum_size = Vector2(44, 44)
+		_deeds.add_child(b)
+
+
+## [words, what it does, key] of all that can be done here, first what belongs to this spot.
+func _below_deeds() -> Array:
+	var out := []
+	var acts := _delve.actions()
+	for a: String in ["ascend", "descend", "portal", "inspect chest", "disarm chest", "pick lock", "force lock", "open chest", "drink", "harvest", "disarm trap", "pick door", "force door", "meditate", "search", "camp"]:
+		if a in acts:
+			out.append([DEEDS[a][0], _below_do.bind(a), DEEDS[a][1]])
+	if _piles.here(_spot(_delve.pos)):
+		out.append(["Take", _below_take, KEY_COMMA])
+	var best := {}
+	for s: Array in _delve.spells():
+		if s[3] and (not best.has(s[1].key) or s[2] > best[s[1].key][2]):
+			best[s[1].key] = s
+	for key: String in best:
+		out.append([SPELLS[key][0], _below_cast.bind(best[key]), SPELLS[key][1] if SPELLS[key][1] < KEY_SPECIAL else 0])
+	out.append(["Light", _below_light, KEY_0])
+	out.append(["Plan", func() -> void: _crawl.show_plan(not _crawl.whole_plan().visible), KEY_M])
+	out.append(["Heroes", func() -> void: _open_sheet(_heroes.at), KEY_C])
+	out.append(["Help", _help, KEY_H])
+	return out
+
+
+func _below_do(action: String) -> void:
+	if _busy or _delve == null or action not in _delve.actions():
+		return
+	_crawl.still()
+	var odds := _delve.odds(action)
+	if odds.size() > 1:
+		_scroll.menu(null, WHO[action], odds.map(func(r: Array) -> Array: return ["%s, %d %%" % [r[0].name, r[1]], func() -> void: _below_notes(_delve.do(action, r[0]))]))
+		return
+	if action == "camp":
+		_curtain_text.text = "The party makes camp ..."
+		_curtain.modulate.a = 1.0
+		_curtain.visible = true
+		create_tween().tween_property(_curtain, "modulate:a", 0.0, 1.2).finished.connect(func() -> void: _curtain.visible = _busy)
+	_below_notes(_delve.do(action))
+
+
+func _below_take() -> void:
+	_say(_piles.take(party, _spot(_delve.pos), minutes))
+	_pass(1)
+	_below_shown()
+	_save()
+
+
+func _below_cast(row: Array) -> void:
+	_below_notes(_delve.cast(row[0], row[1]))
+
+
+func _below_light() -> void:
+	var said := Light.toggle(party, 2, _delve.smothered())
+	_delve.look()
+	_say(said)
+	_below_shown()
+
+
+func _below_key(key: int, event: InputEvent) -> void:
+	if _crawl.whole_plan().visible:
+		if event.keycode in [KEY_ESCAPE, KEY_M, KEY_ENTER, KEY_SPACE]:
+			_crawl.show_plan(false)
+		return
+	if _crawl.key(key, event.echo) or event.echo:
+		return
+	if event.keycode >= KEY_1 and event.keycode <= KEY_6 and event.keycode - KEY_1 < party.members.size():
+		_open_sheet(event.keycode - KEY_1)
+	elif event.keycode == KEY_V:
+		_crawl.still()
+		_heroes.open_growth()
+	elif event.keycode == KEY_L:
+		_below_look()
+	elif event.keycode == KEY_F1:
+		_help()
+	else:
+		for row: Array in _below_deeds():
+			if row[2] == event.keycode:
+				return row[1].call()
+
+
+## Everything that can be done here, for a long touch.
+func _below_menu(at: Vector2) -> void:
+	if _busy:
+		return
+	_crawl.still()
+	_scroll.menu(at, _delve.dungeon.name, [["Look around", _below_look]] + _below_deeds().map(func(r: Array) -> Array: return [r[0], r[1]]))
+
+
+const SEEN := {"chest": "a chest", "fountain": "a fountain", "portal": "a portal", "stair_up": "a stair up", "stair_down": "a stair down"}
+
+
+## What the party knows of around it, the nearest first.
+func _below_look() -> void:
+	var near := Records.ordered(_delve.features().filter(func(f: Dictionary) -> bool: return (f.at - _delve.pos).length_squared() <= 64), func(f: Dictionary) -> int: return (f.at - _delve.pos).length_squared())
+	var lines := near.slice(0, 7).map(func(f: Dictionary) -> String:
+		var what: String = SEEN.get(f.kind, "") if f.kind in SEEN else f.name if f.kind == "node" else Words.a(f.name)
+		if f.kind == "chest" and f.open:
+			what = "an empty chest"
+		if f.kind == "fountain" and (f.dry or f.effect):
+			what = "a dry fountain" if f.dry else "a fountain of %s" % f.effect.replace("_", " ")
+		return "%s: %s." % [Words.upper(what), _where(f.at - _delve.pos)])
+	if lines.is_empty():
+		lines = ["Bare walls, and the dark behind them."]
+	var room := _delve.floor_().room_of(_delve.pos)
+	lines.push_front("The party stands in %s and looks %s." % ["a hall" if room else "a passage", CrawlView.NAMES[_crawl.facing]])
+	var stair := _delve.sign_below()
+	if stair and _delve.here().seen.has(_delve.floor_().down):
+		lines.append(stair.text)
+	_scroll.tell("%s, floor %d" % [_delve.dungeon.name, _delve.depth], lines)
 
 
 # ------------------------------------------------------------ camp ----
@@ -955,7 +1283,8 @@ func _save() -> void:
 		file.store_string(JSON.stringify({"seed": world.seed_value, "side": world.w, "x": posmod(land.party.x, world.voxels()), "y": land.party.y,
 			"start_x": _start.x, "start_y": _start.y, "minutes": minutes, "zoom": land.zoom, "party": party.to_list(),
 			"fed": _fed, "quiet": _quiet, "fights": _fights, "lost": _life.lost, "gathered": land.gathered_places(), "towns": _towns.to_dict(),
-			"edition": world.edition, "depth": land.depth, "dug": land.dug_places(), "mined": _mined.keys(), "piles": _piles.to_list()}))
+			"edition": world.edition, "depth": land.depth, "dug": land.dug_places(), "mined": _mined.keys(), "piles": _piles.to_list(),
+			"light": [party.lit, party.lamp, party.fuel], "dungeons": _book.to_dict(), "below": _below.id if _below else -1}))
 
 
 func _load() -> Dictionary:
@@ -982,6 +1311,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	var key: int = event.physical_keycode if event.physical_keycode else event.keycode
 	if not event.pressed:
 		_held.erase(key)
+		_crawl.let_go(key)
 		return
 	if map.choosing:
 		var way: Vector2i = KEYS.get(key, Vector2i.ZERO)
@@ -995,6 +1325,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if _busy or _panel.visible or _heroes.is_open() or _service.visible or _fight.battle or _scroll.visible:
 		if event.keycode == KEY_ESCAPE:
 			_panel.visible = false
+		return
+	if _delve:
+		_below_key(key, event)
 		return
 	if KEYS.has(key):
 		_goal = null
@@ -1039,6 +1372,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_take_near()
 	elif event.keycode == KEY_T:
 		_visit()
+	elif event.keycode in [KEY_ENTER, KEY_KP_ENTER] and _stair_site and not map.visible:
+		_ask_stair(_stair_site)
 	elif event.keycode == KEY_X and not map.visible:
 		_menu(land.get_viewport_rect().size / 2)
 	elif event.keycode in [KEY_H, KEY_F1] or sign == "?":
@@ -1048,7 +1383,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _busy or map.visible or _heroes.is_open() or _service.visible or _fight.battle or _scroll.visible:
+	if _busy or map.visible or _heroes.is_open() or _service.visible or _fight.battle or _scroll.visible or _delve:
 		return
 	if event is InputEventMouseButton:                      # touches arrive as mouse events too
 		if event.button_index == MOUSE_BUTTON_LEFT:
@@ -1103,6 +1438,8 @@ func _depth(b: Life.Being) -> int:
 func _deed(to: Vector2i) -> String:
 	if to == land.party:
 		var here := _stands(to)
+		if _stair_site:
+			return "down"
 		return _way_sign(here) if _serves(here) or _leads(here) else "take" if _piles.here(_spot(to)) else "mine" if _seam_at(to) else "inspect"
 	var b := _being_near(to)
 	if b:
@@ -1115,6 +1452,8 @@ func _deed(to: Vector2i) -> String:
 		return "no"
 	if _serves(st) or _leads(st):
 		return _way_sign(st)
+	if _stair_near(to):
+		return "down"
 	if _piles.here(_spot(to)):
 		return "take"
 	if _seam_at(to):
@@ -1187,6 +1526,8 @@ func _gather(to: Vector2i) -> void:
 
 # ---------------------------------------------- ore, and what lies about ----
 func _spot(at: Vector2i) -> Vector3i:
+	if _delve:                                               # every floor of every dungeon has its own number
+		return Vector3i(_delve.pos.x, _delve.pos.y, 100 * (_below.id + 1) + _delve.depth)
 	return Vector3i(posmod(at.x, world.voxels()), at.y, land.depth)
 
 
@@ -1355,7 +1696,12 @@ func _tap(to: Vector2i) -> void:
 			_walk_to(to)
 		"attack": _prey = _being_near(to)
 		"gather": _go_gather(to)
-		"enter", "up", "down": _go_in(_stands(to))
+		"enter", "up", "down":
+			var under := _stair_site if to == land.party else _stair_near(to)
+			if under and not (_serves(_stands(to)) or _leads(_stands(to))):
+				_go_stair(under)
+			else:
+				_go_in(_stands(to))
 		"mine": _go_mine(to)
 		"take": _go_take(to)
 		"no": _say("The party cannot go there.")
@@ -1443,6 +1789,9 @@ func _menu(at: Vector2) -> void:
 		title = _short_name(to, st)
 	if (_serves(st) or _leads(st)) and not b:
 		entries.push_front(["%s %s" % ["Take" if _leads(st) and land.depth else "Enter", _door_name(st)], _go_in.bind(st)])
+	var under: Records.Site = null if b else _stair_near(to)
+	if under:
+		entries.push_front(["Go down into the dungeon", _go_stair.bind(under)])
 	if not here:
 		entries.append(["Walk here", _walk_to.bind(to)])
 	var p: Variant = null if b else _plant_at(to)
@@ -1529,7 +1878,7 @@ func _help() -> void:
 	var columns := BoxContainer.new()
 	columns.vertical = land.get_viewport_rect().size.x < 1100
 	columns.add_theme_constant_override("separation", 8 if columns.vertical else 36)
-	for part: Array in [[HELP[0], HELP[3]], [HELP[4], HELP[2]], [HELP[5], HELP[1]]]:
+	for part: Array in [[HELP[0], HELP[3]], [HELP[4], HELP[2]], [HELP[5], HELP[1], HELP[6]]]:
 		var column := VBoxContainer.new()
 		column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		for group: Array in part:
@@ -1628,10 +1977,14 @@ func _point() -> void:
 
 
 func _process(delta: float) -> void:
-	_hint.visible = not (_busy or _panel.visible or _heroes.is_open() or _service.visible or _fight.battle or _scroll.visible or map.visible)
+	_hint.visible = not (_delve or _busy or _panel.visible or _heroes.is_open() or _service.visible or _fight.battle or _scroll.visible or map.visible)
 	if _hint.visible:
 		_point()
 	if _busy or _panel.visible or _heroes.is_open() or _service.visible or _fight.battle or _scroll.visible:
+		return
+	if _delve:
+		if not _crawl.whole_plan().visible:
+			_crawl.live()
 		return
 	if not map.visible:
 		_live()
@@ -1726,6 +2079,13 @@ func _arrive() -> void:
 	if st != _house and st:
 		_say(_about(st))
 	_house = st
+	var under := _stair_near(land.party) if _book else null
+	if under and under != _stair_site:
+		_say("%s Go down with Enter or a tap." % _book.sign_of(under, party).text)
+	_stair_site = under
+	_descend.visible = under != null
+	if _book:
+		_show_stairs()
 	var tier: int = world.f.danger[tile]
 	if tier != _tier and not world.f.ocean[tile]:
 		if _tier:
@@ -1826,7 +2186,7 @@ func _say(text: String) -> void:
 
 # --------------------------------------------------------- looking ----
 func _toggle_map() -> void:
-	if _busy:
+	if _busy or _delve:
 		return
 	map.visible = not map.visible
 	land.visible = not map.visible
@@ -1881,6 +2241,7 @@ func _look() -> void:
 		_say(_about(here) + " " + _story(here.site))
 		if tracks:
 			_say(tracks)
+		_tell_stairs()
 		return
 	if land.depth:
 		return _say(" ".join(_tell_ground(land.party, true)))
@@ -1889,6 +2250,7 @@ func _look() -> void:
 		"Around here grow " + ", ".join(names.slice(0, 4)) + "." if names else "Nothing grows here."])
 	if tracks:
 		_say(tracks)
+	_tell_stairs()
 
 
 ## Who is near: the nearest of each kind as far as the party knows it, and what a creature of legend is.

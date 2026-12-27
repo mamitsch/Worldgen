@@ -6,6 +6,9 @@ const SIZE := 6
 const FRONT := 3
 
 var members: Array[Hero] = []
+var lit := true                      # whether the light is on, see ``Light``
+var lamp := ""                       # what gives it; "" for a light nobody counts
+var fuel := 0                        # minutes the burning torch has left
 
 
 static func ready_made(seed_: int) -> Party:
@@ -71,6 +74,11 @@ func leader() -> Hero:
 	for m: Hero in handy(members.filter(func(h: Hero) -> bool: return h.alive())):
 		return m
 	return members[0]
+
+
+## Do all who are up see without a light by moonlight (1) or in total darkness (2)?
+func sees_in(dark: int) -> bool:
+	return members.all(func(m: Hero) -> bool: return not m.alive() or Encounter.BLINDNESS[m.sight()][dark] == 0)
 
 
 func to_list() -> Array:

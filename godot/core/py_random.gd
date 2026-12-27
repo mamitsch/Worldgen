@@ -65,6 +65,12 @@ func _word() -> int:
 	return v ^ (v >> 18)
 
 
+## Python's ``getrandbits(48)``: the seed of another generator.
+func seed48() -> int:
+	var low := _word()
+	return low | (_word() >> 16) << 32
+
+
 func random() -> float:
 	var a := _word() >> 5
 	var b := _word() >> 6

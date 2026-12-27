@@ -21,7 +21,7 @@ sys.path.insert(0, str(ROOT))
 import numpy as np  # noqa: E402
 import pygame  # noqa: E402
 
-from gameui import art, brush, folk, ink, mapview, party  # noqa: E402
+from gameui import art, brush, crawl, folk, ink, mapview, party  # noqa: E402
 from worldgen import language as L  # noqa: E402
 from worldgen.data import behavior as B  # noqa: E402
 from worldgen.data import fauna as A  # noqa: E402
@@ -36,6 +36,8 @@ from worldgen.data import reagents  # noqa: E402
 from worldgen.data.reagents import GRADES  # noqa: E402
 from worldgen.data.trophies import PURSE_KINDS, PURSES  # noqa: E402
 from worldgen.data.races import COURTS, RACES, REALM_FOUNDERS, RETIRED  # noqa: E402
+from worldgen.dungeon import delve, gen, themes  # noqa: E402
+from worldgen.dungeon.trials import BANDS, SPIRITS  # noqa: E402
 from worldgen.history import sim as H  # noqa: E402
 from worldgen import WorldConfig, rpg, voxel, words  # noqa: E402
 from worldgen.play import gather, reputation, rest, services, shops, supplies  # noqa: E402
@@ -124,18 +126,17 @@ def atlas(name: str, pictures: list, places: dict) -> None:
 
 
 def creatures() -> None:
-    """Who lives on the surface, how they behave, and their pictures. All look to the left."""
-    species, pictures, places = [], [], {}
-    for c in A.FAUNA:
-        if all(h.startswith("cavern") for h in c.habitats):
-            continue
-        species.append(asdict(c) | {"name": called(c.key), "about": about(c.key), "title": called(c.key).title(), "nature": B.nature_of(c.key), "steeped": c.key in STEEPED,
+    """Who lives on the surface, and who only below it, how they behave, and their pictures. All look to the left."""
+    species, deep, pictures, places = [], [], [], {}
+    below = lambda c: all(h.startswith("cavern") for h in c.habitats)        # noqa: E731
+    for c in sorted(A.FAUNA, key=below):
+        (deep if below(c) else species).append(asdict(c) | {"name": called(c.key), "about": about(c.key), "title": called(c.key).title(), "nature": B.nature_of(c.key), "steeped": c.key in STEEPED,
                                     "speed": MonsterTemplate.from_creature(c).speed} | asdict(B.behavior_of(c.key)))
         places[c.key] = len(pictures)
         pictures.append(art.creature(c.key, CELL))
-    write("fauna.json", {"species": species, "aspects": [{"key": a.key, "about": a.about, "tint": a.tint, "level": a.level, "weight": a.weight} for a in ASPECTS]})
+    write("fauna.json", {"species": species, "deep": deep, "aspects": [{"key": a.key, "about": a.about, "tint": a.tint, "level": a.level, "weight": a.weight} for a in ASPECTS]})
     atlas("creatures", pictures, places)
-    print(len(species), "creatures")
+    print(len(species), "creatures and", len(deep), "below the ground")
 
 
 def plain(o) -> dict:
@@ -224,7 +225,6 @@ def fates() -> None:
     keys = [f"fate_{w}_{e.key}_{n}" for w in treasures.WEAPONS for e in dao.ELEMENTS for n in shapes] + [f"fate_pearl_{e.key}_{n}" for e in dao.ELEMENTS for n in shapes] \
         + [f"fate_ring_{n}" for n in shapes] + [f"fate_blood_{b.key}" for b in lineage.BLOODLINES]
     looks = {k: [[s, ""] if isinstance(s, str) else s for s in ages] for k, ages in art.SPIRIT_BEASTS.items()}
-    looks["dragon"][0] = ["dragon_puppy", ""]                   # the hatchling lives in caverns and has no picture here yet
     looks["tortoise"][2] = ["desert_tortoise", ""]
     write("fate.json", {
         "people_weight": fate.PEOPLE_WEIGHT, "rare_bloods": fate.RARE_BLOODS, "gifts": fate.GIFTS, "human_blood": fate.HUMAN_BLOOD, "gift_words": fate.GIFT_WORDS,
@@ -234,6 +234,24 @@ def fates() -> None:
         "beasts": [plain(k) | {"element": k.element, "gentle": k.gentle, "looks": looks[k.key], "class": plain(beasts._CLASS[k.key]) | {"learns": []}} for k in beasts.SPIRIT_BEASTS],
         "arts": [plain(a) for a in beasts.ARTS], "curves": {"hide": beasts.HIDE, "aim": beasts.AIM, "might": beasts.MIGHT}, "gentle": beasts.GENTLE, "blows": beasts.BLOWS,
         "art_levels": beasts.ART_LEVELS, "core_pieces": beasts.CORE_PIECES, "core": beasts.CORE, "ages": beasts.AGES})
+
+
+def dungeons() -> None:
+    """Who and what waits in the dungeons, and how their walls look."""
+    (OUT / "art/dungeon").mkdir(exist_ok=True)
+    looks = {}
+    for key, (wall, floor, ceiling, light) in crawl.LOOKS.items():
+        looks[key] = {"light": light, "wall": wall[0], "floor": floor[0]}
+        for part, (colour, style) in (("wall", wall), ("floor", floor), ("ceiling", ceiling)):
+            pygame.image.save(pygame.surfarray.make_surface(ink.fabric(colour, style)), str(OUT / "art/dungeon" / f"{key}_{part}.jpg"))
+        stone = tuple(int(0.4 * a + 0.6 * b) for a, b in zip(wall[0], (170, 166, 160)))
+        pygame.image.save(pygame.surfarray.make_surface(ink.fabric(stone, "masonry")), str(OUT / "art/dungeon" / f"{key}_stair.jpg"))
+        for name, tile in (("door", "+"), ("locked", "L"), ("secret", "S")):
+            pygame.image.save(pygame.surfarray.make_surface(ink.door(ink.fabric(*wall), tile)), str(OUT / "art/dungeon" / f"{key}_{name}.jpg"))
+    write("dungeon.json", {
+        "themes": [plain(t) for t in themes.THEMES.values()], "looks": looks, "floor_traps": gen.FLOOR_TRAPS, "chest_traps": gen.CHEST_TRAPS,
+        "fountains": gen.FOUNTAINS, "epithets": gen._EPITHETS, "bands": BANDS, "spirits": SPIRITS,
+        "nodes": gather.NODE_KINDS, "skills": delve.SKILL_OF})
 
 
 def battle_grounds() -> None:
@@ -294,6 +312,10 @@ def main() -> None:
     stair = pygame.Surface((CELL, CELL), pygame.SRCALPHA)
     ink.stair(stair, stair.get_rect(), True, (0, -1), True)
     keep("stair", stair)
+    for name in ("chest", "chest_open", "fountain", "fountain_dry", "portal", "trap"):
+        keep(f"thing/{name}", art.sprite(f"thing/{name}", CELL))
+    for name in gather.NODE_KINDS:
+        keep(f"thing/{name}", art.sprite(f"item/node_{name}", CELL))
     for role in art.SIGNS:
         keep(f"sign/{role}", art.sign(role, CELL))
     for name, kind, rank, ruined in [("farm", "farm", "hamlet", False), ("mine", "mine", "hamlet", False), ("ruin", "town", "", True), ("vault", "precursor_vault", "", False),
@@ -308,6 +330,7 @@ def main() -> None:
     fates()
     towns()
     veins()
+    dungeons()
     battle_grounds()
 
     # four grains of the paper in one repeating picture: fine, wide, blotches, and the evenly spread patches of snow and pools

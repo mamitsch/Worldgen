@@ -1,0 +1,879 @@
+{
+ "themes": [
+  {
+   "key": "hive",
+   "name": "an insect hive",
+   "omen": "The walls are smooth with resin, and something clicks in the dark.",
+   "roster": [
+    "hive_drone",
+    "giant_roach",
+    "huge_spider",
+    "boring_beetle",
+    "dragon_fly",
+    "scorpion_man",
+    "giant_spider",
+    "hive_soldier",
+    "giant_desert_scorpion",
+    "voracious_cave_crawler",
+    "acid_beetle",
+    "giant_cave_spider",
+    "mantis_stalker",
+    "hive_guardian",
+    "phase_spider",
+    "hive_champion",
+    "emperor_scorpion",
+    "dread_widow",
+    "hive_tyrant"
+   ],
+   "bosses": {
+    "titan": 1,
+    "warlord": 1,
+    "queen": 4
+   },
+   "ruler": "queen",
+   "gifts": [
+    "fury",
+    "haste"
+   ],
+   "might": 1.4
+  },
+  {
+   "key": "crypt",
+   "name": "a crypt of the undead",
+   "omen": "Cold air rises, and it smells of old graves.",
+   "roster": [
+    "bone_rat",
+    "undead_kobold",
+    "skeleton",
+    "zombie",
+    "rotting_corpse",
+    "shade",
+    "ghoul",
+    "grave_mist",
+    "bogeyman",
+    "spirit",
+    "nightstalker",
+    "dark_crusader",
+    "tomb_mummy",
+    "lifestealer",
+    "vampire",
+    "crypt_wraith",
+    "dragon_zombie",
+    "death_lord",
+    "vampire_lord",
+    "maelific",
+    "ancient_lich"
+   ],
+   "bosses": {
+    "titan": 1,
+    "warlord": 2,
+    "queen": 1.5
+   },
+   "ruler": "summoner",
+   "gifts": [
+    "shelter",
+    "mend",
+    "fury"
+   ],
+   "might": 0.8
+  },
+  {
+   "key": "warren",
+   "name": "a goblin warren",
+   "omen": "Crude totems flank the stair, and drums beat somewhere below.",
+   "roster": [
+    "goblin",
+    "orc",
+    "hobgoblin",
+    "goblin_wolf_rider",
+    "bugbear",
+    "hobgoblin_captain",
+    "cave_troll",
+    "troll",
+    "ogre",
+    "ogre_lord",
+    "war_troll",
+    "giant",
+    "ettin",
+    "stone_troll",
+    "troll_berserker",
+    "goblin_warlord",
+    "troll_king"
+   ],
+   "bosses": {
+    "titan": 1.5,
+    "warlord": 3,
+    "queen": 1
+   },
+   "ruler": "chief",
+   "gifts": [
+    "fury",
+    "haste",
+    "shelter"
+   ],
+   "might": 1.5
+  },
+  {
+   "key": "dragon",
+   "name": "a brood of dragons",
+   "omen": "Shed scales crunch underfoot, and tiny claws scurry away.",
+   "roster": [
+    "kobold",
+    "kobold_trapper",
+    "drake_hatchling",
+    "kobold_dragonguard",
+    "dragon_puppy",
+    "draconian",
+    "wyvern",
+    "draconian_champion",
+    "gas_dragon",
+    "cave_dragon",
+    "fire_dragon",
+    "draconian_overlord",
+    "dragon",
+    "elder_wyrm"
+   ],
+   "bosses": {
+    "titan": 3,
+    "warlord": 2,
+    "queen": 1
+   },
+   "ruler": "broodmother",
+   "gifts": [
+    "fury",
+    "shelter"
+   ],
+   "might": 0.75
+  },
+  {
+   "key": "magma",
+   "name": "a magma cavern",
+   "omen": "Heat shimmers above the stair, and the stone glows red below.",
+   "roster": [
+    "ember_beetle",
+    "magma_lizard",
+    "fire_salamander",
+    "fire_imp",
+    "magma_crab",
+    "magma_basilisk",
+    "fire_man",
+    "fire_elemental",
+    "magma_man",
+    "hell_hound",
+    "magma_elemental",
+    "fire_giant",
+    "lava_lord",
+    "fire_dragon",
+    "phoenix",
+    "magma_colossus"
+   ],
+   "bosses": {
+    "titan": 2,
+    "warlord": 1.5,
+    "queen": 1
+   },
+   "ruler": "heart",
+   "gifts": [
+    "fury",
+    "haste",
+    "mend"
+   ],
+   "might": 1.1
+  },
+  {
+   "key": "frost",
+   "name": "a frozen deep",
+   "omen": "Rime covers the steps, and every breath hangs in the air.",
+   "roster": [
+    "frost_mite",
+    "ice_lizard",
+    "frost_sprite",
+    "ice_wolf",
+    "blizzard_man",
+    "yeti",
+    "ice_basilisk",
+    "frost_elemental",
+    "ice_golem",
+    "frost_giant",
+    "frost_wraith",
+    "frost_wyrm",
+    "glacier_colossus"
+   ],
+   "bosses": {
+    "titan": 2,
+    "warlord": 1.5,
+    "queen": 1
+   },
+   "ruler": "heart",
+   "gifts": [
+    "shelter",
+    "mend",
+    "haste"
+   ],
+   "might": 1.0
+  },
+  {
+   "key": "stone",
+   "name": "a living quarry",
+   "omen": "The rubble at the stair shifts when nobody looks at it.",
+   "roster": [
+    "pebble_crawler",
+    "stone_lizard",
+    "clay_man",
+    "gabbro_man",
+    "amethyst_man",
+    "gargoyle",
+    "stone_basilisk",
+    "golem",
+    "earth_elemental",
+    "juggernaut",
+    "earth_giant",
+    "crystal_golem",
+    "stone_colossus"
+   ],
+   "bosses": {
+    "titan": 3,
+    "warlord": 1.5,
+    "queen": 0.7
+   },
+   "ruler": "heart",
+   "gifts": [
+    "shelter",
+    "mend"
+   ],
+   "might": 0.85
+  },
+  {
+   "key": "storm",
+   "name": "a howling deep",
+   "omen": "The wind blows out of the stair, and your hair stands on end.",
+   "roster": [
+    "spark_wisp",
+    "gas_cloud",
+    "thunder_bat",
+    "storm_hawk",
+    "storm_harpy",
+    "lightning_lizard",
+    "wind_elemental",
+    "will_o_wisp",
+    "thunder_basilisk",
+    "storm_elemental",
+    "storm_giant",
+    "roc",
+    "storm_dragon",
+    "tempest_lord"
+   ],
+   "bosses": {
+    "titan": 2,
+    "warlord": 1,
+    "queen": 1.5
+   },
+   "ruler": "eye",
+   "gifts": [
+    "haste",
+    "fury"
+   ],
+   "might": 1.1
+  },
+  {
+   "key": "vault",
+   "name": "a vault of puppets",
+   "omen": "Far below, metal turns against metal, steady as a heart.",
+   "roster": [
+    "clockwork_beetle",
+    "clay_man",
+    "brass_hound",
+    "defender",
+    "savant_guard",
+    "iron_man",
+    "golem",
+    "savant_trooper",
+    "savant_henchman",
+    "juggernaut",
+    "brass_sentinel",
+    "war_engine",
+    "bronze_colossus"
+   ],
+   "bosses": {
+    "titan": 3,
+    "warlord": 2,
+    "queen": 0.7
+   },
+   "ruler": "maker",
+   "gifts": [
+    "shelter",
+    "mend",
+    "haste"
+   ],
+   "might": 0.8
+  },
+  {
+   "key": "rift",
+   "name": "a broken demon seal",
+   "omen": "The air tastes of ash, and the shadows lean the wrong way.",
+   "roster": [
+    "hell_leech",
+    "hungry_head",
+    "ash_fiend",
+    "creeping_eye",
+    "fire_imp",
+    "blood_man",
+    "horned_fiend",
+    "hell_hound",
+    "lesser_devil",
+    "lesser_demon",
+    "pit_fiend",
+    "greater_demon",
+    "flack",
+    "demon_prince"
+   ],
+   "bosses": {
+    "titan": 2,
+    "warlord": 2,
+    "queen": 1
+   },
+   "ruler": "gate",
+   "gifts": [
+    "fury",
+    "haste"
+   ],
+   "might": 1.2
+  },
+  {
+   "key": "den",
+   "name": "a den of outlaws",
+   "omen": "Boot prints lead in, and someone has swept the stair.",
+   "roster": [
+    "bushwacker",
+    "rogue",
+    "rodent_man",
+    "highwayman",
+    "wererat",
+    "cutthroat",
+    "renegade_soldier",
+    "master_thief",
+    "blackguard",
+    "assassin_adept",
+    "fallen_knight",
+    "outlaw_marshal",
+    "bandit_lord"
+   ],
+   "bosses": {
+    "titan": 1,
+    "warlord": 4,
+    "queen": 0.5
+   },
+   "ruler": "captain",
+   "gifts": [
+    "fury",
+    "haste",
+    "shelter",
+    "mend"
+   ],
+   "might": 1.6
+  },
+  {
+   "key": "lair",
+   "name": "a beast lair",
+   "omen": "Gnawed bones lie before the stair.",
+   "roster": [
+    "giant_rat",
+    "crundle",
+    "troglodyte",
+    "cave_floater",
+    "manera",
+    "vorpal_bunny",
+    "molemarian",
+    "strangler",
+    "draltha",
+    "green_devourer",
+    "blind_cave_bear",
+    "gaze_hound",
+    "jabberer",
+    "swallower",
+    "werewolf",
+    "griffon",
+    "weretiger",
+    "blind_cave_ogre",
+    "chimera",
+    "gorgon",
+    "minotaur",
+    "cyclops",
+    "poison_giant",
+    "flack",
+    "hydra",
+    "forgotten_beast"
+   ],
+   "bosses": {
+    "titan": 2,
+    "warlord": 1,
+    "queen": 1.5
+   },
+   "ruler": "mother",
+   "gifts": [
+    "fury",
+    "haste"
+   ],
+   "might": 1.4
+  }
+ ],
+ "looks": {
+  "hive": {
+   "light": [
+    255,
+    214,
+    140
+   ],
+   "wall": [
+    168,
+    122,
+    58
+   ],
+   "floor": [
+    116,
+    88,
+    52
+   ]
+  },
+  "crypt": {
+   "light": [
+    196,
+    214,
+    255
+   ],
+   "wall": [
+    128,
+    128,
+    142
+   ],
+   "floor": [
+    104,
+    104,
+    116
+   ]
+  },
+  "warren": {
+   "light": [
+    255,
+    206,
+    140
+   ],
+   "wall": [
+    134,
+    104,
+    72
+   ],
+   "floor": [
+    112,
+    88,
+    62
+   ]
+  },
+  "dragon": {
+   "light": [
+    255,
+    200,
+    150
+   ],
+   "wall": [
+    146,
+    98,
+    80
+   ],
+   "floor": [
+    128,
+    100,
+    80
+   ]
+  },
+  "magma": {
+   "light": [
+    255,
+    176,
+    120
+   ],
+   "wall": [
+    104,
+    82,
+    80
+   ],
+   "floor": [
+    110,
+    62,
+    44
+   ]
+  },
+  "frost": {
+   "light": [
+    206,
+    232,
+    255
+   ],
+   "wall": [
+    176,
+    206,
+    228
+   ],
+   "floor": [
+    184,
+    202,
+    220
+   ]
+  },
+  "stone": {
+   "light": [
+    255,
+    236,
+    206
+   ],
+   "wall": [
+    146,
+    138,
+    124
+   ],
+   "floor": [
+    132,
+    124,
+    112
+   ]
+  },
+  "storm": {
+   "light": [
+    190,
+    220,
+    255
+   ],
+   "wall": [
+    104,
+    122,
+    148
+   ],
+   "floor": [
+    96,
+    108,
+    126
+   ]
+  },
+  "vault": {
+   "light": [
+    255,
+    232,
+    170
+   ],
+   "wall": [
+    158,
+    138,
+    96
+   ],
+   "floor": [
+    120,
+    112,
+    100
+   ]
+  },
+  "rift": {
+   "light": [
+    255,
+    170,
+    190
+   ],
+   "wall": [
+    122,
+    66,
+    84
+   ],
+   "floor": [
+    84,
+    58,
+    74
+   ]
+  },
+  "den": {
+   "light": [
+    255,
+    214,
+    150
+   ],
+   "wall": [
+    142,
+    106,
+    68
+   ],
+   "floor": [
+    118,
+    100,
+    78
+   ]
+  },
+  "lair": {
+   "light": [
+    255,
+    226,
+    180
+   ],
+   "wall": [
+    130,
+    120,
+    106
+   ],
+   "floor": [
+    112,
+    98,
+    78
+   ]
+  }
+ },
+ "floor_traps": {
+  "dart": [
+   "dart trap",
+   "one",
+   4,
+   null,
+   "spd"
+  ],
+  "pit": [
+   "pit",
+   "all",
+   3,
+   null,
+   "climbing"
+  ],
+  "blade": [
+   "scything blade",
+   "front",
+   5,
+   null,
+   "spd"
+  ],
+  "gas": [
+   "poison gas",
+   "all",
+   1,
+   "poisoned",
+   "vit"
+  ],
+  "flame": [
+   "flame jet",
+   "front",
+   4,
+   null,
+   "spd"
+  ],
+  "alarm": [
+   "alarm gong",
+   "none",
+   0,
+   null,
+   null
+  ],
+  "teleporter": [
+   "teleporter",
+   "none",
+   0,
+   null,
+   null
+  ],
+  "drain": [
+   "mana drain",
+   "all",
+   0,
+   null,
+   null
+  ]
+ },
+ "chest_traps": {
+  "needle": [
+   "poison needle",
+   "opener",
+   2,
+   "poisoned",
+   "dex"
+  ],
+  "gas_bomb": [
+   "gas bomb",
+   "all",
+   1,
+   "poisoned",
+   "vit"
+  ],
+  "blades": [
+   "spring blades",
+   "opener",
+   5,
+   null,
+   "spd"
+  ],
+  "stunner": [
+   "stunner",
+   "opener",
+   1,
+   "paralyzed",
+   "vit"
+  ],
+  "exploding": [
+   "exploding box",
+   "all",
+   3,
+   null,
+   "spd"
+  ],
+  "alarm": [
+   "alarm",
+   "none",
+   0,
+   null,
+   null
+  ],
+  "teleporter": [
+   "teleporter",
+   "none",
+   0,
+   null,
+   null
+  ]
+ },
+ "fountains": {
+  "healing": [
+   "The water closes wounds.",
+   30
+  ],
+  "mana": [
+   "The water hums with power: spell points return.",
+   22
+  ],
+  "vigor": [
+   "The water is cold and clear and washes all weariness away.",
+   18
+  ],
+  "purity": [
+   "The water cleanses poison and sickness.",
+   12
+  ],
+  "poison": [
+   "The water is foul. It burns in the throat.",
+   12
+  ],
+  "stupor": [
+   "A heavy sweetness. Eyelids droop.",
+   6
+  ]
+ },
+ "epithets": [
+  "the Gnawer",
+  "the Pale",
+  "Bonebreaker",
+  "the Unsleeping",
+  "Gravewarden",
+  "the Hollow",
+  "Ironhide",
+  "the Patient",
+  "Skullkeeper",
+  "the Drowned",
+  "Emberjaw",
+  "the Last",
+  "Doorwarden",
+  "the Blind",
+  "Coinbiter",
+  "the Old",
+  "Ashmouth",
+  "the Chained"
+ ],
+ "bands": {
+  "legendary": [
+   16,
+   30
+  ],
+  "divine": [
+   29,
+   45
+  ]
+ },
+ "spirits": {
+  "hive": [
+   3,
+   1.05
+  ],
+  "crypt": [
+   2,
+   0.75
+  ],
+  "warren": [
+   3,
+   1.0
+  ],
+  "dragon": [
+   1,
+   0.95
+  ],
+  "magma": [
+   1,
+   0.8
+  ],
+  "frost": [
+   1,
+   0.65
+  ],
+  "stone": [
+   1,
+   0.65
+  ],
+  "storm": [
+   2,
+   0.75
+  ],
+  "vault": [
+   1,
+   0.6
+  ],
+  "rift": [
+   3,
+   0.55
+  ],
+  "den": [
+   3,
+   1.15
+  ],
+  "lair": [
+   3,
+   1.0
+  ]
+ },
+ "nodes": {
+  "ore": [
+   "mining",
+   "a vein of ore"
+  ],
+  "crystal": [
+   "mining",
+   "a cluster of crystals"
+  ],
+  "fungus": [
+   "herbalism",
+   "a patch of rare growth"
+  ]
+ },
+ "skills": {
+  "notice trap": [
+   "scouting",
+   "skulduggery"
+  ],
+  "find secret": [
+   "scouting"
+  ],
+  "inspect chest": [
+   "skulduggery"
+  ],
+  "disarm chest": [
+   "skulduggery"
+  ],
+  "disarm trap": [
+   "skulduggery"
+  ],
+  "pick lock": [
+   "skulduggery"
+  ],
+  "pick door": [
+   "skulduggery"
+  ]
+ }
+}

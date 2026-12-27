@@ -106,6 +106,25 @@ func _play() -> void:
 				await shot("town_aside")
 		game._service.close()
 	await _by_hand(home)
+	game._go_below(game._book.dungeons.nearest(game._on_map(game.land.party)))
+	await create_timer(0.6).timeout
+	await calm()
+	for d: String in which:
+		await _device(d)
+		await shot("below")
+		game._ask_stair(game._below)
+		await shot("below_sign")
+		game._scroll.close()
+		game._below_look()
+		await shot("below_look")
+		game._scroll.close()
+		game._below_menu(root.get_visible_rect().size * 0.5)
+		await shot("below_menu")
+		game._scroll.close()
+		game._crawl.show_plan(true)
+		await shot("below_plan")
+		game._crawl.show_plan(false)
+	game._climb_out()
 	var foes := []
 	for key: String in ["wolf", "wolf", "wolf", "giant_wolf", "ice_wolf"]:
 		var b := Life.Being.new()

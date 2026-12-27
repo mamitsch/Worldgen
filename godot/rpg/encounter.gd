@@ -117,9 +117,10 @@ static func against(party: Party, creatures: Array, seed_: int, with: Dictionary
 var studied := {}                    # number of a group of monsters that somebody has inspected -> true
 
 
-## ``with``: dark (1 by moonlight, 2 in total darkness), unlit (the party has no light), surprised (no moment to hide before the fight).
+## ``with``: dark (1 by moonlight, 2 in total darkness), unlit (the party has no light), faint (its light only glimmers),
+## surprised (no moment to hide before the fight), rng (its own dice).
 func _init(of: Array, foes: Array, seed_: int, with: Dictionary = {}) -> void:
-	rng = Lattice.rng(["encounter", seed_, of.size()])
+	rng = with.rng if with.has("rng") else Lattice.rng(["encounter", seed_, of.size()])
 	members = Array(of, TYPE_NIL, "", null)
 	heroes = Host.new([members.slice(0, Party.FRONT), members.slice(Party.FRONT)])
 	monsters = Host.new(foes)
@@ -131,7 +132,7 @@ func _init(of: Array, foes: Array, seed_: int, with: Dictionary = {}) -> void:
 	var deep: int = with.get("dark", 0)
 	dark = deep > 0 and not monsters.actors().any(func(t: Actor) -> bool: return _is_any(t, LIGHT_BEARERS))
 	var unlit: bool = with.get("unlit", false)
-	gloom = deep if dark and unlit else 0
+	gloom = 0 if not dark else deep if unlit else int(with.get("faint", false))
 	if not with.get("surprised", false):
 		for m: Hero in members:
 			if m.can_act() and m.stealth() >= (IN_DARKNESS if dark else BEFORE_COMBAT):

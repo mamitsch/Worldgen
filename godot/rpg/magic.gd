@@ -285,15 +285,17 @@ static func item_effect(user: Hero, it: Dictionary, t: Actor, ev: Array) -> void
 
 
 ## A spell in camp or on the road. Hostile ones need a fight.
-static func cast_in_camp(caster: Hero, spell: Dictionary, power: int, target: Hero, party: Party) -> Array:
-	var rng := Lattice.rng(["cast", caster.name, spell.key, caster.spell_points(spell.realm), caster.hp])
+static func cast_in_camp(caster: Hero, spell: Dictionary, power: int, target: Hero, party: Party, rng: PyRandom = null) -> Array:
+	if rng == null:
+		rng = Lattice.rng(["cast", caster.name, spell.key, caster.spell_points(spell.realm), caster.hp])
 	return cast(caster, spell, power, party.members if spell.target == "party" else [target] if spell.target == "ally" else [caster], rng)
 
 
 ## Drinks, reads, waves or plays a thing in camp. Returns why it cannot be done, or what happened.
-static func use_in_camp(user: Hero, it: Dictionary, target: Hero, party: Party) -> Array:
+static func use_in_camp(user: Hero, it: Dictionary, target: Hero, party: Party, rng: PyRandom = null) -> Array:
 	var ev := []
-	var rng := Lattice.rng(["use", user.name, it.key, user.inventory.size(), user.hp, user.stamina])
+	if rng == null:
+		rng = Lattice.rng(["use", user.name, it.key, user.inventory.size(), user.hp, user.stamina])
 	var spell := Rules.entry("spells", it.spell) if it.spell else {}
 	if it.kind == "instrument" and rng.randint(1, 100) > play_chance(user):
 		_note(ev, "fizzle", user, null, "%s plays a sour note." % user.name)

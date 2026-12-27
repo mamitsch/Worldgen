@@ -133,7 +133,7 @@ func _play() -> void:
 	await press(KEY_M)
 	check("M closes it", not game.map.visible)
 	await press(KEY_L)
-	check("L looks around", "The ground is" in game._log[-1] or "people live here" in game._log[-1] or "Nearby" in game._log[-1])
+	check("L looks around", game._log.slice(-3).any(func(line: String) -> bool: return "The ground is" in line or "people live here" in line or "Nearby" in line))
 	await _sheets()
 	await _town()
 	await _creatures()
