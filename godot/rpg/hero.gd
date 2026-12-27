@@ -1222,6 +1222,7 @@ func equip(it: Dictionary, slot: String = "") -> String:
 	if slot == "weapon" and it.hands == 2:
 		unequip("offhand")
 	equipment[slot] = it
+	_dressed()
 	return ""
 
 
@@ -1233,7 +1234,14 @@ func unequip(slot: String) -> String:
 		if not it.stackable:
 			inventory.append(it)
 		equipment[slot] = null
+		_dressed()
 	return ""
+
+
+## What is worn may give strength or vitality, and stamina with them. The Python game notices only later, and the comparisons follow it.
+func _dressed() -> void:
+	if Ranks.on:
+		_refresh()
 
 
 func _drop_one(key: String) -> bool:
@@ -1304,6 +1312,7 @@ func remove_curse() -> Array:
 		if equipment[slot] and equipment[slot].cursed:
 			gone.append(equipment[slot])
 			equipment[slot] = null
+	_dressed()
 	return gone
 
 
