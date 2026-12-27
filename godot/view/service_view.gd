@@ -771,7 +771,7 @@ func _foundations(h: Hero, member: bool) -> void:
 func _losses(h: Hero, realm: int, member: bool) -> void:
 	var cost := Realms.break_price(realm, member)
 	var parts := ["This is lost for good:"] + Realms.losses(h, realm)
-	parts.append("This stays: all things and gold, reputation, what %s knows of creatures, the treasure and the companion. If they are too strong for the lower realm, they only ward off blows until %s is back there, and they recover very slowly." % [h.name, h.name])
+	parts.append("This stays: all things and gold, reputation, what %s knows of creatures, treasures and companions. If they are too strong for the lower realm, they only ward off blows until %s is back there, and they recover very slowly." % [h.name, h.name])
 	var had := Purse.total(party)
 	parts.append(InkTheme.choice("Break the foundation of %s" % Realms.called(realm), "You are asked once more.", "%d gold ..." % cost, func() -> void:
 		scroll.tell("Break it?", ["%s falls from level %d to %d. Nothing brings that back." % [h.name, h.level, Realms.level(realm)]], 460, [["Break it", func() -> void:

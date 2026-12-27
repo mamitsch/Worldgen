@@ -155,8 +155,8 @@ func _menu(spot: Vector2, i: int) -> void:
 	var entries := range(PAGES.size()).map(func(k: int) -> Array: return [PAGES[k] + (" (something to choose)" if k == GROWTH and owes(h) else ""), func() -> void:
 		page = k
 		open(i)])
-	if h.companion or Familiar.is_mage(h):
-		entries.append(["Companion" + (" (something to choose)" if BondView.owes(h, party) else ""), companion.emit.bind(h)])
+	if h.companions or h.bounds or Familiar.is_mage(h):
+		entries.append(["Bonds" + (" (something to choose)" if BondView.owes(h, party) else ""), companion.emit.bind(h)])
 	entries.append(["Change places ...", _places.bind(spot, i)])
 	scroll.menu(spot, "%s, level %d %s" % [h.name, h.level, h.cls().name], entries)
 
@@ -301,11 +301,10 @@ func _show_hero(h: Hero) -> void:
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		order.add_child(button)
 	_left.add_child(order)
-	if h.companion or Familiar.is_mage(h):
-		var c := h.companion
-		if c:
-			_pair(_left, "Companion", "%s, %s" % [c.name, "resting" if c.rests else Companion.TASKS[c.task][0].to_lower()], InkTheme.RED if BondView.owes(h, party) else InkTheme.TEXT)
-		_left.add_child(_button(c.people_name() if c else "Call a familiar", companion.emit.bind(h)))
+	if h.companions or h.bounds or Familiar.is_mage(h):
+		for c: Beast in h.companions:
+			_pair(_left, "Companion", "%s, %s" % [c.name, "resting" if c.rests else Bonds.called(c.task).to_lower()], InkTheme.RED if BondView.owes(h, party) else InkTheme.TEXT)
+		_left.add_child(_button("Bonds: %d of %d" % [Bonds.taken(h), Bonds.places(h)], companion.emit.bind(h)))
 
 
 ## Who may stand elsewhere: outside a fight it costs nothing.
@@ -347,8 +346,8 @@ func _show_gear(h: Hero) -> void:
 	for p: Dictionary in h.attack_profiles():
 		var often: int = p.attacks * p.swings
 		_rows.add_child(InkTheme.line(p.name, "%s damage, %d %% to hit%s" % [Rules.dice_text(p.dice), roundi(h.to_hit_base() + p.to_hit), ", up to %d times a round" % often if often > 1 else ""] + (". " + Qi.words(h, p)).trim_suffix(". ")))
-	if Treasure.blow(h):
-		_rows.add_child(InkTheme.line(Treasure.side(h).name, "%s damage, strikes along once a round" % Rules.dice_text(Treasure.blow(h).dice)))
+	for b: Dictionary in Treasure.blows(h):
+		_rows.add_child(InkTheme.line(b.name, "%s damage, strikes along once a round%s" % [Rules.dice_text(b.dice), "" if b.share == 100 else " with %d %% of its strength" % b.share]))
 	if h is Beast:
 		_rows.add_child(InkTheme.label("A beast wears nothing and carries nothing. Its arts are on the page Growth.", 15, InkTheme.DIM, true))
 		return
@@ -362,8 +361,8 @@ func _show_gear(h: Hero) -> void:
 		_choice(slot.replace("2", "").capitalize() + ": " + it.name + _times(h.ammo.get(it.key, 1)), it.about + Treasure.fed_text(h, it), "take off", _take_off.bind(h, slot))
 		if it.stackable:
 			scroll.listen(_choices[-1], _parting.bind(h, it, h.ammo.get(it.key, 1)))
-	if Treasure.side(h):
-		_choice("At its side: " + Treasure.side(h).name, Treasure.side(h).about + Treasure.fed_text(h, Treasure.side(h)), "", Callable())
+	for it: Dictionary in Treasure.sides(h):
+		_choice("At its side: " + it.name, "%s%s Setting: %s." % [it.about, Treasure.fed_text(h, it), Bonds.called(Treasure.task(h, it)).to_lower()], "change ...", companion.emit.bind(h))
 	if bare:
 		_rows.add_child(InkTheme.label("Nothing on: %s." % ", ".join(bare), 14, InkTheme.DIM, true))
 	var things := Bags.carried(h)
@@ -477,7 +476,7 @@ func _bond(h: Hero, it: Dictionary) -> void:
 			_tell(no, "The %s is bound to the soul of %s." % [it.name, h.name])])
 	if party.members.any(func(m: Hero) -> bool: return m != h and not m is Beast):
 		does.append(["Pass it on ...", _pass_on.bind(h, it)])
-	scroll.tell(it.name, [it.about, ["Bond", "A treasure binds itself to one soul, once and for good. It can never be sold or passed on after that, and nobody has a second one. Bound, it takes a tenth of the hero's experience until it is sated, and can then be raised."],
+	scroll.tell(it.name, [it.about, ["Bond", "A treasure binds itself to one soul, once and for good. It can never be sold or passed on after that, and it takes one of the places a soul has for bonds: %s. Bound, it takes a tenth of the hero's experience until it is sated, and can then be raised." % Bonds.words(h)],
 		[h.name, CreationView._upper(why) + "." if why else "It suits %s." % h.name],
 		["It suits", _suited(it)]], 540, does)
 

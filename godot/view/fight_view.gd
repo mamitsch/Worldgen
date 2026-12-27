@@ -8,7 +8,7 @@ extends Control
 signal decided                      # the fight is over; whoever listens settles it and may ``tell`` more
 signal left                         # the player goes on
 
-const KEYS := {KEY_F: "fight", KEY_P: "parry", KEY_S: "spell", KEY_U: "use", KEY_R: "run", KEY_W: "switch", KEY_H: "hide", KEY_B: "berserk", KEY_A: "breathe", KEY_D: "dispel", KEY_I: "inspect", KEY_C: "swap", KEY_T: "tame", KEY_L: "lay"}
+const KEYS := {KEY_F: "fight", KEY_P: "parry", KEY_S: "spell", KEY_U: "use", KEY_R: "run", KEY_W: "switch", KEY_H: "hide", KEY_B: "berserk", KEY_A: "breathe", KEY_D: "dispel", KEY_I: "inspect", KEY_C: "swap", KEY_T: "tame", KEY_L: "lay", KEY_O: "command"}
 const ALWAYS := ["fight", "parry", "spell", "use", "run", "inspect"]
 const TITLES := {"won": "Victory", "lost": "Defeat", "fled": "Escaped"}
 const BLOOD := Color8(168, 32, 38)
@@ -20,7 +20,7 @@ const SHAKE := 0.45                 # seconds a wounded figure shows it
 var scroll: ScrollView
 var battle: Battle = null
 var _ground: Texture2D = null
-var _list := ""                     # what is picked from a list now: "spell", "use" or "switch"
+var _list := ""                     # what is picked from a list now: "spell", "use", "switch" or "command"
 var _boxes := {}                    # index of a group -> where it stands
 var _stood := {}                    # ... -> [the middle of its feet, size of a picture], also when nobody is left
 var _hurt := {}                     # actor -> seconds left
@@ -223,7 +223,7 @@ func _order(verb: String) -> void:
 	if verb not in battle.verbs():
 		return
 	var o := battle.options()
-	if verb == "spell" or (verb == "use" and (o.items.size() != 1 or o.barred)) or (verb == "switch" and o.equip.size() > 1):
+	if verb == "spell" or (verb == "use" and (o.items.size() != 1 or o.barred)) or (verb == "switch" and o.equip.size() > 1) or verb == "command":
 		_list = verb
 		_show()
 	else:
@@ -344,7 +344,7 @@ func _show() -> void:
 	elif battle.current() >= 0:
 		var h := battle.party.members[battle.current()]
 		var p := battle.pending
-		var said: String = {"spell": "which spell?", "use": "use what?", "switch": "which weapon?"}.get(_list, "what now?")
+		var said: String = {"spell": "which spell?", "use": "use what?", "switch": "which weapon?", "command": "who does what?"}.get(_list, "what now?")
 		if p:
 			said = "%s: %s" % [p.label, {"power": "how much power?", "group": "which one?" if p.verb == "tame" else "at which group?", "ally": "where to?" if p.verb == "swap" else "for whom?"}[p.ask]]
 		_orders.add_child(InkTheme.label("%s, %s" % [h.name, said], 18 if Pages.slim or Pages.low else 20, InkTheme.TEXT, true))
@@ -375,7 +375,7 @@ func _show_verbs(h: Hero) -> void:
 	var flow := _flow()
 	for v: String in Battle.VERBS:
 		if v in can or v in ALWAYS:
-			var called := "Change places" if v == "swap" else "Formation" if v == "lay" else v.capitalize()
+			var called := "Change places" if v == "swap" else "Formation" if v == "lay" else "Command a bond" if v == "command" else v.capitalize()
 			var words: String = called if Pages.slim or Pages.low else "%s  (%s)" % [called, OS.get_keycode_string(KEYS.find_key(v))]
 			_wide(words + ("  %d %%" % battle.run_chance() if v == "run" else "  %d %%" % battle.tame_chance() if v == "tame" else ""), _order.bind(v), flow).disabled = v not in can
 	_wide("Back", _back, flow).disabled = battle.orders.is_empty()
@@ -429,6 +429,10 @@ func _show_list(h: Hero) -> void:
 		"switch":
 			for it: Dictionary in o.equip:
 				rows.append([it.key, it.name, it.about, ""])
+		"command":
+			for i in range(o.command.size()):
+				var c: Array = o.command[i]
+				rows.append([str(i), "%s: %s" % [c[0].name, Bonds.called(c[1]).to_lower()], c[2], "now: " + Bonds.called(c[0].task).to_lower()])
 	_wide("Back", _back, _orders).size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 4)
@@ -521,8 +525,8 @@ func _show_heroes() -> void:
 			words.add_child(l)
 		words.add_child(InkTheme.bar(h.hp / float(h.max_hp), InkTheme.RED, 7))
 		words.add_child(InkTheme.bar(h.stamina / float(maxi(1, h.max_stamina)), Color8(110, 140, 96), 5))
-		if Companion.of(h):                                     # what stands at its side
-			words.add_child(InkTheme.bar(h.companion.hp / float(h.companion.max_hp), InkTheme.GOLD, 4))
+		for c: Beast in Companion.awake(h):                     # what stands at its side
+			words.add_child(InkTheme.bar(c.hp / float(c.max_hp), InkTheme.GOLD, 4))
 		cell.add_child(line)
 		_strip.add_child(cell)
 
