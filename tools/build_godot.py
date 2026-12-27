@@ -127,6 +127,30 @@ def atlas(name: str, pictures: list, places: dict) -> None:
     write(f"{name}.json", {"cell": CELL, "columns": COLUMNS, "places": places})
 
 
+def edges() -> None:
+    """The back and the belly of every creature that an element can steep, for the signs on them: [left, right, heights of the back,
+    heights of the belly] in parts of the picture, see ``view/signs.gd``."""
+    table = {}
+    sheet = pygame.surfarray.array_alpha(pygame.image.load(OUT / "art" / "creatures.png"))
+    places = json.loads((OUT / "data" / "creatures.json").read_text(encoding="utf-8"))["places"]
+    for key in sorted(STEEPED):
+        x, y = places[key] % COLUMNS * CELL, places[key] // COLUMNS * CELL
+        solid = sheet[x:x + CELL, y:y + CELL] > 110
+        solid[1:-1] &= solid[:-2] | solid[2:]                  # no lone hairs
+        across = np.nonzero(solid.sum(1) > 2)[0]
+        left, right = int(across[0]), int(across[-1])
+        back, belly = [], []
+        for x in np.linspace(left, right, 25):
+            rows = np.nonzero(solid[max(0, int(x) - 1):int(x) + 2].any(0))[0]
+            if not len(rows):                                  # a gap between two parts
+                back.append(back[-1]), belly.append(belly[-1])
+                continue
+            back.append(round(float(rows[0]) / CELL, 3)), belly.append(round(float(rows[-1] + 1) / CELL, 3))
+        table[key] = [round(left / CELL, 3), round((right + 1) / CELL, 3), back, belly]
+    rows = ",\n".join(f"{json.dumps(k)}: {json.dumps(v)}" for k, v in table.items())
+    (OUT / "data" / "edges.json").write_text("{\n" + rows + "\n}\n", encoding="utf-8")
+
+
 def creatures() -> None:
     """Who lives on the surface, and who only below it, how they behave, and their pictures. All look to the left."""
     species, deep, pictures, places = [], [], [], {}
@@ -138,6 +162,7 @@ def creatures() -> None:
         pictures.append(art.creature(c.key, CELL))
     write("fauna.json", {"species": species, "deep": deep, "aspects": [{"key": a.key, "about": a.about, "tint": a.tint, "level": a.level, "weight": a.weight} for a in ASPECTS]})
     atlas("creatures", pictures, places)
+    edges()
     print(len(species), "creatures and", len(deep), "below the ground")
 
 

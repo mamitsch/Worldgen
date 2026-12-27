@@ -86,9 +86,11 @@ Every people has crafts of its own: dwarves smith best, elves brew and enchant b
 found with a boss when a hero it suits first puts it on. It takes a tenth of its hero's experience until it is sated; then a master, or a hero of that
 skill, raises it for materials and 1 to 5 days in the workshop. `tests/treasure_walk.gd` tries it out.
 
-**Not carried over yet:** the paths of level 50. Ruined halls stay shut. Wounds and
-trails of creatures are forgotten when a saved journey is opened, the dead stay dead for three days. Creatures steeped in an element are only tinted, not
-painted with its signs.
+Creatures steeped in an element bear its signs (`view/signs.gd`): flames, ice, lightning, poison, iron, ghost fire, blood, or moss and an old sun. They follow
+the back of the creature, which `edges()` in `tools/build_godot.py` measures. Fallen cities below the mountains are open: dark, half buried, and lived in by what lives
+in caves, with the stair to their dungeon inside. A save keeps the wounds and trails of creatures. `tests/signs.gd` and `tests/last_walk.gd` try this out.
+
+**Left out on purpose:** the pixel look, the slanted view of the land, the plan in place of the view inside a dungeon, and a list of saves to load from.
 
 ## Running it
 

@@ -6,6 +6,8 @@ extends RefCounted
 enum { ROCK, FLOOR, PAVED, WATER }
 const SIDE := {"city": 144, "town": 112, "stronghold": 112, "village": 88}      # columns; smaller places have ...
 const SMALL := 68
+const ONCE := {"capital": "city", "city": "city", "town": "town", "fortress": "village", "temple": "village", "village": "village"}      # how large a ruin was
+const FALLEN := 0.30                    # share of a ruined cave that lies under stones
 const DOOR := 7                         # columns between the stair and the south edge
 const GATE := Vector2i(7, 5)            # size of the gate in the mountainside
 
@@ -16,9 +18,9 @@ var cells := PackedByteArray()          # in rows
 var _rng: PyRandom
 
 
-## Whether a place lies below the ground. Ruins are not open yet.
+## Whether a place lies below the ground, also when nobody lives there any more.
 static func has(world: World, s: Records.Site) -> bool:
-	return world.edition > 0 and s.style == "hall" and s.lives()
+	return world.edition > 0 and s.style == "hall" and (s.lives() or s.kind == "ruin")
 
 
 ## The column in the middle of the gate, above the stair.
@@ -28,7 +30,7 @@ static func gate_of(s: Records.Site) -> Vector2i:
 
 
 static func frame(s: Records.Site) -> Rect2i:
-	var n: int = SIDE.get(s.rank, SMALL)
+	var n: int = SIDE.get(s.rank if s.stands() else ONCE.get(s.original_kind, ""), SMALL)
 	return Rect2i(gate_of(s) - Vector2i(n / 2, n - DOOR), Vector2i(n, n))
 
 
@@ -91,6 +93,33 @@ func _cut(box: Rect2i, what: int) -> void:
 	for y in range(box.position.y, box.end.y):
 		for x in range(box.position.x, box.end.x):
 			cells[y * side + x] = what
+
+
+## Time in a cave that nobody keeps: stones have come down between the streets, and half of the pavement is gone. ``keep``: boxes of the world that
+## stay clear. The streets themselves are never shut.
+func fall(world: World, keep: Array) -> void:
+	var seed_ := world.seeded(["halls-fall", site.id])
+	for y in range(3, side - 3):
+		for x in range(3, side - 3):
+			var k := y * side + x
+			var at := corner + Vector2i(x, y)
+			if cells[k] == PAVED and Lattice.noise3(x / 4.0, y / 4.0, 1.5, seed_, 1 << 20) > 0.5:
+				cells[k] = FLOOR
+			elif cells[k] == FLOOR and Lattice.noise3(x / 7.0, y / 7.0, 7.5, seed_, 1 << 20) > 1 - FALLEN * 1.3 and not keep.any(func(b: Rect2i) -> bool: return b.grow(1).has_point(at)):
+				cells[k] = ROCK
+	var reached := {}
+	var mid := middle()
+	for b: Rect2i in keep:
+		var at := b.get_center() - corner
+		if not reached.has(at):
+			while at != mid and not reached.has(at):         # the way that whoever moved in has cleared
+				if cells[at.y * side + at.x] == ROCK:
+					cells[at.y * side + at.x] = FLOOR
+				if absi(at.x - mid.x) > absi(at.y - mid.y):
+					at.x += signi(mid.x - at.x)
+				else:
+					at.y += signi(mid.y - at.y)
+			reached[b.get_center() - corner] = true
 
 
 ## Places for houses in rows along the streets, those nearest to the market first.

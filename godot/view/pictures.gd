@@ -48,6 +48,12 @@ static func hero(look: String) -> AtlasTexture:
 	return t
 
 
+## [species, element] of a beast steeped in one, else [].
+static func steeped(look: String) -> Array:
+	var pair: Array = Rules.entry("beasts", look.get_slice("/", 0).get_slice(":", 1)).looks[int(look.get_slice("/", 1))] if look.begins_with("beast:") else []
+	return pair if pair and pair[1] else []
+
+
 ## The colour that lies over such a picture: of a beast steeped in an element.
 static func tint(look: String) -> Color:
 	if look.begins_with("familiar:"):

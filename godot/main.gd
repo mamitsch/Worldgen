@@ -5,7 +5,7 @@ extends Node
 ## click the right button, for a menu.
 
 const PACES := {"Slow": [0.32, 0.35], "Calm": [0.21, 0.5], "Brisk": [0.115, 1.0]}      # seconds between steps, and how much creatures move about for themselves
-const HELP := [["Walking", [["Arrows, W A S D", "walk, two keys at once go diagonally"], ["L", "look around"], ["F", "attack a creature next to you"], ["G", "gather herbs, food or wood"], ["T", "inn, mission hall, shops and temple"], ["J", "workbench: forge, brew, enchant, take apart"], ["Q", "the quests of the party"], ["K", "spirit beasts and familiars, and what they do for their heroes"], ["O", "what others think of the party"], ["F5", "save the journey, at an array stone"], ["E", "search the ground"], ["B", "dig for ore, or into rock"], ["P", "pick up what lies near"], ["R", "camp for the night"], ["0", "put the light out or kindle it"], ["Enter", "stairs, caves and array stones"], ["M, then T", "travel to a place on the map"],
+const HELP := [["Walking", [["Arrows, W A S D", "walk, two keys at once go diagonally"], ["L", "look around"], ["F", "attack a creature next to you"], ["G", "gather herbs, food or wood"], ["T", "inn, mission hall, shops and temple"], ["J", "workbench: forge, brew, enchant, take apart"], ["Q", "the quests of the party"], ["K", "spirit beasts and familiars, and what they do for their heroes"], ["O", "what others think of the party"], ["F5", "save the journey, at an array stone"], ["E", "search the ground"], ["B", "dig for ore, or into rock"], ["P", "pick up what lies near"], ["R", "camp for the night"], [".", "wait a while, ten minutes"], ["0", "put the light out or kindle it"], ["Enter", "stairs, caves and array stones"], ["M, then T", "travel to a place on the map"],
 	["X", "menu for where you stand"], ["+  -", "closer, farther"]]],
 	["Heroes", [["C or 1 to 6", "sheet of a hero; hold or right click one to change places"], ["V", "take a new level, spend points"], ["left, right", "on a sheet: next hero"], ["Tab", "on a sheet: next page"], ["I", "making a hero: about a choice"], ["Enter", "put on, take off, use, choose"]]],
 	["World", [["M", "map of the world"], ["Z", "danger zones on the map"], ["N", "a new world"], ["H", "this page, and the size of the text"], ["Page up, Page down", "scroll a long page"], ["Escape", "close what is open"]]],
@@ -23,6 +23,7 @@ const JOIN_PACKS := 2                # most packs in one fight; the others keep 
 const JOIN_FOES := 12
 const TOWN_REACH := 30               # steps from the nearest house within which one can go to the inn at once
 const SEARCH_MINUTES := 10
+const WAIT_MINUTES := 10
 const SEARCH_RADIUS := 10            # columns
 const GRACE := 6                     # steps after a flight during which nobody pounces
 const SAVE := "user://journey.json"         # written at array stones only; a fallen party goes back to it
@@ -243,6 +244,10 @@ func _build_hud(hud: CanvasLayer) -> void:
 			_below_shown()
 		_heroes_changed())
 	_heroes.told.connect(_say)
+	_heroes.hint = _way_up
+	_heroes.left.connect(func(items: Array) -> void:
+		_lay_down(items)
+		_save())
 	hud.add_child(_heroes)
 	hud.add_child(_crawl.whole_plan())
 	_service.scroll = _scroll
@@ -552,6 +557,8 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 	_hunted = null
 	for uid: String in saved.get("lost", {}):
 		_life.lost[int(uid)] = float(saved.lost[uid])
+	_outside.recall(saved.get("marks", {}), party.members)
+	_caves.recall(saved.get("cave_marks", {}), party.members)
 	if _ranked:
 		_say("The party fights in three ranks of two now: %s stand in front. Hold or right-click a hero to change places." % Words.listing(party.members.slice(0, 2).map(func(h: Hero) -> String: return h.name)))
 		_ranked = false
@@ -988,7 +995,7 @@ func _leads(st: Layout.Structure) -> bool:
 func _use_stair(st: Layout.Structure) -> void:
 	var down := land.depth == 0
 	await _pass_through(Halls.gate_of(st.site), "Down into the mountain ..." if down else "Up to the light ...",
-		"%s opens before the party: a cave with streets and houses, and halls cut into the rock. T leads to the inn." % st.site.name if down else "The party stands before the gate of %s." % st.site.name)
+		("%s opens before the party: a cave with streets and houses, and halls cut into the rock. T leads to the inn." if st.site.lives() else "The dead halls of %s. No lamp has burned here for a long time, and something else has moved in.") % st.site.name if down else "The party stands before the gate of %s." % st.site.name)
 
 
 ## Between the surface and what lies below it, in the same column.
@@ -1026,7 +1033,7 @@ func _pass_through(gate: Vector2i, text: String, then: String) -> void:
 
 func _door_name(st: Layout.Structure) -> String:
 	if _leads(st):
-		return "the city in the mountain" if land.depth == 0 else "the stair up to the gate"
+		return ("the city in the mountain" if st.site.lives() else "the dead halls") if land.depth == 0 else "the stair up to the gate"
 	return SERVICES[st.role].replace("The ", "the ")
 
 
@@ -1733,6 +1740,8 @@ func _tell_stairs() -> void:
 	var gap := Vector2i(posmod(e.x - land.party.x + world.voxels() / 2, world.voxels()) - world.voxels() / 2, e.y - land.party.y)
 	if e.z == 0 and maxi(absi(gap.x), absi(gap.y)) <= DungeonBook.NEAR:
 		_say("A stair into the depths lies %s: %s" % [_where(gap), _book.sign_of(site, party).text])
+	elif e.z == 1 and maxi(absi(gap.x), absi(gap.y)) <= DungeonBook.NEAR:
+		_say("A stair into the depths lies in the halls of %s, behind the gate in the mountain: %s" % [site.name, _book.sign_of(site, party).text])
 
 
 func _go_stair(site: Records.Site) -> void:
@@ -1906,7 +1915,7 @@ func _below_do(action: String, sure: bool = false) -> void:
 	if odds.size() > 1:
 		_scroll.menu(null, WHO[action], odds.map(func(r: Array) -> Array: return ["%s, %d %%" % [r[0].name, r[1]], func() -> void: _below_notes(_delve.do(action, r[0]))]))
 		return
-	if action == "camp" and not sure and Talismans.warden(party):
+	if action == "camp" and not sure and (Talismans.warden(party) or Camp.ailing(party)):
 		return _make_camp(_below_do.bind("camp", true))
 	if action == "camp":
 		_curtain_text.text = "The party makes camp ..."
@@ -1995,8 +2004,39 @@ func _camp() -> void:
 	_make_camp(_sleep)
 
 
-## Asks whether a formation is to be laid around the camp, when somebody could.
-func _make_camp(sleep: Callable) -> void:
+## Ten minutes go by.
+func _bide() -> void:
+	if _busy or map.visible:
+		return
+	_still()
+	_pass(WAIT_MINUTES)
+	_arrive()
+	_say("The party waits a while. It is %02d:%02d." % [minutes / 60 % 24, minutes % 60])
+
+
+## Where a hero can take a full skill further: to a master, or through a trial. "" when something else is missing.
+func _way_up(h: Hero, skill: String) -> String:
+	var tell := func(s: Records.Site) -> String:
+		var d := Vector2i(posmod(s.x - _tile_at().x + world.w / 2, world.w) - world.w / 2, s.y - _tile_at().y)
+		var far := maxi(absi(d.x), absi(d.y))
+		return "%s, %s" % [s.name, "%d tile%s %s on the map" % [far, "" if far == 1 else "s", _direction(d)] if far else "right here"]
+	match h.tier_obstacle(skill):
+		"needs a trainer":
+			var s := _towns.teacher_of(skill, _tile_at())
+			return " A master lives in %s." % tell.call(s) if s else " Nobody in this world teaches it."
+		"needs a trial":
+			var t: String = h.next_tier(skill).key
+			var s := _book.dungeons.trial_site(skill, t, _tile_at())
+			return " %s. Dungeon of %s." % ["Slay the last boss and meditate in its hall" if t == "legendary" else "Meditate in the hall of the last boss and beat its spirit", tell.call(s)] if s else " This world holds no trial for it."
+	return ""
+
+
+## Asks whether a formation is to be laid around the camp, when somebody could, and warns of what a night does not heal.
+func _make_camp(sleep: Callable, sure: bool = false) -> void:
+	var ill := Camp.ailing(party)
+	if ill and not sure:
+		_still()
+		return _scroll.menu(null, " ".join(ill), [["Camp all the same", _make_camp.bind(sleep, true)], ["Not now", func() -> void: pass]])
 	var by := Talismans.warden(party)
 	if by == null:
 		return sleep.call()
@@ -2131,7 +2171,7 @@ func _save(where: String = PAUSE) -> void:
 	if file:
 		file.store_string(JSON.stringify({"rules": RULES, "seed": world.seed_value, "side": world.w, "x": posmod(land.party.x, world.voxels()), "y": land.party.y,
 			"start_x": _start.x, "start_y": _start.y, "minutes": minutes, "zoom": land.zoom, "party": party.to_list(), "made": party.made, "works": _works, "raising": party.raising,
-			"fed": _fed, "quiet": _quiet, "fights": _fights, "lost": _life.lost, "gathered": land.gathered_places(), "towns": _towns.to_dict(),
+			"fed": _fed, "quiet": _quiet, "fights": _fights, "lost": _life.lost, "marks": _outside.marks(party.members), "cave_marks": _caves.marks(party.members), "gathered": land.gathered_places(), "towns": _towns.to_dict(),
 			"edition": world.edition, "depth": land.depth, "dug": land.dug_places(), "mined": _mined.keys(), "piles": _piles.to_list(),
 			"light": [party.lit, party.lamp, party.fuel, party.fencing], "dungeons": _book.to_dict(), "below": _below.id if _below else -1, "quests": _quests.to_dict(), "knowing": true, "places": true, "stones": _stones.to_dict(), "guards": _guards.to_dict(), "keeps": _keeps.to_dict(), "reputation": _repute.to_dict(),
 			"pouch": party.pouch.map(func(b: Hero) -> Dictionary: return b.to_dict()), "waiting": party.waiting.map(func(h: Hero) -> Dictionary: return h.to_dict())}))
@@ -2240,6 +2280,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_heroes.open_growth()
 	elif event.keycode == KEY_R:
 		_camp()
+	elif sign == ".":
+		_bide()
 	elif event.keycode == KEY_F:
 		_attack()
 	elif event.keycode == KEY_G:
@@ -2725,7 +2767,7 @@ func _menu(at: Vector2) -> void:
 	if st:
 		entries.append(["About %s" % st.site.name, func() -> void: _scroll.tell(st.site.name, [_about(st), _story(st.site)])])
 	if here:
-		entries += [["Gather nearby", _gather_near], ["Search the ground", _search], ["Dig for ore", _mine_here], ["Look around", _look], ["Go to the inn and shops", _visit], ["Workbench", _open_bench], ["Quests", _show_quests], ["Reputation", _show_reputation], ["Companions", _show_beasts], ["Camp for the night", _camp], ["Heroes", func() -> void: _open_sheet(_heroes.at)]]
+		entries += [["Gather nearby", _gather_near], ["Search the ground", _search], ["Dig for ore", _mine_here], ["Look around", _look], ["Go to the inn and shops", _visit], ["Workbench", _open_bench], ["Quests", _show_quests], ["Reputation", _show_reputation], ["Companions", _show_beasts], ["Camp for the night", _camp], ["Wait a while", _bide], ["Heroes", func() -> void: _open_sheet(_heroes.at)]]
 	entries += [["Map", _toggle_map], ["Help", _help]]
 	_scroll.menu(at, title, entries)
 
@@ -3063,7 +3105,8 @@ func _arrive() -> void:
 			_say("The land looks %s here: danger %d of %d, monsters around level %d." % [Danger.WORDS[tier - 1], tier, Danger.TIERS, roundi(world.f.wild_level[tile])])
 		_tier = tier
 	if land.depth:
-		_place.text = "%s\nIn the mountain, %s" % [name, _clock()] if land.sight == 0 else "A cave below %s\n%s\nLight: %s" % [world.region_name(tile), _clock(), Light.text(party)]
+		var dead := CaveLife.halls_at(world, land.party)
+		_place.text = "%s\nIn the mountain, %s" % [name, _clock()] if land.sight == 0 else "%s\n%s\nLight: %s" % ["The halls of " + dead.name if dead else "A cave below " + world.region_name(tile), _clock(), Light.text(party)]
 		return
 	_place.text = "%s\n%s, %s (danger %d), %s" % [name, _biome(tile).capitalize(), Danger.WORDS[tier - 1], tier, _clock()]
 	if _darkness() and not _among_people():
@@ -3093,7 +3136,7 @@ func _about(st: Layout.Structure) -> String:
 		return "%s of %s." % [SERVICES[st.role], st.site.name] if st.kind == Layout.BUILDING else "A stair leads down to %s of %s." % [
 			SERVICES[st.role].replace("The ", "the "), st.site.name]
 	if _leads(st):
-		return "The gate of %s leads into the mountain." % st.site.name if st.level == 0 else "A stair leads up to the gate of %s." % st.site.name
+		return "The %sgate of %s leads into the mountain." % ["" if st.site.lives() else "broken ", st.site.name] if st.level == 0 else "A stair leads up to the gate of %s." % st.site.name
 	if st.kind == Layout.ENTRANCE:
 		return "A stair leads down to %s of %s." % [Words.a(st.label), st.site.name]
 	if st.kind == Layout.GATE:

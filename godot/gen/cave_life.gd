@@ -2,7 +2,7 @@ class_name CaveLife
 extends Life
 ## What lives in the wild caves: only in the Godot game, and far simpler than the life of the surface. Packs lie about in the tunnels, those that hunt come
 ## for the party along the passages when they notice it, the shy run. Eyes for the dark notice from afar, all others go by the light of the party.
-## The cities below the mountains are guarded: nothing goes in there.
+## The cities below the mountains are guarded: nothing goes in there. Their ruins are not.
 
 const NEAR := 1                         # chunks around the party that are alive ...
 const FORGET := 3                       # ... and the distance at which they are left to themselves
@@ -41,11 +41,17 @@ func in_city(at: Vector2i) -> bool:
 
 
 static func city_at(world: World, at: Vector2i) -> bool:
+	var s := halls_at(world, at)
+	return s != null and s.lives()
+
+
+## The place whose halls lie around a column, lived in or not; or null.
+static func halls_at(world: World, at: Vector2i) -> Records.Site:
 	var around := world.voxels()
 	for h: Halls in world.layout.halls_near(Vector2i(floori(posmod(at.x, around) / float(Ground.S)), floori(at.y / float(Ground.S)))):
 		if Rect2i(h.corner, Vector2i(h.side, h.side)).has_point(Vector2i(h.corner.x + posmod(at.x - h.corner.x + around / 2, around) - around / 2, at.y)):
-			return true
-	return false
+			return h.site
+	return null
 
 
 ## Brings the chunks around the party to life, one at a time, once their ground is there. Returns the chunks whose ground is missing.
@@ -77,6 +83,11 @@ func tend(here: Vector2i, has: Callable) -> Array[Vector2i]:
 func _settle(c: Vector2i) -> void:
 	var g: Ground = _ground.call(c)
 	var mouths := w.caves().around(c * Ground.S + Vector2i.ONE * (Ground.S / 2), Ground.S)
+	var ruin: Records.Site = null
+	for h: Halls in w.layout.halls_near(c):
+		if not h.site.stands():
+			ruin = h.site
+			mouths = mouths + [Halls.gate_of(ruin)]
 	var free := []
 	for i in range(Ground.S * Ground.S):
 		var at := c * Ground.S + Vector2i(i % Ground.S, i / Ground.S)
@@ -86,7 +97,7 @@ func _settle(c: Vector2i) -> void:
 		return
 	var rng := Lattice.rng(["cave life", _seed, c.x, c.y])
 	var tile := c.y / 16 * w.w + c.x / 16
-	for p in range(clampi(int(free.size() / COLUMNS_PER_PACK + rng.random()), 0, 3)):
+	for p in range(clampi(int(free.size() / COLUMNS_PER_PACK + rng.random()), 0, 1 if ruin else 3)):
 		var level: float = maxf(1.0, w.f.wild_level[tile]) + DEEPER + 1.5 * rng.random()
 		var sp := Fauna._pick(pool(level), rng.random())
 		var heads := mini(MOST_HEADS, rng.randint(int(sp.group[0]), int(sp.group[1])))
@@ -123,6 +134,14 @@ func _put(sp: Dictionary, level: int, at: Vector2i, group: String, k: int) -> vo
 	b.domain = AIR if sp.medium == "air" else LAND
 	b.aspect = aspect_of(group, sp)
 	_dress(b)
+	if _kept.has(b.uid):
+		var stood := Vector2i(int(_kept[b.uid].x), int(_kept[b.uid].y))
+		if not spots.has(stood) and is_open(stood):
+			at = stood
+			b.x = at.x
+			b.y = at.y
+		_remember(b, _kept[b.uid])
+		_kept.erase(b.uid)
 	beings.append(b)
 	spots[at] = b
 

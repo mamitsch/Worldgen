@@ -25,9 +25,12 @@ func _world(seed_: int, edition: int) -> void:
 	var w := World.new(seed_, 65, edition)
 	w.generate()
 	var lands := {}
-	var count := {"houses": 0, "halls": 0, "sites": 0}
+	var count := {"houses": 0, "halls": 0, "sites": 0, "ruins": 0}
 	for s in w.sites:
 		if not s.lives():
+			if s.kind != "lair" and Halls.has(w, s):
+				count.ruins += 1
+				_reach(w, s, w.layout.of(s))
 			continue
 		count.sites += 1
 		var land: String = Biomes.CATEGORY[w.f.biome[s.y * w.w + s.x]]

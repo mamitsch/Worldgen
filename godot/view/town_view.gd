@@ -23,7 +23,7 @@ static func paint(st: Layout.Structure, brush: ShaderMaterial) -> Node2D:
 				if st.role:
 					pictures.picture("sign/" + st.role, Rect2(size.x / 2 - 0.9, size.y / 3 - 0.9, 1.8, 1.8))
 		Layout.ENTRANCE when st.label == "mountain gate":
-			_gate(ink, pictures, size)
+			_gate(ink, pictures, size, not st.ruined)
 		Layout.ENTRANCE:
 			pictures.picture("stair", Rect2(Vector2.ONE * 0.25, size - Vector2.ONE * 0.5))
 			if st.role:
@@ -126,7 +126,7 @@ static func _house(ink: InkMesh, size: Vector2, roof: Color, at: Vector2i) -> vo
 
 
 ## A gate in a face of rock: a dark opening between carved pillars, wide enough for wagons.
-static func _gate(ink: InkMesh, pictures: InkMesh, size: Vector2) -> void:
+static func _gate(ink: InkMesh, pictures: InkMesh, size: Vector2, lit: bool) -> void:
 	var rnd := ink.chance
 	var c := size.x / 2
 	var face := [Vector2(-1.2, size.y), Vector2(-0.8, size.y * 0.45), Vector2(size.x * 0.12, -0.3), Vector2(size.x * 0.34, -1.1), Vector2(c, -1.7), Vector2(size.x * 0.68, -1.0),
@@ -146,7 +146,8 @@ static func _gate(ink: InkMesh, pictures: InkMesh, size: Vector2) -> void:
 	for x: float in [c - 2.3, c + 1.7]:                      # carved pillars with a lamp each
 		ink.patch([Vector2(x, 1.0), Vector2(x + 0.6, 1.0), Vector2(x + 0.6, size.y), Vector2(x, size.y)], Color8(236, 234, 232))
 		_frame(ink, Rect2(x, 1.0, 0.6, size.y - 1.0), 0.1, 0.08, 0.05)
-		ink.dot(Vector2(x + 0.3, 1.5), 0.24, Color8(240, 184, 84))
+		if lit:
+			ink.dot(Vector2(x + 0.3, 1.5), 0.24, Color8(240, 184, 84))
 	pictures.picture("stair", Rect2(c - 0.9, size.y - 1.9, 1.8, 1.8))
 
 
