@@ -187,6 +187,31 @@ def _values(c):
     return [c.fate.fate.values, c.fate.fate.karma, c.fate.fate.people, c.reroll(), c.fate.fate.values]
 
 
+def test_a_spirit_beast_comes_and_goes_with_its_hero():
+    from gameui.creation import Creation
+
+    c = Creation(1, fate_seed=5)
+    c.by_fate(True)
+
+    def next_with_beast():
+        while not (c.fate.fate.gift and c.fate.fate.gift.kind == "beast"):
+            c.reroll()
+        return c.fate.fate.gift
+    gift = next_with_beast()
+    made = c.create()
+    assert [m.is_beast for m in c.members] == [False, True] and c.members[0] is made
+    beast = c.members[1]
+    assert beast.blood == gift.key and beast.level == 1 and beast.master == made.name
+    c.dismiss(1)
+    assert not c.members                            # sent away together
+    c.by_fate(False)
+    for _ in range(5):
+        c.create()
+    c.by_fate(True)
+    next_with_beast()
+    assert c.create() is None and len(c.members) == 5 and "place of its own" in c.message
+
+
 def test_the_screen_draws_and_the_treasures_are_saved(tmp_path, monkeypatch):
     pygame = pytest.importorskip("pygame")
     monkeypatch.setenv("WORLDGEN_SAVES", str(tmp_path))
@@ -211,16 +236,16 @@ def test_the_screen_draws_and_the_treasures_are_saved(tmp_path, monkeypatch):
         for _ in range(3000):
             press(pygame.K_F2)
             gift = c.fate.fate.gift
-            if gift and gift.kind not in kinds and gift.kind != "beast":
+            if gift and gift.kind not in kinds:
                 kinds.add(gift.kind)
                 app.draw()
                 press(pygame.K_UP)
                 app.draw()
                 press(pygame.K_RETURN)
                 app.draw()
-            if len(kinds) == 4:
+            if len(kinds) == len(F.GIFTS):
                 break
-        assert len(c.members) == 4
+        assert len(c.members) == 6 and sum(m.is_beast for m in c.members) == 1
         press(pygame.K_F5)
         app.draw()
         keys = [[i.key for i in m.inventory] for m in game.rpg.members]
