@@ -260,7 +260,9 @@ func sell(seller: Hero, key: String, n: int = 1, party: Party = null) -> Diction
 	seller.gold += sum
 	gold -= sum
 	if it.kind != "trophy":                                 # hides and glands go to the workshop, not back on the shelf
-		second_hand[key] = second_hand.get(key, 0) + n
+		var as_: String = key.trim_prefix(Unknown.VEIL)     # the shop finds out what it has bought
+		if not Rules.item(as_).cursed:
+			second_hand[as_] = second_hand.get(as_, 0) + n
 	return {"ok": true, "text": "%s sells %s for %d gold." % [seller.name, pieces_text(it, n), sum]}
 
 

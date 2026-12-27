@@ -70,7 +70,7 @@ static func of_fallen(fallen: Array, rng: PyRandom, by: Array = []) -> Dictionar
 				hoard.append(random_item(m.level + 2, rng, GEAR))
 		elif found.size() < MOST_ITEMS and rng.randint(1, 100) <= mini(50, 15 + 2 * m.level):
 			found.append(random_item(m.level, rng))
-	return {"gold": gold, "items": _merged(found + hoard + _materials(fallen, rng, by) + trophies)}
+	return {"gold": gold, "items": Unknown.veil_all(_merged(found + hoard + _materials(fallen, rng, by) + trophies))}
 
 
 static func _merged(items: Array) -> Array:
@@ -91,7 +91,7 @@ static func treasure_chest(level: int, rng: PyRandom, rich: float = 1.0) -> Dict
 		items.append(random_item(level, rng))
 	items.append(random_item(level + 2, rng, ["weapon", "armor", "shield", "accessory", "wand"], false))
 	items.append(random_material(level, rng))
-	return {"gold": gold, "items": _merged(items)}
+	return {"gold": gold, "items": Unknown.veil_all(_merged(items))}
 
 
 ## A few pieces of a material that a place of this level holds.

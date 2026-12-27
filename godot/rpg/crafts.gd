@@ -170,6 +170,8 @@ static func all() -> Dictionary:
 			_add(Recipe.new("%s:%s:%d" % [who, it.key, grade], made.name, maxi(it.level, grades[grade - 1].level), _gear_needs(it, grade), takes, made.key, 1, grade))
 	for key: String in BREWS:
 		var it := Rules.item(key)
+		if Ranks.on and SkillList.gone(it):
+			continue
 		_add(Recipe.new("brewing:" + key, it.name, it.level, _needs(BREWS[key]), 20 + 2 * int(it.level), key, 2 * it.bundle if it.kind == "ammo" else 1))
 	for it: Dictionary in Realms.pills() if Ranks.on else []:       # for breakthroughs
 		var grade := Realms.grade_of(it)
@@ -295,7 +297,7 @@ static func remake(it: Dictionary, changes: Dictionary) -> Dictionary:
 
 ## What an enchantment makes of a piece; empty when it does not take it, or has as much already.
 static func changed(r: Recipe, it: Dictionary) -> Dictionary:
-	if r.change.is_empty() or it.stackable or it.cursed or it.fated:
+	if r.change.is_empty() or it.stackable or it.cursed or it.fated or Unknown.hides(it):
 		return {}
 	var now := parts(it)
 	var base := Rules.item(now.base)
@@ -458,7 +460,7 @@ static func hire(r: Recipe, tier: int, people: String = "") -> Dictionary:
 ## [craft, material, pieces] that a piece breaks down into; empty when nothing is to be had of it. Magic turns to essence, never more than
 ## an enchanter would have put in; plain gear gives back a part of its stuff.
 static func salvage_of(it: Dictionary) -> Array:
-	if it.fated:
+	if it.fated or Unknown.hides(it):
 		return []
 	var grade := 1
 	for i in range(Rules.table("grades").size()):

@@ -44,6 +44,8 @@ static func table(name: String) -> Variant:
 		for s: Dictionary in _maps["="].skills if Ranks.on else []:
 			if s.key == Knowing.SKILL:
 				Knowing.rewrite(s)
+		if Ranks.on:
+			SkillList.rewrite(_maps["="])
 	return _maps["="][name]
 
 
@@ -56,11 +58,15 @@ static func entry(name: String, key: String) -> Dictionary:
 		_maps[name] = map
 		for row: Dictionary in map.values() if name == "fated" and Ranks.on else []:
 			Treasure.reword(row)
+		if Ranks.on and name in ["items", "fated"]:
+			SkillList.rewrite_items(map)
 	return _maps[name][key]
 
 
 ## An item of the catalogue, or a made piece, whose key says how it was made, see ``Forge``.
 static func item(key: String) -> Dictionary:
+	if key.begins_with(Unknown.VEIL):                       # found, and nobody knows yet what it is
+		return Unknown.build(key)
 	if key.begins_with("fate_"):                            # a gift of fate, see ``Fate``
 		return entry("fated", key)
 	if key.begins_with(Realms.PILL):                        # a pill for a breakthrough
@@ -74,13 +80,14 @@ static func item(key: String) -> Dictionary:
 
 static func has_item(key: String) -> bool:
 	items()
+	key = key.trim_prefix(Unknown.VEIL)
 	return key.begins_with("fate_") or key.begins_with(Realms.PILL) or _maps["items"].has(key.get_slice("~", 0))
 
 
 ## The whole catalogue, in its order.
 static func items() -> Array:
 	entry("items", "torch")
-	return _maps["items"].values()
+	return _maps["items"].values().filter(func(it: Dictionary) -> bool: return not SkillList.gone(it)) if Ranks.on else _maps["items"].values()
 
 
 static func rule(name: String) -> Variant:

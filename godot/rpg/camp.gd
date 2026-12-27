@@ -122,7 +122,13 @@ static func danger(level: float, dark: bool, near: bool, settled: bool) -> float
 
 
 func disturbed(level: float, dark: bool, near: bool, settled: bool) -> bool:
-	return rng.random() * 100 < danger(level, dark, near, settled)
+	return rng.random() * 100 < danger(level, dark, near, settled) * calm(party)
+
+
+## A good Spirit Sense keeps the camp out of the way of others: up to half as many come.
+static func calm(of: Party) -> float:
+	var by := SkillList.best(of, "scouting") if Ranks.on else null
+	return 1 - by.skill("scouting") / 200.0 if by else 1.0
 
 
 ## The first of a pack that a raid on this camp brings; the wilder the land and the larger the party, the more.
@@ -187,11 +193,14 @@ func wake(minutes: int) -> void:
 func ambush() -> void:
 	fed_hours += fed * maxi(0, HOURS - slept)
 	var late := []
+	var wary := Ranks.on and SkillList.party_step(party, "scouting") > 2
 	for s: Sleeper in _sleepers:
 		s.who.conditions.erase("asleep")
-		if rng.randint(1, 100) > clampi(55 + 2 * s.who.attr("spd"), 20, 95) and s.who.add_condition("asleep", rng.randint(1, 3)):
+		if not wary and rng.randint(1, 100) > clampi(55 + 2 * s.who.attr("spd"), 20, 95) and s.who.add_condition("asleep", rng.randint(1, 3)):
 			late.append(s.who.name)
 	log.append("After %d hour%s of sleep the watch cries out." % [slept, "" if slept == 1 else "s"])
+	if wary:
+		log.append("%s has felt them coming, and everybody is awake." % SkillList.best(party, "scouting").name)
 	if late:
 		log.append(", ".join(late) + " still asleep.")
 
