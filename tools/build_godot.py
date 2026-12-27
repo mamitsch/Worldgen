@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+from dataclasses import asdict
 from pathlib import Path
 
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
@@ -20,8 +21,14 @@ import numpy as np  # noqa: E402
 import pygame  # noqa: E402
 
 from gameui import art, brush, folk, ink  # noqa: E402
+from worldgen import language as L  # noqa: E402
 from worldgen.data import flora as F  # noqa: E402
 from worldgen.data import materials as M  # noqa: E402
+from worldgen.data import relations as R  # noqa: E402
+from worldgen.data.cultures import CULTURES  # noqa: E402
+from worldgen.data.lore import folk as folk_name  # noqa: E402
+from worldgen.data.races import COURTS, RACES, REALM_FOUNDERS, RETIRED  # noqa: E402
+from worldgen.history import sim as H  # noqa: E402
 
 OUT = ROOT / "godot"
 CELL = 128                                      # pixels per side of a picture in the atlas; shown at 16 to 80
@@ -47,7 +54,37 @@ def shape_of(sp: F.Species) -> tuple[str, tuple | None]:
     return (sp.kind if sp.kind in ("moss", "fungus") else "herb"), None
 
 
+def peoples() -> None:
+    """Peoples, tongues, and what the history stage draws from."""
+    sounds = {k: asdict(p) for k, p in L.PHONOLOGIES.items()}
+    folk = [r.key for r in RACES if r.civilized]
+    write("peoples.json", {
+        "races": [asdict(r) | {"folk": folk_name(r.key)} for r in RACES], "cultures": {c.race: asdict(c) for c in CULTURES},
+        "founders": REALM_FOUNDERS, "retired": sorted(RETIRED), "courts": COURTS,
+        "sounds": sounds, "eastern": {k: asdict(p) for k, p in L.EASTERN.items()}, "sound": asdict(L._DEFAULT),
+        "nature": L.NATURE, "quality": L.QUALITY, "place": L.PLACE, "person": L.PERSON, "object": L.OBJECT, "landscape": L.LANDSCAPE,
+        "spheres": L.SPHERES, "epithet": L._EPITHET,
+        "relations": {f"{a}|{b}": n for a in folk for b in folk if (n := R.relations_at_first(a, b))},
+        "hated": [f"{a}|{b}" for a in folk for b in folk if R.between(a, b) == R.HATED],
+        "compatible": {f"{a}|{b}": R.compatibility(a, b) for a in folk for b in folk}, "mixing": R.MIXING, "halves": R.HALVES})
+    write("history.json", {
+        "traits": H._TRAITS, "site_cap": H._SITE_CAP, "travel": H._TRAVEL, "goods": H._GOODS, "metals": H._METALS, "fine": H._FINE,
+        "default_material": H._DEFAULT_MATERIAL, "arcane": H._ARCANE, "landscape_sphere": H._LANDSCAPE_SPHERE, "powers": H._POWERS,
+        "device_powers": H._DEVICE_POWERS, "tenets": H._TENETS, "ailments": H._AILMENT, "techs": [asdict(t) for t in H.TECHS],
+        "starfarer_techs": H._STARFARER_TECHS, "chances": H._BASE_CHANCES})
+    # what each rock can carry, for the mines of a countryside
+    rocks = [m for m in M.MATERIALS if m.cls in M.LAYER_CLASSES]
+    ores = []
+    for m in M.DEPOSIT_MATERIALS:
+        weight = {r.key: max(ws) for r in rocks if (ws := [o.weight for o in m.occurrences if o.form in M.UNDERGROUND_FORMS and M.host_matches(o.host, r)])}
+        if weight:
+            ores.append({"key": m.key, "gem": m.cls == M.GEM, "arcane": m.cls == M.ARCANE, "value": m.value, "yields": m.yields, "min_flux": m.min_flux,
+                         "alignment": m.alignment, "depth": m.depth, "abundance": m.abundance, "affinity": m.affinity, "weight": weight})
+    write("ores.json", ores)
+
+
 def main() -> None:
+    peoples()
     pygame.init()
     pygame.display.set_mode((8, 8))
     art.set_ink(True)

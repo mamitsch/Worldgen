@@ -38,7 +38,22 @@ var ley_nodes: Array[Dictionary] = []
 var ley_lines: Array[Array] = []
 var regions: Array[Dictionary] = []
 var provinces: Array[Dictionary] = []
+var n_civilizations := 8
+var n_precursor_sites := 10
+
+var sites: Array[Records.Site] = []
+var civilizations: Array[Records.Realm] = []
+var figures: Array[Records.Figure] = []
+var dynasties: Array[Records.Dynasty] = []
+var deities: Array[Records.Deity] = []
+var religions: Array[Records.Religion] = []
+var artifacts: Array[Records.Artifact] = []
+var books: Array[Records.Book] = []
+var trade_routes: Array[Records.Route] = []
+var wars: Array[Records.War] = []
+var events: Array[Records.Event] = []
 var timings := {}
+var _languages := {}
 
 
 func _init(world_seed: int, side: int) -> void:
@@ -49,6 +64,8 @@ func _init(world_seed: int, side: int) -> void:
 	n_plates = maxi(4, int(Grid.rint(18 * k ** 0.75)))
 	n_hotspots = maxi(1, int(Grid.rint(4 * k)))
 	n_ley_nodes = maxi(3, int(Grid.rint(9 * k ** 0.75)))
+	n_civilizations = maxi(2, int(Grid.rint(8 * k ** 0.75)))
+	n_precursor_sites = maxi(2, int(Grid.rint(10 * k ** 0.75)))
 	river_threshold = Grid.dec(12.0 * minf(1.0, maxf(0.3, k ** 0.5)), 1)
 
 
@@ -70,14 +87,26 @@ func fbm(key: String, cells: float, octaves: int) -> PackedFloat64Array:
 
 ## What happens to a world, in this order, and the words for it.
 static var STAGES := [["The plates drift", Tectonics.run], ["Rain carves the valleys", Hydrology.erode], ["Fire mountains rise", Tectonics.place_volcanoes],
-	["The winds find their way", Climate.run], ["Rivers run to the sea", Hydrology.run], ["Forests spread", Biomes.run], ["Stone settles in layers", Geology.run]]
+	["The winds find their way", Climate.run], ["Rivers run to the sea", Hydrology.run], ["Forests spread", Biomes.run], ["Stone settles in layers", Geology.run],
+	["Peoples rise and fall", History.run]]
 
 
 func generate() -> void:
 	for stage: Array in STAGES:
-		var t := Time.get_ticks_usec()
-		stage[1].call(self)
-		timings[stage[0]] = (Time.get_ticks_usec() - t) / 1000
+		do_stage(stage)
+
+
+func do_stage(stage: Array) -> void:
+	var t := Time.get_ticks_usec()
+	stage[1].call(self)
+	timings[stage[0]] = (Time.get_ticks_usec() - t) / 1000
+
+
+## The tongue of a people; the same object every time, since it learns its words one by one.
+func language(race: String) -> Language:
+	if not _languages.has(race):
+		_languages[race] = Language.new(seed_value, race)
+	return _languages[race]
 
 
 func region_name(tile: int) -> String:

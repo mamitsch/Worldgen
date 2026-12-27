@@ -1,0 +1,360 @@
+{
+ "traits": [
+  "brave",
+  "cruel",
+  "pious",
+  "greedy",
+  "wise",
+  "reckless",
+  "just",
+  "cunning",
+  "melancholic",
+  "generous",
+  "proud",
+  "patient",
+  "zealous",
+  "curious"
+ ],
+ "site_cap": {
+  "capital": 6000,
+  "town": 2500,
+  "fortress": 1200,
+  "temple": 400
+ },
+ "travel": {
+  "grassland": 1.0,
+  "forest": 1.5,
+  "hills": 2.0,
+  "desert": 2.2,
+  "wetland": 2.5,
+  "tundra": 2.2,
+  "mountain": 5.0,
+  "glacier": 9.0
+ },
+ "goods": {
+  "forest": [
+   "timber",
+   "furs",
+   "herbs"
+  ],
+  "grassland": [
+   "grain",
+   "livestock",
+   "wool"
+  ],
+  "hills": [
+   "wool",
+   "wine",
+   "stone"
+  ],
+  "mountain": [
+   "stone",
+   "goats"
+  ],
+  "desert": [
+   "salt",
+   "glass sand",
+   "spices"
+  ],
+  "wetland": [
+   "reeds",
+   "peat",
+   "herbs"
+  ],
+  "tundra": [
+   "furs",
+   "ivory",
+   "amber"
+  ]
+ },
+ "metals": {
+  "granite": [
+   "tin",
+   "gold"
+  ],
+  "diorite": [
+   "copper",
+   "silver"
+  ],
+  "gabbro": [
+   "iron",
+   "nickel"
+  ]
+ },
+ "fine": [
+  "gold",
+  "silver",
+  "copper",
+  "tin",
+  "iron",
+  "marble",
+  "obsidian",
+  "aether crystal",
+  "ivory",
+  "amber",
+  "timber"
+ ],
+ "default_material": {
+  "stone": "granite",
+  "wood": "heartwood",
+  "earth": "fired clay",
+  "metal": "steel",
+  "crystal": "rock crystal"
+ },
+ "arcane": [
+  "aether crystal",
+  "mana salt",
+  "star iron",
+  "void glass",
+  "sunstone"
+ ],
+ "landscape_sphere": {
+  "mountain": "earth",
+  "hills": "earth",
+  "forest": "nature",
+  "wetland": "sea",
+  "desert": "sun",
+  "tundra": "moon",
+  "grassland": "harvest"
+ },
+ "powers": {
+  "earth": "cannot be moved against its bearer's will",
+  "forge": "never cools",
+  "war": "thirsts for battle",
+  "death": "whispers with the voices of the dead",
+  "nature": "puts out green shoots in spring",
+  "sky": "calls the wind",
+  "sun": "shines like noon",
+  "moon": "is seen only by moonlight",
+  "stars": "points to the same star at all times",
+  "sea": "is always wet with brine",
+  "knowledge": "answers one question a year",
+  "trade": "weighs truth and lies",
+  "harvest": "makes barren soil bear",
+  "night": "drinks the light",
+  "trickery": "is never where it was left",
+  "law": "burns the hand of an oathbreaker",
+  "healing": "closes wounds",
+  "machines": "ticks without being wound",
+  "hunt": "always finds its quarry",
+  "dreams": "shows the sleeper other lives"
+ },
+ "device_powers": [
+  "shows the nearest spirit vein",
+  "stores lightning",
+  "speaks across great distance",
+  "opens the doors of the Ancients",
+  "keeps a hall warm forever",
+  "remembers what it has seen",
+  "lifts stone as if it were down",
+  "turns qi into light"
+ ],
+ "tenets": [
+  "the dead must be burned",
+  "no blade may be drawn at night",
+  "spirit stones are sacred and must not be cut",
+  "every child learns the names of the stars",
+  "gold is unclean",
+  "the old vaults are forbidden",
+  "debts are forgiven every seventh year",
+  "the forests may not be felled",
+  "machines have souls",
+  "the sea must be fed",
+  "rulers must fast before judging",
+  "no roof may stand higher than the temple"
+ ],
+ "ailments": [
+  "Fever",
+  "Pox",
+  "Wasting",
+  "Cough",
+  "Rot",
+  "Sleep"
+ ],
+ "techs": [
+  {
+   "key": "writing",
+   "label": "Writing",
+   "needs": [],
+   "base": 0.04,
+   "affinity": "scholarship",
+   "text": "set down their speech in writing",
+   "add": {},
+   "mul": {}
+  },
+  {
+   "key": "masonry",
+   "label": "Masonry",
+   "needs": [],
+   "base": 0.04,
+   "affinity": "craft",
+   "text": "learn to raise walls of dressed stone",
+   "add": {},
+   "mul": {}
+  },
+  {
+   "key": "metallurgy",
+   "label": "Metallurgy",
+   "needs": [],
+   "base": 0.035,
+   "affinity": "tech",
+   "text": "master the smelting of ores",
+   "add": {},
+   "mul": {}
+  },
+  {
+   "key": "seafaring",
+   "label": "Seafaring",
+   "needs": [],
+   "base": 0.02,
+   "affinity": "trade",
+   "text": "build ships that dare the open sea",
+   "add": {},
+   "mul": {}
+  },
+  {
+   "key": "coinage",
+   "label": "Coinage",
+   "needs": [
+    "writing"
+   ],
+   "base": 0.03,
+   "affinity": "trade",
+   "text": "strike their first coins",
+   "add": {},
+   "mul": {
+    "trade": 1.5
+   }
+  },
+  {
+   "key": "medicine",
+   "label": "Medicine",
+   "needs": [
+    "writing"
+   ],
+   "base": 0.02,
+   "affinity": "scholarship",
+   "text": "found a school of healers",
+   "add": {},
+   "mul": {
+    "plague_deaths": 0.5
+   }
+  },
+  {
+   "key": "scriptoria",
+   "label": "Scriptoria",
+   "needs": [
+    "writing",
+    "masonry"
+   ],
+   "base": 0.025,
+   "affinity": "scholarship",
+   "text": "open houses for copying books",
+   "add": {},
+   "mul": {
+    "book": 2.0
+   }
+  },
+  {
+   "key": "steel",
+   "label": "Steel",
+   "needs": [
+    "metallurgy"
+   ],
+   "base": 0.025,
+   "affinity": "tech",
+   "text": "learn the secret of steel",
+   "add": {},
+   "mul": {}
+  },
+  {
+   "key": "siegecraft",
+   "label": "Siegecraft",
+   "needs": [
+    "masonry",
+    "metallurgy"
+   ],
+   "base": 0.02,
+   "affinity": "tech",
+   "text": "build their first siege engines",
+   "add": {},
+   "mul": {}
+  },
+  {
+   "key": "astronomy",
+   "label": "Astronomy",
+   "needs": [
+    "writing"
+   ],
+   "base": 0.02,
+   "affinity": "scholarship",
+   "text": "chart the wandering stars",
+   "add": {},
+   "mul": {}
+  },
+  {
+   "key": "ley_tapping",
+   "label": "Vein Tapping",
+   "needs": [
+    "writing"
+   ],
+   "base": 0.02,
+   "affinity": "magic",
+   "text": "learn to draw qi from the spirit veins",
+   "add": {
+    "calamity": 0.004
+   },
+   "mul": {
+    "artifact": 1.5
+   }
+  },
+  {
+   "key": "ley_engines",
+   "label": "Spirit Engines",
+   "needs": [
+    "ley_tapping",
+    "metallurgy"
+   ],
+   "base": 0.015,
+   "affinity": "tech",
+   "text": "build engines driven by qi",
+   "add": {
+    "calamity": 0.008
+   },
+   "mul": {}
+  },
+  {
+   "key": "warding",
+   "label": "Warding",
+   "needs": [
+    "ley_tapping"
+   ],
+   "base": 0.02,
+   "affinity": "magic",
+   "text": "learn to ward their works against wild magic",
+   "add": {},
+   "mul": {
+    "calamity_ward": 0.3
+   }
+  }
+ ],
+ "starfarer_techs": [
+  "writing",
+  "metallurgy",
+  "steel",
+  "coinage",
+  "ley_tapping"
+ ],
+ "chances": {
+  "plague": 0.004,
+  "famine": 0.006,
+  "calamity": 0.0,
+  "calamity_ward": 1.0,
+  "trade": 0.1,
+  "book": 0.03,
+  "artifact": 0.008,
+  "prophet": 0.004,
+  "war": 0.03,
+  "plague_deaths": 1.0
+ }
+}

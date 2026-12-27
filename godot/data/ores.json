@@ -1,0 +1,996 @@
+[
+ {
+  "key": "hematite",
+  "gem": false,
+  "arcane": false,
+  "value": 8,
+  "yields": [
+   "iron"
+  ],
+  "min_flux": 0,
+  "alignment": null,
+  "depth": [
+   0.0,
+   1.0
+  ],
+  "abundance": 6,
+  "affinity": "",
+  "weight": {
+   "sandstone": 10,
+   "siltstone": 10,
+   "mudstone": 10,
+   "shale": 10,
+   "claystone": 10,
+   "limestone": 10,
+   "dolomite": 10,
+   "conglomerate": 10,
+   "chalk": 10,
+   "chert": 10,
+   "rock_salt": 10,
+   "basalt": 7,
+   "andesite": 7,
+   "rhyolite": 7,
+   "dacite": 7,
+   "obsidian": 7
+  }
+ },
+ {
+  "key": "limonite",
+  "gem": false,
+  "arcane": false,
+  "value": 8,
+  "yields": [
+   "iron"
+  ],
+  "min_flux": 0,
+  "alignment": null,
+  "depth": [
+   0,
+   0.3
+  ],
+  "abundance": 4,
+  "affinity": "",
+  "weight": {
+   "sandstone": 8,
+   "siltstone": 8,
+   "mudstone": 8,
+   "shale": 8,
+   "claystone": 8,
+   "limestone": 8,
+   "dolomite": 8,
+   "conglomerate": 8,
+   "chalk": 8,
+   "chert": 8,
+   "rock_salt": 8
+  }
+ },
+ {
+  "key": "magnetite",
+  "gem": false,
+  "arcane": false,
+  "value": 8,
+  "yields": [
+   "iron"
+  ],
+  "min_flux": 0,
+  "alignment": null,
+  "depth": [
+   0.0,
+   1.0
+  ],
+  "abundance": 2.5,
+  "affinity": "",
+  "weight": {
+   "sandstone": 5,
+   "siltstone": 5,
+   "mudstone": 5,
+   "shale": 5,
+   "claystone": 5,
+   "limestone": 5,
+   "dolomite": 5,
+   "conglomerate": 5,
+   "chalk": 5,
+   "chert": 5,
+   "rock_salt": 5
+  }
+ },
+ {
+  "key": "native_copper",
+  "gem": false,
+  "arcane": false,
+  "value": 6,
+  "yields": [
+   "copper"
+  ],
+  "min_flux": 0,
+  "alignment": null,
+  "depth": [
+   0.0,
+   1.0
+  ],
+  "abundance": 5,
+  "affinity": "volcanic",
+  "weight": {
+   "basalt": 6,
+   "andesite": 6,
+   "rhyolite": 6,
+   "dacite": 6,
+   "obsidian": 6,
+   "granite": 6,
+   "diorite": 6,
+   "gabbro": 6
+  }
+ },
+ {
+  "key": "malachite",
+  "gem": false,
+  "arcane": false,
+  "value": 6,
+  "yields": [
+   "copper"
+  ],
+  "min_flux": 0,
+  "alignment": null,
+  "depth": [
+   0,
+   0.45
+  ],
+  "abundance": 2.5,
+  "affinity": "",
+  "weight": {
+   "limestone": 8,
+   "marble": 8
+  }
+ },
+ {
+  "key": "tetrahedrite",
+  "gem": false,
+  "arcane": false,
+  "value": 7,
+  "yields": [
+   "copper",
+   "silver"
+  ],
+  "min_flux": 0,
+  "alignment": null,
+  "depth": [
+   0.0,
+   1.0
+  ],
+  "abundance": 4,
+  "affinity": "orogenic",
+  "weight": {
+   "sandstone": 4,
+   "siltstone": 4,
+   "mudstone": 4,
+   "shale": 4,
+   "claystone": 4,
+   "limestone": 4,
+   "dolomite": 4,
+   "conglomerate": 4,
+   "chalk": 4,
+   "chert": 4,
+   "rock_salt": 4,
+   "basalt": 4,
+   "andesite": 4,
+   "rhyolite": 4,
+   "dacite": 4,
+   "obsidian": 4,
+   "slate": 4,
+   "phyllite": 4,
+   "schist": 4,
+   "gneiss": 4,
+   "quartzite": 4,
+   "marble": 4,
+   "granite": 4,
+   "diorite": 4,
+   "gabbro": 4
+  }
+ },
+ {
+  "key": "cassiterite",
+  "gem": false,
+  "arcane": false,
+  "value": 9,
+  "yields": [
+   "tin"
+  ],
+  "min_flux": 0,
+  "alignment": null,
+  "depth": [
+   0.3,
+   1
+  ],
+  "abundance": 2.5,
+  "affinity": "",
+  "weight": {
+   "granite": 6
+  }
+ },
+ {
+  "key": "galena",
+  "gem": false,
+  "arcane": false,
+  "value": 7,
+  "yields": [
+   "lead",
+   "silver"
+  ],
+  "min_flux": 0,
+  "alignment": null,
+  "depth": [
+   0.0,
+   1.0
+  ],
+  "abundance": 3,
+  "affinity": "orogenic",
+  "weight": {
+   "limestone": 4,
+   "basalt": 3,
+   "andesite": 3,
+   "rhyolite": 3,
+   "dacite": 3,
+   "obsidian": 3,
+   "slate": 4,
+   "phyllite": 4,
+   "schist": 4,
+   "gneiss": 4,
+   "quartzite": 4,
+   "marble": 4,
+   "granite": 3,
+   "diorite": 3,
+   "gabbro": 3
+  }
+ },
+ {
+  "key": "sphalerite",
+  "gem": false,
+  "arcane": false,
+  "value": 6,
+  "yields": [
+   "zinc"
+  ],
+  "min_flux": 0,
+  "alignment": null,
+  "depth": [
+   0.0,
+   1.0
+  ],
+  "abundance": 3,
+  "affinity": "orogenic",
+  "weight": {
+   "dolomite": 6,
+   "slate": 5,
+   "phyllite": 5,
+   "schist": 5,
+   "gneiss": 5,
+   "quartzite": 5,
+   "marble": 5
+  }
+ },
+ {
+  "key": "garnierite",
+  "gem": false,
+  "arcane": false,
+  "value": 7,
+  "yields": [
+   "nickel"
+  ],
+  "min_flux": 0,
+  "alignment": null,
+  "depth": [
+   0.25,
+   0.8
+  ],
+  "abundance": 1.2,
+  "affinity": "",
+  "weight": {
+   "gabbro": 6
+  }
+ },
+ {
+  "key": "native_gold",
+  "gem": false,
+  "arcane": false,
+  "value": 40,
+  "yields": [
+   "gold"
+  ],
+  "min_flux": 0,
+  "alignment": null,
+  "depth": [
+   0.0,
+   1.0
+  ],
+  "abundance": 0.8,
+  "affinity": "tectonic",
+  "weight": {
+   "basalt": 1.5,
+   "andesite": 1.5,
+   "rhyolite": 1.5,
+   "dacite": 1.5,
+   "obsidian": 1.5,
+   "granite": 1.5,
+   "diorite": 1.5,
+   "gabbro": 1.5
+  }
+ },
+ {
+  "key": "native_silver",
+  "gem": false,
+  "arcane": false,
+  "value": 20,
+  "yields": [
+   "silver"
+  ],
+  "min_flux": 0,
+  "alignment": null,
+  "depth": [
+   0.0,
+   1.0
+  ],
+  "abundance": 1.5,
+  "affinity": "orogenic",
+  "weight": {
+   "gneiss": 3,
+   "granite": 3
+  }
+ },
+ {
+  "key": "bismuthinite",
+  "gem": false,
+  "arcane": false,
+  "value": 6,
+  "yields": [
+   "bismuth"
+  ],
+  "min_flux": 0,
+  "alignment": null,
+  "depth": [
+   0.0,
+   1.0
+  ],
+  "abundance": 1.2,
+  "affinity": "",
+  "weight": {
+   "granite": 2.5
+  }
+ },
+ {
+  "key": "native_platinum",
+  "gem": false,
+  "arcane": false,
+  "value": 60,
+  "yields": [
+   "platinum"
+  ],
+  "min_flux": 0,
+  "alignment": null,
+  "depth": [
+   0.5,
+   1
+  ],
+  "abundance": 0.25,
+  "affinity": "",
+  "weight": {
+   "gabbro": 1
+  }
+ },
+ {
+  "key": "bauxite",
+  "gem": false,
+  "arcane": false,
+  "value": 5,
+  "yields": [
+   "aluminium"
+  ],
+  "min_flux": 0,
+  "alignment": null,
+  "depth": [
+   0,
+   0.25
+  ],
+  "abundance": 2,
+  "affinity": "",
+  "weight": {
+   "sandstone": 3,
+   "siltstone": 3,
+   "mudstone": 3,
+   "shale": 3,
+   "claystone": 3,
+   "limestone": 3,
+   "dolomite": 3,
+   "conglomerate": 3,
+   "chalk": 3,
+   "chert": 3,
+   "rock_salt": 3
+  }
+ },
+ {
+  "key": "lignite",
+  "gem": false,
+  "arcane": false,
+  "value": 3,
+  "yields": [
+   "coke"
+  ],
+  "min_flux": 0,
+  "alignment": null,
+  "depth": [
+   0,
+   0.2
+  ],
+  "abundance": 4,
+  "affinity": "",
+  "weight": {
+   "sandstone": 5,
+   "siltstone": 5,
+   "mudstone": 5,
+   "shale": 5,
+   "claystone": 5,
+   "limestone": 5,
+   "dolomite": 5,
+   "conglomerate": 5,
+   "chalk": 5,
+   "chert": 5,
+   "rock_salt": 5
+  }
+ },
+ {
+  "key": "bituminous_coal",
+  "gem": false,
+  "arcane": false,
+  "value": 4,
+  "yields": [
+   "coke"
+  ],
+  "min_flux": 0,
+  "alignment": null,
+  "depth": [
+   0.08,
+   0.5
+  ],
+  "abundance": 4,
+  "affinity": "",
+  "weight": {
+   "sandstone": 5,
+   "siltstone": 5,
+   "mudstone": 5,
+   "shale": 5,
+   "claystone": 5,
+   "limestone": 5,
+   "dolomite": 5,
+   "conglomerate": 5,
+   "chalk": 5,
+   "chert": 5,
+   "rock_salt": 5
+  }
+ },
+ {
+  "key": "gypsum",
+  "gem": false,
+  "arcane": false,
+  "value": 2,
+  "yields": [
+   "plaster"
+  ],
+  "min_flux": 0,
+  "alignment": null,
+  "depth": [
+   0,
+   0.3
+  ],
+  "abundance": 2.5,
+  "affinity": "",
+  "weight": {
+   "sandstone": 4,
+   "siltstone": 4,
+   "mudstone": 4,
+   "shale": 4,
+   "claystone": 4,
+   "limestone": 4,
+   "dolomite": 4,
+   "conglomerate": 4,
+   "chalk": 4,
+   "chert": 4,
+   "rock_salt": 4
+  }
+ },
+ {
+  "key": "saltpeter",
+  "gem": false,
+  "arcane": false,
+  "value": 3,
+  "yields": [],
+  "min_flux": 0,
+  "alignment": null,
+  "depth": [
+   0,
+   0.3
+  ],
+  "abundance": 1.5,
+  "affinity": "",
+  "weight": {
+   "sandstone": 2,
+   "siltstone": 2,
+   "mudstone": 2,
+   "shale": 2,
+   "claystone": 2,
+   "limestone": 2,
+   "dolomite": 2,
+   "conglomerate": 2,
+   "chalk": 2,
+   "chert": 2,
+   "rock_salt": 2
+  }
+ },
+ {
+  "key": "brimstone",
+  "gem": false,
+  "arcane": false,
+  "value": 3,
+  "yields": [
+   "sulfur"
+  ],
+  "min_flux": 0,
+  "alignment": null,
+  "depth": [
+   0.0,
+   1.0
+  ],
+  "abundance": 1.5,
+  "affinity": "volcanic",
+  "weight": {
+   "basalt": 4,
+   "andesite": 4,
+   "rhyolite": 4,
+   "dacite": 4,
+   "obsidian": 4
+  }
+ },
+ {
+  "key": "kaolinite",
+  "gem": false,
+  "arcane": false,
+  "value": 3,
+  "yields": [
+   "porcelain"
+  ],
+  "min_flux": 0,
+  "alignment": null,
+  "depth": [
+   0,
+   0.3
+  ],
+  "abundance": 2,
+  "affinity": "",
+  "weight": {
+   "sandstone": 3,
+   "siltstone": 3,
+   "mudstone": 3,
+   "shale": 3,
+   "claystone": 3,
+   "limestone": 3,
+   "dolomite": 3,
+   "conglomerate": 3,
+   "chalk": 3,
+   "chert": 3,
+   "rock_salt": 3
+  }
+ },
+ {
+  "key": "rock_crystal",
+  "gem": true,
+  "arcane": false,
+  "value": 10,
+  "yields": [],
+  "min_flux": 0,
+  "alignment": null,
+  "depth": [
+   0.0,
+   1.0
+  ],
+  "abundance": 2.5,
+  "affinity": "",
+  "weight": {
+   "sandstone": 3,
+   "siltstone": 3,
+   "mudstone": 3,
+   "shale": 3,
+   "claystone": 3,
+   "limestone": 3,
+   "dolomite": 3,
+   "conglomerate": 3,
+   "chalk": 3,
+   "chert": 3,
+   "rock_salt": 3,
+   "basalt": 3,
+   "andesite": 3,
+   "rhyolite": 3,
+   "dacite": 3,
+   "obsidian": 3,
+   "slate": 3,
+   "phyllite": 3,
+   "schist": 3,
+   "gneiss": 3,
+   "quartzite": 3,
+   "marble": 3,
+   "granite": 3,
+   "diorite": 3,
+   "gabbro": 3
+  }
+ },
+ {
+  "key": "amethyst",
+  "gem": true,
+  "arcane": false,
+  "value": 20,
+  "yields": [],
+  "min_flux": 0,
+  "alignment": null,
+  "depth": [
+   0.0,
+   1.0
+  ],
+  "abundance": 1.5,
+  "affinity": "volcanic",
+  "weight": {
+   "basalt": 2.5,
+   "andesite": 2.5,
+   "rhyolite": 2.5,
+   "dacite": 2.5,
+   "obsidian": 2.5,
+   "granite": 2.5,
+   "diorite": 2.5,
+   "gabbro": 2.5
+  }
+ },
+ {
+  "key": "opal",
+  "gem": true,
+  "arcane": false,
+  "value": 30,
+  "yields": [],
+  "min_flux": 0,
+  "alignment": null,
+  "depth": [
+   0,
+   0.4
+  ],
+  "abundance": 1,
+  "affinity": "",
+  "weight": {
+   "sandstone": 1.5,
+   "siltstone": 1.5,
+   "mudstone": 1.5,
+   "shale": 1.5,
+   "claystone": 1.5,
+   "limestone": 1.5,
+   "dolomite": 1.5,
+   "conglomerate": 1.5,
+   "chalk": 1.5,
+   "chert": 1.5,
+   "rock_salt": 1.5,
+   "basalt": 2,
+   "andesite": 2,
+   "rhyolite": 2,
+   "dacite": 2,
+   "obsidian": 2
+  }
+ },
+ {
+  "key": "garnet",
+  "gem": true,
+  "arcane": false,
+  "value": 20,
+  "yields": [],
+  "min_flux": 0,
+  "alignment": null,
+  "depth": [
+   0.0,
+   1.0
+  ],
+  "abundance": 1.5,
+  "affinity": "",
+  "weight": {
+   "slate": 3,
+   "phyllite": 3,
+   "schist": 3,
+   "gneiss": 3,
+   "quartzite": 3,
+   "marble": 3
+  }
+ },
+ {
+  "key": "jade",
+  "gem": true,
+  "arcane": false,
+  "value": 30,
+  "yields": [],
+  "min_flux": 0,
+  "alignment": null,
+  "depth": [
+   0.0,
+   1.0
+  ],
+  "abundance": 0.8,
+  "affinity": "orogenic",
+  "weight": {
+   "slate": 1.5,
+   "phyllite": 1.5,
+   "schist": 1.5,
+   "gneiss": 1.5,
+   "quartzite": 1.5,
+   "marble": 1.5
+  }
+ },
+ {
+  "key": "topaz",
+  "gem": true,
+  "arcane": false,
+  "value": 40,
+  "yields": [],
+  "min_flux": 0,
+  "alignment": null,
+  "depth": [
+   0.3,
+   1
+  ],
+  "abundance": 0.7,
+  "affinity": "",
+  "weight": {
+   "granite": 2,
+   "diorite": 2,
+   "gabbro": 2
+  }
+ },
+ {
+  "key": "emerald",
+  "gem": true,
+  "arcane": false,
+  "value": 50,
+  "yields": [],
+  "min_flux": 0,
+  "alignment": null,
+  "depth": [
+   0.3,
+   1
+  ],
+  "abundance": 0.35,
+  "affinity": "orogenic",
+  "weight": {
+   "slate": 1,
+   "phyllite": 1,
+   "schist": 1,
+   "gneiss": 1,
+   "quartzite": 1,
+   "marble": 1
+  }
+ },
+ {
+  "key": "ruby",
+  "gem": true,
+  "arcane": false,
+  "value": 60,
+  "yields": [],
+  "min_flux": 0,
+  "alignment": null,
+  "depth": [
+   0.3,
+   1
+  ],
+  "abundance": 0.3,
+  "affinity": "orogenic",
+  "weight": {
+   "slate": 1,
+   "phyllite": 1,
+   "schist": 1,
+   "gneiss": 1,
+   "quartzite": 1,
+   "marble": 1
+  }
+ },
+ {
+  "key": "sapphire",
+  "gem": true,
+  "arcane": false,
+  "value": 60,
+  "yields": [],
+  "min_flux": 0,
+  "alignment": null,
+  "depth": [
+   0.3,
+   1
+  ],
+  "abundance": 0.3,
+  "affinity": "",
+  "weight": {
+   "slate": 1,
+   "phyllite": 1,
+   "schist": 1,
+   "gneiss": 1,
+   "quartzite": 1,
+   "marble": 1
+  }
+ },
+ {
+  "key": "diamond",
+  "gem": true,
+  "arcane": false,
+  "value": 100,
+  "yields": [],
+  "min_flux": 0,
+  "alignment": null,
+  "depth": [
+   0.6,
+   1
+  ],
+  "abundance": 0.15,
+  "affinity": "",
+  "weight": {
+   "gabbro": 0.8
+  }
+ },
+ {
+  "key": "aether_crystal",
+  "gem": false,
+  "arcane": true,
+  "value": 80,
+  "yields": [
+   "aether"
+  ],
+  "min_flux": 55,
+  "alignment": null,
+  "depth": [
+   0.0,
+   1.0
+  ],
+  "abundance": 0.4,
+  "affinity": "",
+  "weight": {
+   "sandstone": 6,
+   "siltstone": 6,
+   "mudstone": 6,
+   "shale": 6,
+   "claystone": 6,
+   "limestone": 6,
+   "dolomite": 6,
+   "conglomerate": 6,
+   "chalk": 6,
+   "chert": 6,
+   "rock_salt": 6,
+   "basalt": 6,
+   "andesite": 6,
+   "rhyolite": 6,
+   "dacite": 6,
+   "obsidian": 6,
+   "slate": 6,
+   "phyllite": 6,
+   "schist": 6,
+   "gneiss": 6,
+   "quartzite": 6,
+   "marble": 6,
+   "granite": 6,
+   "diorite": 6,
+   "gabbro": 6
+  }
+ },
+ {
+  "key": "mana_salt",
+  "gem": false,
+  "arcane": true,
+  "value": 30,
+  "yields": [
+   "mana"
+  ],
+  "min_flux": 40,
+  "alignment": null,
+  "depth": [
+   0.0,
+   1.0
+  ],
+  "abundance": 0.5,
+  "affinity": "",
+  "weight": {
+   "sandstone": 6,
+   "siltstone": 6,
+   "mudstone": 6,
+   "shale": 6,
+   "claystone": 6,
+   "limestone": 6,
+   "dolomite": 6,
+   "conglomerate": 6,
+   "chalk": 6,
+   "chert": 6,
+   "rock_salt": 6
+  }
+ },
+ {
+  "key": "star_iron",
+  "gem": false,
+  "arcane": true,
+  "value": 120,
+  "yields": [
+   "star_metal"
+  ],
+  "min_flux": 60,
+  "alignment": null,
+  "depth": [
+   0.4,
+   1
+  ],
+  "abundance": 0.2,
+  "affinity": "",
+  "weight": {
+   "granite": 4,
+   "diorite": 4,
+   "gabbro": 4
+  }
+ },
+ {
+  "key": "void_glass",
+  "gem": false,
+  "arcane": true,
+  "value": 90,
+  "yields": [
+   "void_essence"
+  ],
+  "min_flux": 35,
+  "alignment": -1,
+  "depth": [
+   0.0,
+   1.0
+  ],
+  "abundance": 0.3,
+  "affinity": "",
+  "weight": {
+   "basalt": 6,
+   "andesite": 6,
+   "rhyolite": 6,
+   "dacite": 6,
+   "obsidian": 6,
+   "slate": 3,
+   "phyllite": 3,
+   "schist": 3,
+   "gneiss": 3,
+   "quartzite": 3,
+   "marble": 3
+  }
+ },
+ {
+  "key": "sunstone",
+  "gem": false,
+  "arcane": true,
+  "value": 90,
+  "yields": [
+   "radiance"
+  ],
+  "min_flux": 35,
+  "alignment": 1,
+  "depth": [
+   0.0,
+   1.0
+  ],
+  "abundance": 0.3,
+  "affinity": "",
+  "weight": {
+   "sandstone": 3,
+   "siltstone": 3,
+   "mudstone": 3,
+   "shale": 3,
+   "claystone": 3,
+   "limestone": 3,
+   "dolomite": 3,
+   "conglomerate": 3,
+   "chalk": 3,
+   "chert": 3,
+   "rock_salt": 3,
+   "slate": 5,
+   "phyllite": 5,
+   "schist": 5,
+   "gneiss": 5,
+   "quartzite": 5,
+   "marble": 5
+  }
+ }
+]
