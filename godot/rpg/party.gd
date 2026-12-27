@@ -12,6 +12,7 @@ var waiting: Array[Hero] = []        # heroes who stay behind, to be found at an
 var lit := true                      # whether the light is on, see ``Light``
 var lamp := ""                       # what gives it; "" for a light nobody counts
 var fuel := 0                        # minutes the burning torch has left
+var made := {}                       # item key -> what each self-made piece is worth to a shop, the lowest first
 
 
 static func ready_made(seed_: int) -> Party:
@@ -143,6 +144,46 @@ func leader() -> Hero:
 ## Do all who are up see without a light by moonlight (1) or in total darkness (2)?
 func sees_in(dark: int) -> bool:
 	return members.all(func(m: Hero) -> bool: return not m.alive() or Encounter.BLINDNESS[m.sight()][dark] == 0)
+
+
+# ------------------------------------------------------ self-made things ----
+## How many of an item the party has, worn ones included.
+func pieces(key: String) -> int:
+	var n := 0
+	for m in members:
+		n += m.count(key) + m.equipment.values().filter(func(i: Variant) -> bool: return i != null and i.key == key and not i.stackable).size()
+	return n
+
+
+## The worth of every self-made piece of an item the party has at hand, the lowest first.
+func made_worth(key: String) -> Array:
+	return made[key].slice(0, pieces(key)) if made.has(key) else []
+
+
+func note_made(key: String, worth: float, n: int = 1) -> void:
+	var row: Array = made.get_or_add(key, [])
+	for _k in range(n):
+		row.append(worth)
+	row.sort()
+
+
+## Some pieces leave the party; self-made ones go first.
+func forget_made(key: String, n: int = 1) -> void:
+	if made.has(key):
+		made[key] = made[key].slice(n)
+		if made[key].is_empty():
+			made.erase(key)
+
+
+## Forgets self-made pieces that are used up. ``elsewhere``: item key -> pieces left lying, which stay self-made.
+func prune_made(elsewhere: Dictionary = {}) -> void:
+	for key: String in made.keys():
+		var n: int = pieces(key) + elsewhere.get(key, 0)
+		for h in waiting:
+			n += h.count(key) + h.equipment.values().filter(func(i: Variant) -> bool: return i != null and i.key == key and not i.stackable).size()
+		made[key] = made[key].slice(0, n)
+		if made[key].is_empty():
+			made.erase(key)
 
 
 func to_list() -> Array:
