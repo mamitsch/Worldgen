@@ -120,6 +120,7 @@ static func against(party: Party, creatures: Array, seed_: int, with: Dictionary
 var ranks := false                   # three ranks of two, see ``Ranks``
 var barrier := {}                    # what stands around the party: {"left", "most"}, see ``Talismans``
 var laying := []                     # [who, how strong] of a formation that is being laid this round
+var _answered := false               # has a helper of the hero answered the blow that falls now? only one does
 var home: Party = null               # where a tamed beast goes
 var tamed := []                      # [who tamed it, the wild beast]
 var joined := []                     # the beasts that have come along
@@ -286,7 +287,7 @@ func options(h: Hero) -> Dictionary:
 		"spells": spells, "far": far, "items": items.values(), "barred": barred.values(), "lay": Talismans.can_lay(h, home) and laying.is_empty() and barrier.get("left", 0) < Talismans.strength(h), "equip": _spare_weapons(h), "hide": h.stealth() >= (HIDE_AND_STRIKE if h.has("hidden") else IN_COMBAT),
 		"breathe": _can_breathe(h), "dispel": "dispel" in h.abilities, "berserk": "berserk" in h.abilities,
 		"tame": range(groups.size()).filter(func(i: int) -> bool: return not tameable(h, groups[i]).is_empty()),
-		"swap": heroes.actors().filter(func(m: Actor) -> bool: return ranks and m is Hero and m.in_fight() and rank_of(m) != rank_of(h)), "step": free_ranks(h)}
+		"swap": heroes.actors().filter(func(m: Actor) -> bool: return ranks and m is Hero and m.in_fight() and rank_of(m) != rank_of(h)), "step": free_ranks(h), "command": Bonds.commands(h) if ranks else []}
 
 
 static func usable(it: Dictionary) -> bool:
@@ -452,18 +453,28 @@ func _act(a: Actor, order: Order) -> void:
 		Order.TAME: _tame(a, order)
 		Order.STEP: _step(a, order.target)
 		Order.LAY: _lay(a)
+		Order.COMMAND: _command(a, order)
 
 
 ## An independent weapon strikes along with its hero.
 func _along(a: Actor, wanted: Variant) -> void:
 	if not ranks or not a is Hero or not a.in_fight() or a.has("charmed"):
 		return
-	var prof := Treasure.blow(a)
-	var t := _pick_target(a, wanted, Rules.LONG) if prof else null
-	if t == null and prof:
-		t = _pick_target(a, null, Rules.LONG)
-	if t:
+	for prof: Dictionary in Treasure.blows(a):
+		var t := _pick_target(a, wanted, Rules.LONG)
+		if t == null:
+			t = _pick_target(a, null, Rules.LONG)
+		if t == null:
+			return
 		_extra_blow(a, t, prof, "along", "The %s of %s strikes along." % [prof.name, a.name])
+
+
+## A hero tells one of its bonds how to help from now on.
+func _command(a: Actor, order: Order) -> void:
+	for one: Bonds.Helper in Bonds.helpers(a):
+		if is_same(one.of, order.target) and Bonds.settle(a, one.of, order.command):
+			return _say("command", a, null, "%s commands %s: %s." % [a.name, one.name if one.of is Beast else "the " + one.name, Bonds.called(order.command).to_lower()])
+	_say("lost", a, null, "Nobody listens to %s." % a.name)
 
 
 ## Two heroes change places, for the turn of the first.
@@ -748,7 +759,7 @@ func _attack(a: Actor, order: Order, friendly_fire: bool = false, free: bool = f
 func _swing(a: Actor, t: Actor, prof: Dictionary, mode: String, how: Dictionary) -> bool:
 	var had := t.hp
 	var killed := _strike(a, t, prof, mode, how)
-	if not killed and Qi.own(prof) < Rules.THROWN and not prof.has("qi") and t.alive() and a.in_fight() and side_of(a) != side_of(t):
+	if not killed and not _answered and Qi.own(prof) < Rules.THROWN and not prof.has("qi") and t.alive() and a.in_fight() and side_of(a) != side_of(t):
 		var c := Companion.ready(t, "counter")
 		if c:
 			_bite(c, t, a)
@@ -775,6 +786,7 @@ func _bite(c: Beast, h: Hero, foe: Actor) -> void:
 
 func _strike(a: Actor, t: Actor, prof: Dictionary, mode: String, how: Dictionary) -> bool:
 	var chance := to_hit_chance(a, t, prof, mode)
+	_answered = false
 	var helpless := t.helpless()
 	var mirage := t.gift("mirage")
 	if mirage and not helpless and rng.randint(1, 100) <= MIRAGE[mirage]:
@@ -790,6 +802,7 @@ func _strike(a: Actor, t: Actor, prof: Dictionary, mode: String, how: Dictionary
 		return false
 	var helper := Companion.ready(t, "dodge")
 	if helper:
+		_answered = true
 		if rng.randint(1, 100) <= Companion.leap(helper):
 			_say("miss", a, t, "%s pulls %s out of the way of %s." % [helper.name, t.name, a.name], 0, "pulled")
 			return false
@@ -820,8 +833,11 @@ func _strike(a: Actor, t: Actor, prof: Dictionary, mode: String, how: Dictionary
 	if through == 0:
 		return false
 	dmg = through
-	var guarded: bool = Companion.of(t) != null and t.companion.task == "guard" and t.companion.left > 0
-	dmg = Treasure.ward(t, Companion.share(t, dmg, "guard", _ev), _ev)
+	var guarded := false
+	if not _answered:
+		guarded = Companion.free_for(t, "guard") != null
+		dmg = Companion.share(t, dmg, "guard", _ev) if guarded else Treasure.ward(t, dmg, _ev)
+		_answered = dmg < through
 	if helper:
 		Companion.hurt(helper, t, Rules.rounded(dmg * Companion.WEAR), _ev)
 	_say("hit", a, t, "%s %s %s for %d." % [a.name, _verb(mode), t.name, dmg], dmg, mode)
@@ -914,7 +930,7 @@ func _extra_blow(a: Actor, t: Actor, prof: Dictionary, kind: String, text: Strin
 	_say(kind, a, t, text)
 	if rng.randint(1, 100) > to_hit_chance(a, t, prof, prof.mode) or rng.randint(1, 100) > penetrate_chance(a, t, prof, prof.mode):
 		return _say("miss", a, t, "%s misses %s." % [a.name, t.name], 0, prof.mode)
-	var dmg := maxi(1, _blow(a, t, Rules.roll(prof.dice, rng)))
+	var dmg := maxi(1, _blow(a, t, Rules.roll(prof.dice, rng)) * int(prof.get("share", 100)) / 100)
 	_say("hit", a, t, "%s %s %s for %d." % [a.name, _verb(prof.mode), t.name, dmg], dmg, prof.mode)
 	Magic.apply_damage(t, dmg, a, _ev, rng)
 

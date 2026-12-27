@@ -145,9 +145,9 @@ func _treasures() -> void:
 		var row := {"key": key + "_5", "site": 1, "where": "Test", "ready": 0, "owner": h.name}
 		party.raising.append(row)
 		print("      ", Treasure.fetch(party, row, 10).text)
-		check("at its side", Treasure.side(h).get("key", "") == key + "_5" and not h.count(key + "_5"))
+		check("at its side", Treasure.sides(h).map(func(i: Dictionary) -> String: return i.key) == [key + "_5"] and not h.count(key + "_5"))
 		var kept := Hero.from_dict(JSON.parse_string(JSON.stringify(h.to_dict())))
-		check("kept", Treasure.side(kept).get("key", "") == key + "_5")
+		check("kept", Treasure.sides(kept).map(func(i: Dictionary) -> String: return i.key) == [key + "_5"])
 		var seen := {}
 		for n in range(12):
 			for e: FightEvent in _fight(h, 0, n).enc.play({h: Order.of(Order.ATTACK, 0)}):

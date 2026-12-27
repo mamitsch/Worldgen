@@ -312,9 +312,16 @@ static func grow(h: Hero) -> Array:
 			if new.key != h.equipment[slot].key:
 				h.equipment[slot] = new
 				names.append(new.name)
+				_deepen(h, new)
 	for i in range(h.inventory.size()):
 		var new := grown(h.inventory[i], h.level)
 		if new.key != h.inventory[i].key:
 			h.inventory[i] = new
 			names.append(new.name)
+			_deepen(h, new)
 	return names
+
+
+static func _deepen(h: Hero, it: Dictionary) -> void:
+	if h.bounds.has(Treasure.stem(it)):
+		Treasure.bind(h, it)

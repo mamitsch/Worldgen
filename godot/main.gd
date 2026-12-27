@@ -5,13 +5,13 @@ extends Node
 ## click the right button, for a menu.
 
 const PACES := {"Slow": [0.32, 0.35], "Calm": [0.21, 0.5], "Brisk": [0.115, 1.0]}      # seconds between steps, and how much creatures move about for themselves
-const HELP := [["Walking", [["Arrows, W A S D", "walk, two keys at once go diagonally"], ["L", "look around"], ["F", "attack a creature next to you"], ["G", "gather herbs, food or wood"], ["T", "inn, mission hall, shops and temple"], ["J", "workbench: forge, brew, enchant, take apart"], ["Q", "the quests of the party"], ["K", "spirit beasts and familiars, and what they do for their heroes"], ["O", "what others think of the party"], ["F5", "save the journey, at an array stone"], ["E", "search the ground"], ["B", "dig for ore, or into rock"], ["P", "pick up what lies near"], ["R", "camp for the night"], [".", "wait a while, ten minutes"], ["0", "put the light out or kindle it"], ["Enter", "stairs, caves and array stones"], ["M, then T", "travel to a place on the map"],
+const HELP := [["Walking", [["Arrows, W A S D", "walk, two keys at once go diagonally"], ["L", "look around"], ["F", "attack a creature next to you"], ["G", "gather herbs, food or wood"], ["T", "inn, mission hall, shops and temple"], ["J", "workbench: forge, brew, enchant, take apart"], ["Q", "the quests of the party"], ["K", "bonds: treasures, spirit beasts and familiars, and how they help their heroes"], ["O", "what others think of the party"], ["F5", "save the journey, at an array stone"], ["E", "search the ground"], ["B", "dig for ore, or into rock"], ["P", "pick up what lies near"], ["R", "camp for the night"], [".", "wait a while, ten minutes"], ["0", "put the light out or kindle it"], ["Enter", "stairs, caves and array stones"], ["M, then T", "travel to a place on the map"],
 	["X", "menu for where you stand"], ["+  -", "closer, farther"]]],
 	["Heroes", [["C or 1 to 6", "sheet of a hero; hold or right click one to change places"], ["V", "take a new level, spend points"], ["left, right", "on a sheet: next hero"], ["Tab", "on a sheet: next page"], ["I", "making a hero: about a choice"], ["Enter", "put on, take off, use, choose"]]],
 	["World", [["M", "map of the world"], ["Z", "danger zones on the map"], ["N", "a new world"], ["H", "this page, and the size of the text"], ["Page up, Page down", "scroll a long page"], ["Escape", "close what is open"]]],
 	["In a shop or an inn", [["Tab", "next door"], ["left, right", "next hero"], ["S", "buy or sell"], ["J", "to the workshops"], ["Hold, right click", "look at a thing closely"]]],
 	["In a fight", [["Enter", "everybody as before"], ["F  P  S  U", "fight, parry, spell, use a thing"], ["R", "run, with Shift: all run"], ["W  H", "switch weapon, hide"], ["B  A  D", "berserk, breath, dispel"],
-		["1 to 9", "pick a target or a power"], ["I", "study a group for a turn, to know them better"], ["C", "change places with another hero"], ["T", "tame a beast that is worn down to half its life"], ["L", "lay a formation of array stones, which stops blows until it is used up"], ["Backspace", "take the last order back"]]],
+		["1 to 9", "pick a target or a power"], ["I", "study a group for a turn, to know them better"], ["C", "change places with another hero"], ["T", "tame a beast that is worn down to half its life"], ["O", "command something bound to the hero to help in another way, for a turn"], ["L", "lay a formation of array stones, which stops blows until it is used up"], ["Backspace", "take the last order back"]]],
 	["By touch or mouse", [["Drag a page", "scroll it; a small arrow shows that there is more"], ["Tap", "walk there, attack what is hostile, look at what is not, gather a herb or food nearby, dig where ore shows, take what lies there, enter a door or gate"], ["Drag", "lead the party"], ["Hold, or right click", "menu; the world waits meanwhile"]]],
 	["In a dungeon", [["Enter", "go down where a stair or a cave is, and up again"], ["Up, down", "walk ahead or back"], ["Left, right", "turn"], ["M", "plan of the floor; tap a place on it to walk there"], ["F", "search for secret doors and traps"], ["0", "put out or kindle the light, also in a cave"],
 		["L", "what is around"], ["Tap", "the middle goes ahead, the sides turn, the lower edge goes back"]]]]
@@ -27,7 +27,7 @@ const WAIT_MINUTES := 10
 const SEARCH_RADIUS := 10            # columns
 const GRACE := 6                     # steps after a flight during which nobody pounces
 const SAVE := "user://journey.json"         # written at array stones only; a fallen party goes back to it
-const RULES := 2                      # raised when older saves cannot be opened any more
+const RULES := 3                      # raised when older saves cannot be opened any more
 const PAUSE := "user://pause.json"          # where the party is right now, to go on from there after leaving the game; gone when it falls
 const PAUSES := 20.0                        # seconds between two of them, because a browser or a phone may end the game without a word
 const SETTINGS := "user://settings.json"
@@ -211,7 +211,7 @@ func _build_hud(hud: CanvasLayer) -> void:
 		elif b[0] == "Quests":
 			_quest_button = button
 	_more = InkTheme.button("More", func() -> void:
-		_scroll.menu(null, "More", [["Quests", _show_quests], ["Workbench", _open_bench], ["Reputation", _show_reputation], ["Companions", _show_beasts], ["Danger zones on the map", _toggle_danger], ["A new world", _ask], ["Size of the text", _choose_size], ["Help", _help]]))
+		_scroll.menu(null, "More", [["Quests", _show_quests], ["Workbench", _open_bench], ["Reputation", _show_reputation], ["Bonds", _show_beasts], ["Danger zones on the map", _toggle_danger], ["A new world", _ask], ["Size of the text", _choose_size], ["Help", _help]]))
 	_buttons.add_child(_more)
 	_descend = InkTheme.button("Go down", func() -> void:
 		if _stair_site:
@@ -841,7 +841,7 @@ func _settle() -> void:
 		_hunted = null
 	_fight.tell(_read_news())
 	if b.enc.joined:
-		_fight.tell(["Press K to choose what a companion does for its hero."])
+		_fight.tell(["Press K to choose how your bonds help their heroes."])
 	_pass(b.enc.round_no)
 	if _siege and state != Battle.LOST:
 		_keeps.after_wave(_siege, party, state == Battle.WON)
@@ -1643,7 +1643,7 @@ func _show_beasts(h: Hero = null) -> void:
 	_bonds.party = party
 	_bonds.below = _delve != null
 	if h:
-		_bonds.show_one(h)
+		_bonds.show_hero(h)
 	else:
 		_bonds.overview()
 
@@ -2767,7 +2767,7 @@ func _menu(at: Vector2) -> void:
 	if st:
 		entries.append(["About %s" % st.site.name, func() -> void: _scroll.tell(st.site.name, [_about(st), _story(st.site)])])
 	if here:
-		entries += [["Gather nearby", _gather_near], ["Search the ground", _search], ["Dig for ore", _mine_here], ["Look around", _look], ["Go to the inn and shops", _visit], ["Workbench", _open_bench], ["Quests", _show_quests], ["Reputation", _show_reputation], ["Companions", _show_beasts], ["Camp for the night", _camp], ["Wait a while", _bide], ["Heroes", func() -> void: _open_sheet(_heroes.at)]]
+		entries += [["Gather nearby", _gather_near], ["Search the ground", _search], ["Dig for ore", _mine_here], ["Look around", _look], ["Go to the inn and shops", _visit], ["Workbench", _open_bench], ["Quests", _show_quests], ["Reputation", _show_reputation], ["Bonds", _show_beasts], ["Camp for the night", _camp], ["Wait a while", _bide], ["Heroes", func() -> void: _open_sheet(_heroes.at)]]
 	entries += [["Map", _toggle_map], ["Help", _help]]
 	_scroll.menu(at, title, entries)
 

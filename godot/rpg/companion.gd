@@ -2,8 +2,8 @@ class_name Companion
 extends RefCounted
 ## What spirit beasts and familiars have in common. Only in the Godot game.
 ##
-## A hero has at most one of them, bound to the soul. It takes no place in the party, has no turn and never attacks by itself: the player gives it a
-## task, and it does that for its hero a few times a round. Beasts are of this world and answer blows, familiars are called from other planes and
+## They are bound to the soul of a hero, see ``Bonds`` for how many. They take no place in the party, have no turn and never attack by themselves: the
+## player gives each a task, and it does that for its hero a few times a round. Beasts are of this world and answer blows, familiars are called from other planes and
 ## answer magic. The bond has seven levels. It is fed with a tenth of the experience of its hero, like a treasure, and then raised with essence.
 ## One that is beaten does not die. It rests in the soul for days, from the fourth level of the bond on it also needs medicine.
 
@@ -35,11 +35,11 @@ const LONGER := 3                       # times the days in the soul
 const TOP := 7
 
 
-## The companion of an actor, if it is there and awake; else null.
-static func of(a: Actor) -> Beast:
-	if not Ranks.on or not a is Hero or a.companion == null or a.companion.rests > 0 or not a.alive():
-		return null
-	return a.companion
+## The companions of an actor that are there and awake.
+static func awake(a: Actor) -> Array:
+	if not Ranks.on or not a is Hero or a.companions.is_empty() or not a.alive():
+		return []
+	return a.companions.filter(func(c: Beast) -> bool: return c.rests == 0)
 
 
 ## Too strong for a hero whose foundation was broken: until the hero is back in that realm it only stands before its hero, and recovers slowly.
@@ -60,21 +60,24 @@ static func _of(c: Beast, table: Array) -> int:
 
 
 static func give(h: Hero, c: Beast) -> void:
-	h.companion = c
+	h.companions.append(c)
 	c.master = h.name
 	if c.task == "":
 		c.task = best(c)
 	keep_up(h)
 
 
-## It grows with its hero.
+## They grow with their hero.
 static func keep_up(h: Hero) -> void:
-	if h.companion and h.companion.level < h.level:
-		h.companion.rise_to(h.level)
+	for c: Beast in h.companions:
+		if c.level < h.level:
+			c.rise_to(h.level)
 
 
 ## "takes 70 % of a blow at Bram on itself, twice a round"
 static func words(c: Beast, h: Hero, task: String = "") -> String:
+	if (task if task else c.task) == Bonds.BACK:
+		return "Keeps out of the fight and takes no wounds."
 	var was: String = c.task
 	c.task = task if task else was
 	var n: int = TIMES[c.soul - 1]
@@ -113,17 +116,22 @@ static func spring_back(c: Beast) -> int:
 
 # -------------------------------------------------------------- fight ----
 static func new_round(h: Hero) -> void:
-	h.warded = false
-	if h.companion:
-		h.companion.left = TIMES[h.companion.soul - 1]
+	h.warded.clear()
+	for c: Beast in h.companions:
+		c.left = TIMES[c.soul - 1]
 
 
-## Is it free to do this task for its hero now? Then that is one time less this round.
+## The one that is free to do this task for its hero now, the least hurt of several, or null.
+static func free_for(a: Actor, task: String) -> Beast:
+	var there := awake(a).filter(func(c: Beast) -> bool: return c.task == task and c.left > 0)
+	return null if there.is_empty() else Records.smallest(there, func(c: Beast) -> float: return -c.hp / float(c.max_hp))
+
+
+## The same, and that is one time less this round.
 static func ready(a: Actor, task: String) -> Beast:
-	var c := of(a)
-	if c == null or c.task != task or c.left < 1:
-		return null
-	c.left -= 1
+	var c := free_for(a, task)
+	if c:
+		c.left -= 1
 	return c
 
 
@@ -178,19 +186,17 @@ static func pass_time(party: Party, minutes: int) -> Array:
 	var out := []
 	for h: Hero in party.members + party.waiting:
 		Treasure.recover(h, minutes)
-		var c: Beast = h.companion
-		if c == null:
-			continue
-		if c.rests > 0:
-			if not c.healing or c.rests > 1:
-				c.rests = maxi(int(c.healing), c.rests - minutes)
-				if c.rests == 0:
-					c.hp = c.max_hp
-					out.append("%s has recovered in the soul of %s." % [c.name, h.name])
-		elif c.hp < c.max_hp:
-			c.mended += minutes * c.max_hp / float(HEALS_IN * (SLOWER if beyond(c, h) else 1))
-			c.hp = mini(c.max_hp, c.hp + int(c.mended))
-			c.mended -= int(c.mended)
+		for c: Beast in h.companions:
+			if c.rests > 0:
+				if not c.healing or c.rests > 1:
+					c.rests = maxi(int(c.healing), c.rests - minutes)
+					if c.rests == 0:
+						c.hp = c.max_hp
+						out.append("%s has recovered in the soul of %s." % [c.name, h.name])
+			elif c.hp < c.max_hp:
+				c.mended += minutes * c.max_hp / float(HEALS_IN * (SLOWER if beyond(c, h) else 1))
+				c.hp = mini(c.max_hp, c.hp + int(c.mended))
+				c.mended -= int(c.mended)
 	return out
 
 
@@ -227,16 +233,19 @@ static func sated(c: Beast, h: Hero) -> bool:
 	return c.soul >= TOP or c.taken >= need(c, h)
 
 
-## Takes its share of the experience of its hero, unless it rests. Returns what is left.
-static func feed(h: Hero, xp: int) -> int:
-	var c := of(h)
-	if c == null or sated(c, h) or beyond(c, h):
-		return xp
-	var part := mini(Rules.rounded(xp * Treasure.SHARE), need(c, h) - c.taken)
-	c.taken += part
-	if sated(c, h):
-		h.news.append("The bond of %s with %s is sated. From level %d on essence can raise it." % [h.name, c.name, level(c)])
-	return xp - part
+## Each takes its share of the experience of its hero, unless it rests or the realm of the hero carries no deeper bond. Returns what is left.
+## ``of``: what the shares are counted from.
+static func feed(h: Hero, xp: int, of: int) -> int:
+	var left := xp
+	for c: Beast in awake(h):
+		if sated(c, h) or beyond(c, h) or c.soul >= h.realm:
+			continue
+		var part := mini(Rules.rounded(of * Treasure.SHARE), need(c, h) - c.taken)
+		c.taken += part
+		left -= part
+		if sated(c, h):
+			h.news.append("The bond of %s with %s is sated. From level %d on essence can raise it." % [h.name, c.name, level(c)])
+	return left
 
 
 static func essence(c: Beast) -> Dictionary:
@@ -253,6 +262,8 @@ static func obstacle(c: Beast, h: Hero, party: Party) -> String:
 		return "it rests"
 	if h.level < level(c):
 		return "needs level %d" % level(c)
+	if Bonds.shut(h, c.soul + 1):
+		return Bonds.shut(h, c.soul + 1)
 	if not sated(c, h):
 		return "fed %d %%" % (100 * c.taken / need(c, h))
 	if c is Familiar and h.skill(c.family()) < Familiar.SKILL[c.soul]:

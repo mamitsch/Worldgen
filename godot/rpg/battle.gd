@@ -5,7 +5,7 @@ extends RefCounted
 ## What is allowed and what happens is for ``Encounter`` to say. Whoever gives orders goes ``choose``, then ``power``, ``target`` and ``ally``
 ## as ``pending`` asks for them. Each returns the lines there are to tell.
 
-const VERBS := ["fight", "parry", "spell", "use", "run", "switch", "hide", "berserk", "breathe", "dispel", "lay", "inspect", "swap", "tame"]
+const VERBS := ["fight", "parry", "spell", "use", "run", "switch", "hide", "berserk", "breathe", "dispel", "lay", "inspect", "swap", "tame", "command"]
 const ONGOING := "ongoing"
 const WON := "won"
 const LOST := "lost"
@@ -119,7 +119,7 @@ func verbs() -> Array:
 		return []
 	var o := options()
 	var have := {"fight": o.attack_groups, "parry": true, "spell": o.spells or o.far, "use": o.items or o.barred, "lay": o.lay, "run": true, "switch": o.equip, "hide": o.hide,
-		"berserk": o.berserk and o.attack_groups, "breathe": o.breathe, "dispel": o.dispel, "inspect": true, "swap": o.swap or o.step, "tame": o.tame}
+		"berserk": o.berserk and o.attack_groups, "breathe": o.breathe, "dispel": o.dispel, "inspect": true, "swap": o.swap or o.step, "tame": o.tame, "command": o.command}
 	return VERBS.filter(func(v: String) -> bool: return true if have[v] else false)
 
 
@@ -263,6 +263,11 @@ func choose(verb: String, what: String = "") -> Array:
 			p.label = "Use " + p.item.name
 			p.aim = Rules.entry("spells", p.item.spell).target if p.item.spell else "self" if p.item.effect == "barrier" else "ally"
 			p.ask = ""
+		"command":                                          # ``what``: the number in the list of options
+			var c: Array = o.command[clampi(int(what), 0, o.command.size() - 1)]
+			var order := Order.of(Order.COMMAND, c[0].of)
+			order.command = c[1]
+			return _accept("%s: %s" % [c[0].name, Bonds.called(c[1]).to_lower()], order)
 		"tame":
 			p.groups = o.tame.map(func(k: int) -> int: return p.groups[k])
 		"swap":

@@ -436,7 +436,7 @@ func _join_fated(called: String) -> void:
 		_with_beast[made[1]] = made[0]
 	_fate.used()
 	_new_hero()
-	_message.text = "%s joins the party%s. %s" % [called, ", and %s with them" % made[0].companion.name if made[0].companion else "", _advice()]
+	_message.text = "%s joins the party%s. %s" % [called, ", and %s with them" % made[0].companions[0].name if made[0].companions else "", _advice()]
 
 
 ## Completes the party with ready-made companions.

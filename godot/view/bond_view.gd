@@ -14,33 +14,68 @@ func _init(on: ScrollView) -> void:
 	scroll = on
 
 
-## Everybody and who is bound to them.
+## Everybody and what is bound to them.
 func overview() -> void:
-	var parts := ["A hero can bind one companion to the soul. It takes no place and never attacks by itself: you give it a task, and it helps its hero a few times a round. Spirit beasts are tamed in a fight, once they are worn down to half their life. Mages can call a familiar from another plane instead. The beast pouch keeps up to %d more beasts, who rest." % Party.POUCH]
+	var parts := ["Treasures of fate, spirit beasts and familiars are bound to the soul. A hero can have one of them, a second from the realm of %s on, and a third from %s on, in any mix. None of them takes a place in the party, and beasts never attack by themselves. You choose how each one helps; in a fight it takes the turn of its hero to change that. Spirit beasts are tamed in a fight, once they are worn down to half their life. Mages can call familiars from other planes. The beast pouch keeps up to %d more beasts, who rest." % [Realms.called(Bonds.OPENS[1]), Realms.called(Bonds.OPENS[2]), Party.POUCH]]
 	for h: Hero in party.members:
-		var c := h.companion
-		if c:
-			parts.append(InkTheme.choice("%s: %s" % [h.name, c.name], "%s, bond %d of 7. %s. %s." % [c.people_name(), c.soul, Companion.TASKS[c.task][0], Companion.state(c)], "open", show_one.bind(h)))
-		elif Familiar.is_mage(h) or party.pouch:
-			parts.append(InkTheme.choice(h.name, "Has no companion.", "bind ...", choose.bind(h)))
-		else:
-			parts.append(InkTheme.line(h.name, "Has no companion.", ""))
+		var names := h.companions.map(func(c: Beast) -> String: return "%s (%s, bond %d)" % [c.name, c.people_name(), c.soul]) + h.bounds.keys().map(func(k: String) -> String: return "%s (bond %d)" % [_treasure(k), h.bounds[k]])
+		parts.append(InkTheme.choice(h.name, "%s. %s." % [Words.listing(names) if names else "No bonds", Words.upper(Bonds.words(h))], "open", show_hero.bind(h)))
 	for b: Beast in party.pouch:
 		parts.append(InkTheme.choice(b.name, "%s, in the beast pouch. %s." % [b.people_name(), Companion.state(b)], "give to ...", _give_to.bind(b)))
-	scroll.tell("Companions", parts, 620)
+	scroll.tell("Bonds", parts, 620)
+
+
+static func _treasure(stem: String) -> String:
+	return Rules.item(stem + "_1").name
+
+
+## All bonds of one hero.
+func show_hero(h: Hero) -> void:
+	var parts := ["%s. No bond grows deeper than the realm of its hero: %s is in the realm of %s, so bond %d at most." % [Words.upper(Bonds.words(h)), h.name, Realms.called(h.realm), h.realm]]
+	for c: Beast in h.companions:
+		parts.append(InkTheme.choice(c.name, "%s, bond %d of 7. %s. %s." % [c.people_name(), c.soul, Bonds.called(c.task), Companion.state(c)], "open", show_one.bind(h, c)))
+	var beside := Bonds.helpers(h)
+	for k: String in h.bounds:
+		var it := Treasure.held(h, k)
+		var about := "Bond %d of 7." % h.bounds[k] + (Treasure.fed_text(h, it) if it else " It is not at hand.")
+		var one := beside.filter(func(b: Bonds.Helper) -> bool: return b.of is String and b.of == k)
+		if one:
+			parts.append(InkTheme.choice(_treasure(k), "%s Hovers at the side of its hero. Setting: %s." % [about, Bonds.called(one[0].task).to_lower()], "change ...", _set_treasure.bind(h, one[0])))
+		else:
+			parts.append(InkTheme.line(_treasure(k), about, ""))
+	if not h is Beast and (party.pouch or Familiar.is_mage(h)):
+		parts.append(InkTheme.choice("One more bond", "A beast from the pouch%s." % (", or a familiar" if Familiar.is_mage(h) else ""), "bind ...", choose.bind(h)))
+	scroll.tell("The bonds of %s" % h.name, parts, 620, [["All heroes", overview]])
+
+
+func _set_treasure(h: Hero, one: Bonds.Helper) -> void:
+	var parts := []
+	for t: String in one.tasks:
+		parts.append(InkTheme.choice(Bonds.called(t), Bonds.does(h, one, t), "now" if t == one.task else "choose", func() -> void:
+			Bonds.settle(h, one.of, t)
+			_done("%s: %s." % [one.name, Bonds.called(t).to_lower()])
+			show_hero(h)))
+	scroll.tell(one.name, parts, 560)
 
 
 func _give_to(b: Beast) -> void:
-	scroll.menu(null, b.name, party.members.filter(func(h: Hero) -> bool: return h.alive()).map(func(h: Hero) -> Array:
-		return ["%s%s" % [h.name, " (now %s)" % h.companion.name if h.companion else ""], _bind.bind(b, h)]) + [["Set it free for good", _ask_free.bind(b)]])
+	scroll.menu(null, b.name, party.members.filter(func(h: Hero) -> bool: return h.alive() and not h is Beast).map(func(h: Hero) -> Array:
+		return [h.name, _bind.bind(b, h)]) + [["Set it free for good", _ask_free.bind(b)]])
 
 
-func _bind(b: Beast, h: Hero) -> void:
+## Binds a beast from the pouch; when the hero has no place left, the player picks who makes room.
+func _bind(b: Beast, h: Hero, instead: Beast = null) -> void:
 	if below:
 		return scroll.tell(b.name, ["The beast pouch stays shut down here."], 400)
-	party.bind(b, h)
+	var why := Bonds.against(h, b, instead)
+	if why and not Bonds.against(h, b, h.companions[0] if h.companions else null):
+		return scroll.menu(null, "Who makes room for %s?" % b.name, [["Nobody", show_hero.bind(h)]] + h.companions.map(func(c: Beast) -> Array:
+			return ["%s, bond %d%s" % [c.name, c.soul, ", goes home for good" if c is Familiar else ""], _bind.bind(b, h, c)]))
+	if why:
+		return scroll.tell(b.name, [Words.upper(why) + "."], 460, [["Back", show_hero.bind(h)]])
+	party.bind(b, h, instead)
 	_done("%s is bound to the soul of %s." % [b.name, h.name])
-	show_one(h)
+	show_one(h, b)
 
 
 func _done(text: String) -> void:
@@ -48,7 +83,7 @@ func _done(text: String) -> void:
 	changed.emit()
 
 
-## What a hero without a companion can bind.
+## Who could be bound to a hero.
 func choose(h: Hero) -> void:
 	var parts := []
 	for b: Beast in party.pouch:
@@ -59,10 +94,10 @@ func choose(h: Hero) -> void:
 		parts.push_front("A familiar comes from the plane of a spell family that %s knows. To call one takes %d %s; the party has %d." % [h.name, Familiar.PRICE, essence.name, Crafts.held(party, essence.key)])
 		for k: Array in Familiar.callable(h):
 			var kind: Array = Familiar.KINDS[k[0]]
-			var why: String = k[1] if k[1] else "" if enough else "too little %s" % essence.name
+			var why: String = k[1] if k[1] else "no place for one more bond" if not Bonds.room(h) else "" if enough else "too little %s" % essence.name
 			var about := "%s, from %s. Best at: %s." % [Words.upper(kind[3]), kind[1], Companion.TASKS[Companion.BEST[k[0]]][0].to_lower()]
 			parts.append(InkTheme.line(kind[0], about, why) if why else InkTheme.choice(kind[0], about, "call", _call.bind(h, k[0])))
-	scroll.tell("%s: a companion" % h.name, parts if parts else ["There is nobody to bind."], 620)
+	scroll.tell("One more bond for %s" % h.name, parts if parts else ["There is nobody to bind."], 620, [["Back", show_hero.bind(h)]])
 
 
 func _call(h: Hero, kind: String) -> void:
@@ -74,35 +109,32 @@ func _call(h: Hero, kind: String) -> void:
 	var f := Familiar.summon(kind, h, h.xp + h.gold)
 	Companion.give(h, f)
 	_done("%s has come to %s." % [f.words(), h.name])
-	show_one(h)
+	show_one(h, f)
 
 
-func show_one(h: Hero) -> void:
-	var c := h.companion
-	if c == null:
-		return choose(h)
+func show_one(h: Hero, c: Beast) -> void:
 	var parts := [Words.upper(c.nature().text) + ".", ["Life", Companion.state(c)], ["Bond", "Level %d of 7%s" % [c.soul, "" if c.soul >= Companion.TOP else ", " + ("sated" if Companion.sated(c, h) else "fed %d %%" % (100 * c.taken / Companion.need(c, h)))]]]
 	var medicine := Companion.medicine(c, party)
 	if medicine:
 		parts.append(InkTheme.choice("Give it the " + medicine.name, "It needs medicine before it can return.", "give", func() -> void:
 			Companion.treat(c, party)
 			_done("%s has taken the medicine." % c.name)
-			show_one(h)))
+			show_one(h, c)))
 	if Companion.beyond(c, h):
 		parts.append("%s is too strong for %s since the foundation broke. Until %s is back in its realm it only stands in the way, and its wounds heal %d times slower: every hit it takes is costly." % [c.name, h.name, h.name, Companion.SLOWER])
-	for t: String in Companion.tasks(c).slice(0, 1 if Companion.beyond(c, h) else 3):
+	for t: String in Companion.tasks(c).slice(0, 1) if Companion.beyond(c, h) else Companion.tasks(c) + [Bonds.BACK]:
 		var now := t == c.task
-		parts.append(InkTheme.choice(Companion.TASKS[t][0], Companion.words(c, h, t), "now" if now else "choose", func() -> void:
+		parts.append(InkTheme.choice(Bonds.called(t), Companion.words(c, h, t), "now" if now else "choose", func() -> void:
 			c.task = t
-			_done("%s: %s." % [c.name, Companion.TASKS[t][0].to_lower()])
-			show_one(h)))
+			_done("%s: %s." % [c.name, Bonds.called(t).to_lower()])
+			show_one(h, c)))
 	var why := Companion.obstacle(c, h, party)
 	var better := "Helps more often and better, and has more life. Takes %d %s." % [Rules.table("core_pieces"), Companion.essence(c).name]
 	if why == "":
 		parts.append(InkTheme.choice("Raise the bond", better, "raise", func() -> void:
 			Companion.raise(c, h, party)
 			_done("The bond of %s and %s is of level %d now." % [h.name, c.name, c.soul])
-			show_one(h)))
+			show_one(h, c)))
 	elif c.soul < Companion.TOP:
 		parts.append(InkTheme.line("Raise the bond", better, why))
 	if not c is Familiar:
@@ -115,19 +147,20 @@ func show_one(h: Hero) -> void:
 			parts.append(InkTheme.line(what, next, shut) if shut else InkTheme.choice(what, next, "learn", func() -> void:
 				c.learn_art(a.key)
 				_done("%s learns %s." % [c.name, a.name])
-				show_one(h)))
+				show_one(h, c)))
 	var does := [["Another name", func() -> void:
 		var old := c.name
 		c.name = Names.make(Lattice.rng([c.name, h.xp, h.name]), 1, 2)
 		_done("%s answers to %s from now on." % [old, c.name])
-		show_one(h)]]
+		show_one(h, c)]]
 	if not below:
 		if not c is Familiar and c.rests == 0 and party.pouch.size() < Party.POUCH:
 			does.append(["Into the pouch", func() -> void:
-				party.unbind(h)
+				party.unbind(h, c)
 				_done("%s rests in the beast pouch." % c.name)
-				overview()])
+				show_hero(h)])
 		does.append(["Set it free" if not c is Familiar else "Send it home", _ask_free.bind(c)])
+	does.append(["All bonds", show_hero.bind(h)])
 	scroll.tell("%s and %s" % [h.name, c.name], parts, 620, does)
 
 
@@ -139,5 +172,4 @@ func _ask_free(c: Beast) -> void:
 
 ## Is there something to choose or to do for a companion?
 static func owes(h: Hero, party_: Party) -> bool:
-	var c := h.companion
-	return c != null and (Companion.obstacle(c, h, party_) == "" or c.open_arts().size() > 0 or not Companion.medicine(c, party_).is_empty())
+	return h.companions.any(func(c: Beast) -> bool: return Companion.obstacle(c, h, party_) == "" or c.open_arts().size() > 0 or not Companion.medicine(c, party_).is_empty())

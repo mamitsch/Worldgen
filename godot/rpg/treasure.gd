@@ -3,14 +3,14 @@ extends RefCounted
 ## The treasures of fate: weapons, Dao pearls and spatial rings that are fed and raised. Only in the Godot game; in the Python game they grow by
 ## themselves with the level of their bearer.
 ##
-## A treasure is bound to one soul for good. The gifts of fate are bound from the beginning, found ones when a hero they suit puts them on. A
-## hero has one bond. A bound treasure takes a share of the experience of its hero until it is sated. Then it can be raised to its next of seven
+## A treasure is bound to one soul for good. The gifts of fate are bound from the beginning, found ones when a hero they suit puts them on and has a
+## place for one more bond, see ``Bonds``. A bound treasure takes a share of the experience of its hero until it is sated. Then it can be raised to its next of seven
 ## shapes, once the hero has reached the level of that shape. That takes materials, a master of that rank, a craftsman of the place or a skilled
 ## hero, and days, during which the treasure stays in the workshop. The number of its shape is the level of the soul bond, and that is what
 ## players read.
 ##
 ## From bond 5 on, in the realm of Nascent Soul, a treasure is independent: it hovers at the side of its hero, in no slot and in no pack. A weapon strikes
-## along once a round when its hero attacks, a pearl deflects a part of one blow. Neither ever takes a turn or an order.
+## along once a round when its hero attacks or deflects a part of one blow, a pearl deflects. The player chooses, see ``Bonds``. It never takes a turn.
 
 const ONLY_WORN := false                # true: a treasure in the pack takes nothing
 const FOUND := 0.2                      # chance that a boss slain for the first time has one
@@ -20,7 +20,9 @@ const DAYS := [0, 1, 1, 2, 3, 4, 5]     # that raising to the next shape takes, 
 const TOP := 7
 const WARDS := 50                       # percent of a blow that a treasure too strong for its fallen hero takes, once a round
 const ENERGY := 25                      # damage it can take in all, for each level of the bond
-const SIDE := "side"                    # the place of a treasure that has become independent, among ``equipment``
+const SIDES := ["side", "side2", "side3"]       # the places of treasures that have become independent, among ``equipment``
+const ALONG := [100, 50, 25]            # percent of its strength with which the first, second and third weapon strikes along
+const TASKS := {"strike": "Strike along", "deflect": "Deflect", "back": "Stay back"}
 const FREE := 5                         # the bond at which it does, and the realm it takes
 const DEFLECTS := 30                    # percent of one blow a round that an independent pearl takes
 const RECOVERS := 10                    # days until it has all its energy again
@@ -60,7 +62,7 @@ static func sated(h: Hero, it: Dictionary) -> bool:
 
 # --------------------------------------------------------------- bond ----
 static func is_bound(h: Hero, it: Dictionary) -> bool:
-	return h.bound != "" and shape(it) > 0 and stem(it) == h.bound
+	return shape(it) > 0 and h.bounds.has(stem(it))
 
 
 ## Too strong for a hero whose foundation was broken. It cannot be used until the hero is back in that realm, but hovers at its side and wards off blows.
@@ -68,79 +70,119 @@ static func beyond(h: Hero, it: Dictionary) -> bool:
 	return h.broken > 0 and is_bound(h, it) and it.kind != "bag" and Realms.at(Rules.table("growth")[shape(it) - 1]) > h.realm
 
 
-## The treasure that hovers at the side of a fallen hero, or {}.
-static func guardian(h: Hero) -> Dictionary:
-	var there := h.inventory.filter(func(it: Dictionary) -> bool: return beyond(h, it)) if h.broken else []
-	return there[0] if there else {}
+## The treasures that hover at the side of a fallen hero.
+static func guardians(h: Hero) -> Array:
+	return h.inventory.filter(func(it: Dictionary) -> bool: return beyond(h, it)) if h.broken else []
 
 
 static func energy(h: Hero, it: Dictionary) -> int:
-	return maxi(0, ENERGY * shape(it) - int(h.spent))
+	return maxi(0, ENERGY * shape(it) - int(h.spent.get(stem(it), 0)))
 
 
-static func side(h: Hero) -> Dictionary:
-	var it: Variant = h.equipment.get(SIDE)
-	return it if it else {}
+## The treasure of this stem that a hero has at hand, or {}.
+static func held(h: Hero, of: String) -> Dictionary:
+	for it: Variant in h.equipment.values() + h.inventory:
+		if it and shape(it) and stem(it) == of:
+			return it
+	return {}
 
 
-## Lets a treasure go that has become independent. True when one did.
+## The independent treasures of a hero.
+static func sides(h: Hero) -> Array:
+	return SIDES.map(func(s: String) -> Variant: return h.equipment.get(s)).filter(func(it: Variant) -> bool: return it != null)
+
+
+static func tasks(it: Dictionary) -> Array:
+	return [Bonds.STRIKE, Bonds.DEFLECT, Bonds.BACK] if it.kind == "weapon" else [Bonds.DEFLECT, Bonds.BACK]
+
+
+## How an independent treasure helps.
+static func task(h: Hero, it: Dictionary) -> String:
+	return h.settings.get(stem(it), tasks(it)[0])
+
+
+## What it does for its hero with a setting. ``of``: its stem.
+static func words(h: Hero, of: String, does: String) -> String:
+	match does:
+		Bonds.STRIKE:
+			var there := sides(h).filter(func(it: Dictionary) -> bool: return stem(it) == of)
+			return "Strikes along once a round when %s attacks, for %s damage. The second and third weapon that do so strike with half and a quarter of their strength." % [h.name, Rules.dice_text(_dice(there[0]))]
+		Bonds.DEFLECT:
+			return "Takes %d %% of one blow at %s a round." % [DEFLECTS, h.name]
+	return "Hovers behind %s and does nothing." % h.name
+
+
+## Lets the treasures go that have become independent. True when one did.
 static func release(h: Hero) -> bool:
-	if h.realm < FREE or side(h):
+	var any := false
+	while _release(h):
+		any = true
+	return any
+
+
+static func _release(h: Hero) -> bool:
+	var free_ := SIDES.filter(func(s: String) -> bool: return h.equipment.get(s) == null)
+	if h.realm < FREE or free_.is_empty():
 		return false
+	var place: String = free_[0]
 	var may := func(it: Variant) -> bool: return it != null and shape(it) >= FREE and it.kind != "bag" and is_bound(h, it) and not beyond(h, it)
-	for slot: String in h.equipment.keys():
+	for slot: String in Rules.SLOTS:
 		if may.call(h.equipment[slot]):
-			h.equipment[SIDE] = h.equipment[slot]
+			h.equipment[place] = h.equipment[slot]
 			h.equipment[slot] = null
 			break
-	if not side(h):
+	if h.equipment.get(place) == null:
 		var at := h.inventory.find_custom(may)
 		if at < 0:
 			return false
-		h.equipment[SIDE] = h.inventory[at]
+		h.equipment[place] = h.inventory[at]
 		h.inventory.remove_at(at)
 	h.tally()
-	h.news.append("The %s of %s is independent now. It hovers at the side of its hero and takes up neither a slot nor room in the pack." % [side(h).name, h.name])
+	h.news.append("The %s of %s is independent now. It hovers at the side of its hero and takes up neither a slot nor room in the pack." % [h.equipment[place].name, h.name])
 	return true
 
 
-## The blow of an independent weapon, or {}.
-static func blow(h: Hero) -> Dictionary:
-	var it := side(h)
-	if not it or it.kind != "weapon":
-		return {}
+static func _dice(it: Dictionary) -> Array:
 	var d := Rules.dice(it.damage)
 	d[2] += it.bonus
+	return d
+
+
+## The blows of the independent weapons that strike along, the strongest first. ``share``: percent of its strength.
+static func blows(h: Hero) -> Array:
+	var there := sides(h).filter(func(it: Dictionary) -> bool: return it.kind == "weapon" and task(h, it) == Bonds.STRIKE)
+	there = Records.ordered(there, func(it: Dictionary) -> float: return -Rules.mean(_dice(it)))
+	return range(there.size()).map(func(i: int) -> Dictionary: return _blow(h, there[i], ALONG[i]))
+
+
+static func _blow(h: Hero, it: Dictionary, share: int) -> Dictionary:
 	return {"name": it.name, "mode": it.modes[0], "skill": "", "reach": Rules.LONG, "attacks": 1, "swings": 1, "crit": 0, "condition": null, "chance": 0, "stamina": 0,
-		"offhand": false, "uses": "", "realm": null, "dice": d, "to_hit": it.to_hit + 5 * it.bonus + h.level / 2}
+		"offhand": false, "uses": "", "realm": null, "share": share, "dice": _dice(it), "to_hit": it.to_hit + 5 * it.bonus + h.level / 2}
 
 
 ## What is left of a blow for the hero.
 static func ward(t: Actor, dmg: int, ev: Array) -> int:
-	if not Ranks.on or not t is Hero or t.warded or dmg < 2:
+	if not Ranks.on or not t is Hero or dmg < 2:
 		return dmg
-	if side(t) and side(t).kind != "weapon":
-		var off: int = dmg * DEFLECTS / 100
-		if off:
-			t.warded = true
-			ev.append(FightEvent.new("companion", t, t, off, "The %s of %s deflects %d." % [side(t).name, t.name, off]))
-		return dmg - off
-	if t.broken == 0:
-		return dmg
-	var it := guardian(t)
-	var part := mini(dmg * WARDS / 100, energy(t, it)) if it else 0
-	if part < 1:
-		return dmg
-	t.warded = true
-	t.spent += part
-	ev.append(FightEvent.new("companion", t, t, part, "The %s of %s wards off %d. %d of its energy left." % [it.name, t.name, part, energy(t, it)]))
-	return dmg - part
+	var off: int = dmg * DEFLECTS / 100
+	for it: Dictionary in sides(t) if off else []:
+		if task(t, it) == Bonds.DEFLECT and not t.warded.has(stem(it)):
+			t.warded[stem(it)] = true
+			ev.append(FightEvent.new("companion", t, t, off, "The %s of %s deflects %d." % [it.name, t.name, off]))
+			return dmg - off
+	for it: Dictionary in guardians(t):
+		var part := mini(dmg * WARDS / 100, energy(t, it))
+		if part > 0 and not t.warded.has(stem(it)):
+			t.warded[stem(it)] = true
+			t.spent[stem(it)] = t.spent.get(stem(it), 0) + part
+			ev.append(FightEvent.new("companion", t, t, part, "The %s of %s wards off %d. %d of its energy left." % [it.name, t.name, part, energy(t, it)]))
+			return dmg - part
+	return dmg
 
 
 static func recover(h: Hero, minutes: int) -> void:
-	var it := guardian(h) if h.spent > 0 else {}
-	if it:
-		h.spent = maxf(0, h.spent - minutes * ENERGY * shape(it) / (RECOVERS * 1440.0))
+	for it: Dictionary in guardians(h) if h.spent else []:
+		h.spent[stem(it)] = maxf(0, h.spent.get(stem(it), 0) - minutes * ENERGY * shape(it) / (RECOVERS * 1440.0))
 
 
 ## A treasure this hero carries and is not bound to.
@@ -148,14 +190,22 @@ static func loose(h: Hero, it: Dictionary) -> bool:
 	return shape(it) > 0 and not is_bound(h, it)
 
 
-## Why a treasure does not bind itself to a hero, or "".
+## Why a treasure does not bind itself to a hero now, or "".
 static func unfit(h: Hero, it: Dictionary) -> String:
 	if is_bound(h, it):
 		return "too strong for the realm of %s" % Realms.called(h.realm) if beyond(h, it) else ""
+	var never := unsuited(h, it)
+	if never:
+		return never
+	if not Bonds.room(h):
+		return "the soul of %s carries no more bonds now: %s" % [h.name, Bonds.words(h)]
+	return Bonds.shut(h, shape(it))
+
+
+## Why a treasure would never bind itself to a hero, or "".
+static func unsuited(h: Hero, it: Dictionary) -> String:
 	if h is Beast:
 		return "it binds itself to people only"
-	if h.bound:
-		return "%s is bound to the %s already" % [h.name, Rules.item(h.bound + "_1").name]
 	if it.slot and not h.can_use(it):
 		return "%s cannot use it" % Rules.a(h.cls().name)
 	if it.kind == "bag":
@@ -169,19 +219,19 @@ static func unfit(h: Hero, it: Dictionary) -> String:
 
 
 static func bind(h: Hero, it: Dictionary) -> void:
-	h.bound = stem(it)
+	h.bounds[stem(it)] = shape(it)
 
 
-## A treasure for a party to find, one that at least one of the living can bind; {} when nobody has room for a bond.
+## A treasure for a party to find, one that suits at least one of the living, even if nobody has a place for the bond yet; {} when there is none.
 static func found(party: Party, rng: PyRandom) -> Dictionary:
 	var up := Crafts.members(party)
 	var held := {}
 	for h: Hero in party.members:
-		held[h.bound] = true
+		held.merge(h.bounds)
 		for it: Dictionary in h.inventory:
 			if shape(it):
 				held[stem(it)] = true
-	var fits: Array = Rules.table("fated").filter(func(it: Dictionary) -> bool: return shape(it) == 1 and not held.has(stem(it)) and up.any(func(h: Hero) -> bool: return unfit(h, it) == ""))
+	var fits: Array = Rules.table("fated").filter(func(it: Dictionary) -> bool: return shape(it) == 1 and not held.has(stem(it)) and up.any(func(h: Hero) -> bool: return unsuited(h, it) == ""))
 	if fits.is_empty():
 		return {}
 	var reached: int = Rules.table("growth").filter(func(need: int) -> bool: return party.level() >= need).size()
@@ -192,7 +242,7 @@ static func found(party: Party, rng: PyRandom) -> Dictionary:
 static func hungry(h: Hero) -> Array:
 	var out := h.equipment.values().filter(func(i: Variant) -> bool: return i != null)
 	out += Bags.worn(h) if ONLY_WORN else h.inventory
-	return out.filter(func(i: Dictionary) -> bool: return is_bound(h, i) and shape(i) in range(1, TOP) and not sated(h, i) and not beyond(h, i))
+	return out.filter(func(i: Dictionary) -> bool: return is_bound(h, i) and shape(i) in range(1, TOP) and shape(i) < h.realm and not sated(h, i) and not beyond(h, i))
 
 
 ## Lets the treasures of a hero feed on experience. Returns what is left for the hero.
@@ -215,6 +265,8 @@ static func fed_text(h: Hero, it: Dictionary) -> String:
 		return ""
 	if loose(h, it):
 		return " Bound to nobody yet."
+	if shape(it) >= h.realm and not sated(h, it):
+		return " Bound to %s, fed %d %%. It takes nothing more until %s is in the realm of %s." % [h.name, 100 * fed(h, it) / need(h, it), h.name, Realms.called(shape(it) + 1)]
 	return " Bound to %s, sated: a master can raise it." % h.name if sated(h, it) else " Bound to %s, fed %d %%." % [h.name, 100 * fed(h, it) / need(h, it)]
 
 
@@ -256,6 +308,8 @@ static func obstacle(party: Party, h: Hero, it: Dictionary) -> String:
 		return "it is bound to nobody yet"
 	if beyond(h, it):
 		return "it is too strong for %s now" % h.name
+	if Bonds.shut(h, shape(it) + 1):
+		return Bonds.shut(h, shape(it) + 1)
 	if not sated(h, it):
 		return "it is still hungry: %d of %d experience" % [fed(h, it), need(h, it)]
 	if h.level < level(it):
@@ -313,6 +367,8 @@ static func fetch(party: Party, row: Dictionary, now: int) -> Dictionary:
 		if Bags.room_for(h, it) > 0:
 			h.give(it)
 			party.raising.erase(row)
+			if own:
+				bind(h, it)
 			if own and release(h):
 				return {"ok": true, "text": "%s takes the %s. The soul bond is at level %d now, and it is independent: it hovers at the side of its hero and needs neither a slot nor room in the pack." % [h.name, it.name, shape(it)]}
 			var worn := " and puts it on" if own and it.slot and h.equipment.get(it.slot) == null and h.equip(it) == "" else ""

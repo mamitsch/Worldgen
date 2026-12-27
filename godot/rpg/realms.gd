@@ -239,7 +239,7 @@ static func enter(h: Hero, realm: int, what: String, grade: int) -> void:
 	Treasure.release(h)
 	if h.realm >= h.broken:
 		h.broken = 0
-		h.spent = 0
+		h.spent = {}
 	h._settle_body()
 
 
@@ -286,7 +286,7 @@ static func losses(h: Hero, realm: int) -> Array:
 	return out
 
 
-## Breaks the foundation of a realm: the hero falls to the level at which that realm began. Things, gold, a treasure, a companion and what is known of
+## Breaks the foundation of a realm: the hero falls to the level at which that realm began. Things, gold, treasures, companions and what is known of
 ## creatures stay. Returns the line for the log, "" if it cannot be.
 static func fall(h: Hero, realm: int, party: Party, member: bool = false) -> String:
 	var cost := break_price(realm, member)
@@ -310,8 +310,9 @@ static func fall(h: Hero, realm: int, party: Party, member: bool = false) -> Str
 			h.unequip(slot)
 	h._settle_body()
 	h.tally()
-	if h.companion and Companion.beyond(h.companion, h):
-		h.companion.task = Companion.tasks(h.companion)[0]
+	for c: Beast in h.companions:
+		if Companion.beyond(c, h):
+			c.task = Companion.tasks(c)[0]
 	return "The foundation of %s breaks. %s is of level %d again, in the realm of %s." % [h.name, h.name, h.level, called(h.realm)]
 
 

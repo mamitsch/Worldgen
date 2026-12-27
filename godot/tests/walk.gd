@@ -836,7 +836,7 @@ func _fated() -> void:
 	check("two values change places", f.order().int == before.pie and f.order().pie == before.int)
 	f.set_class(f.cls())
 	c.join_party()
-	check("a hero and a spirit beast join", c.party.members.size() == 1 and c.party.members[0].companion != null)
+	check("a hero and a spirit beast join", c.party.members.size() == 1 and c.party.members[0].companions.size() > 0)
 	c._dismiss(c.party.members[0])
 	check("and leave together", c.party.members.is_empty())
 	while f.fate().gift.is_empty() or f.fate().gift.kind != "beast":
@@ -850,8 +850,8 @@ func _fated() -> void:
 	c._set_out()
 	await calm()
 	check("two set out", game.party.members.size() == 2)
-	var place: int = game.party.members.find_custom(func(h: Hero) -> bool: return h.companion != null)
-	var b: Beast = game.party.members[place].companion
+	var place: int = game.party.members.find_custom(func(h: Hero) -> bool: return h.companions.size() > 0)
+	var b: Beast = game.party.members[place].companions[0]
 	game._heroes.open(place)
 	await picture("beast_master")
 	game._show_beasts(game.party.members[place])
@@ -861,7 +861,7 @@ func _fated() -> void:
 	await press(KEY_ESCAPE)
 	await press(KEY_ESCAPE)
 	var again := Party.from_list(JSON.parse_string(JSON.stringify(game.party.to_list())))
-	check("a beast is still a beast when it was saved", again.members[place].companion is Beast and again.members[place].companion.arts == b.arts and again.members[place].companion.look() == b.look())
+	check("a beast is still a beast when it was saved", again.members[place].companions[0] is Beast and again.members[place].companions[0].arts == b.arts and again.members[place].companions[0].look() == b.look())
 
 
 ## The game once more from the beginning, with a party rolled by fate that meets a pack.
