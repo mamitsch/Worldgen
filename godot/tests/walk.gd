@@ -113,6 +113,7 @@ func _play() -> void:
 	await press(KEY_L)
 	check("L looks around", "The ground is" in game._log[-1] or "people live here" in game._log[-1] or "Nearby" in game._log[-1])
 	await _sheets()
+	await _town()
 	await _creatures()
 	await press(KEY_PLUS)
 	await picture("close")
@@ -186,6 +187,93 @@ func _places() -> Array:
 		if kind in ["city", "ruin", "field", "mine", "village"] and not found.has(kind):
 			found[kind] = Vector2i(s.x, s.y)
 	return found.values()
+
+
+## A night at the inn, something bought, put on and sold, and somebody called back from the dead.
+func _town() -> void:
+	var v: ServiceView = game._service
+	var money: int = Purse.total(game.party)
+	await press(KEY_T)
+	check("T leads to the inn", v.visible and v.service == "inn")
+	await picture("inn")
+	for h: Hero in game.party.members:
+		h.hp = 1
+		h.gold += 1500
+	v.show_page()
+	var before: int = game.minutes
+	await press(KEY_DOWN)
+	await press(KEY_ENTER)
+	check("a room is paid and the night begins", not v.visible)
+	while game._busy:
+		await process_frame
+	check("it is morning, and everybody feels better", game.minutes > before and game.minutes / 60 % 24 == 7 and game.party.members.all(func(h: Hero) -> bool: return h.hp > 1))
+	print("      ", game._log.slice(-3))
+	await press(KEY_T)
+	await press(KEY_TAB)
+	await create_timer(0.3).timeout
+	check("Tab leads to the first shop", v.town.shop(v.service) != null)
+	await picture("shop")
+	money = Purse.total(game.party)
+	await press(KEY_ENTER)
+	await create_timer(0.2).timeout
+	check("Enter buys", Purse.total(game.party) < money)
+	await press(KEY_RIGHT)
+	check("right is the next hero", v.at == 1)
+	for s: Shop in v.town.shops:
+		v._go(s.id)
+		await picture("shop_" + s.kind)
+		for r: Dictionary in s.listing(v._hero(), game.party):
+			if v._bought.is_empty() and r.item.slot and r.usable and r.affordable and r.item.kind != "ammo":
+				v._done(s.buy(game.party, v._hero(), r.item.key, r.used), r.item)
+				await picture("bought")
+				v._put_on()
+				check("what is bought can be put on: " + v._note.text, v._hero().equipment.values().any(func(it: Variant) -> bool: return it != null and it.key == r.item.key))
+				v._inspect(r.item, "")
+				await picture("inspected")
+				game._scroll.close()
+				break
+	await press(KEY_S)
+	await create_timer(0.3).timeout
+	check("S turns to selling", v.selling)
+	await picture("selling")
+	if v.town.temple:
+		game.party.members[2].die()
+		v._go("temple")
+		await create_timer(0.3).timeout
+		await picture("temple")
+		await press(KEY_ENTER)
+		check("the priests raise the dead", game.party.members[2].alive())
+	if v.town.masters:
+		v._go("school")
+		await picture("masters")
+	await press(KEY_ESCAPE)
+	check("Escape leaves", not v.visible and game._heroes.visible)
+	var kept := Towns.new(game.world)
+	kept.load_from(JSON.parse_string(JSON.stringify(game._towns.to_dict())))
+	var id: String = v.town.shops[0].id
+	check("the shelves stay as they were left", kept.at(v.town.site, game.party, game.minutes).shop(id).stock == v.town.shop(id).stock)
+	for st: Layout.Structure in game.world.layout.of(v.town.site):
+		if st.role == "inn" and game._serves(st) and st.level == 0:
+			var door: Vector2i = st.box.get_center() + Vector2i(0, st.box.size.y / 2 + 2)
+			game.land.enter(game.world, door)
+			game._bring_to_life()
+			game._life.remove(game._life.beings.duplicate())
+			game._arrive()
+			await create_timer(1.0).timeout
+			var on_screen: Vector2 = Vector2(640, 400) + Vector2(st.box.get_center() - door) * game.land.zoom
+			var move := InputEventMouseMotion.new()
+			move.position = root.get_final_transform() * on_screen
+			Input.parse_input_event(move)
+			await create_timer(0.3).timeout
+			check("the pointer shows a door", game._hint.sign_ == "enter")
+			await picture("hint_enter")
+			await touch(on_screen, 0.1)
+			await create_timer(2.5).timeout
+			check("a tap on the inn goes in", v.visible and v.service == "inn")
+			await press(KEY_T)
+			check("T leaves again", not v.visible)
+			return
+	print("      this town has no door to its inn")
 
 
 ## A town wall holds the party up, its gate lets it in.

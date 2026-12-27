@@ -1173,6 +1173,10 @@ func can_use(it: Dictionary) -> bool:
 			return cls_key in Rules.table("shield_users")
 		"armor":
 			return not ("flying" in abilities and it.armor in ["mail", "plate"]) and cls_key in Rules.table("armor_users")[it.armor if it.armor else "cloth"]
+		"instrument":
+			return "songs" in cls().abilities
+		"ammo":
+			return {"arrow": "bow", "bolt": "bow", "stone": "sling", "shot": "firearms"}[it.ammo] in cls().learns
 	return true
 
 

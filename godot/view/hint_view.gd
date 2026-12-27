@@ -4,7 +4,7 @@ extends Control
 ## where the party is going.
 
 const DISC := 19.0
-const SIGNS := {"walk": Color8(110, 140, 96), "attack": Color8(168, 32, 38), "look": Color8(92, 124, 160), "inspect": Color8(214, 158, 62), "gather": Color8(78, 130, 72), "no": Color8(150, 140, 130)}
+const SIGNS := {"walk": Color8(110, 140, 96), "attack": Color8(168, 32, 38), "look": Color8(92, 124, 160), "inspect": Color8(214, 158, 62), "gather": Color8(78, 130, 72), "enter": Color8(150, 96, 60), "no": Color8(150, 140, 130)}
 
 var sign_ := ""                      # one of ``SIGNS``, or nothing
 var at := Vector2.ZERO               # of the pointer
@@ -70,6 +70,11 @@ func _draw() -> void:
 				draw_set_transform(middle + leaf[0] * big, leaf[1], Vector2(0.5, 1) * big)
 				draw_circle(Vector2.ZERO, 5.4, SIGNS.gather, true, -1, true)
 				draw_circle(Vector2.ZERO, 5.4, ink, false, 1.6, true)
+		"enter":                                               # an open door
+			draw_rect(Rect2(-7, -10, 14, 20), ink, false, 2.5)
+			draw_colored_polygon(PackedVector2Array([Vector2(-6, -9), Vector2(3, -5), Vector2(3, 13), Vector2(-6, 9)]), SIGNS.enter)
+			draw_polyline(PackedVector2Array([Vector2(-6, -9), Vector2(3, -5), Vector2(3, 13), Vector2(-6, 9)]), ink, 1.8, true)
+			draw_circle(Vector2(0.5, 4), 1.4, ink, true, -1, true)
 		"no":
 			for s: float in [-1.0, 1.0]:
 				draw_line(Vector2(-7 * s, -7), Vector2(7 * s, 7), ink, 3, true)

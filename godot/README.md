@@ -12,12 +12,12 @@ the party stands. The rules of the heroes: seven peoples with their bloodlines, 
 with growing treasures and spirit beasts, a scroll that explains every choice (`view/guide.gd`), and a sheet for each with gear to put on and off.
 Fights in rounds with everything the Python game knows: rows and ranges, spells, breath, hiding, leaders and their commands, running
 away and being followed; experience, loot with made and enchanted pieces, choosing what a new level brings, spells and potions outside
-of a fight, nights in the open with supplies and ambushes. A beaten party goes on from where it was last saved.
+of a fight, nights in the open with supplies and ambushes. Inns, shops, temples and masters (`rpg/towns.gd`, `rpg/shop.gd`, `view/service_view.gd`):
+walk into the house, tap it or press T; prices follow how the peoples of the place and of the party like each other. A beaten party goes on from where it was last saved.
 
 **Not carried over yet:** caves and what lives in them, ore and other finds in the ground, taming of
-wild beasts, lights and torches (the party counts as lit), dungeons (lairs are only on the map), quests, sieges of strongholds, and what
-happens inside houses: inns, shops and temples have their place and their sign, but nobody serves there. So supplies cannot be bought yet,
-the dead come back only by a spell, and paths and trainers have to wait. What nobody can carry after a fight is lost. Wounds and
+wild beasts, lights and torches (the party counts as lit), dungeons (lairs are only on the map), quests, sieges of strongholds, workshops,
+what the party's deeds do to its name, and the paths of level 50. What nobody can carry after a fight is lost. Wounds and
 trails of creatures are forgotten when a saved journey is opened, the dead stay dead for three days. Creatures steeped in an element are only tinted, not
 painted with its signs.
 
@@ -38,6 +38,8 @@ python godot/tests/fate_reference.py /tmp/fates.json 7                # rolls of
 godot --headless --path godot -s tests/fate_compare.gd -- /tmp/fates.json
 python godot/tests/gather_reference.py /tmp/gather.json 7            # herbs and wood
 godot --headless --path godot -s tests/gather_compare.gd -- /tmp/gather.json
+python godot/tests/town_reference.py /tmp/towns.json 7 smaller         # inns, shops, temples and masters
+godot --headless --path godot -s tests/town_compare.gd -- /tmp/towns.json
 python godot/tests/fight_reference.py /tmp/fights.json 7 200          # and for whole fights, what they leave behind and the night after
 godot --headless --path godot -s tests/fight_compare.gd -- /tmp/fights.json
 godot --path godot -s tests/walk.gd -- /tmp                           # plays by keys and touch and saves pictures

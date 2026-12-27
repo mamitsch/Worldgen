@@ -76,6 +76,21 @@ func at(gx: int, gy: int) -> Structure:
 	return best
 
 
+## The way to the nearest house of a living place, those below the ground too; nothing for a place without houses.
+func way_to(site: Records.Site, from: Vector2i) -> Variant:
+	var best: Variant = null
+	var wide := w.voxels()
+	for st: Structure in of(site):
+		if st.kind != BUILDING:
+			continue
+		var x := posmod(st.box.position.x - from.x + wide / 2, wide) - wide / 2
+		var y := st.box.position.y - from.y
+		var gap := Vector2i(maxi(x, 0) + mini(x + st.box.size.x - 1, 0), maxi(y, 0) + mini(y + st.box.size.y - 1, 0))
+		if best == null or maxi(absi(gap.x), absi(gap.y)) < maxi(absi(best.x), absi(best.y)):
+			best = gap
+	return best
+
+
 ## The way to the nearest gate of a walled place, for somebody who stands outside its wall; nothing for others.
 func gate_ahead(site: Records.Site, from: Vector2i) -> Variant:
 	var ring := Rect2i()

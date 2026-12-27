@@ -24,6 +24,7 @@ const PAYS_LESS := 0.004
 const PAYS_MORE := 0.001
 const CHEAPEST := 0.75
 const PAYS_MOST := 1.25
+const CLOSED := -50                    # at this standing and below nobody serves the party
 
 
 ## What one place offers.
@@ -183,10 +184,11 @@ static func people_of(race: String) -> String:
 ## What a people thinks of a party for its birth alone. ``fair``: in a town that treats half people better than most.
 static func born(people: String, party: Party, fair: bool = false) -> float:
 	var sum := 0.0
-	for m in party.members:
+	var heroes := Party.handy(party.members)                # nobody minds a beast
+	for m: Hero in heroes:
 		var who := people_of(m.race)
 		sum += Rules.table("regard").get("%s|%s" % [people, who], 10 if who == people else 0) * (FAIR if fair and who == HALF else 1.0)
-	return sum / party.members.size()
+	return sum / heroes.size()
 
 
 ## How a place looks at the party, from -100 to 100.

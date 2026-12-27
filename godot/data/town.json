@@ -1,0 +1,559 @@
+{
+ "shop_kinds": [
+  {
+   "key": "general",
+   "name": "General Store",
+   "sign": "Goods",
+   "buys": [],
+   "buy_rate": 0.4
+  },
+  {
+   "key": "weapons",
+   "name": "Weaponsmith",
+   "sign": "Forge",
+   "buys": [
+    "weapons",
+    "fletcher"
+   ],
+   "buy_rate": 0.5
+  },
+  {
+   "key": "armor",
+   "name": "Armourer",
+   "sign": "Armoury",
+   "buys": [
+    "armor"
+   ],
+   "buy_rate": 0.5
+  },
+  {
+   "key": "alchemist",
+   "name": "Alchemist",
+   "sign": "Apothecary",
+   "buys": [
+    "alchemist"
+   ],
+   "buy_rate": 0.5
+  },
+  {
+   "key": "fletcher",
+   "name": "Fletcher",
+   "sign": "Bowyery",
+   "buys": [
+    "fletcher"
+   ],
+   "buy_rate": 0.5
+  },
+  {
+   "key": "magic",
+   "name": "Talisman Pavilion",
+   "sign": "Curios",
+   "buys": [
+    "magic",
+    "alchemist"
+   ],
+   "buy_rate": 0.5
+  }
+ ],
+ "shops_by_tier": {
+  "1": [
+   "general"
+  ],
+  "2": [
+   "general",
+   "weapons",
+   "armor",
+   "alchemist"
+  ],
+  "3": [
+   "general",
+   "weapons",
+   "armor",
+   "alchemist",
+   "fletcher",
+   "magic"
+  ]
+ },
+ "rooms_by_tier": {
+  "1": [
+   "stable",
+   "common"
+  ],
+  "2": [
+   "stable",
+   "common",
+   "room"
+  ],
+  "3": [
+   "stable",
+   "common",
+   "room",
+   "suite"
+  ]
+ },
+ "ranks": {
+  "city": 3,
+  "town": 2,
+  "village": 1,
+  "stronghold": 2,
+  "hamlet": 0
+ },
+ "rooms": [
+  {
+   "key": "stable",
+   "name": "Stables",
+   "price": 0,
+   "quality": 1.0,
+   "cures": [],
+   "description": "Straw and a roof. No better than a camp, but nothing will eat you."
+  },
+  {
+   "key": "common",
+   "name": "Common Room",
+   "price": 2,
+   "quality": 2.0,
+   "cures": [],
+   "description": "A cot by the fire and a bowl of stew."
+  },
+  {
+   "key": "room",
+   "name": "Private Room",
+   "price": 10,
+   "quality": 4.0,
+   "cures": [],
+   "description": "A real bed. Wounds close overnight."
+  },
+  {
+   "key": "suite",
+   "name": "Royal Suite",
+   "price": 40,
+   "quality": 4.0,
+   "cures": [
+    "poisoned",
+    "diseased"
+   ],
+   "description": "Feather beds, a bath and the house healer, who draws out poison and disease."
+  }
+ ],
+ "inn_adjectives": [
+  "Gilded",
+  "Prancing",
+  "Sleeping",
+  "Drunken",
+  "Silver",
+  "Laughing",
+  "Weary",
+  "Crooked",
+  "Red",
+  "Green",
+  "Wandering",
+  "Thirsty",
+  "Black",
+  "Merry",
+  "Old",
+  "Broken",
+  "Golden",
+  "Howling"
+ ],
+ "inn_nouns": [
+  "Stag",
+  "Griffin",
+  "Dragon",
+  "Tankard",
+  "Lantern",
+  "Anvil",
+  "Boar",
+  "Wyvern",
+  "Pilgrim",
+  "Crown",
+  "Kettle",
+  "Raven",
+  "Minstrel",
+  "Barrel",
+  "Rapax",
+  "Unicorn",
+  "Wheel",
+  "Giant"
+ ],
+ "masters": {
+  "sword": [
+   "war",
+   "law"
+  ],
+  "axe": [
+   "forge",
+   "earth"
+  ],
+  "mace_flail": [
+   "law",
+   "death"
+  ],
+  "pole_staff": [
+   "war",
+   "nature"
+  ],
+  "wand_dagger": [
+   "trickery",
+   "night"
+  ],
+  "throwing": [
+   "hunt",
+   "sea"
+  ],
+  "sling": [
+   "harvest",
+   "hunt"
+  ],
+  "bow": [
+   "hunt",
+   "nature"
+  ],
+  "shield": [
+   "war",
+   "law"
+  ],
+  "hands_feet": [
+   "moon",
+   "sky"
+  ],
+  "scouting": [
+   "hunt",
+   "nature"
+  ],
+  "music": [
+   "dreams",
+   "harvest"
+  ],
+  "oratory": [
+   "sun",
+   "law"
+  ],
+  "legerdemain": [
+   "trickery",
+   "trade"
+  ],
+  "skulduggery": [
+   "trickery",
+   "machines"
+  ],
+  "ninjutsu": [
+   "night",
+   "moon"
+  ],
+  "swimming": [
+   "sea",
+   "harvest"
+  ],
+  "climbing": [
+   "earth",
+   "sky"
+  ],
+  "artifacts": [
+   "machines",
+   "knowledge"
+  ],
+  "mythology": [
+   "knowledge",
+   "death"
+  ],
+  "mapping": [
+   "trade",
+   "stars"
+  ],
+  "scribe": [
+   "knowledge",
+   "stars"
+  ],
+  "diplomacy": [
+   "trade",
+   "law"
+  ],
+  "fire_magic": [
+   "sun",
+   "forge"
+  ],
+  "water_magic": [
+   "sea",
+   "healing"
+  ],
+  "air_magic": [
+   "sky",
+   "nature"
+  ],
+  "earth_magic": [
+   "earth",
+   "nature"
+  ],
+  "mental_magic": [
+   "dreams",
+   "moon"
+  ],
+  "divine_magic": [
+   "sun",
+   "healing"
+  ],
+  "kirijutsu": [
+   "death",
+   "night"
+  ],
+  "firearms": [
+   "machines",
+   "forge"
+  ],
+  "reflexion": [
+   "sky",
+   "moon"
+  ],
+  "snake_speed": [
+   "sky",
+   "sea"
+  ],
+  "eagle_eye": [
+   "hunt",
+   "stars"
+  ],
+  "power_strike": [
+   "forge",
+   "war"
+  ],
+  "mind_control": [
+   "dreams",
+   "stars"
+  ],
+  "mining": [
+   "earth",
+   "forge"
+  ],
+  "herbalism": [
+   "nature",
+   "healing"
+  ],
+  "smithing": [
+   "forge",
+   "earth"
+  ],
+  "leatherworking": [
+   "hunt",
+   "trade"
+  ],
+  "brewing": [
+   "healing",
+   "machines"
+  ],
+  "enchanting": [
+   "stars",
+   "moon"
+  ]
+ },
+ "spheres": {
+  "dwarf": [
+   "earth",
+   "forge",
+   "trade",
+   "death"
+  ],
+  "elf": [
+   "nature",
+   "moon",
+   "stars",
+   "dreams"
+  ],
+  "human": [
+   "sun",
+   "war",
+   "harvest",
+   "law",
+   "trade"
+  ],
+  "goblin": [
+   "night",
+   "war",
+   "trickery",
+   "death"
+  ],
+  "kobold": [
+   "trickery",
+   "night",
+   "hunt"
+  ],
+  "gnome": [
+   "knowledge",
+   "machines",
+   "earth",
+   "trickery"
+  ],
+  "hobbit": [
+   "harvest",
+   "healing",
+   "trade"
+  ],
+  "faerie": [
+   "dreams",
+   "nature",
+   "stars",
+   "trickery"
+  ],
+  "lizardman": [
+   "sun",
+   "hunt",
+   "war",
+   "sea"
+  ],
+  "dracon": [
+   "sky",
+   "forge",
+   "war",
+   "law"
+  ],
+  "felpurr": [
+   "moon",
+   "hunt",
+   "trickery",
+   "dreams"
+  ],
+  "rawulf": [
+   "healing",
+   "moon",
+   "hunt",
+   "law"
+  ],
+  "mook": [
+   "knowledge",
+   "stars",
+   "dreams"
+  ],
+  "trang": [
+   "machines",
+   "trade",
+   "night",
+   "trickery"
+  ],
+  "umpani": [
+   "war",
+   "law",
+   "machines",
+   "trade"
+  ],
+  "rattkin": [
+   "trickery",
+   "trade",
+   "night"
+  ],
+  "munk": [
+   "knowledge",
+   "law",
+   "sky",
+   "healing"
+  ],
+  "gorn": [
+   "war",
+   "earth",
+   "law",
+   "harvest"
+  ],
+  "dane": [
+   "night",
+   "knowledge",
+   "death",
+   "stars"
+  ],
+  "helazoid": [
+   "sky",
+   "stars",
+   "machines",
+   "war"
+  ],
+  "trynnie": [
+   "nature",
+   "harvest",
+   "trickery"
+  ],
+  "rapax": [
+   "war",
+   "forge",
+   "night",
+   "death"
+  ],
+  "ancient": [
+   "machines",
+   "stars",
+   "knowledge"
+  ]
+ },
+ "people_of": {
+  "dwarf": "dwarf",
+  "elf": "elf",
+  "human": "human",
+  "goblin": "goblin",
+  "kobold": "kobold",
+  "gnome": "gnome",
+  "hobbit": "hobbit",
+  "faerie": "faerie",
+  "lizardman": "lizardman",
+  "dracon": "yao",
+  "felpurr": "yao",
+  "rawulf": "yao",
+  "mook": "mook",
+  "trang": "trang",
+  "umpani": "umpani",
+  "rattkin": "rattkin",
+  "munk": "munk",
+  "gorn": "gorn",
+  "dane": "yao",
+  "helazoid": "yao",
+  "trynnie": "trynnie",
+  "rapax": "rapax",
+  "animal_people": "animal_people",
+  "serpent_man": "serpent_man",
+  "amphibian_man": "amphibian_man",
+  "gorlak": "gorlak",
+  "yao": "yao",
+  "half_dwarf": "half",
+  "half_elf": "half",
+  "half_yao": "half",
+  "ancient": "ancient"
+ },
+ "regard": {
+  "elf|dwarf": -40,
+  "yao|human": -10,
+  "elf|yao": 10,
+  "dwarf|human": 10,
+  "elf|human": 0,
+  "yao|dwarf": 0,
+  "dwarf|elf": -40,
+  "human|yao": -10,
+  "yao|elf": 10,
+  "human|dwarf": 10,
+  "human|elf": 0,
+  "dwarf|yao": 0,
+  "human|human": 10,
+  "dwarf|dwarf": 10,
+  "elf|elf": 10,
+  "yao|yao": 10,
+  "half|half": 20,
+  "goblin|goblin": 10,
+  "kobold|kobold": 10,
+  "human|half": -20,
+  "dwarf|half": -20,
+  "elf|half": -20,
+  "yao|half": -20,
+  "goblin|half": -20,
+  "kobold|half": -10,
+  "half|human": -20,
+  "half|dwarf": -20,
+  "half|elf": -20,
+  "half|yao": -20,
+  "half|goblin": -20,
+  "half|kobold": -20,
+  "goblin|human": -20,
+  "goblin|dwarf": -20,
+  "goblin|elf": -20,
+  "goblin|yao": -20,
+  "goblin|kobold": -20,
+  "kobold|human": -10,
+  "kobold|dwarf": -10,
+  "kobold|elf": -10,
+  "kobold|yao": -10,
+  "kobold|goblin": -10
+ }
+}

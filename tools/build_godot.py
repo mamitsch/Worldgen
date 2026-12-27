@@ -38,8 +38,9 @@ from worldgen.data.trophies import PURSE_KINDS, PURSES  # noqa: E402
 from worldgen.data.races import COURTS, RACES, REALM_FOUNDERS, RETIRED  # noqa: E402
 from worldgen.history import sim as H  # noqa: E402
 from worldgen import rpg, words  # noqa: E402
-from worldgen.play import gather, reputation, rest, services, shops, supplies, trainers  # noqa: E402
+from worldgen.play import gather, reputation, rest, services, shops, supplies  # noqa: E402
 from worldgen.rpg import bags, beasts, branches, character, classes, dao, fate, forge, items, legends, lineage, loot, monsters, rally, rules, skills, spells, tiers, treasures  # noqa: E402
+from worldgen.play.trainers import _SPHERES  # noqa: E402
 from worldgen.rpg.monsters import MonsterTemplate  # noqa: E402
 from worldgen.stages.settlements import PASTURES, PONDS  # noqa: E402
 
@@ -165,7 +166,7 @@ def towns() -> None:
     write("town.json", {
         "shop_kinds": [plain(k) for k in shops.SHOP_KINDS.values()], "shops_by_tier": services.SHOPS_BY_TIER, "rooms_by_tier": services.ROOMS_BY_TIER,
         "ranks": services._RANK_TIER, "rooms": [plain(r) for r in services.ROOMS.values()], "inn_adjectives": services._ADJ, "inn_nouns": services._NOUN,
-        "masters": trainers._SPHERES, "spheres": {c.race: c.spheres for c in CULTURES}, "people_of": {r.key: reputation.people_of(r.key) for r in RACES},
+        "masters": _SPHERES, "spheres": {c.race: c.spheres for c in CULTURES}, "people_of": {r.key: reputation.people_of(r.key) for r in RACES},
         "regard": {f"{a}|{b}": n for (a, b), n in reputation.BLOOD.items()}})
 
 
