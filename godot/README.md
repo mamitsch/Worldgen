@@ -5,12 +5,14 @@ for the rules: a seed must give the same world in both.
 
 **Done:** plates, erosion, climate, rivers, biomes, spirit veins, rock provinces, names, the ground with rivers, lakes, coasts
 and plants, 250 years of history (realms, rulers, faiths, trade, wars, works, books, ruins), towns, villages, farms and mines with
-their houses, walls, gates, fields and floor plans, the ink look for land and world map, walking by keyboard and touch, saving where
+their houses, walls, gates, fields and floor plans, danger zones with their hearts and strongholds, the choice of a starting place,
+220 kinds of creatures on land, in the air and in the water that graze, hunt, flee and come for the party, the ink look for land and world map, walking by keyboard and touch, saving where
 the party stands.
 
-**Not carried over yet:** danger zones and strongholds, creatures, caves, ore and other finds in the ground, heroes, fights, dungeons,
-quests, and what happens inside houses: inns, shops and temples have their place and their sign, but nobody serves there. Until danger
-zones exist, the party starts in the first capital that lies in a mild land, not in the tamest place.
+**Not carried over yet:** caves and what lives in them, ore and other finds in the ground, heroes, fights, dungeons (lairs are only on
+the map), quests, sieges of strongholds, and what happens inside houses: inns, shops and temples have their place and their sign, but
+nobody serves there. Until there are fights, a pack that reaches the party lets it go. Packs that were lost do not come back, and
+creatures start afresh when a saved journey is opened. Those steeped in an element are only tinted, not painted with its signs.
 
 ## Running it
 
@@ -21,6 +23,8 @@ python godot/tests/reference.py /tmp/ref.json 7 smaller               # what the
 godot --headless --path godot -s tests/compare.gd -- /tmp/ref.json    # ... and whether Godot makes the same
 python godot/tests/history_reference.py /tmp/his.json 7 smaller       # the same for history, towns and houses ...
 godot --headless --path godot -s tests/history_compare.gd -- /tmp/his.json
+python godot/tests/life_reference.py /tmp/life.json 7 smaller 160     # and for who lives where and what becomes of them in 160 minutes
+godot --headless --path godot -s tests/life_compare.gd -- /tmp/life.json
 godot --path godot -s tests/walk.gd -- /tmp                           # plays by keys and touch and saves pictures
 zsh godot/publish_web.sh                                              # builds the web version and puts it online (branch gh-pages)
 ```

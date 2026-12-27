@@ -177,7 +177,8 @@ def main() -> None:
     keep("stair", stair)
     for role in art.SIGNS:
         keep(f"sign/{role}", art.sign(role, CELL))
-    for name, kind, rank, ruined in [("farm", "farm", "hamlet", False), ("mine", "mine", "hamlet", False), ("ruin", "town", "", True), ("vault", "precursor_vault", "", False)] + [
+    for name, kind, rank, ruined in [("farm", "farm", "hamlet", False), ("mine", "mine", "hamlet", False), ("ruin", "town", "", True), ("vault", "precursor_vault", "", False),
+                                     ("lair", "lair", "", False), ("stronghold", "stronghold", "stronghold", False)] + [
             (f"{what}/{rank}", kind, rank, False) for what, kind in (("capital", "capital"), ("place", "town")) for rank in ("city", "town", "village")]:
         keep(f"site/{name}", ink.site_mark(kind, rank, ruined, CELL))
     keep("figure", folk.figure("human", False, "fighter", CELL))

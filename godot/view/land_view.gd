@@ -16,6 +16,8 @@ var zoom := 28
 var facing := 1
 var hurry := false                   # nothing is shown yet, so that frames may take longer
 
+var ahead: Array[Vector2i] = []      # chunks somebody will need soon; worked out when nothing else is to be done
+
 var _grounds := {}                   # Vector2i -> Ground, ready ones
 var _making := {}                    # ... those in work
 var _chunks := {}                    # Vector2i -> [ground node, plant node]
@@ -24,6 +26,7 @@ var _to_build: Array[Layout.Structure] = []
 var _low := Node2D.new()
 var _town := Node2D.new()
 var _high := Node2D.new()
+var _beasts := BeastView.new()
 var _figure := Node2D.new()
 var _brush := Pictures.brush()
 var _drifts: Image = preload("res://art/drifts.png").get_image()
@@ -31,7 +34,7 @@ var _drifts: Image = preload("res://art/drifts.png").get_image()
 
 func _init() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	for part: Node2D in [_low, _town, _high, _figure]:
+	for part: Node2D in [_low, _town, _high, _beasts, _figure]:
 		add_child(part)
 	_figure.draw.connect(_draw_figure)
 
@@ -42,6 +45,8 @@ func enter(new_world: World, at: Vector2i) -> void:
 	shown = at
 	_grounds.clear()
 	_making.clear()
+	ahead.clear()
+	_beasts.clear()
 	for key: Vector2i in _chunks.keys():
 		_drop(key)
 	_survey()
@@ -62,6 +67,24 @@ func ground(c: Vector2i) -> Ground:
 	_making.erase(c)
 	_grounds[c] = g
 	return g
+
+
+## The ground of a chunk of the map, on whatever lap around the planet the party is.
+func ground_of(c: Vector2i) -> Ground:
+	return ground(nearest(c))
+
+
+func nearest(c: Vector2i) -> Vector2i:
+	var around := world.w * 16
+	return Vector2i(c.x + roundi((shown.x / S - c.x) / around) * around, c.y)
+
+
+func has_ground(c: Vector2i) -> bool:
+	return _grounds.has(c)
+
+
+func show_life(life: Life) -> void:
+	_beasts.life = life
 
 
 func _begin(c: Vector2i) -> Ground:
@@ -124,6 +147,7 @@ func _process(delta: float) -> void:
 		at.x += roundf((shown.x - at.x) / world.voxels()) * world.voxels()
 		_built[st].position = at - shown - Vector2(0.5, 0.5)
 	_figure.queue_redraw()
+	_beasts.show_near(shown, half, delta)
 
 
 func _work(wanted: Array[Vector2i]) -> void:
@@ -151,6 +175,12 @@ func _work(wanted: Array[Vector2i]) -> void:
 		_paint(key)
 		_survey()
 		return                                              # one a frame
+	for c in ahead:
+		if not _grounds.has(c):
+			if _begin(c).work(maxi(500, until - Time.get_ticks_usec())):
+				_grounds[c] = _making[c]
+				_making.erase(c)
+			return
 	if _grounds.size() > 160:
 		for c: Vector2i in _grounds.keys():
 			if centre.distance_to(c) > 9:

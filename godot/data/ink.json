@@ -151,12 +151,14 @@
   "site/mine": 146,
   "site/ruin": 147,
   "site/vault": 148,
-  "site/capital/city": 149,
-  "site/capital/town": 150,
-  "site/capital/village": 151,
-  "site/place/city": 152,
-  "site/place/town": 153,
-  "site/place/village": 154,
-  "figure": 155
+  "site/lair": 149,
+  "site/stronghold": 150,
+  "site/capital/city": 151,
+  "site/capital/town": 152,
+  "site/capital/village": 153,
+  "site/place/city": 154,
+  "site/place/town": 155,
+  "site/place/village": 156,
+  "figure": 157
  }
 }
