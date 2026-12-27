@@ -12,7 +12,7 @@
    ],
    "medium": "land",
    "group": [
-    3,
+    4,
     6
    ],
    "weight": 3,
@@ -44,7 +44,14 @@
    "art": {
     "condition": "diseased",
     "chance": 15,
-    "text": "Its bite festers."
+    "text": "Its bite festers.",
+    "might": 1.35,
+    "actions": 2,
+    "blows": 1,
+    "kin_group": [
+     2,
+     5
+    ]
    },
    "looks": "giant_rat",
    "dire": true
@@ -61,8 +68,8 @@
    ],
    "medium": "land",
    "group": [
-    1,
-    3
+    2,
+    4
    ],
    "weight": 2,
    "temp": [
@@ -91,8 +98,14 @@
    "active": "any",
    "sight": "dark",
    "art": {
-    "blows": 1,
-    "text": "In its rage it strikes more often than others."
+    "blows": 2,
+    "text": "In its rage it strikes more often than others.",
+    "might": 0.75,
+    "actions": 2,
+    "kin_group": [
+     1,
+     2
+    ]
    },
    "looks": "badger",
    "dire": true
@@ -109,8 +122,8 @@
    ],
    "medium": "air",
    "group": [
-    2,
-    5
+    3,
+    6
    ],
    "weight": 2,
    "temp": [
@@ -142,7 +155,14 @@
     "cry": "shrieks",
     "condition": "nauseated",
     "chance": 30,
-    "text": "Its shriek makes everybody in front of it reel."
+    "text": "Its shriek makes everybody in front of it reel.",
+    "might": 1.75,
+    "actions": 2,
+    "blows": 1,
+    "kin_group": [
+     2,
+     5
+    ]
    },
    "looks": "giant_bat",
    "dire": true
@@ -159,8 +179,8 @@
    ],
    "medium": "land",
    "group": [
-    1,
-    3
+    2,
+    4
    ],
    "weight": 2,
    "temp": [
@@ -191,7 +211,14 @@
    "art": {
     "condition": "poisoned",
     "chance": 25,
-    "text": "Its tongue is poisonous."
+    "text": "Its tongue is poisonous.",
+    "might": 1.5,
+    "actions": 2,
+    "blows": 1,
+    "kin_group": [
+     1,
+     3
+    ]
    },
    "looks": "giant_toad",
    "dire": true
@@ -208,8 +235,8 @@
    ],
    "medium": "land",
    "group": [
-    1,
-    3
+    3,
+    5
    ],
    "weight": 2,
    "temp": [
@@ -238,8 +265,14 @@
    "active": "any",
    "sight": "low",
    "art": {
-    "force": 1.6,
-    "text": "Its charge hits far harder than its size tells."
+    "text": "Its charge hits far harder than its size tells.",
+    "might": 3.1,
+    "actions": 2,
+    "blows": 1,
+    "kin_group": [
+     2,
+     5
+    ]
    },
    "looks": "wild_boar",
    "dire": true
@@ -256,8 +289,8 @@
    ],
    "medium": "land",
    "group": [
-    2,
-    4
+    3,
+    6
    ],
    "weight": 3,
    "temp": [
@@ -289,7 +322,14 @@
     "cry": "howls",
     "condition": "afraid",
     "chance": 30,
-    "text": "Its howl puts fear into everybody in front of it."
+    "text": "Its howl puts fear into everybody in front of it.",
+    "might": 3.95,
+    "actions": 2,
+    "blows": 1,
+    "kin_group": [
+     3,
+     7
+    ]
    },
    "looks": "wolf",
    "dire": true
@@ -307,7 +347,7 @@
    "medium": "land",
    "group": [
     1,
-    2
+    3
    ],
    "weight": 2,
    "temp": [
@@ -337,7 +377,14 @@
    "sight": "dark",
    "art": {
     "crit": 15,
-    "text": "It goes for the throat: its blows can kill at once."
+    "text": "It goes for the throat: its blows can kill at once.",
+    "might": 1.05,
+    "actions": 2,
+    "blows": 1,
+    "kin_group": [
+     1,
+     1
+    ]
    },
    "looks": "leopard",
    "dire": true
@@ -355,7 +402,7 @@
    "medium": "land",
    "group": [
     1,
-    1
+    2
    ],
    "weight": 2,
    "temp": [
@@ -386,7 +433,14 @@
    "art": {
     "condition": "paralyzed",
     "chance": 12,
-    "text": "In its coils nobody can move."
+    "text": "In its coils nobody can move.",
+    "might": 2.1,
+    "actions": 2,
+    "blows": 1,
+    "kin_group": [
+     1,
+     1
+    ]
    },
    "looks": "python",
    "dire": true
@@ -403,8 +457,8 @@
    ],
    "medium": "land",
    "group": [
-    1,
-    2
+    2,
+    4
    ],
    "weight": 2,
    "temp": [
@@ -436,7 +490,14 @@
     "cry": "throws its web",
     "condition": "slowed",
     "chance": 45,
-    "text": "Its web slows everybody in front of it."
+    "text": "Its web slows everybody in front of it.",
+    "might": 2.8,
+    "actions": 2,
+    "blows": 1,
+    "kin_group": [
+     1,
+     4
+    ]
    },
    "looks": "giant_spider",
    "dire": true
@@ -454,7 +515,7 @@
    "medium": "land",
    "group": [
     1,
-    1
+    2
    ],
    "weight": 1.5,
    "temp": [
@@ -485,7 +546,14 @@
    "art": {
     "condition": "weakened",
     "chance": 25,
-    "text": "It rolls with its prey and leaves it weakened."
+    "text": "It rolls with its prey and leaves it weakened.",
+    "might": 1.55,
+    "actions": 2,
+    "blows": 1,
+    "kin_group": [
+     1,
+     2
+    ]
    },
    "looks": "cave_crocodile",
    "dire": true
@@ -503,7 +571,7 @@
    "medium": "land",
    "group": [
     1,
-    1
+    2
    ],
    "weight": 1.5,
    "temp": [
@@ -534,7 +602,14 @@
    "art": {
     "condition": "paralyzed",
     "chance": 20,
-    "text": "Its sting paralyses."
+    "text": "Its sting paralyses.",
+    "might": 1.05,
+    "actions": 2,
+    "blows": 1,
+    "kin_group": [
+     1,
+     2
+    ]
    },
    "looks": "giant_desert_scorpion",
    "dire": true
@@ -552,7 +627,7 @@
    "medium": "land",
    "group": [
     1,
-    1
+    2
    ],
    "weight": 1.5,
    "temp": [
@@ -584,7 +659,14 @@
     "cry": "roars",
     "condition": "afraid",
     "chance": 40,
-    "text": "Its roar puts fear into everybody in front of it."
+    "text": "Its roar puts fear into everybody in front of it.",
+    "might": 1.2,
+    "actions": 2,
+    "blows": 1,
+    "kin_group": [
+     1,
+     1
+    ]
    },
    "looks": "grizzly_bear",
    "dire": true

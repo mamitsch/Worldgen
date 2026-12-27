@@ -7,11 +7,11 @@ extends Node
 const PACES := {"Slow": [0.32, 0.35], "Calm": [0.21, 0.5], "Brisk": [0.115, 1.0]}      # seconds between steps, and how much creatures move about for themselves
 const HELP := [["Walking", [["Arrows, W A S D", "walk, two keys at once go diagonally"], ["L", "look around"], ["F", "attack a creature next to you"], ["G", "gather herbs, food or wood"], ["T", "inn, shops and temple"], ["E", "search the ground"], ["B", "dig for ore, or into rock"], ["P", "pick up what lies near"], ["R", "camp for the night"],
 	["X", "menu for where you stand"], ["+  -", "closer, farther"]]],
-	["Heroes", [["C or 1 to 6", "sheet of a hero"], ["V", "take a new level, spend points"], ["left, right", "on a sheet: next hero"], ["Tab", "on a sheet: next page"], ["I", "making a hero: about a choice"], ["Enter", "put on, take off, use, choose"]]],
+	["Heroes", [["C or 1 to 6", "sheet of a hero; hold or right click one to change places"], ["V", "take a new level, spend points"], ["left, right", "on a sheet: next hero"], ["Tab", "on a sheet: next page"], ["I", "making a hero: about a choice"], ["Enter", "put on, take off, use, choose"]]],
 	["World", [["M", "map of the world"], ["Z", "danger zones on the map"], ["N", "a new world"], ["H", "this page, and the size of the text"], ["Page up, Page down", "scroll a long page"], ["Escape", "close what is open"]]],
 	["In a shop or an inn", [["Tab", "next door"], ["left, right", "next hero"], ["S", "buy or sell"], ["Hold, right click", "look at a thing closely"]]],
 	["In a fight", [["Enter", "everybody as before"], ["F  P  S  U", "fight, parry, spell, use a thing"], ["R", "run, with Shift: all run"], ["W  H", "switch weapon, hide"], ["B  A  D", "berserk, breath, dispel"],
-		["1 to 9", "pick a target or a power"], ["I", "study a group for a turn, to know them better"], ["Backspace", "take the last order back"]]],
+		["1 to 9", "pick a target or a power"], ["I", "study a group for a turn, to know them better"], ["C", "change places with another hero"], ["Backspace", "take the last order back"]]],
 	["By touch or mouse", [["Drag a page", "scroll it; a small arrow shows that there is more"], ["Tap", "walk there, attack what is hostile, look at what is not, gather a herb or food nearby, dig where ore shows, take what lies there, enter a door or gate"], ["Drag", "lead the party"], ["Hold, or right click", "menu; the world waits meanwhile"]]],
 	["In a dungeon", [["Enter", "go down where a stair or a cave is, and up again"], ["Up, down", "walk ahead or back"], ["Left, right", "turn"], ["M", "plan of the floor; tap a place on it to walk there"], ["F", "search for secret doors and traps"], ["0", "put out or kindle the light, also in a cave"],
 		["L", "what is around"], ["Tap", "the middle goes ahead, the sides turn, the lower edge goes back"]]]]
@@ -58,6 +58,7 @@ var _region := ""                   # the name of where the party is
 var _house: Layout.Structure = null  # the one it stands in
 var _busy := true
 var _log: Array[String] = []
+var _ranked := false                 # the party was put into the new order of three ranks
 var _start := Vector2i.ZERO          # the tile the journey began in
 var _fauna: Fauna
 var _life: Life                      # of the surface or of the caves, wherever the party is
@@ -393,10 +394,14 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 		party = Party.ready_made(seed_value)
 	else:
 		party = await _creation.form()
+		Ranks.arrange(party)
 	if not saved.has("fed"):                                # it sets out, or comes from before anybody had to eat
 		Camp.outfit(party)
 	if saved and not saved.has("knowing"):
 		party.members.map(Knowing.catch_up)
+	if saved and not saved.has("places"):                   # from before there were three ranks of two
+		Ranks.arrange(party)
+		_ranked = true
 	if saved.has("light"):
 		party.lit = saved.light[0]
 		party.lamp = saved.light[1]
@@ -439,6 +444,9 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 	_book.load_from(saved.get("dungeons", {}))
 	for uid: String in saved.get("lost", {}):
 		_life.lost[int(uid)] = float(saved.lost[uid])
+	if _ranked:
+		_say("The party fights in three ranks of two now: %s stand in front. Hold or right-click a hero to change places." % Words.listing(party.members.slice(0, 2).map(func(h: Hero) -> String: return h.name)))
+		_ranked = false
 	_curtain_text.text = "The brush touches the paper ..."
 	land.hurry = true
 	while not land.ready_here():
@@ -950,7 +958,7 @@ func _use_mouth(at: Vector2i) -> void:
 	if down and not party.lit and not party.sees_in(2):
 		Light.kindle(party)
 	await _pass_through(at, "Into the cave ..." if down else "Up to the light ...",
-		"A cave. It is dark, and the party has only its light: %s. Something may live here." % Light.text(party) if down else "Daylight. The party stands at the mouth of the cave." if not _is_night() else "The party stands at the mouth of the cave, under the stars.")
+		"A cave. It is dark, and the party has only its light: %s. What lives here is around level %d." % [Light.text(party), roundi(maxf(1, world.f.wild_level[_tile()]) + CaveLife.DEEPER + 0.75)] if down else "Daylight. The party stands at the mouth of the cave." if not _is_night() else "The party stands at the mouth of the cave, under the stars.")
 
 
 func _cave_light() -> void:
@@ -1357,7 +1365,7 @@ func _save() -> void:
 			"start_x": _start.x, "start_y": _start.y, "minutes": minutes, "zoom": land.zoom, "party": party.to_list(),
 			"fed": _fed, "quiet": _quiet, "fights": _fights, "lost": _life.lost, "gathered": land.gathered_places(), "towns": _towns.to_dict(),
 			"edition": world.edition, "depth": land.depth, "dug": land.dug_places(), "mined": _mined.keys(), "piles": _piles.to_list(),
-			"light": [party.lit, party.lamp, party.fuel], "dungeons": _book.to_dict(), "below": _below.id if _below else -1, "knowing": true}))
+			"light": [party.lit, party.lamp, party.fuel], "dungeons": _book.to_dict(), "below": _below.id if _below else -1, "knowing": true, "places": true}))
 
 
 func _load() -> Dictionary:

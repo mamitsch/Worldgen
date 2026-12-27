@@ -152,11 +152,8 @@ func _menu(spot: Vector2, i: int) -> void:
 	var entries := range(PAGES.size()).map(func(k: int) -> Array: return [PAGES[k] + (" (something to choose)" if k == GROWTH and owes(h) else ""), func() -> void:
 		page = k
 		open(i)])
-	for step: Array in [["Move forward", -1], ["Move back", 1]]:
-		if i + step[1] >= 0 and i + step[1] < party.members.size():
-			entries.append([step[0], func() -> void:
-				at = i
-				_move(step[1])])
+	if party.members.size() > 1:
+		entries.append(["Change places with ...", _places.bind(spot, i)])
 	scroll.menu(spot, "%s, level %d %s" % [h.name, h.level, h.cls().name], entries)
 
 
@@ -290,18 +287,39 @@ func _show_hero(h: Hero) -> void:
 		_pair(_left, "Gold", str(h.gold))
 		_pair(_left, "Load", "%.0f of %.0f" % [h.load_felt(), h.carrying_capacity()], InkTheme.RED if h.encumbrance() else InkTheme.TEXT)
 		_pair(_left, "Pack", "%d of %d slots" % [space.used, space.slots])
-	_pair(_left, "Place", "%s row, %s" % ["front" if at < Party.FRONT else "back", ["first", "second", "third", "fourth", "fifth", "sixth"][at]])
+	_pair(_left, "Place", "%d, %s" % [at + 1, Ranks.NAMES[Ranks.of(at)]])
 	var order := HBoxContainer.new()
 	order.add_theme_constant_override("separation", 6)
-	for b: Array in [["Forward", -1], ["Back", 1]]:
-		var button := _button(b[0], _move.bind(b[1]))
+	for b: Array in [["Change places", func() -> void: _places(_left.get_global_rect().get_center(), at)], ["Best order", _arrange]]:
+		var button := _button(b[0], b[1])
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		order.add_child(button)
 	_left.add_child(order)
 
 
-func _move(step: int) -> void:
-	at = party.move(at, step)
+## Who may stand elsewhere: outside a fight it costs nothing.
+func _places(spot: Vector2, i: int) -> void:
+	var entries := []
+	for k in range(party.members.size()):
+		if k != i:
+			entries.append(["%d, %s: %s" % [k + 1, Ranks.NAMES[Ranks.of(k)], party.members[k].name], func() -> void:
+				var h := party.members[i]
+				party.members[i] = party.members[k]
+				party.members[k] = h
+				at = k
+				_moved()])
+	entries.append(["Best order for all", _arrange])
+	scroll.menu(spot, "%s, place %d (%s), changes with" % [party.members[i].name, i + 1, Ranks.NAMES[Ranks.of(i)]], entries)
+
+
+func _arrange() -> void:
+	var h := party.members[at]
+	Ranks.arrange(party)
+	at = party.members.find(h)
+	_moved()
+
+
+func _moved() -> void:
 	changed.emit()
 	refresh()
 
@@ -430,9 +448,9 @@ func _show_spells(h: Hero) -> void:
 			_head("%s, %d of %d points" % [realm.capitalize(), h.sp[realm][0], h.sp[realm][1]])
 			for s: Dictionary in known:
 				if h.alive() and s.kind in HELPS and h.max_power(s) > 0:
-					_choice(s.name, CreationView._upper(s.about) + ".", "cast, %d points" % s.cost, _cast.bind(h, s))
+					_choice(s.name, CreationView._upper(s.about) + ". " + (Ranks.about(s) + "." if Ranks.about(s) else ""), "cast, %d points" % s.cost, _cast.bind(h, s))
 				else:
-					_rows.add_child(InkTheme.line(s.name, CreationView._upper(s.about) + ".", "level %d, %d points" % [s.level, s.cost]))
+					_rows.add_child(InkTheme.line(s.name, CreationView._upper(s.about) + ". " + (Ranks.about(s) + "." if Ranks.about(s) else ""), "level %d, %d points" % [s.level, s.cost]))
 
 
 func _show_body(h: Hero) -> void:
@@ -537,7 +555,7 @@ func _show_growth(h: Hero) -> void:
 	if h.spell_picks > 0 and h.learnable_spells():
 		_head("New spells: %d to learn" % h.spell_picks)
 		for s: Dictionary in h.learnable_spells():
-			_choice(s.name, CreationView._upper(s.about) + ".", "%s, level %d" % [s.realm, s.level], _grow.bind(h, func() -> bool: return h.learn_spell(s.key), "%s learns %s." % [h.name, s.name]))
+			_choice(s.name, CreationView._upper(s.about) + ". " + (Ranks.about(s) + "." if Ranks.about(s) else ""), "%s, level %d" % [s.realm, s.level], _grow.bind(h, func() -> bool: return h.learn_spell(s.key), "%s learns %s." % [h.name, s.name]))
 	if h.element == "" and h.element_options():
 		_head("The Dao: which element?")
 		for e: Dictionary in h.element_options():

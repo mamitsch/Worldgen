@@ -765,8 +765,13 @@ func _sheets() -> void:
 	check("5 is the fifth hero", game._heroes.at == 4)
 	await press(KEY_RIGHT)
 	check("right is the next one", game._heroes.at == 5)
-	game._heroes._move(-1)
-	check("one place forward", game._heroes.at == 4 and game.party.members[4].name == "Aldous")
+	var last: Hero = game.party.members[5]
+	game._heroes._places(Vector2(500, 300), 5)
+	await picture("places")
+	var other: Array = game._heroes.scroll._rows.get_children().filter(func(c: Node) -> bool: return c is Button)
+	other[4].pressed.emit()
+	await create_timer(0.1).timeout
+	check("the last changes places with the fifth", game._heroes.at == 4 and game.party.members[4] == last)
 	await press(KEY_ESCAPE)
 	check("Escape closes it, and nobody walked", not game._heroes.is_open() and game.land.party == at)
 

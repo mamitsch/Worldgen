@@ -151,6 +151,9 @@ func _play() -> void:
 		game._fight._order("spell")
 		await shot("fight_spells")
 		game._fight._back()
+		game._fight._order("swap")
+		await shot("fight_places")
+		game._fight._back()
 	print("all well" if bad == 0 else "%d things are wrong" % bad)
 	quit(int(bad > 0))
 

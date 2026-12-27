@@ -139,6 +139,7 @@ func fight(r: Dictionary, seed_: int) -> void:
 
 
 func _init() -> void:
+	Ranks.on = false
 	quit(1)
 	var ref: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(OS.get_cmdline_user_args()[0]))
 	Tables.warm()

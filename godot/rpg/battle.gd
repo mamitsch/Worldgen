@@ -5,7 +5,7 @@ extends RefCounted
 ## What is allowed and what happens is for ``Encounter`` to say. Whoever gives orders goes ``choose``, then ``power``, ``target`` and ``ally``
 ## as ``pending`` asks for them. Each returns the lines there are to tell.
 
-const VERBS := ["fight", "parry", "spell", "use", "run", "switch", "hide", "berserk", "breathe", "dispel", "inspect"]
+const VERBS := ["fight", "parry", "spell", "use", "run", "switch", "hide", "berserk", "breathe", "dispel", "inspect", "swap"]
 const ONGOING := "ongoing"
 const WON := "won"
 const LOST := "lost"
@@ -25,6 +25,7 @@ class Pending:
 	var power := 1
 	var max_power := 1
 	var groups: Array = []              # those that can be picked
+	var allies: Array = []               # with "ally": only these, if there are any
 	var aim := ""                       # whom the order is for, by the rules
 
 
@@ -115,8 +116,8 @@ func verbs() -> Array:
 	if current() < 0:
 		return []
 	var o := options()
-	var have := {"fight": o.attack_groups, "parry": true, "spell": o.spells, "use": o.items, "run": true, "switch": o.equip, "hide": o.hide,
-		"berserk": o.berserk and o.attack_groups, "breathe": o.breathe, "dispel": o.dispel, "inspect": true}
+	var have := {"fight": o.attack_groups, "parry": true, "spell": o.spells or o.far, "use": o.items, "run": true, "switch": o.equip, "hide": o.hide,
+		"berserk": o.berserk and o.attack_groups, "breathe": o.breathe, "dispel": o.dispel, "inspect": true, "swap": o.swap}
 	return VERBS.filter(func(v: String) -> bool: return true if have[v] else false)
 
 
@@ -227,6 +228,8 @@ func choose(verb: String, what: String = "") -> Array:
 			if p.spell.is_empty():
 				return ["That spell cannot be cast now."]
 			p.label = p.spell.name
+			var open := enc.aims(party.members[i], p.spell)
+			p.groups = open.map(func(k: int) -> int: return p.groups[k])
 			p.ask = "power"
 		"use":
 			for it: Dictionary in o.items:
@@ -237,6 +240,14 @@ func choose(verb: String, what: String = "") -> Array:
 			p.label = "Use " + p.item.name
 			p.aim = p.item.use_target if p.item.use_target else "self"
 			p.ask = ""
+		"swap":
+			p.label = "Change places"
+			p.ask = "ally"
+			p.allies = o.swap
+			if p.allies.size() == 1:
+				return _finish(p, p.allies[0])
+			pending = p
+			return []
 		"switch":
 			for it: Dictionary in o.equip:
 				if it.key == what:
@@ -282,7 +293,7 @@ func target(index: int) -> Array:
 
 func ally(member: int) -> Array:
 	var p := pending
-	if p == null or p.ask != "ally" or member < 0 or member >= party.members.size():
+	if p == null or p.ask != "ally" or member < 0 or member >= party.members.size() or (p.allies and party.members[member] not in p.allies):
 		return []
 	pending = null
 	return _finish(p, party.members[member])
@@ -291,15 +302,15 @@ func ally(member: int) -> Array:
 ## ``at``: the index of a group, a hero, or null.
 func _finish(p: Pending, at: Variant) -> Array:
 	var label := p.label
-	if p.verb not in ["use", "inspect"]:                                # nobody drinks a potion a round without being told
+	if p.verb not in ["use", "inspect", "swap"]:                                # nobody drinks a potion a round without being told
 		habits[current()] = [p.verb, p.spell.key if p.spell else "", p.power, party.members.find(at) if at is Hero else at]
 	if at is int:
 		var g := group(at)
 		label += (" " if p.verb == "inspect" else " at ") + g.one
 		at = g.members[0]                                   # an actor names its group even after others have fallen
 	elif at is Hero:
-		label += " on " + at.name
-	var o := Order.of({"berserk": Order.ATTACK, "fight": Order.ATTACK, "breathe": Order.BREATHE, "dispel": Order.DISPEL, "inspect": Order.INSPECT}.get(p.verb, Order.ATTACK), at)
+		label += (" with " if p.verb == "swap" else " on ") + at.name
+	var o := Order.of({"berserk": Order.ATTACK, "fight": Order.ATTACK, "breathe": Order.BREATHE, "dispel": Order.DISPEL, "inspect": Order.INSPECT, "swap": Order.SWAP}.get(p.verb, Order.ATTACK), at)
 	o.berserk = p.verb == "berserk"
 	if p.verb == "spell":
 		o = Order.cast(p.spell, p.power, at)
@@ -379,7 +390,26 @@ func play() -> Array:
 		if state() != ONGOING or current() >= 0:
 			break
 		texts.append("Nobody in the party can act.")
+	if state() != ONGOING:                                  # who has changed places keeps the new one
+		for s: Array in enc.swaps:
+			var i := party.members.find(s[0])
+			var k := party.members.find(s[1])
+			if i >= 0 and k >= 0:
+				party.members[i] = s[1]
+				party.members[k] = s[0]
+		enc.swaps = []
+		habits = {}
 	return texts
+
+
+## The rank a member stands in now, from 0 for the front.
+func rank(h: Hero) -> int:
+	return mini(enc.heroes.row_of(h), Ranks.NAMES.size() - 1)
+
+
+## The numbers of the members as they stand, front first, the fallen where they lie.
+func standing() -> Array:
+	return enc.heroes.actors().filter(func(m: Actor) -> bool: return m is Hero).map(func(m: Hero) -> int: return party.members.find(m))
 
 
 static func told(events: Array) -> Array:

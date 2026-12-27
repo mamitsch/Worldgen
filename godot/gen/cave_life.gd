@@ -8,7 +8,7 @@ const NEAR := 1                         # chunks around the party that are alive
 const FORGET := 3                       # ... and the distance at which they are left to themselves
 const COLUMNS_PER_PACK := 230.0
 const MOST_HEADS := 6
-const DEEPER := 1.0                     # levels above the land over it
+const DEEPER := 0.5                     # levels above the land over it
 const PEACE := 14                       # columns around a mouth in which nobody lives
 const TRAIL := 26                       # steps along the tunnels a creature can follow the party
 const NOTICE := {"": [1.0, 0.5], "low": [1.2, 0.9], "dark": [1.6, 1.6]}      # share of the senses, with a light and without
@@ -18,7 +18,7 @@ var _alive := {}                        # chunk -> true
 var _field := {}                        # column -> steps to the party
 
 
-static func pool(level: float, dire: float = 1.0) -> Array:
+static func pool(level: float, dire: float = 0.6) -> Array:
 	var out := []
 	for s: Dictionary in Tables.of("fauna").deep:
 		if "cavern1" in s.habitats or "cavern2" in s.habitats:

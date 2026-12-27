@@ -22,19 +22,24 @@ static func template_of(species: Dictionary, at_level: int, aspect: String = "")
 	if species.element:
 		made.append(species.element)
 	var size: String = species.size if species.size else guess_size(species.key, made, at_level)
-	var t := derive(species.key, species.title, at_level, made, size, Rules.whole(species.group), -1.0, species.nature)
+	var t := derive(species.key, species.title, at_level, made, size, Rules.whole(species.art.kin_group if species.has("art") else species.group), -1.0, species.nature)
 	return varied(_dire(t, Rules.whole(species.art), species.sight) if species.has("art") else t, aspect)
 
 
-## A dire animal: a third more life, harder blows, and an art of its own. ``cry``: an attack without a blow that reaches a whole row.
+## A dire animal is a challenge for a party of its level: a third more life, harder blows (``might``) that land more often, two turns a round, and each
+## has an art of its own. The numbers are set by ``tests/dire_fights.gd``. ``cry``: an attack without a blow that reaches a whole row.
 static func _dire(t: Dictionary, art: Dictionary, sight: String) -> Dictionary:
-	t.hp = _times(t.hp, 1.33)
-	t.xp = Rules.rounded(t.xp * 1.4)
+	t.hp = _times(t.hp, 1.33)                                # of the kin as it lives, also where the dire ones hunt in larger packs
+	t.xp = Rules.rounded(t.xp * 2)
+	t.actions = maxi(t.actions, art.get("actions", 1))
 	t.sight = sight
 	t.art = art.text
 	for b: Dictionary in t.attacks:
-		b.dice = _times(b.dice, 1.2 * art.get("force", 1.0))
+		b.dice = _times(b.dice, art.might)
 		b.crit += art.get("crit", 0)
+		b.to_hit += 20
+	t.resolve = maxi(t.resolve, 60)                          # it throws off sleep and fear
+	t.resist.mental += 25
 	var first: Dictionary = t.attacks[0]
 	first.attacks += art.get("blows", 0)
 	if art.has("cry"):

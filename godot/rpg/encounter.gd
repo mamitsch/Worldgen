@@ -3,7 +3,7 @@ extends RefCounted
 ## A fight in rounds, in the manner of Wizardry. See ``worldgen/rpg/combat.py``.
 ##
 ## Everybody picks an ``Order``, then all are carried out by initiative. The party stands in two rows, the monsters in groups one behind the other.
-## A short weapon reaches from the front row to the first two groups, an extended one from any row, a thrown one to the third group; bows,
+## By the rules of the Python game (for the others see ``Ranks``) a short weapon reaches from the front row to the first two groups, an extended one from any row, a thrown one to the third group; bows,
 ## breath and spells reach everything. Every swing is three rolls: to hit, to penetrate, damage.
 ##
 ##     var e := Encounter.against(party, [[species, level, aspect], ...], seed)
@@ -114,6 +114,8 @@ static func against(party: Party, creatures: Array, seed_: int, with: Dictionary
 	return Encounter.new(party.members, groups.values(), seed_, with)
 
 
+var ranks := false                   # three ranks of two, see ``Ranks``
+var swaps := []                      # [a, b] of all that have changed places in this fight
 var studied := {}                    # number of a group of monsters that somebody has inspected -> {who: how often}
 
 
@@ -122,7 +124,9 @@ var studied := {}                    # number of a group of monsters that somebo
 func _init(of: Array, foes: Array, seed_: int, with: Dictionary = {}) -> void:
 	rng = with.rng if with.has("rng") else Lattice.rng(["encounter", seed_, of.size()])
 	members = Array(of, TYPE_NIL, "", null)
-	heroes = Host.new([members.slice(0, Party.FRONT), members.slice(Party.FRONT)])
+	ranks = Ranks.on
+	heroes = Host.new(range(0, members.size(), Ranks.WIDE).map(func(i: int) -> Array: return members.slice(i, i + Ranks.WIDE)) if ranks
+		else [members.slice(0, Party.FRONT), members.slice(Party.FRONT)])
 	monsters = Host.new(foes)
 	var levels := 0
 	for m: Hero in members:
@@ -191,9 +195,32 @@ func distance(a: Actor, b: Actor) -> int:
 	if mine == side_of(b):
 		return Rules.SHORT if b in mine.group_of(a) else Rules.EXTENDED
 	var row := monsters.row_of(b if mine == heroes else a)
+	if ranks:
+		var rank := heroes.row_of(a if mine == heroes else b)
+		if rank == 1 and mine == monsters and a is Monster and ("flying" in a.kinds or a.template.size == "huge"):
+			rank = 0                                        # it comes over the front, or reaches past it
+		return maxi([Rules.SHORT, Rules.EXTENDED, Rules.THROWN][mini(rank, 2)], Rules.SHORT if row < 2 else Rules.THROWN if row == 2 else Rules.LONG)
 	if row >= 2:
 		return Rules.LONG if row >= 3 else Rules.THROWN
 	return Rules.SHORT if heroes.row_of(a if mine == heroes else b) == 0 else Rules.EXTENDED
+
+
+## Are these two at arm's length?
+func contact(a: Actor, b: Actor) -> bool:
+	return ranks and side_of(a) != side_of(b) and heroes.row_of(a if side_of(a) == heroes else b) == 0 and monsters.row_of(b if side_of(a) == heroes else a) == 0
+
+
+## The numbers of the living groups of foes that a spell of this one reaches, the nearest first.
+func aims(a: Actor, s: Dictionary) -> Array:
+	var groups := foes_of(a).live_groups()
+	var all := range(groups.size())
+	if not ranks or not a is Hero or s.target not in Ranks.AIMED or a.has("charmed"):
+		return all
+	return all.filter(func(i: int) -> bool: return _fighting(groups[i]).any(func(t: Actor) -> bool: return distance(a, t) <= Ranks.reach(s)))
+
+
+func _in_range(a: Actor, s: Dictionary) -> bool:
+	return not Magic.hostile(s) or not aims(a, s).is_empty()
 
 
 func reachable(a: Actor, reach: int) -> Array:
@@ -219,15 +246,17 @@ func options(h: Hero) -> Dictionary:
 		reach = maxi(reach, p.reach)
 	var groups := foes_of(h).live_groups()
 	var spells := []
+	var far := []                                           # those that reach nobody from here
 	for s: Dictionary in _spells_now(h):
-		spells.append([s, h.max_power(s)])
+		(spells if _in_range(h, s) else far).append([s, h.max_power(s)])
 	var items := {}
 	for it: Dictionary in h.inventory:
 		if usable(it):
 			items[it.key] = it
 	return {"attack_groups": range(groups.size()).filter(func(i: int) -> bool: return _fighting(groups[i]).any(func(t: Actor) -> bool: return distance(h, t) <= reach)),
-		"spells": spells, "items": items.values(), "equip": _spare_weapons(h), "hide": h.stealth() >= (HIDE_AND_STRIKE if h.has("hidden") else IN_COMBAT),
-		"breathe": _can_breathe(h), "dispel": "dispel" in h.abilities, "berserk": "berserk" in h.abilities}
+		"spells": spells, "far": far, "items": items.values(), "equip": _spare_weapons(h), "hide": h.stealth() >= (HIDE_AND_STRIKE if h.has("hidden") else IN_COMBAT),
+		"breathe": _can_breathe(h), "dispel": "dispel" in h.abilities, "berserk": "berserk" in h.abilities,
+		"swap": heroes.actors().filter(func(m: Actor) -> bool: return ranks and m is Hero and m.in_fight() and heroes.row_of(m) != heroes.row_of(h))}
 
 
 static func usable(it: Dictionary) -> bool:
@@ -376,6 +405,41 @@ func _act(a: Actor, order: Order) -> void:
 		Order.RALLY: _rally(a, Rules.entry("commands", order.command))
 		Order.FLEE: _flee(a)
 		Order.INSPECT: _inspect(a, order)
+		Order.SWAP: _swap(a, order.target)
+
+
+## Two heroes change places, for the turn of the first.
+func _swap(a: Actor, b: Variant) -> void:
+	if not b is Hero or not b.in_fight() or heroes.row_of(a) == heroes.row_of(b):
+		return _say("lost", a, null, "%s stays in place." % a.name)
+	_exchange(a, b)
+	swaps.append([a, b])
+	_say("swap", a, b, "%s and %s change places. %s stands in %s now." % [a.name, b.name, a.name, _where(a)])
+
+
+func _where(a: Actor) -> String:
+	return ["front", "the middle", "the back"][mini(heroes.row_of(a), 2)]
+
+
+func _exchange(a: Actor, b: Actor) -> void:
+	var g := heroes.group_of(a)
+	var h := heroes.group_of(b)
+	var i := g.find(a)
+	var k := h.find(b)
+	g[i] = b
+	h[k] = a
+
+
+## Whoever stands behind steps into the place of the fallen.
+func _close_ranks() -> void:
+	for r in range(heroes.groups.size() - 1):
+		for gone: Actor in heroes.groups[r].filter(func(m: Actor) -> bool: return m is Hero and not m.in_fight()):
+			for behind: Array in heroes.groups.slice(r + 1):
+				var next := behind.filter(func(m: Actor) -> bool: return m is Hero and m.in_fight())
+				if next:
+					_exchange(gone, next[0])
+					_say("step_up", next[0], null, "%s steps up into the %s rank." % [next[0].name, Ranks.NAMES[mini(r, 2)]])
+					break
 
 
 ## Gives up a turn to learn all about a group. Only in the Godot game, see ``Lore``.
@@ -499,6 +563,8 @@ func to_hit_chance(a: Actor, t: Actor, prof: Dictionary, mode: String) -> int:
 	v -= Rules.rule("to_hit_per_ac") * _armour(a, t)
 	if prof.reach >= Rules.THROWN:
 		v -= t.strength("missile_shield")
+		if prof.reach == Rules.LONG and a is Hero and contact(a, t) and not a.legend("eagle_eye"):
+			v -= Ranks.CLOSE_SHOT
 	elif "flying" in t.kinds or "flying" in t.abilities:
 		v -= 5
 	var pack := a.gift("pack")
@@ -755,6 +821,16 @@ func is_worthy(a: Actor, foe: Actor) -> bool:
 	return a.is_worthy(foe, party_level if a in members else INF)
 
 
+## A rank of the party is narrow: what is meant for all of it also gets one of the next.
+func _spread(a: Actor, group: Array, struck: Array) -> Array:
+	if not ranks or struck.is_empty() or side_of(a) == heroes or group not in heroes.groups:
+		return struck
+	var live := heroes.live_groups()
+	var at := live.find(group)
+	var next := _fighting(live[at + 1] if at + 1 < live.size() else live[at - 1] if at > 0 else [])
+	return struck + [rng.choice(next)] if next else struck
+
+
 func _area_attack(a: Actor, prof: Dictionary, wanted: Variant) -> void:
 	var group := []
 	if wanted is Actor:
@@ -763,7 +839,7 @@ func _area_attack(a: Actor, prof: Dictionary, wanted: Variant) -> void:
 		var groups := foes_of(a).live_groups()
 		if groups:
 			group = groups[clampi(wanted if wanted is int else rng.below(groups.size()), 0, groups.size() - 1)]
-	var victims := _fighting(group)
+	var victims := _spread(a, group, _fighting(group))
 	if victims.is_empty():
 		return
 	if prof.has("cry"):                                     # of a dire animal: no wound, but nobody is the same after it
@@ -816,6 +892,8 @@ func _targets(a: Actor, s: Dictionary, power: int, wanted: Variant) -> Array:
 	var live := _fighting(group)
 	if live.is_empty():
 		return []
+	if s.target != "one":
+		live = _spread(a, group, live)
 	if s.target == "one":
 		return [wanted if wanted is Actor and wanted in live else rng.choice(live)]
 	if s.target == "groupN":
@@ -837,7 +915,16 @@ func _cast(a: Actor, order: Order, free: bool = false) -> void:
 		power = mini(power, a.max_power(s))
 		if power < 1:
 			return _say("lost", a, null, "%s lacks the power for %s." % [a.name, s.name])
-	var targets := _targets(a, s, power, order.target)
+	var wanted: Variant = order.target
+	if ranks and evil and not free and a is Hero and s.target in Ranks.AIMED:
+		var open := aims(a, s)
+		if open.is_empty():
+			return _say("wait", a, null, "%s stands too far back for %s." % [a.name, s.name])
+		var groups := foes_of(a).live_groups()
+		var at: int = wanted if wanted is int else range(groups.size()).filter(func(i: int) -> bool: return wanted in groups[i]).reduce(func(_x: int, i: int) -> int: return i, -1)
+		if at not in open and not (wanted is Actor and at < 0):
+			wanted = open[0]
+	var targets := _targets(a, s, power, wanted)
 	if evil and targets.is_empty():
 		return _say("wait", a, null, "%s finds no target." % a.name)
 	var splash := []
@@ -847,8 +934,19 @@ func _cast(a: Actor, order: Order, free: bool = false) -> void:
 			if targets[0] in groups[i]:
 				splash = _fighting(groups[(i + 1) % groups.size()])
 	_ev.append_array(Magic.cast(a, s, power, targets, rng, free, self, splash))
+	if ranks and not free and a is Hero and a.alive() and s.key in Ranks.BURSTS and targets.any(func(t: Actor) -> bool: return contact(a, t)):
+		_backlash(a, s, power)
 	if evil:
 		a.cure("hidden")
+
+
+## What bursts at arm's length comes back in part. It never kills.
+func _backlash(a: Actor, s: Dictionary, power: int) -> void:
+	var dmg := Rules.roll(s.params.get("dice", [1, 6, 0]), rng, power) / Ranks.BACKLASH
+	dmg = mini(a.hp - 1, Rules.rounded(dmg * (100 - clampi(a.resist(s.realm), 0, 100)) / 100.0))
+	if dmg > 0:
+		_say("spell_damage", a, a, "Too close! %s takes %d from the %s." % [a.name, dmg, s.name], dmg, s.key)
+		Magic.apply_damage(a, dmg, null, _ev, rng)
 
 
 ## Effects that need the battlefield: clouds, summons, purification.
@@ -1138,6 +1236,8 @@ func _end_of_round() -> void:
 			if cond in Rules.AILMENTS:
 				_say("recover", a, null, "%s is no longer %s." % [a.name, cond], 0, cond)
 	_notice()
+	if ranks:
+		_close_ranks()
 
 
 ## What the blood of a hero does by itself at the end of each round.
@@ -1201,7 +1301,7 @@ func auto_order(a: Actor) -> Order:
 			var o := Order.of(Order.RALLY)
 			o.command = command
 			return o
-	var spells := _spells_now(a)
+	var spells := _spells_now(a).filter(func(s: Dictionary) -> bool: return _in_range(a, s))
 	var can_hit := a.attack_profiles().any(func(p: Dictionary) -> bool: return not reachable(a, p.reach).is_empty())
 	var help := _help(a, allies, spells)
 	if help:
@@ -1219,6 +1319,16 @@ func auto_order(a: Actor) -> Order:
 		if spell:
 			var most := a.max_power(spell)                  # do not empty the realm on one spell
 			var thrifty := maxi(1, mini(most, 1 + a.spell_points(spell.realm) / (spell.cost * 3)))
+			if ranks and a is Hero and spell.target in Ranks.AIMED:
+				var open := aims(a, spell)
+				var wide := open.filter(func(i: int) -> bool: return spell.key not in Ranks.BURSTS or not _fighting(groups[i]).any(func(t: Actor) -> bool: return contact(a, t)))
+				var at: int = Records.largest(wide if wide else open, func(i: int) -> int: return sizes[i])
+				if spell.target == "one":
+					var near := []
+					for i: int in open:
+						near += _fighting(groups[i])
+					return Order.cast(spell, thrifty, Records.smallest(near, func(t: Actor) -> int: return t.hp))
+				return Order.cast(spell, thrifty, at)
 			return Order.cast(spell, thrifty, big if spell.target != "one" else Records.smallest(foes_of(a).standing(), func(t: Actor) -> int: return t.hp))
 		if a is Hero and round_no <= 2:
 			for s: Dictionary in spells:

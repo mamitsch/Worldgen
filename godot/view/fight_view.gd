@@ -8,7 +8,7 @@ extends Control
 signal decided                      # the fight is over; whoever listens settles it and may ``tell`` more
 signal left                         # the player goes on
 
-const KEYS := {KEY_F: "fight", KEY_P: "parry", KEY_S: "spell", KEY_U: "use", KEY_R: "run", KEY_W: "switch", KEY_H: "hide", KEY_B: "berserk", KEY_A: "breathe", KEY_D: "dispel", KEY_I: "inspect"}
+const KEYS := {KEY_F: "fight", KEY_P: "parry", KEY_S: "spell", KEY_U: "use", KEY_R: "run", KEY_W: "switch", KEY_H: "hide", KEY_B: "berserk", KEY_A: "breathe", KEY_D: "dispel", KEY_I: "inspect", KEY_C: "swap"}
 const ALWAYS := ["fight", "parry", "spell", "use", "run", "inspect"]
 const TITLES := {"won": "Victory", "lost": "Defeat", "fled": "Escaped"}
 const BLOOD := Color8(168, 32, 38)
@@ -346,7 +346,7 @@ func _show() -> void:
 		var p := battle.pending
 		var said: String = {"spell": "which spell?", "use": "use what?", "switch": "which weapon?"}.get(_list, "what now?")
 		if p:
-			said = "%s: %s" % [p.label, {"power": "how much power?", "group": "at which group?", "ally": "for whom?"}[p.ask]]
+			said = "%s: %s" % [p.label, {"power": "how much power?", "group": "at which group?", "ally": "with whom?" if p.verb == "swap" else "for whom?"}[p.ask]]
 		_orders.add_child(InkTheme.label("%s, %s" % [h.name, said], 18 if Pages.slim or Pages.low else 20, InkTheme.TEXT, true))
 		if _list:
 			_show_list(h)
@@ -375,7 +375,8 @@ func _show_verbs(h: Hero) -> void:
 	var flow := _flow()
 	for v: String in Battle.VERBS:
 		if v in can or v in ALWAYS:
-			var words: String = v.capitalize() if Pages.slim or Pages.low else "%s  (%s)" % [v.capitalize(), OS.get_keycode_string(KEYS.find_key(v))]
+			var called := "Change places" if v == "swap" else v.capitalize()
+			var words: String = called if Pages.slim or Pages.low else "%s  (%s)" % [called, OS.get_keycode_string(KEYS.find_key(v))]
 			_wide(words + ("  %d %%" % battle.run_chance() if v == "run" else ""), _order.bind(v), flow).disabled = v not in can
 	_wide("Back", _back, flow).disabled = battle.orders.is_empty()
 	_wide(("All as before" if battle.habits else "All fight") + ("" if Pages.slim or Pages.low else "  (Enter)"), func() -> void: _do(battle.repeat), flow)
@@ -399,7 +400,8 @@ func _show_pending(p: Battle.Pending) -> void:
 					_wide("%d  %s" % [k + 1, there[k].name], _pick.bind(k + 1), flow)
 		"ally":
 			for k in range(battle.party.members.size()):
-				_wide("%d  %s" % [k + 1, battle.party.members[k].name], _pick.bind(k + 1), flow)
+				if p.allies.is_empty() or battle.party.members[k] in p.allies:
+					_wide("%d  %s%s" % [k + 1, battle.party.members[k].name, ", " + Ranks.NAMES[battle.rank(battle.party.members[k])] if p.verb == "swap" else ""], _pick.bind(k + 1), flow)
 	_wide("Back", _back, flow)
 
 
@@ -409,7 +411,9 @@ func _show_list(h: Hero) -> void:
 	match _list:
 		"spell":
 			for s: Array in Records.ordered(o.spells, func(s: Array) -> Array: return [int(not Magic.hostile(s[0])), -s[0].level, s[0].name]):
-				rows.append([s[0].key, s[0].name, s[0].about, "%s %d of %d" % [s[0].realm, s[0].cost, h.sp[s[0].realm][0]]])
+				rows.append([s[0].key, s[0].name, s[0].about + _range(s[0]), "%s %d of %d" % [s[0].realm, s[0].cost, h.sp[s[0].realm][0]]])
+			for s: Array in Records.ordered(o.far, func(s: Array) -> Array: return [-s[0].level, s[0].name]):
+				rows.append(["", s[0].name, "%s stands too far back. %s" % [h.name, Ranks.about(s[0])], "out of reach"])
 		"use":
 			for it: Dictionary in o.items:
 				rows.append([it.key, it.name, it.about, "%d left" % h.count(it.key)])
@@ -423,6 +427,7 @@ func _show_list(h: Hero) -> void:
 	var verb := _list
 	for r: Array in rows:
 		var b := InkTheme.button("", func() -> void: _do(battle.choose.bind(verb, r[0])), true)
+		b.disabled = r[0] == ""
 		var line := InkTheme.line(r[1], r[2], r[3], 190)
 		line.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 8)
 		b.add_child(line)
@@ -459,8 +464,16 @@ func _show_heroes() -> void:
 	InkTheme.clear(_strip)
 	var now := battle.current()
 	var small := Pages.slim or Pages.low
-	for i in range(battle.party.members.size()):
+	var before := 0
+	for i: int in battle.standing():                         # as they stand, with a gap between the ranks
 		var h := battle.party.members[i]
+		var rank := battle.rank(h)
+		if rank != before and rank < Ranks.NAMES.size():
+			var gap := Control.new()
+			gap.custom_minimum_size.x = 2 if small else 14
+			gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_strip.add_child(gap)
+			before = rank
 		var cell := InkTheme.button("", _tapped.bind(i))
 		cell.custom_minimum_size = Vector2(0, 62 if small else 86)
 		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -508,7 +521,19 @@ func _note(h: Hero, i: int) -> String:
 	if battle.orders.has(i):
 		return battle.orders[i][0]
 	var ails := _ailing(h)
+	if _wide_strip():
+		return "%s, %d of %d%s" % [Ranks.NAMES[battle.rank(h)], h.hp, h.max_hp, ", " + ", ".join(ails) if ails else ""]
 	return "%d of %d%s" % [h.hp, h.max_hp, ", " + ", ".join(ails) if ails else ""]
+
+
+func _wide_strip() -> bool:
+	return not (Pages.slim or Pages.low)
+
+
+## The range of a spell, behind what it does.
+func _range(s: Dictionary) -> String:
+	var text := Ranks.about(s)
+	return ". " + text if text else ""
 
 
 func _tapped(i: int) -> void:
