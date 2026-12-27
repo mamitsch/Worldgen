@@ -1,0 +1,231 @@
+class_name WorldView
+extends Control
+## The whole planet as an ink painting, see ``gameui/ink.world_scroll``. Drag it, zoom it, and tap a place to read its name.
+
+signal picked(tile: Vector2i)
+
+const WASH := {Biomes.GLACIER: [206, 220, 236, 0.55], Biomes.TUNDRA: [206, 212, 206, 0.6], Biomes.MOUNTAIN: [190, 188, 196, 0.55], Biomes.DESERT_SAND: [238, 220, 172, 0.85],
+	Biomes.DESERT_ROCK: [230, 204, 170, 0.85], Biomes.BADLANDS: [226, 186, 164, 0.85], Biomes.GRASSLAND: [206, 220, 170, 0.8], Biomes.SAVANNA: [226, 218, 160, 0.85],
+	Biomes.SHRUBLAND: [208, 212, 168, 0.8], Biomes.HILLS: [198, 212, 176, 0.8], Biomes.MARSH: [182, 208, 200, 0.85], Biomes.SWAMP: [166, 190, 178, 0.9],
+	Biomes.MANGROVE: [168, 200, 184, 0.9], Biomes.FOREST_CONIFER: [160, 188, 172, 0.9], Biomes.FOREST_BROADLEAF: [174, 204, 160, 0.9], Biomes.TAIGA: [180, 200, 194, 0.85],
+	Biomes.JUNGLE: [154, 196, 158, 0.95]}
+const SEA := Color8(96, 128, 168)
+
+var world: World
+var party := Vector2.ZERO            # in tiles
+var cursor := Vector2i(-1, -1)
+var _centre := Vector2.ZERO
+var _closer := 1.0
+var _wash := ShaderMaterial.new()
+var _strokes: ArrayMesh
+var _sheet := Control.new()
+var _ink := Node2D.new()
+var _signs := Control.new()
+var _dragged := 0.0
+
+
+func _init() -> void:
+	clip_contents = true
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	_wash.shader = preload("res://view/world.gdshader")
+	_wash.set_shader_parameter("grain", Pictures.GRAIN)
+	_sheet.material = _wash
+	_ink.material = Pictures.brush()
+	for part: CanvasItem in [_sheet, _ink, _signs]:
+		add_child(part)
+	_sheet.mouse_filter = MOUSE_FILTER_IGNORE
+	_signs.mouse_filter = MOUSE_FILTER_IGNORE
+	_sheet.draw.connect(func() -> void: _sheet.draw_rect(Rect2(Vector2.ZERO, _sheet.size), Color.WHITE))
+	_ink.draw.connect(_draw_ink)
+	_signs.draw.connect(_draw_signs)
+
+
+func show_world(new_world: World) -> void:
+	world = new_world
+	cursor = Vector2i(-1, -1)
+	_closer = 1.0
+	var washes := Image.create(world.w, world.h, false, Image.FORMAT_RGBA8)
+	var lands := Image.create(world.w, world.h, false, Image.FORMAT_R8)
+	for i in range(world.w * world.h):
+		var c: Array = WASH.get(world.f.biome[i], [240, 240, 240, 0.0])
+		washes.set_pixel(i % world.w, i / world.w, Color(c[0] / 255.0, c[1] / 255.0, c[2] / 255.0, c[3]))
+		lands.set_pixel(i % world.w, i / world.w, Color(float(_dry(i)), 0, 0))
+	_wash.set_shader_parameter("washes", ImageTexture.create_from_image(washes))
+	_wash.set_shader_parameter("lands", ImageTexture.create_from_image(lands))
+	_wash.set_shader_parameter("tiles", Vector2(world.w, world.h))
+	_strokes = _paint()
+	refresh()
+
+
+func _dry(i: int) -> bool:
+	return not world.f.ocean[i] and world.f.biome[i] != Biomes.LAKE
+
+
+func look_at_party(at: Vector2) -> void:
+	party = at
+	_centre = at
+	refresh()
+
+
+## Screen pixels per tile.
+func _scale() -> float:
+	return minf(size.x / world.w, size.y / world.h) * _closer
+
+
+func change_zoom(step: int) -> void:
+	_closer = clampf(_closer * (1.5 if step > 0 else 1 / 1.5), 1.0, 12.0)
+	refresh()
+
+
+func pan(by: Vector2) -> void:
+	_centre += by / _scale()
+	refresh()
+
+
+func refresh() -> void:
+	if world == null or size.x < 2:
+		return
+	var s := _scale()
+	var half := size / 2 / s
+	_centre.x = clampf(_centre.x, half.x, world.w - half.x) if half.x * 2 < world.w else world.w / 2.0
+	_centre.y = clampf(_centre.y, half.y, world.h - half.y) if half.y * 2 < world.h else world.h / 2.0
+	var corner := size / 2 - _centre * s
+	_sheet.position = corner
+	_sheet.size = Vector2(world.w, world.h) * s
+	_ink.position = corner
+	_ink.scale = Vector2(s, s)
+	_signs.position = corner
+	for part: CanvasItem in [_sheet, _ink, _signs]:
+		part.queue_redraw()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_RESIZED:
+		refresh()
+
+
+func _draw_ink() -> void:
+	if _strokes and _strokes.get_surface_count():
+		_ink.draw_mesh(_strokes, null)
+
+
+func _draw_signs() -> void:
+	if world == null:
+		return
+	var s := _scale()
+	var font := get_theme_default_font()
+	for v in world.volcanoes:
+		if not world.f.ocean[v.y * world.w + v.x]:
+			var at := Vector2(v.x + 0.5, v.y + 0.5) * s
+			_signs.draw_colored_polygon([at + Vector2(-6, 5), at + Vector2(0, -6), at + Vector2(6, 5)], Color8(150, 88, 40))
+			if _closer > 1.4:
+				_signs.draw_string(font, at + Vector2(9, 5), v.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color8(98, 95, 102))
+	var here := party * s
+	_signs.draw_circle(here, 9, InkMesh.SUMI)
+	_signs.draw_circle(here, 7, Color8(228, 184, 96))
+	_signs.draw_circle(here, 2.5, InkMesh.SUMI)
+	if cursor.x >= 0:
+		_signs.draw_rect(Rect2(Vector2(cursor) * s, Vector2(s, s)), InkMesh.SUMI, false, 2)
+
+
+func _gui_input(event: InputEvent) -> void:
+	if world == null:
+		return
+	if event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_LEFT:
+		_dragged += event.relative.length()
+		pan(-event.relative)
+	elif event is InputEventMouseButton:
+		if event.pressed:
+			_dragged = 0.0
+			if event.button_index == MOUSE_BUTTON_WHEEL_UP:
+				change_zoom(1)
+			elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+				change_zoom(-1)
+		elif event.button_index == MOUSE_BUTTON_LEFT and _dragged < 12:
+			var t := Vector2i(((event.position - size / 2) / _scale() + _centre).floor())
+			if t.x >= 0 and t.x < world.w and t.y >= 0 and t.y < world.h:
+				cursor = t
+				picked.emit(t)
+				refresh()
+
+
+## Rivers, mountains, woods, marshes and dunes, each a few strokes. One unit is one tile.
+func _paint() -> ArrayMesh:
+	var ink := InkMesh.new(world.seed_value)
+	var rnd := ink.chance
+	var w := world.w
+	var h := world.h
+	var biome: PackedInt32Array = world.f.biome
+	var u := func(a: float, b: float) -> float: return rnd.randf_range(a, b)
+	var mids := PackedVector2Array()
+	for i in range(w * h):
+		mids.append(Vector2(i % w + 0.5 + u.call(-0.12, 0.12), i / w + 0.5 + u.call(-0.12, 0.12)))
+	for i in range(w * h):
+		if world.f.water[i] != World.WATER_RIVER or not _dry(i):
+			continue
+		for way: Vector2i in [Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1)]:
+			var x := i % w + way.x
+			var y := i / w + way.y
+			if x < 0 or x >= w or y < 0 or y >= h:
+				continue
+			var j := y * w + x
+			var river: bool = world.f.water[j] == World.WATER_RIVER
+			if (river or not _dry(j)) and (way.x + way.y > 0 or not river):
+				var bend: Vector2 = (mids[i] + mids[j]) / 2 + Vector2(u.call(-0.18, 0.18), u.call(-0.18, 0.18))
+				ink.stroke([mids[i], (mids[i] + bend) / 2, bend, (mids[j] + bend) / 2, mids[j]], 0.19, 0.19, 0.0, SEA, 0.82)
+	for i in range(w * h):                                 # from the far edge to the near one: peaks stand before peaks
+		var b := biome[i]
+		var c := Vector2(i % w + 0.5, i / w + 0.5)
+		match b:
+			Biomes.MOUNTAIN:
+				var tall := 0.9 + 0.5 * clampf((world.f.elevation[i] - 1500) / 3000, 0, 1)
+				for peak: Array in [[0.22, 0.62], [-0.12, tall]]:
+					var dx: float = peak[0] + u.call(-0.12, 0.12)
+					var s: float = peak[1]
+					var top := c + Vector2(dx, 0.35 - s)
+					var left := c + Vector2(dx - 0.52 * s, 0.42)
+					var right := c + Vector2(dx + 0.5 * s, 0.42)
+					ink.patch([left, top, right], Color8(250, 250, 252))
+					ink.patch([top, right, c + Vector2(dx + 0.08 * s, 0.42)], Color(InkMesh.SUMI, 0.27))
+					ink.stroke([left, c + Vector2(dx - 0.2 * s, 0.38 - 0.55 * s), top], 0.10, 0.20, 0.1)
+					ink.stroke([top, c + Vector2(dx + 0.2 * s, 0.36 - 0.5 * s), right], 0.19, 0.06, 0.3)
+					ink.stroke([c + Vector2(dx + 0.02 * s, 0.42 - 0.75 * s), c + Vector2(dx + 0.14 * s, 0.38 - 0.3 * s)], 0.10, 0.05, 0.3)
+			Biomes.HILLS:
+				for hill: Array in [[0.18, -0.12, 0.3], [-0.14, 0.14, 0.4]]:
+					var arc := []
+					for k in range(7):
+						var a := PI - PI * k / 6
+						arc.append(c + Vector2(hill[0] + hill[2] * cos(a), hill[1] + 0.18 - hill[2] * 0.8 * sin(a)))
+					ink.stroke(arc, 0.09, 0.17, 0.2)
+			Biomes.FOREST_CONIFER, Biomes.TAIGA:
+				for _k in range(4 if b == Biomes.FOREST_CONIFER else 3):
+					var p := c + Vector2(u.call(-0.4, 0.4), u.call(-0.3, 0.4))
+					ink.stroke([p + Vector2(0, -0.38), p], 0.06, 0.29, 0.1, InkMesh.SUMI, u.call(0.67, 0.95))
+			Biomes.FOREST_BROADLEAF, Biomes.JUNGLE, Biomes.MANGROVE, Biomes.SAVANNA, Biomes.SHRUBLAND:
+				var few: int = {Biomes.SAVANNA: 1, Biomes.SHRUBLAND: 2, Biomes.JUNGLE: 7}.get(b, 5)
+				for _k in range(few):
+					ink.dot(c + Vector2(u.call(-0.42, 0.42), u.call(-0.4, 0.4)), u.call(0.10, 0.19 if few > 2 else 0.14), Color(InkMesh.SUMI, u.call(0.43, 0.92)))
+			Biomes.MARSH, Biomes.SWAMP:
+				for _k in range(3):
+					var p := c + Vector2(u.call(-0.4, 0.2), u.call(-0.35, 0.4))
+					ink.stroke([p, p + Vector2(u.call(0.25, 0.5), 0)], 0.10, 0.06, 0.2)
+					if b == Biomes.SWAMP:
+						ink.stroke([p + Vector2(0.12, -0.06), p + Vector2(0.19, -0.31)], 0.09, 0.05)
+			Biomes.DESERT_SAND:
+				var arc := []
+				for k in range(5):
+					arc.append(c + Vector2(-0.4 + 0.2 * k, 0.1 - 0.16 * sin(k * PI / 4) + u.call(-0.03, 0.03)))
+				ink.stroke(arc, 0.06, 0.09, 0.4, Color8(168, 134, 92), 0.86)
+			Biomes.DESERT_ROCK, Biomes.BADLANDS:
+				var p := c + Vector2(u.call(-0.2, 0.2), u.call(-0.1, 0.25))
+				ink.stroke([p + Vector2(-0.31, 0), p + Vector2(-0.19, -0.31), p + Vector2(0.19, -0.31), p + Vector2(0.31, 0)], 0.10, 0.09, 0.2, Color8(120, 84, 66))
+			Biomes.GRASSLAND, Biomes.TUNDRA:
+				if rnd.randf() < 0.35:
+					var p := c + Vector2(u.call(-0.3, 0.3), u.call(-0.3, 0.3))
+					for lean: float in [-0.12, 0.0, 0.12]:
+						ink.stroke([p, p + Vector2(lean, -0.25)], 0.075, 0.045, 0.0, InkMesh.SUMI, 0.67)
+			Biomes.OCEAN_ARCTIC, Biomes.OCEAN_TEMPERATE, Biomes.OCEAN_TROPICAL:
+				if rnd.randf() < 0.08:
+					var p := c + Vector2(u.call(-0.3, 0.3), u.call(-0.3, 0.3))
+					ink.stroke([p + Vector2(-0.38, 0), p + Vector2(-0.12, -0.12), p + Vector2(0.12, 0), p + Vector2(0.38, -0.06)], 0.06, 0.06, 0.3, SEA, 0.47)
+	return ink.mesh()

@@ -1,0 +1,96 @@
+class_name World
+extends RefCounted
+## A generated world: its settings and the maps the stages leave behind. See ``worldgen/config.py`` and ``model.py``.
+
+const SIZES := {"pocket": 17, "smaller": 33, "small": 65, "medium": 129, "large": 257}
+const CHUNK := 48                   # voxel columns per side of a chunk
+const TILE := 16 * CHUNK            # ... of a world tile
+const Z_SEA := 160
+const Z_TOP := 352
+const Z_MAGMA := 12
+const METERS_PER_Z := 40.0
+const CELL := 4 * CHUNK             # side of a start area
+enum { WATER_NONE, WATER_OCEAN, WATER_LAKE, WATER_RIVER }
+
+var seed_value := 1
+var w := 129
+var h := 129
+var wrap := true
+var n_plates := 18
+var n_hotspots := 4
+var n_ley_nodes := 9
+var river_threshold := 12.0
+var continental_fraction := 0.40
+var ocean_fraction := 0.64
+var max_height := 6000.0
+var max_depth := 4000.0
+var lake_min_depth := 10.0
+var province_area := 140
+
+var f := {}                         # name -> packed map in rows
+var plates: Array[Dictionary] = []
+var hotspots: Array[Vector2i] = []
+var volcanoes: Array[Dictionary] = []
+var lakes: Array[Dictionary] = []
+var rivers: Array[Dictionary] = []
+var segments := {}                  # tile index -> river segments [x0, y0, x1, y1, discharge, level, level]
+var ley_nodes: Array[Dictionary] = []
+var ley_lines: Array[Array] = []
+var regions: Array[Dictionary] = []
+var provinces: Array[Dictionary] = []
+var timings := {}
+
+
+func _init(world_seed: int, side: int) -> void:
+	seed_value = world_seed
+	w = side
+	h = side
+	var k := side / 129.0
+	n_plates = maxi(4, int(Grid.rint(18 * k ** 0.75)))
+	n_hotspots = maxi(1, int(Grid.rint(4 * k)))
+	n_ley_nodes = maxi(3, int(Grid.rint(9 * k ** 0.75)))
+	river_threshold = Grid.dec(12.0 * minf(1.0, maxf(0.3, k ** 0.5)), 1)
+
+
+func voxels() -> int:
+	return w * TILE
+
+
+func seeded(keys: Array) -> int:
+	return Lattice.mix([seed_value] + keys)
+
+
+func rng(keys: Array) -> PyRandom:
+	return Lattice.rng([seed_value] + keys)
+
+
+func fbm(key: String, cells: float, octaves: int) -> PackedFloat64Array:
+	return Grid.fbm(h, w, seeded([key]), cells, octaves, wrap)
+
+
+## What happens to a world, in this order, and the words for it.
+static var STAGES := [["The plates drift", Tectonics.run], ["Rain carves the valleys", Hydrology.erode], ["Fire mountains rise", Tectonics.place_volcanoes],
+	["The winds find their way", Climate.run], ["Rivers run to the sea", Hydrology.run], ["Forests spread", Biomes.run], ["Stone settles in layers", Geology.run]]
+
+
+func generate() -> void:
+	for stage: Array in STAGES:
+		var t := Time.get_ticks_usec()
+		stage[1].call(self)
+		timings[stage[0]] = (Time.get_ticks_usec() - t) / 1000
+
+
+func region_name(tile: int) -> String:
+	return regions[f.region[tile]].name
+
+
+## Mild, dry land to begin on. It stands in for the towns until history is carried over.
+func start_tile() -> Vector2i:
+	var best := 1e9
+	var at := 0
+	for i in range(w * h):
+		var score: float = 1e9 if f.ocean[i] or f.water[i] else absf(f.temperature[i] - 14.0) + f.elevation[i] / 400.0
+		if score < best:
+			best = score
+			at = i
+	return Vector2i(at % w, at / w)

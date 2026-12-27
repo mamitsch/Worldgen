@@ -1,0 +1,317 @@
+class_name LandView
+extends Node2D
+## The land around the party in ink: washes for the ground, strokes along shores and steps, plants, and the party.
+##
+## All meshes are measured in columns and scaled by ``zoom``. Chunks are worked out a few rows per frame, so that walking
+## never stalls, also where there are no threads (the web version).
+
+const S := World.CHUNK
+const ZOOMS: Array[int] = [10, 14, 20, 28, 40, 56]
+const BUDGET := 7000                 # microseconds per frame for new land
+
+var world: World
+var party := Vector2i.ZERO           # x may leave the map to the east or west; the planet is round
+var shown := Vector2.ZERO            # where the party is drawn, on its way to ``party``
+var zoom := 28
+var facing := 1
+
+var _grounds := {}                   # Vector2i -> Ground, ready ones
+var _making := {}                    # ... those in work
+var _chunks := {}                    # Vector2i -> [ground node, plant node]
+var _low := Node2D.new()
+var _high := Node2D.new()
+var _figure := Node2D.new()
+var _brush := Pictures.brush()
+var _drifts: Image = preload("res://art/drifts.png").get_image()
+
+
+func _init() -> void:
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	for part: Node2D in [_low, _high, _figure]:
+		add_child(part)
+	_figure.draw.connect(_draw_figure)
+
+
+func enter(new_world: World, at: Vector2i) -> void:
+	world = new_world
+	party = at
+	shown = at
+	_grounds.clear()
+	_making.clear()
+	for key: Vector2i in _chunks.keys():
+		_drop(key)
+
+
+static func chunk_of(at: Vector2i) -> Vector2i:
+	return Vector2i(floori(float(at.x) / S), floori(float(at.y) / S))
+
+
+## The ground of a chunk, worked out at once if need be; null beyond the poles.
+func ground(c: Vector2i) -> Ground:
+	if _grounds.has(c):
+		return _grounds[c]
+	if c.y < 0 or c.y >= world.h * 16:
+		return null
+	var g := _begin(c)
+	g.work()
+	_making.erase(c)
+	_grounds[c] = g
+	return g
+
+
+func _begin(c: Vector2i) -> Ground:
+	if not _making.has(c):
+		_making[c] = Ground.new(world, posmod(c.x, world.w * 16), c.y)
+	return _making[c]
+
+
+## [ground, index] of a column, or an empty list outside the world.
+func column(at: Vector2i) -> Array:
+	var g := ground(chunk_of(at))
+	return [] if g == null else [g, posmod(at.y, S) * S + posmod(at.x, S)]
+
+
+func change_zoom(step: int) -> void:
+	zoom = ZOOMS[clampi(ZOOMS.find(zoom) + step, 0, ZOOMS.size() - 1)]
+
+
+func column_at(screen: Vector2) -> Vector2i:
+	return Vector2i(((screen - _middle()) / zoom + shown + Vector2(0.5, 0.5)).floor())
+
+
+func _middle() -> Vector2:
+	return get_viewport_rect().size / 2
+
+
+## Whether the land around the party is painted.
+func ready_here() -> bool:
+	return _chunks.has(chunk_of(party))
+
+
+func _process(delta: float) -> void:
+	if world == null or not is_visible_in_tree():
+		return
+	var gap := Vector2(party) - shown
+	shown = Vector2(party) if gap.length() > 3 else shown + gap * minf(1.0, delta * 22)
+	position = _middle()
+	scale = Vector2(zoom, zoom)
+	var half := _middle() / zoom + Vector2(3, 3)
+	var from := chunk_of(Vector2i((shown - half).floor()))
+	var to := chunk_of(Vector2i((shown + half).ceil()))
+	var wanted: Array[Vector2i] = []
+	for y in range(maxi(from.y, 0), mini(to.y, world.h * 16 - 1) + 1):
+		for x in range(from.x, to.x + 1):
+			wanted.append(Vector2i(x, y))
+	_work(wanted)
+	for key: Vector2i in _chunks.keys():
+		if key.x < from.x - 1 or key.x > to.x + 1 or key.y < from.y - 1 or key.y > to.y + 1:
+			_drop(key)
+			continue
+		var at := Vector2(key * S) - shown - Vector2(0.5, 0.5)
+		for part: Node2D in _chunks[key]:
+			part.position = at
+	_figure.queue_redraw()
+
+
+func _work(wanted: Array[Vector2i]) -> void:
+	var until := Time.get_ticks_usec() + BUDGET
+	var centre := shown / S - Vector2(0.5, 0.5)
+	wanted.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return centre.distance_squared_to(a) < centre.distance_squared_to(b))
+	for key in wanted:
+		if _chunks.has(key):
+			continue
+		for c: Vector2i in [key, key + Vector2i.UP, key + Vector2i.LEFT]:          # steps to the north and west need their neighbours
+			if _grounds.has(c) or c.y < 0:
+				continue
+			var rest := until - Time.get_ticks_usec()
+			if rest <= 0:
+				return
+			if _begin(c).work(rest):
+				_grounds[c] = _making[c]
+				_making.erase(c)
+			else:
+				return
+		_paint(key)
+		return                                              # one a frame
+	if _grounds.size() > 160:
+		for c: Vector2i in _grounds.keys():
+			if centre.distance_to(c) > 9:
+				_grounds.erase(c)
+
+
+func _drop(key: Vector2i) -> void:
+	for part: Node2D in _chunks[key]:
+		part.queue_free()
+	_chunks.erase(key)
+
+
+# --------------------------------------------------------- painting ----
+static func steady(x: int, y: int) -> int:
+	var v := (x * 73856093 ^ y * 19349663) & 0xFFFFFFFF
+	v = ((v ^ v >> 13) * 1274126177) & 0xFFFFFFFF
+	return (v ^ v >> 16) % 10000
+
+
+## What lies on the ground of a chunk in patches: pairs of a cover and its share, the largest first.
+func _laid(key: Vector2i) -> Array:
+	var tile := (key.y / 16) * world.w + posmod(key.x, world.w * 16) / 16
+	var biome: int = world.f.biome[tile]
+	var cold: float = world.f.temperature[tile]
+	if biome == Biomes.GLACIER:
+		return [["snow", 0.96]]
+	if cold < 0 and biome not in [Biomes.LAKE, Biomes.OCEAN_ARCTIC, Biomes.OCEAN_TEMPERATE]:
+		return [["snow", Grid.dec(minf(0.85, 0.15 - cold * 0.05), 1)]]
+	if biome in [Biomes.MARSH, Biomes.SWAMP, Biomes.MANGROVE]:
+		return [["mire", 1.0], ["pool", 0.15]]
+	return [["stones", 0.4]] if biome == Biomes.DESERT_ROCK else []
+
+
+func _paint(key: Vector2i) -> void:
+	var g: Ground = _grounds[key]
+	var north: Ground = _grounds.get(key + Vector2i.UP)
+	var west: Ground = _grounds.get(key + Vector2i.LEFT)
+	var t: Dictionary = Tables.of("materials")
+	var laid := _laid(key)
+	var wx := posmod(key.x, world.w * 16) * S
+	var wy := key.y * S
+	var tints := Image.create(S, S, false, Image.FORMAT_RGB8)
+	var ink := InkMesh.new(key.x * 7919 + key.y)
+	var marks := InkMesh.new()
+	var looks := {}
+	var corner := func(x: int, y: int) -> Vector2:                   # lines that meet in a corner are moved the same way
+		return Vector2(x + (steady(wx + x, wy + y) / 10000.0 - 0.5) * 0.6, y + (steady(wx + x + 977, wy + y) / 10000.0 - 0.5) * 0.6)
+	for y in range(S):
+		for x in range(S):
+			var i := y * S + x
+			var drift := _drifts.get_pixel(x, y).r
+			var name := g.top[i]
+			if g.ice[i]:
+				name = "ice"
+			elif g.wet[i]:
+				var depth := World.Z_SEA - g.surface[i] + 2.4 * (drift - 0.5)
+				name = "deep" if depth > 5.5 else "mid" if depth > 3 else "water"
+			else:
+				for l: Array in laid:
+					if drift < l[1]:
+						name = l[0]
+			if not looks.has(name):
+				var d: Dictionary = t.covers[name] if t.covers.has(name) else t.grounds[name]
+				looks[name] = [Color8(int(d.tint[0]), int(d.tint[1]), int(d.tint[2])), ["mire", 9] if name == "mire" else t.marks.get(d.style, ["", 0])]
+			tints.set_pixel(x, y, looks[name][0])
+			var mark: Array = looks[name][1]
+			var v := steady(wx + x, wy + y)
+			if v / 100 < mark[1]:
+				marks.picture("mark/%s/%d" % [mark[0], v % 6], Rect2(x - 0.25, y - 0.25, 1.5, 1.5))
+			# --- lines towards the column to the north and to the west ---
+			for way in range(2):
+				var other := g
+				var j := i - S if way == 0 else i - 1
+				if way == 0 and y == 0:
+					other = north
+					j = i + S * (S - 1)
+				elif way == 1 and x == 0:
+					other = west
+					j = i + S - 1
+				if other == null:
+					continue
+				var a: Vector2 = corner.call(x, y)
+				var b: Vector2 = corner.call(x + 1, y) if way == 0 else corner.call(x, y + 1)
+				var water: bool = g.wet[i] or other.wet[j]
+				if water:
+					if g.wet[i] != other.wet[j]:
+						ink.stroke([a, b], 0.20, 0.17, 0.1, InkMesh.SUMI, 0.88)
+					continue
+				var fall := g.surface[i] - other.surface[j]
+				if fall == 0 or g.ice[i]:
+					continue
+				if fall < 0:                                    # a wash in the shadow of the step
+					var down := Vector2(0, 0.8) if way == 0 else Vector2(0.8, 0)
+					var dark := Color8(90, 92, 110, 33)
+					var gone := Color(dark, 0)
+					ink.shaded([a, b, b + down, a + down], [dark, dark, gone, gone])
+				var steep := mini(3, absi(fall))
+				var wide := 0.11 * (0.8 + 0.5 * steep)
+				ink.stroke([a, b], wide, wide * 0.75, 0.1 if steep > 1 else 0.3, InkMesh.SUMI, 0.84 if steep > 1 else 0.6)
+
+	var low := Node2D.new()
+	var wash := MeshInstance2D.new()
+	var quad := QuadMesh.new()
+	quad.size = Vector2(S, S)
+	wash.mesh = quad
+	wash.position = Vector2(S, S) / 2
+	wash.scale = Vector2(1, -1)                              # a quad has its first row at the bottom
+	var paint := ShaderMaterial.new()
+	paint.shader = preload("res://view/ground.gdshader")
+	paint.set_shader_parameter("tints", ImageTexture.create_from_image(tints))
+	paint.set_shader_parameter("grain", Pictures.GRAIN)
+	paint.set_shader_parameter("origin", Vector2(wx % 64, wy % 64))
+	wash.material = paint
+	low.add_child(wash)
+	low.add_child(_drawn(ink, null))
+	low.add_child(_drawn(marks, Pictures.ATLAS))
+	_low.add_child(low)
+
+	var stand := InkMesh.new()
+	var spots := g.plants.keys()
+	spots.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.y < b.y or (a.y == b.y and a.x < b.x))
+	for spot: Vector2i in spots:
+		_plant(stand, g.plants[spot], spot, wx + spot.x, wy + spot.y, 1.0)
+	var high := _drawn(stand, Pictures.ATLAS)
+	high.z_index = clampi(key.y - chunk_of(party).y, -50, 50)
+	_high.add_child(high)
+	_chunks[key] = [low, high]
+	for other: Vector2i in _chunks:
+		_chunks[other][1].z_index = clampi(other.y - key.y, -50, 50)
+	low.modulate.a = 0.0
+	high.modulate.a = 0.0
+	var tween := create_tween().set_parallel()
+	tween.tween_property(low, "modulate:a", 1.0, 0.35)
+	tween.tween_property(high, "modulate:a", 1.0, 0.5)
+
+
+func _drawn(ink: InkMesh, texture: Texture2D) -> MeshInstance2D:
+	var node := MeshInstance2D.new()
+	node.mesh = ink.mesh()
+	node.texture = texture
+	if texture == null:
+		node.material = _brush
+	return node
+
+
+static func _plant(into: InkMesh, species: Dictionary, at: Vector2, gx: int, gy: int, alpha: float) -> void:
+	var size := 2.5 if species.tree else 1.5
+	if species.tree and alpha == 1.0:
+		into.picture("shadow", Rect2(at.x + 0.5 - 0.7, at.y + 0.88 - 0.3, 1.4, 0.6))
+	into.picture("plant/%s/%d" % [species.picture, (gx * 7 + gy * 13) % 4], Rect2(at.x + 0.5 - size / 2, at.y + 1 - size * 0.9, size, size), Color(1, 1, 1, alpha))
+
+
+## The party in its golden ring. Trees in front of it are drawn once more, thinly where they would hide it.
+func _draw_figure() -> void:
+	if not ready_here():
+		return
+	_figure.z_index = 60
+	var loop := PackedVector2Array()
+	for k in range(26):
+		var a := -1.9 + 5.9 * k / 25
+		loop.append(Vector2(cos(a) * 0.84, 0.36 + sin(a) * 0.32))
+	_figure.draw_polyline(loop, Color(InkMesh.SUMI, 0.66), 0.2, true)
+	_figure.draw_polyline(loop, Color8(228, 184, 96), 0.11, true)
+	var part := Pictures.part("figure")
+	var size := Vector2(Pictures.ATLAS.get_size())
+	var bob := -absf(sin((shown.x + shown.y) * PI)) * 0.10
+	_figure.draw_set_transform(Vector2.ZERO, 0, Vector2(facing, 1))
+	_figure.draw_texture_rect_region(Pictures.ATLAS, Rect2(-1.05, -1.55 + bob, 2.1, 2.1), Rect2(part.position * size, part.size * size))
+	_figure.draw_set_transform(Vector2.ZERO)
+	for dy in range(1, 4):
+		for dx in range(-2, 3):
+			var at := party + Vector2i(dx, dy)
+			var g: Ground = _grounds.get(chunk_of(at))
+			if g == null:
+				continue
+			var species: Variant = g.plants.get(Vector2i(posmod(at.x, S), posmod(at.y, S)))
+			if species == null or not species.tree:
+				continue
+			var picture := Pictures.part("plant/%s/%d" % [species.picture, (posmod(at.x, world.voxels()) * 7 + at.y * 13) % 4])
+			var foot := Vector2(at) - shown
+			_figure.draw_texture_rect_region(Pictures.ATLAS, Rect2(foot.x - 1.25, foot.y + 0.5 - 2.25, 2.5, 2.5), Rect2(picture.position * size, picture.size * size),
+				Color(1, 1, 1, 0.35 if absi(dx) <= 1 and dy <= 2 else 1.0))
