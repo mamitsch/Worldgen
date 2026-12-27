@@ -7,6 +7,7 @@ The tables and the painter's code stay the single source. Run this again after c
 from __future__ import annotations
 
 import json
+import math
 import os
 import sys
 from dataclasses import asdict
@@ -29,6 +30,7 @@ from worldgen.data.cultures import CULTURES  # noqa: E402
 from worldgen.data.lore import folk as folk_name  # noqa: E402
 from worldgen.data.races import COURTS, RACES, REALM_FOUNDERS, RETIRED  # noqa: E402
 from worldgen.history import sim as H  # noqa: E402
+from worldgen.stages.settlements import PASTURES, PONDS  # noqa: E402
 
 OUT = ROOT / "godot"
 CELL = 128                                      # pixels per side of a picture in the atlas; shown at 16 to 80
@@ -66,7 +68,8 @@ def peoples() -> None:
         "spheres": L.SPHERES, "epithet": L._EPITHET,
         "relations": {f"{a}|{b}": n for a in folk for b in folk if (n := R.relations_at_first(a, b))},
         "hated": [f"{a}|{b}" for a in folk for b in folk if R.between(a, b) == R.HATED],
-        "compatible": {f"{a}|{b}": R.compatibility(a, b) for a in folk for b in folk}, "mixing": R.MIXING, "halves": R.HALVES})
+        "compatible": {f"{a}|{b}": R.compatibility(a, b) for a in folk for b in folk}, "mixing": R.MIXING, "halves": R.HALVES,
+        "great": {r.key: R.great(r.key) for r in RACES}, "pond_farms": sorted(PONDS), "pasture_farms": sorted(PASTURES)})
     write("history.json", {
         "traits": H._TRAITS, "site_cap": H._SITE_CAP, "travel": H._TRAVEL, "goods": H._GOODS, "metals": H._METALS, "fine": H._FINE,
         "default_material": H._DEFAULT_MATERIAL, "arcane": H._ARCANE, "landscape_sphere": H._LANDSCAPE_SPHERE, "powers": H._POWERS,
@@ -78,7 +81,7 @@ def peoples() -> None:
     for m in M.DEPOSIT_MATERIALS:
         weight = {r.key: max(ws) for r in rocks if (ws := [o.weight for o in m.occurrences if o.form in M.UNDERGROUND_FORMS and M.host_matches(o.host, r)])}
         if weight:
-            ores.append({"key": m.key, "gem": m.cls == M.GEM, "arcane": m.cls == M.ARCANE, "value": m.value, "yields": m.yields, "min_flux": m.min_flux,
+            ores.append({"key": m.key, "gem": m.cls == M.GEM, "arcane": m.cls == M.ARCANE, "worth": 0.4 + 0.25 * math.log1p(m.value), "yields": m.yields, "min_flux": m.min_flux,
                          "alignment": m.alignment, "depth": m.depth, "abundance": m.abundance, "affinity": m.affinity, "weight": weight})
     write("ores.json", ores)
 

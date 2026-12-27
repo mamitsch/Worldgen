@@ -3338,5 +3338,52 @@
   "half_dwarf": "dwarf",
   "half_elf": "elf",
   "half_yao": "yao"
- }
+ },
+ "great": {
+  "dwarf": "dwarf",
+  "elf": "elf",
+  "human": "human",
+  "goblin": "goblin",
+  "kobold": "kobold",
+  "gnome": "gnome",
+  "hobbit": "hobbit",
+  "faerie": "faerie",
+  "lizardman": "lizardman",
+  "dracon": "yao",
+  "felpurr": "yao",
+  "rawulf": "yao",
+  "mook": "mook",
+  "trang": "trang",
+  "umpani": "umpani",
+  "rattkin": "rattkin",
+  "munk": "munk",
+  "gorn": "gorn",
+  "dane": "yao",
+  "helazoid": "yao",
+  "trynnie": "trynnie",
+  "rapax": "rapax",
+  "animal_people": "animal_people",
+  "serpent_man": "serpent_man",
+  "amphibian_man": "amphibian_man",
+  "gorlak": "gorlak",
+  "yao": "yao",
+  "half_dwarf": "half_dwarf",
+  "half_elf": "half_elf",
+  "half_yao": "half_yao",
+  "ancient": "ancient"
+ },
+ "pond_farms": [
+  "brood pools",
+  "reed and eel farm",
+  "rice paddies",
+  "spawning pools"
+ ],
+ "pasture_farms": [
+  "cattle ranch",
+  "goat herd",
+  "goat pasture",
+  "horse pasture",
+  "reindeer herd",
+  "sheep pasture"
+ ]
 }

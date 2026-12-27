@@ -27,5 +27,18 @@ def lists(w) -> dict:
         "houses": [[d.name, d.meaning, d.founded, d.ended, d.end_cause, d.rulers, d.members] for d in w.dynasties]}
 
 
-doc = {"seed": seed, "side": WorldConfig.preset(size).width, "history": lists(generate_world(WorldConfig.preset(size, seed=seed), until="history"))}
+def towns(w) -> dict:
+    """The settled land: places with their ground and people, borders, and all that stands on the ground."""
+    plans = [w.site_plan(s.id) for s in w.sites]
+    return {
+        "places": [[s.name, s.kind, s.subtype, s.rank, s.x, s.y, s.rx, s.ry, s.extent, s.civ_id, s.founded, s.population, s.parent, s.resources,
+                    [[k, v] for k, v in s.residents.items()], s.mixed, s.quarter] for s in w.sites],
+        "borders": [[int(v) for v in row] for row in w.fields["territory"]],
+        "rooms": [[[r.kind, r.level, r.x, r.y, r.w, r.h, r.condition, r.features, r.artifacts, r.books, r.tombs, r.links] for r in p.rooms] + [p.features] for p in plans],
+        "structures": [[[st.kind, st.label, st.x, st.y, st.w, st.h, st.level, st.condition, st.room, st.ruined, st.role, st.quarter] for st in w.structures(s.id)]
+                       for s in w.sites]}
+
+
+doc = {"seed": seed, "side": WorldConfig.preset(size).width, "history": lists(generate_world(WorldConfig.preset(size, seed=seed), until="history")),
+       "towns": towns(generate_world(WorldConfig.preset(size, seed=seed), until="settlements"))}
 out.write_text(json.dumps(doc))

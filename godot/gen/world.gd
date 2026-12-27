@@ -52,6 +52,7 @@ var books: Array[Records.Book] = []
 var trade_routes: Array[Records.Route] = []
 var wars: Array[Records.War] = []
 var events: Array[Records.Event] = []
+var layout: Layout                  # what stands on the ground; there once the land is settled
 var timings := {}
 var _languages := {}
 
@@ -88,7 +89,7 @@ func fbm(key: String, cells: float, octaves: int) -> PackedFloat64Array:
 ## What happens to a world, in this order, and the words for it.
 static var STAGES := [["The plates drift", Tectonics.run], ["Rain carves the valleys", Hydrology.erode], ["Fire mountains rise", Tectonics.place_volcanoes],
 	["The winds find their way", Climate.run], ["Rivers run to the sea", Hydrology.run], ["Forests spread", Biomes.run], ["Stone settles in layers", Geology.run],
-	["Peoples rise and fall", History.run]]
+	["Peoples rise and fall", History.run], ["Fields are ploughed", Settlements.run]]
 
 
 func generate() -> void:
@@ -113,13 +114,23 @@ func region_name(tile: int) -> String:
 	return regions[f.region[tile]].name
 
 
-## Mild, dry land to begin on. It stands in for the towns until history is carried over.
+## Where a journey begins: the first capital, or else a town or a fortress, in a mild land. In an empty world it is a mild, dry place.
 func start_tile() -> Vector2i:
-	var best := 1e9
+	var best := []
+	for s in sites:
+		var order := ["capital", "town", "fortress"].find(s.kind)
+		var tile := s.y * w + s.x
+		if order >= 0 and s.stands() and not f.ocean[tile]:
+			var row := [int(f.biome[tile] in [Biomes.MOUNTAIN, Biomes.GLACIER, Biomes.TUNDRA]), order, s.id]
+			if best.is_empty() or row < best:
+				best = row
+	if best:
+		return Vector2i(sites[best[2]].x, sites[best[2]].y)
+	var least := 1e9
 	var at := 0
 	for i in range(w * h):
 		var score: float = 1e9 if f.ocean[i] or f.water[i] else absf(f.temperature[i] - 14.0) + f.elevation[i] / 400.0
-		if score < best:
-			best = score
+		if score < least:
+			least = score
 			at = i
 	return Vector2i(at % w, at / w)

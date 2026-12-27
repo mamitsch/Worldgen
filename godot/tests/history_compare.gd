@@ -1,5 +1,5 @@
 extends SceneTree
-## Compares the history of a seed with that of the Python game: godot --headless --path godot -s tests/history_compare.gd -- REFERENCE.json
+## Compares the history and the settled land of a seed with that of the Python game: godot --headless --path godot -s tests/history_compare.gd -- REFERENCE.json
 ## The reference comes from ``history_reference.py``.
 
 var bad := 0
@@ -12,9 +12,11 @@ func _init() -> void:
 	for stage: Array in World.STAGES:
 		world.do_stage(stage)
 		if stage[1] == History.run:
-			break
-	print("seed ", ref.seed, ", ", ref.side, " tiles, history in ", world.timings["Peoples rise and fall"], " ms")
-	_compare(lists(world), ref.history)
+			_compare(lists(world), ref.history)
+	print("seed ", ref.seed, ", ", ref.side, " tiles, milliseconds: ", world.timings)
+	var from := Time.get_ticks_msec()
+	_compare(towns(world), ref.towns)
+	print("all plans in ", Time.get_ticks_msec() - from, " ms")
 	print("all the same" if bad == 0 else "%d lists WRONG" % bad)
 	quit(1 if bad else 0)
 
@@ -29,7 +31,7 @@ func _compare(mine: Dictionary, theirs: Dictionary) -> void:
 			if not _same(a[i], b[i]):
 				off += 1
 				if first == "":
-					first = "\n      %d here:   %s\n      %d Python: %s" % [i, a[i], i, b[i]]
+					first = "\n      %d here:   %s\n      %d Python: %s" % [i, _part(a[i], b[i]), i, _part(b[i], a[i])]
 		bad += int(off > 0)
 		print("  ", "WRONG " if off else "ok   ", key, "  ", a.size(), " of ", b.size(), "" if off == 0 else ", %d differ, the first:%s" % [off, first])
 
@@ -37,6 +39,8 @@ func _compare(mine: Dictionary, theirs: Dictionary) -> void:
 func _same(a: Variant, b: Variant) -> bool:
 	if b == null:
 		return a == null or a == Records.NEVER or a == Records.NOBODY
+	if b is bool:
+		return bool(a) == b
 	if b is Array:
 		if a.size() != b.size():
 			return false
@@ -69,3 +73,26 @@ static func lists(w: World) -> Dictionary:
 		"faiths": w.religions.map(func(r: Records.Religion) -> Array: return [r.name, r.deities, r.founded, r.tenets, r.sites]),
 		"gods": w.deities.map(func(d: Records.Deity) -> Array: return [d.name, d.epithet, d.spheres, d.kind]),
 		"houses": w.dynasties.map(func(d: Records.Dynasty) -> Array: return [d.name, d.meaning, d.founded, d.ended, d.end_cause, d.rulers, d.members])}
+
+
+## The first entry of a list that differs from the other one.
+func _part(a: Variant, b: Variant) -> Variant:
+	if a is Array and b is Array and a.size() == b.size() and a.size() > 0 and a.any(func(v: Variant) -> bool: return v is Array):
+		for i in range(a.size()):
+			if not _same(a[i], b[i]) and not _same(b[i], a[i]):
+				return [i, a[i]]
+	return a
+
+
+static func towns(w: World) -> Dictionary:
+	var plans := w.sites.map(func(s: Records.Site) -> SitePlan: return SitePlan.new(w, s))
+	var residents := func(d: Dictionary) -> Array: return d.keys().map(func(k: String) -> Array: return [k, d[k]])
+	return {
+		"places": w.sites.map(func(s: Records.Site) -> Array: return [s.name, s.kind, s.subtype, s.rank, s.x, s.y, s.rx, s.ry, s.extent, s.civ, s.founded, s.population,
+			s.parent, s.resources, residents.call(s.residents), s.mixed, s.quarter]),
+		"borders": range(w.h).map(func(y: int) -> Array: return Array(w.f.territory.slice(y * w.w, (y + 1) * w.w))),
+		"rooms": plans.map(func(p: SitePlan) -> Array: return p.rooms.map(func(r: SitePlan.Room) -> Array:
+			return [r.kind, r.level, r.x, r.y, r.w, r.h, r.condition, r.features, r.artifacts, r.books, r.tombs, r.links]) + [p.features]),
+		"structures": w.sites.map(func(s: Records.Site) -> Array: return w.layout.of(s).map(func(st: Layout.Structure) -> Array:
+			return [Layout.WORDS[st.kind], st.label, st.box.position.x, st.box.position.y, st.box.size.x, st.box.size.y, st.level, st.condition, st.room, st.ruined,
+				st.role, st.quarter]))}
