@@ -182,6 +182,7 @@ static func cast(caster: Actor, spell: Dictionary, power: int, targets: Array, r
 					t.cure(cond)
 					if cond == "stoned" and t is Hero:      # stoning costs a point of vitality
 						t.attributes.vit = maxi(1, t.attributes.vit - 1)
+						t.tally()
 					_note(ev, "cure", caster, t, "%s is no longer %s." % [t.name, cond], 0, cond)
 		"buff":
 			var turns: int = Rules.roll(p.turns, rng) + power + mods.get("buff_turns", 0)

@@ -58,6 +58,9 @@ func order_for(e: Encounter, m: Hero, rng: PyRandom) -> Order:
 	for k: String in ["hide", "breathe", "dispel", "berserk"]:
 		if o[k]:
 			can.append([k, 0])
+	for _k in range(3):
+		for i: int in o.tame:
+			can.append(["tame", i])
 	can.append(["parry", 0])
 	if rng.random() < 0.04:
 		return Order.of(Order.FLEE)
@@ -74,6 +77,8 @@ func order_for(e: Encounter, m: Hero, rng: PyRandom) -> Order:
 			return Order.equip(o.equip[0])
 		"fight":
 			return Order.of(Order.ATTACK, c[1])
+		"tame":
+			return Order.of(Order.TAME, c[1])
 		"berserk":
 			var blow := Order.of(Order.ATTACK, group)
 			blow.berserk = true
@@ -122,6 +127,7 @@ func fight(r: Dictionary, seed_: int) -> void:
 		return
 	check(what + " end", [e.winner, e.round_no, e.xp_each, e.gold, e.loot.map(func(l: Array) -> Array: return [l[0].key, l[1], l[2].name if l[2] else ""])],
 		[r.winner, r.rounds, r.each, r.gold, r.loot])
+	check(what + " tamed", e.joined.map(func(b: Beast) -> Array: return [b.name, b.blood, b.level, b.hp, b.sex, b.master, b in party.members]), r.tamed)
 	check(what + " heroes", e.members.map(state), r.after)
 	check(what + " followers", e.monsters.actors().map(e.would_follow), r.flee)
 	if not r.has("night"):
@@ -135,7 +141,7 @@ func fight(r: Dictionary, seed_: int) -> void:
 		c.hour(now)
 	c.wake(now)
 	check(what + " night", [c.log, c.fed_hours], [r.night.log, r.night.fed])
-	check(what + " morning", party.members.map(state), r.night.after)
+	check(what + " morning", party.members.slice(0, r.party.size()).map(state), r.night.after)
 
 
 func _init() -> void:

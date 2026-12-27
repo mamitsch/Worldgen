@@ -17,6 +17,10 @@ Villages, towns and cities have a mission hall with quests, and now and then som
 way of letters). Q shows what the party has taken; red flags mark the places on the map and in the land, golden ones where a reward waits. The work of sects and organizations is still
 missing. `tests/quest_walk.gd` does one quest of each kind, `tests/quest_reference.py` and `tests/quest_compare.gd` compare the boards with the Python game.
 
+Wild wolves, big cats, foxes, snakes, birds, apes, tortoises and dragons can be tamed in a fight once they are worn down to half their life (`Beast.chance`), dire ones with more trouble.
+A tamed beast takes a free place in the party or rests in the beast pouch (K); heroes can stay at an inn to make room. `tests/beast_walk.gd` does all of it, and
+`tests/fight_reference.py OUT.json 7 200 tame` writes fights with taming for `tests/fight_compare.gd`.
+
 Fights in rounds with everything the Python game knows: rows and ranges, spells, breath, hiding, leaders and their commands, running
 away and being followed; experience, loot with made and enchanted pieces, choosing what a new level brings, spells and potions outside
 of a fight, nights in the open with supplies and ambushes. Inns, shops, temples and masters (`rpg/towns.gd`, `rpg/shop.gd`, `view/service_view.gd`):
@@ -42,9 +46,8 @@ Natural caves open to the surface, mostly in mountains and hills, and one near e
 What lives there (`gen/cave_life.gd`) comes for the party along the tunnels, and what sees in the dark notices it from far away; its eyes glow. Twelve dire animals (`data/dire.json`) are
 larger, darker and much stronger than their kin, and each has an attack of its own: a party of the same level loses about one fight in three (`tests/dire_fights.gd -- 60 tune` sets their numbers). `tests/caves.gd`, `tests/dire_fights.gd` and `tests/cave_walk.gd` try all this out.
 
-**Not carried over yet:** taming of
-wild beasts, lights on the surface at night, sieges of strongholds, workshops,
-what the party's deeds do to its name, and the paths of level 50. Ruined halls stay shut. Wounds and
+**Not carried over yet:** lights on the surface at night, long journeys over the world map, waystones, what the party's deeds do
+to its name (with town guards, sects and organizations), sieges of strongholds, workshops, and the paths of level 50. Ruined halls stay shut. Wounds and
 trails of creatures are forgotten when a saved journey is opened, the dead stay dead for three days. Creatures steeped in an element are only tinted, not
 painted with its signs.
 

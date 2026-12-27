@@ -10,6 +10,7 @@ extends Control
 signal changed                       # somebody put something on, or the order of the party is another one
 signal opened
 signal spent(lines: Array)            # a spell or a potion took a minute, and this came of it
+signal beast(which: Beast)            # its name, and the beast pouch
 signal told(line: String)            # somebody has grown
 
 const PAGES := ["Gear", "Skills", "Spells", "Body", "Growth"]
@@ -589,6 +590,7 @@ func _show_growth(h: Hero) -> void:
 ## The arts of a spirit beast and what its core asks for.
 func _show_beast(b: Beast) -> void:
 	_rows.add_child(InkTheme.label("%s, %s. It grows by itself; you choose its arts and feed its core." % [b.people_name(), b.nature().text], 15, InkTheme.DIM, true))
+	_choice("Name and beast pouch", "Let it rest, give it another name, or set it free.", "open", func() -> void: beast.emit(b))
 	_head("Arts: %d point%s to spend" % [b.art_points(), "" if b.art_points() == 1 else "s"])
 	for a: Dictionary in b.art_choices():
 		var deep: int = b.arts.get(a.key, 0)

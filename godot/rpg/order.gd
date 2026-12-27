@@ -2,7 +2,7 @@ class_name Order
 extends RefCounted
 ## What somebody does in a round. ``target``: an actor, the number of an enemy group (0 is the nearest), or null.
 
-enum { ATTACK, CAST, USE, EQUIP, DEFEND, HIDE, BREATHE, DISPEL, RALLY, FLEE, INSPECT, SWAP }
+enum { ATTACK, CAST, USE, EQUIP, DEFEND, HIDE, BREATHE, DISPEL, RALLY, FLEE, INSPECT, SWAP, TAME }
 
 var kind := DEFEND
 var target: Variant = null

@@ -1222,6 +1222,7 @@ func equip(it: Dictionary, slot: String = "") -> String:
 	if slot == "weapon" and it.hands == 2:
 		unequip("offhand")
 	equipment[slot] = it
+	tally()
 	return ""
 
 
@@ -1233,7 +1234,15 @@ func unequip(slot: String) -> String:
 		if not it.stackable:
 			inventory.append(it)
 		equipment[slot] = null
+		tally()
 	return ""
+
+
+## Brings the most stamina up to date after strength or vitality have changed, by what is worn or by a return from death. The Python game
+## notices only later, and the comparisons follow it.
+func tally() -> void:
+	if Ranks.on:
+		_refresh()
 
 
 func _drop_one(key: String) -> bool:
@@ -1295,6 +1304,7 @@ func revive(to: int = 1) -> void:
 	conditions.erase("dead")
 	hp = clampi(to, 1, max_hp)
 	attributes.vit = maxi(1, attributes.vit - 1)
+	tally()
 
 
 ## Every cursed thing the hero wears crumbles. Returns what is gone.
@@ -1304,6 +1314,7 @@ func remove_curse() -> Array:
 		if equipment[slot] and equipment[slot].cursed:
 			gone.append(equipment[slot])
 			equipment[slot] = null
+	tally()
 	return gone
 
 

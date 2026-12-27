@@ -144,6 +144,10 @@ func _play() -> void:
 	await create_timer(2.0).timeout
 	await picture("wide")
 	at = game.land.party
+	for h: Hero in game.party.members:
+		var most := h.max_stamina
+		h._refresh()
+		check("the stamina of %s is up to date" % h.name, h.max_stamina == most)
 	game._save()
 	var heroes := JSON.stringify(game.party.to_list())
 	game.queue_free()
@@ -152,7 +156,13 @@ func _play() -> void:
 	root.add_child(game)
 	await calm()
 	check("the journey goes on where it ended", game.land.party == at)
-	check("with the same heroes", JSON.stringify(game.party.to_list()) == heroes)
+	var again := JSON.stringify(game.party.to_list())
+	check("with the same heroes", again == heroes)
+	if again != heroes:
+		var k := 0
+		while k < mini(again.length(), heroes.length()) and again[k] == heroes[k]:
+			k += 1
+		print("      saved ", heroes.substr(maxi(0, k - 80), 200), "\n      now   ", again.substr(maxi(0, k - 80), 200))
 	var i := 0
 	for tile: Vector2i in _places():
 		var site: Records.Site = game.world.layout.site_in(tile.y * game.world.w + tile.x)
