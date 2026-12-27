@@ -1,0 +1,496 @@
+{
+ "families": [
+  {
+   "key": "wolf",
+   "name": "wolves and dogs",
+   "members": [
+    "wolf",
+    "coyote",
+    "dingo",
+    "hyena",
+    "giant_wolf",
+    "ice_wolf",
+    "killer_wolf",
+    "attack_dog",
+    "gaze_hound",
+    "werewolf",
+    "wolf_man",
+    "hell_hound"
+   ],
+   "bloods": [
+    "wolf"
+   ],
+   "elements": [
+    "wind"
+   ]
+  },
+  {
+   "key": "fox",
+   "name": "foxes, badgers and weasels",
+   "members": [
+    "fox",
+    "arctic_fox",
+    "raccoon",
+    "badger",
+    "giant_badger",
+    "honey_badger",
+    "wolverine",
+    "river_otter",
+    "seeker",
+    "bleeb"
+   ],
+   "bloods": [
+    "fox"
+   ],
+   "elements": [
+    "shadow"
+   ]
+  },
+  {
+   "key": "cat",
+   "name": "great cats",
+   "members": [
+    "lynx",
+    "cougar",
+    "cheetah",
+    "lion",
+    "giant_lion",
+    "leopard",
+    "jaguar",
+    "giant_jaguar",
+    "tiger",
+    "giant_tiger",
+    "tiger_man",
+    "weretiger",
+    "griffon"
+   ],
+   "bloods": [
+    "tiger"
+   ],
+   "elements": [
+    "metal"
+   ]
+  },
+  {
+   "key": "bear",
+   "name": "bears",
+   "members": [
+    "black_bear",
+    "grizzly_bear",
+    "polar_bear",
+    "giant_grizzly_bear",
+    "giant_polar_bear",
+    "bear_man",
+    "were_bear",
+    "blind_cave_bear"
+   ],
+   "bloods": [
+    "forest"
+   ],
+   "elements": [
+    "earth"
+   ]
+  },
+  {
+   "key": "hoof",
+   "name": "hoofed animals",
+   "members": [
+    "deer",
+    "elk",
+    "moose",
+    "giant_moose",
+    "reindeer",
+    "musk_ox",
+    "horse",
+    "bison",
+    "gazelle",
+    "zebra",
+    "giraffe",
+    "camel",
+    "tapir",
+    "mountain_goat",
+    "ibex",
+    "yak",
+    "wild_boar",
+    "giant_wild_boar",
+    "warthog",
+    "hogar",
+    "minotaur",
+    "gorgon",
+    "unicorn",
+    "rhinoceros",
+    "elephant",
+    "giant_elephant",
+    "elephant_man",
+    "hippo",
+    "kangaroo",
+    "draltha"
+   ],
+   "bloods": [
+    "qilin"
+   ],
+   "elements": [
+    "earth"
+   ]
+  },
+  {
+   "key": "small",
+   "name": "hares, rats and moles",
+   "members": [
+    "hare",
+    "giant_hare",
+    "red_squirrel",
+    "groundhog",
+    "capybara",
+    "beaver",
+    "marmot",
+    "hare_man",
+    "vorpal_bunny",
+    "large_rat",
+    "giant_rat",
+    "rodent_man",
+    "wererat",
+    "cap_hopper",
+    "giant_mole",
+    "naked_mole_dog",
+    "molemarian",
+    "fire_salamander"
+   ],
+   "bloods": [
+    "forest"
+   ],
+   "elements": [
+    "earth"
+   ]
+  },
+  {
+   "key": "ape",
+   "name": "apes and shanxiao",
+   "members": [
+    "capuchin",
+    "gorilla",
+    "sasquatch",
+    "yeti",
+    "satyr",
+    "blizzard_man",
+    "troll",
+    "troll_berserker",
+    "cave_troll",
+    "war_troll",
+    "stone_troll",
+    "troll_king"
+   ],
+   "bloods": [
+    "ape"
+   ],
+   "elements": [
+    "wind"
+   ]
+  },
+  {
+   "key": "bird",
+   "name": "birds",
+   "members": [
+    "raven",
+    "barn_owl",
+    "peregrine_falcon",
+    "eagle",
+    "giant_eagle",
+    "vulture",
+    "giant_vulture",
+    "parrot",
+    "heron",
+    "snowy_owl",
+    "albatross",
+    "ostrich",
+    "penguin",
+    "eagle_man",
+    "roc",
+    "harpy",
+    "picus",
+    "storm_hawk",
+    "storm_harpy",
+    "elk_bird",
+    "phoenix"
+   ],
+   "bloods": [
+    "peng",
+    "crow",
+    "crane",
+    "phoenix"
+   ],
+   "elements": [
+    "wind"
+   ]
+  },
+  {
+   "key": "bat",
+   "name": "bats",
+   "members": [
+    "giant_bat",
+    "thunder_bat",
+    "nightwing",
+    "cave_floater"
+   ],
+   "bloods": [
+    "crow"
+   ],
+   "elements": [
+    "shadow"
+   ]
+  },
+  {
+   "key": "serpent",
+   "name": "snakes",
+   "members": [
+    "rattlesnake",
+    "giant_rattlesnake",
+    "python",
+    "giant_python",
+    "python_man",
+    "serpent_man",
+    "medusalizard",
+    "swallower",
+    "hydra",
+    "wyvern"
+   ],
+   "bloods": [
+    "serpent"
+   ],
+   "elements": [
+    "water"
+   ]
+  },
+  {
+   "key": "scale",
+   "name": "lizards, crocodiles and toads",
+   "members": [
+    "gila_monster",
+    "alligator",
+    "giant_alligator",
+    "alligator_man",
+    "saltwater_crocodile",
+    "cave_crocodile",
+    "desert_tortoise",
+    "snapping_turtle",
+    "sea_turtle",
+    "giant_toad",
+    "magma_lizard",
+    "ice_lizard",
+    "stone_lizard",
+    "lightning_lizard",
+    "magma_basilisk",
+    "ice_basilisk",
+    "stone_basilisk",
+    "thunder_basilisk",
+    "amphibian_man",
+    "giant_olm"
+   ],
+   "bloods": [
+    "tortoise"
+   ],
+   "elements": [
+    "earth"
+   ]
+  },
+  {
+   "key": "water",
+   "name": "creatures of the water",
+   "members": [
+    "carp",
+    "brook_trout",
+    "salmon",
+    "pike",
+    "sturgeon",
+    "longnose_gar",
+    "cod",
+    "tuna",
+    "harbor_seal",
+    "narwhal",
+    "walrus",
+    "walrus_man",
+    "bull_shark",
+    "great_white_shark",
+    "giant_squid",
+    "orca",
+    "sperm_whale",
+    "merperson",
+    "sea_serpent",
+    "sea_monster",
+    "rynjin",
+    "depth_dweller",
+    "psi_shark",
+    "pond_grabber",
+    "magma_crab"
+   ],
+   "bloods": [
+    "tortoise",
+    "dragon"
+   ],
+   "elements": [
+    "water"
+   ]
+  },
+  {
+   "key": "insect",
+   "name": "insects, spiders and scorpions",
+   "members": [
+    "giant_desert_scorpion",
+    "scorpion_man",
+    "huge_spider",
+    "giant_spider",
+    "giant_cave_spider",
+    "giant_roach",
+    "boring_beetle",
+    "dragon_fly",
+    "voracious_cave_crawler"
+   ],
+   "bloods": [],
+   "elements": [
+    "shadow"
+   ]
+  },
+  {
+   "key": "slime",
+   "name": "slimes and mists",
+   "members": [
+    "gas_cloud",
+    "flesh_ball",
+    "blood_man",
+    "hell_leech"
+   ],
+   "bloods": [],
+   "elements": [
+    "water"
+   ]
+  },
+  {
+   "key": "dragon",
+   "name": "dragons",
+   "members": [],
+   "bloods": [
+    "dragon"
+   ],
+   "elements": [
+    "lightning"
+   ]
+  },
+  {
+   "key": "undead",
+   "name": "the restless dead",
+   "members": [],
+   "bloods": [],
+   "elements": [
+    "light"
+   ]
+  },
+  {
+   "key": "spirit",
+   "name": "spirits of the elements",
+   "members": [
+    "pixie"
+   ],
+   "bloods": [
+    "phoenix",
+    "forest"
+   ],
+   "elements": [
+    "fire",
+    "water",
+    "wind",
+    "lightning",
+    "earth"
+   ]
+  },
+  {
+   "key": "puppet",
+   "name": "puppets and living stone",
+   "members": [],
+   "bloods": [
+    "stone"
+   ],
+   "elements": [
+    "metal"
+   ]
+  },
+  {
+   "key": "demon",
+   "name": "demons",
+   "members": [
+    "fire_imp",
+    "ogre",
+    "flack"
+   ],
+   "bloods": [],
+   "elements": [
+    "light"
+   ]
+  },
+  {
+   "key": "giant",
+   "name": "giants",
+   "members": [
+    "giant",
+    "cyclops",
+    "ettin",
+    "ogre_lord",
+    "blind_cave_ogre",
+    "fire_giant",
+    "frost_giant",
+    "earth_giant",
+    "poison_giant",
+    "storm_giant"
+   ],
+   "bloods": [
+    "stone"
+   ],
+   "elements": [
+    "earth"
+   ]
+  },
+  {
+   "key": "tribe",
+   "name": "goblins, kobolds and other tribes",
+   "members": [],
+   "bloods": [],
+   "elements": [
+    "shadow"
+   ]
+  },
+  {
+   "key": "outlaw",
+   "name": "outlaws",
+   "members": [],
+   "bloods": [],
+   "elements": [
+    "shadow"
+   ]
+  },
+  {
+   "key": "strange",
+   "name": "strange beasts",
+   "members": [],
+   "bloods": [
+    "qilin"
+   ],
+   "elements": [
+    "light"
+   ]
+  }
+ ],
+ "kinds": {
+  "insect": "insect",
+  "slime": "slime",
+  "dragon": "dragon",
+  "undead": "undead",
+  "elemental": "spirit",
+  "construct": "puppet",
+  "demon": "demon",
+  "humanoid": "tribe",
+  "outlaw": "outlaw",
+  "monster": "strange",
+  "animal": "small",
+  "giant": "hoof",
+  "animal_person": "tribe"
+ }
+}

@@ -40,6 +40,7 @@ var branches := {}                   # version chosen per skill
 var roots: Array = [""]              # the strong element, "" for humans, and the weak ones
 var element := ""                    # the Dao
 var path := ""
+var lore := {}                       # what it knows of creatures, see ``Knowing``
 var insights := {}                   # trials passed, "legendary:sword"
 var spells := {}
 var sp := {}                         # realm -> [spell points, most]
@@ -812,7 +813,7 @@ func tier_obstacle(key: String, trainer: bool = false) -> String:
 		return "needs level %d" % t.level
 	if skill_points < tier_price(key):
 		return "needs %d points" % tier_price(key)
-	if t.trainer and not trainer:
+	if t.trainer and not trainer and key != Knowing.SKILL:      # creatures are its only teachers
 		return "needs a trainer"
 	if t.insight and not insights.has("%s:%s" % [t.key, key]):
 		return "needs a trial"
@@ -1320,6 +1321,8 @@ func to_dict() -> Dictionary:
 	var out := {}
 	for k: String in _kept():
 		out[k] = get(k)
+	if lore:
+		out.lore = lore
 	out.equipment = {}
 	for slot: String in equipment:
 		if equipment[slot]:
@@ -1329,10 +1332,12 @@ func to_dict() -> Dictionary:
 
 
 static func from_dict(d: Dictionary) -> Hero:
+	var knows: Dictionary = d.get("lore", {})               # its numbers are no whole ones
 	d = Rules.whole(d)
 	var h: Hero = Beast.new() if d.race == Beast.KIND else Hero.new()
 	for k: String in h._kept():
 		h.set(k, d[k])
+	h.lore = knows
 	for s: String in Rules.SLOTS:
 		h.equipment[s] = Rules.item(d.equipment[s]) if d.equipment.has(s) else null
 	h.inventory = d.inventory.map(Rules.item)

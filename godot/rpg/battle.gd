@@ -139,15 +139,50 @@ func run_note() -> String:
 
 
 ## How much the party knows about a group, see ``Lore``.
-func depth(index: int) -> int:
-	var g: Array = enc.monsters.groups[index]
-	return Lore.depth(Lore.eye(party), g[0].level, true, enc.studied.has(index))
+func facts(index: int) -> Dictionary:
+	var t: Dictionary = enc.monsters.groups[index][0].template
+	return Lore.facts(party, t.key, t.kinds)
 
 
 ## What it knows, for a scroll.
 func tells(index: int) -> Array:
 	var foes: Array = enc.monsters.groups[index].filter(func(m: Actor) -> bool: return m.in_fight())
-	return Lore.tells(sources[foes[0]], depth(index), party, -1, foes) if foes and sources.has(foes[0]) else ["Nothing is known about them."]
+	if foes.is_empty():
+		return ["None of them is left."]
+	var who := party.members[current()] if current() >= 0 else null
+	return Lore.tells(sources[foes[0]] if sources.has(foes[0]) else Shape.new(foes[0].template), facts(index), party, -1, foes, who)
+
+
+## A monster of a dungeon, as something one can look at.
+class Shape:
+	var species: Dictionary
+	var level: int
+	var aspect: String
+	var hurt := 0.0
+
+
+	func _init(t: Dictionary) -> void:
+		species = Dungeon.species(t.key)
+		level = t.level
+		aspect = t.aspect
+
+
+## The templates of all that have fallen.
+func fallen() -> Array:
+	return enc.monsters.actors().filter(func(m: Actor) -> bool: return not m.alive()).map(func(m: Actor) -> Dictionary: return m.template)
+
+
+## Who studied a group in this round learns from it.
+func _learn(events: Array) -> Array:
+	var out := []
+	for e: FightEvent in events:
+		if e.kind == "inspect" and e.actor is Hero:
+			var t: Dictionary = enc.monsters.groups[e.amount][0].template
+			var more := Knowing.share(enc.studied[e.amount] - 1)
+			out += Knowing.teach(e.actor, t.key, t.kinds, Knowing.STUDIED, more)
+			if more == 0:
+				out.append("%s sees nothing new in them." % e.actor.name)
+	return out
 
 
 # ------------------------------------------------------------- orders ----
@@ -326,7 +361,9 @@ func play() -> Array:
 			given[party.members[i]] = orders[i][1]
 		orders = {}
 		pending = null
-		texts.append_array(told(enc.play(given)))
+		var events := enc.play(given)
+		texts.append_array(told(events))
+		texts.append_array(_learn(events))
 		if state() != ONGOING or current() >= 0:
 			break
 		texts.append("Nobody in the party can act.")

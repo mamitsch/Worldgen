@@ -22,6 +22,9 @@ Dungeons lie under towns, ruins and lairs (`gen/dungeons.gd`, `rpg/delve.gd`, `r
 shows how deep and how dangerous it is. Below, the party sees through its own eyes (`view/crawl_view.gd`): the arrows walk and turn, or a tap ahead, left or
 right; M or a tap on the small plan opens the whole one, where a tap walks to a place. Torches burn down (`rpg/light.gd`). A journey can be saved anywhere below.
 
+Knowledge of creatures is earned (`rpg/knowing.gd`, `rpg/lore.gd`, only in the Godot game): each hero gets to know families (`data/families.json`) and kinds
+by inspecting and defeating them, up to the tier of the skill Inspect. Without it there are only words, with it levels, ranges and what is special.
+
 **Different from the Python game on purpose** (`World.EDITION`): every shop, inn and temple is a house, no stairs lead to them. Dwarves settle in mountains only,
 elves in forests and jungles, each kind of Yao in its own land, humans everywhere (`History.HOMES`). The cities of dwarves and dokkaebi lie below the
 ground (`gen/halls.gd`, `gen/below.gd`): a gate leads to a cave with streets, houses, a lake, great halls and wild tunnels, and rock can be dug away.

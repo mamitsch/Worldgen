@@ -152,7 +152,7 @@ func masters() -> Dictionary:
 		return {}
 	var rng := Lattice.rng([Lattice.mix([w.seed_value, "trainers"])])
 	var load_ := {}
-	var keys: Array = Rules.table("skills").map(func(s: Dictionary) -> String: return s.key)
+	var keys: Array = Rules.table("skills").map(func(s: Dictionary) -> String: return s.key).filter(func(k: String) -> bool: return k != Knowing.SKILL)
 	rng.shuffle(keys)
 	var copies := mini(homes.size(), maxi(TEACHERS, Rules.rounded(homes.size() * SKILLS_PER_CITY / keys.size())))
 	for key: String in keys:

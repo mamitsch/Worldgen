@@ -1,0 +1,178 @@
+class_name Knowing
+extends RefCounted
+## What each hero has learnt about creatures. New in the Godot game.
+##
+## Two things grow, both by inspecting creatures and by defeating them: how well a hero knows a family, such as wolves and dogs, and how well it knows
+## the very kind, such as the ice wolf. The skill Inspect grows along with them. The tier of the skill is the ceiling of both: when a hero has learnt all
+## it can at its tier, the same creatures teach nothing more until the next tier is opened. Everybody can learn it, but most classes are slow. A bloodline
+## or a Dao that is related to a family makes for a head start and for quick learning. ``Lore`` tells what the knowledge reveals.
+
+const SKILL := "inspect"
+const QUICK := ["ranger", "alchemist", "bard", "bishop"]
+const SLOW := ["fighter", "valkyrie", "lord", "samurai"]
+const PACES := [1.0, 0.6, 0.35]                             # the quick, the others, the slow
+const BLOOD_START := 15.0                                   # points of a family the blood knows from birth ...
+const DAO_START := 10.0
+const BLOOD_PACE := 2.0                                     # ... and how much faster it learns
+const DAO_PACE := 1.5
+enum { SEEN, STUDIED, BEATEN }
+const TEACHES := [[4.0, 2.0, 0.5], [12.0, 5.0, 1.5], [3.0, 1.5, 0.5]]      # points for the kind, for the family, for the skill
+const LESSONS := 3                                          # so often one creature teaches something, each time half as much
+const FOES := 4                                             # so many beaten ones of a kind count in one fight
+
+static var _family_of := {}
+
+
+## The skill as an entry like those of the Python game.
+static func skill_entry() -> Dictionary:
+	return {"key": SKILL, "name": "Inspect", "category": "academic", "attribute": "int", "use": "knowing creatures; grows by inspecting and defeating them", "by_use": true, "by_study": false}
+
+
+static func families() -> Array:
+	return Tables.of("families").families
+
+
+## The family of a kind of creature.
+static func family_of(key: String, kinds: Array = []) -> Dictionary:
+	if _family_of.is_empty():
+		var by_key := {}
+		for f: Dictionary in families():
+			by_key[f.key] = f
+			for k: String in f.members:
+				_family_of[k] = f
+		var fauna: Dictionary = Tables.of("fauna")
+		for s: Dictionary in fauna.species + fauna.deep:
+			if not _family_of.has(s.key):
+				_family_of[s.key] = by_key[Tables.of("families").kinds[s.kind]]
+		for k: String in Tables.of("families").kinds:
+			_family_of["=" + k] = by_key[Tables.of("families").kinds[k]]
+	if _family_of.has(key):
+		return _family_of[key]
+	return _family_of.get("=" + str(kinds[0]) if kinds else "", _family_of["=monster"])
+
+
+## Can this one learn it? Spirit beasts go by their nose.
+static func learns(h: Hero) -> bool:
+	return not h is Beast and h.may_learn(SKILL)
+
+
+## How far familiarity can grow at the tier of the hero.
+static func ceiling(h: Hero) -> int:
+	return h.skill_ceiling(SKILL)
+
+
+static func related(h: Hero, f: Dictionary) -> String:
+	return "blood" if h.blood in f.bloods else "dao" if h.element in f.elements else ""
+
+
+static func pace(h: Hero, f: Dictionary) -> float:
+	var p: float = PACES[0 if h.cls_key in QUICK else 2 if h.cls_key in SLOW else 1]
+	return p * {"blood": BLOOD_PACE, "dao": DAO_PACE}.get(related(h, f), 1.0) * (1 + h.skill("mythology") / 100.0)
+
+
+static func of_family(h: Hero, f: Dictionary) -> float:
+	if not learns(h):
+		return 0.0
+	return maxf(h.lore.get("families", {}).get(f.key, 0.0), {"blood": BLOOD_START, "dao": DAO_START}.get(related(h, f), 0.0))
+
+
+static func of_kind(h: Hero, key: String) -> float:
+	return h.lore.get("kinds", {}).get(key, 0.0) if learns(h) else 0.0
+
+
+## The best knowledge in the party, for its members tell one another: [of the family, of the kind, who knows most].
+static func of_party(party: Party, key: String, kinds: Array = []) -> Array:
+	var f := family_of(key, kinds)
+	var out := [0.0, 0.0, null]
+	var most := -1.0
+	for h: Hero in party.members:
+		if h.alive() and learns(h):
+			var a := of_family(h, f)
+			var b := of_kind(h, key)
+			out[0] = maxf(out[0], a)
+			out[1] = maxf(out[1], b)
+			if a + b > most:
+				most = a + b
+				out[2] = h
+	return out
+
+
+static func best_skill(party: Party) -> int:
+	var best := 0
+	for h: Hero in party.members:
+		if h.alive() and learns(h):
+			best = maxi(best, h.skill(SKILL))
+	return best
+
+
+## A lesson. ``how``: SEEN on the land, STUDIED in a fight, BEATEN. ``share``: how much of a full lesson. Returns lines for the log.
+static func teach(h: Hero, key: String, kinds: Array, how: int, share: float = 1.0) -> Array:
+	if not learns(h) or not h.alive() or share <= 0:
+		return []
+	var f := family_of(key, kinds)
+	var top := float(ceiling(h))
+	var known: Dictionary = h.lore.get_or_add("kinds", {})
+	var kin: Dictionary = h.lore.get_or_add("families", {})
+	var was := [of_kind(h, key), of_family(h, f)]
+	var fast := pace(h, f) * share
+	known[key] = maxf(was[0], minf(top, was[0] + TEACHES[how][0] * fast))
+	kin[f.key] = maxf(was[1], minf(top, was[1] + TEACHES[how][1] * fast))
+	if known[key] == was[0] and kin[f.key] == was[1]:
+		return []                                           # nothing left to learn from it at this tier
+	h.lore.part = h.lore.get("part", 0.0) + TEACHES[how][2] * fast
+	var up := mini(int(h.lore.part), h.skill_ceiling(SKILL) - h.skill(SKILL))
+	h.lore.part -= int(h.lore.part)
+	if up <= 0:
+		return []
+	h.skills[SKILL] = h.skill(SKILL) + up
+	return ["%s improves in Inspect." % h.name] if h.skill(SKILL) < h.skill_ceiling(SKILL) else ["%s knows all that Inspect can teach at this tier. The next one can be opened on the page Growth." % h.name]
+
+
+## Heroes of a journey saved before there was this skill have seen something of the world.
+static func catch_up(h: Hero) -> void:
+	if not learns(h) or h.lore or h.level < 2:
+		return
+	var p: float = (h.level - 1) * PACES[0 if h.cls_key in QUICK else 2 if h.cls_key in SLOW else 1]
+	h.skills[SKILL] = mini(ceiling(h), roundi(p * 3))
+	h.lore = {"families": {}, "kinds": {}, "part": 0.0}
+	for f: Dictionary in families():
+		h.lore.families[f.key] = minf(ceiling(h), p * 2)
+
+
+## Everybody who fought learns from the fallen. ``fallen``: templates of monsters.
+static func beaten(party: Party, fallen: Array) -> Array:
+	var heads := {}
+	var kinds := {}
+	for t: Dictionary in fallen:
+		heads[t.key] = heads.get(t.key, 0) + 1
+		kinds[t.key] = t.kinds
+	var out := []
+	for key: String in heads:
+		for h: Hero in party.members:
+			for line: String in teach(h, key, kinds[key], BEATEN, mini(FOES, heads[key])):
+				if line not in out:
+					out.append(line)
+	return out
+
+
+## The lesson a creature still gives after so many.
+static func share(times: int) -> float:
+	return pow(0.5, times) if times < LESSONS else 0.0
+
+
+## What a hero has learnt: [name of the family, points, "blood" or "dao" or "", [[name of a kind, points], ...]], the best known first.
+static func book(h: Hero) -> Array:
+	var names := {}
+	var fauna: Dictionary = Tables.of("fauna")
+	for s: Dictionary in fauna.species + fauna.deep:
+		names[s.key] = s.name
+	var out := []
+	for f: Dictionary in families():
+		var row := [f.name, of_family(h, f), related(h, f), []]
+		for key: String in h.lore.get("kinds", {}):
+			if family_of(key).key == f.key and h.lore.kinds[key] >= 1:
+				row[3].append([names.get(key, key.replace("_", " ")), h.lore.kinds[key]])
+		if row[1] >= 1 or row[3]:
+			row[3] = Records.ordered(row[3], func(k: Array) -> Array: return [-k[1], k[0]])
+			out.append(row)
+	return Records.ordered(out, func(r: Array) -> Array: return [-r[1], r[0]])

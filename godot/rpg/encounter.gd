@@ -114,7 +114,7 @@ static func against(party: Party, creatures: Array, seed_: int, with: Dictionary
 	return Encounter.new(party.members, groups.values(), seed_, with)
 
 
-var studied := {}                    # number of a group of monsters that somebody has inspected -> true
+var studied := {}                    # number of a group of monsters that somebody has inspected -> how often
 
 
 ## ``with``: dark (1 by moonlight, 2 in total darkness), unlit (the party has no light), faint (its light only glimmers),
@@ -381,8 +381,8 @@ func _inspect(a: Actor, order: Order) -> void:
 	for i in range(monsters.groups.size()):
 		var g: Array = monsters.groups[i]
 		if order.target in g and g.any(func(m: Actor) -> bool: return m.in_fight()):
-			studied[i] = true
-			return _say("inspect", a, null, "%s studies the %s." % [a.name, Words.plural(g[0].template.name).to_lower()])
+			studied[i] = studied.get(i, 0) + 1
+			return _say("inspect", a, null, "%s studies the %s." % [a.name, Words.plural(g[0].template.name).to_lower()], i)
 	_say("lost", a, null, "%s finds nobody left to study." % a.name)
 
 
