@@ -97,10 +97,19 @@ func _play() -> void:
 			game._heroes.open(3)
 			await shot("sheet%d" % page)
 		game._heroes.close()
-		for s: String in home.services():
+		game._service.open(home, game._towns, game.party, "inn")
+		var doors: Array = game._service.doors()
+		if game._quests.open.is_empty():
+			for q: QuestBook.Quest in game._quests.board(home.site, game.party).slice(0, 2):
+				game._quests.take(q.id, game.party)
+		game._service.close()
+		game._show_quests()
+		await shot("quests")
+		game._scroll.close()
+		for s: String in doors:
 			game._service.open(home, game._towns, game.party, s)
 			await shot("town_" + s)
-			if s == home.services()[-1] and Pages.slim:
+			if s == doors[-1] and Pages.slim:
 				game._service._aside = true
 				game._service.show_page()
 				await shot("town_aside")

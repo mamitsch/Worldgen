@@ -5,7 +5,7 @@ extends Node
 ## click the right button, for a menu.
 
 const PACES := {"Slow": [0.32, 0.35], "Calm": [0.21, 0.5], "Brisk": [0.115, 1.0]}      # seconds between steps, and how much creatures move about for themselves
-const HELP := [["Walking", [["Arrows, W A S D", "walk, two keys at once go diagonally"], ["L", "look around"], ["F", "attack a creature next to you"], ["G", "gather herbs, food or wood"], ["T", "inn, shops and temple"], ["E", "search the ground"], ["B", "dig for ore, or into rock"], ["P", "pick up what lies near"], ["R", "camp for the night"],
+const HELP := [["Walking", [["Arrows, W A S D", "walk, two keys at once go diagonally"], ["L", "look around"], ["F", "attack a creature next to you"], ["G", "gather herbs, food or wood"], ["T", "inn, mission hall, shops and temple"], ["Q", "the quests of the party"], ["E", "search the ground"], ["B", "dig for ore, or into rock"], ["P", "pick up what lies near"], ["R", "camp for the night"],
 	["X", "menu for where you stand"], ["+  -", "closer, farther"]]],
 	["Heroes", [["C or 1 to 6", "sheet of a hero; hold or right click one to change places"], ["V", "take a new level, spend points"], ["left, right", "on a sheet: next hero"], ["Tab", "on a sheet: next page"], ["I", "making a hero: about a choice"], ["Enter", "put on, take off, use, choose"]]],
 	["World", [["M", "map of the world"], ["Z", "danger zones on the map"], ["N", "a new world"], ["H", "this page, and the size of the text"], ["Page up, Page down", "scroll a long page"], ["Escape", "close what is open"]]],
@@ -60,6 +60,10 @@ var _busy := true
 var _log: Array[String] = []
 var _ranked := false                 # the party was put into the new order of three ranks
 var _start := Vector2i.ZERO          # the tile the journey began in
+var _quests: QuestBook
+var _quest_land := Vector2i(-1, -1)   # the tile whose quests were told of
+var _quest_button: Button
+var _hunted: QuestBook.Quest = null  # whose monster the party fights
 var _fauna: Fauna
 var _life: Life                      # of the surface or of the caves, wherever the party is
 var _outside: Life
@@ -174,7 +178,7 @@ func _build_hud(hud: CanvasLayer) -> void:
 	_buttons.alignment = FlowContainer.ALIGNMENT_END
 	_buttons.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_buttons.size_flags_vertical = Control.SIZE_SHRINK_END
-	for b: Array in [["Look", _look], ["Map", _toggle_map], ["Danger", _toggle_danger], ["Heroes", func() -> void: _open_sheet(_heroes.at)], ["Town", _visit], ["Camp", _camp], ["-", _zoom.bind(-1)], ["+", _zoom.bind(1)], ["New world", _ask], ["Help", _help]]:
+	for b: Array in [["Look", _look], ["Map", _toggle_map], ["Danger", _toggle_danger], ["Heroes", func() -> void: _open_sheet(_heroes.at)], ["Quests", _show_quests], ["Town", _visit], ["Camp", _camp], ["-", _zoom.bind(-1)], ["+", _zoom.bind(1)], ["New world", _ask], ["Help", _help]]:
 		var button := Button.new()
 		button.text = b[0]
 		button.custom_minimum_size = Vector2(54, 50)
@@ -183,8 +187,10 @@ func _build_hud(hud: CanvasLayer) -> void:
 		_buttons.add_child(button)
 		if b[0] in ["Danger", "New world", "Help"]:
 			_extra.append(button)
+		elif b[0] == "Quests":
+			_quest_button = button
 	_more = InkTheme.button("More", func() -> void:
-		_scroll.menu(null, "More", [["Danger zones on the map", _toggle_danger], ["A new world", _ask], ["Size of the text", _choose_size], ["Help", _help]]))
+		_scroll.menu(null, "More", [["Quests", _show_quests], ["Danger zones on the map", _toggle_danger], ["A new world", _ask], ["Size of the text", _choose_size], ["Help", _help]]))
 	_buttons.add_child(_more)
 	_descend = InkTheme.button("Go down", func() -> void: _ask_stair(_stair_site) if _stair_site else _use_mouth(_mouth))
 	_descend.visible = false
@@ -219,6 +225,7 @@ func _build_hud(hud: CanvasLayer) -> void:
 	_service.changed.connect(_heroes_changed)
 	_service.night.connect(_night_at_inn)
 	_service.sheet.connect(_open_sheet)
+	_service.left_over.connect(_lay_down)
 	hud.add_child(_service)
 	_fight.scroll = _scroll
 	_fight.decided.connect(_settle)
@@ -291,7 +298,8 @@ func _fold() -> void:
 	for side: String in ["left", "right", "top", "bottom"]:
 		_frame.add_theme_constant_override("margin_" + side, 8 if small else 22)
 	_panel.custom_minimum_size.x = minf(560, room.x - 30)
-	var few := room.x < 1240
+	var few := room.x < 1400
+	_quest_button.visible = not small
 	for b in _extra:
 		b.visible = not few
 	_more.visible = few
@@ -379,6 +387,8 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 		await get_tree().process_frame
 		stage[1].call(made)
 	world = made
+	_quests = null
+	_quest_land = Vector2i(-1, -1)
 	map.show_world(world)
 	_towns = Towns.new(world)
 	_towns.load_from(saved.get("towns", {}))
@@ -442,6 +452,11 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 	_bring_to_life()
 	_book = DungeonBook.new(world, land.ground_of, _start)
 	_book.load_from(saved.get("dungeons", {}))
+	_quests = QuestBook.new(world, _fauna, _book)
+	_quests.load_from(saved.get("quests", {}))
+	_quests.minutes = minutes
+	_service.quests = _quests
+	_hunted = null
 	for uid: String in saved.get("lost", {}):
 		_life.lost[int(uid)] = float(saved.lost[uid])
 	if _ranked:
@@ -649,6 +664,24 @@ func _is_night() -> bool:
 	return minutes % 1440 < 5 * 60 or minutes % 1440 >= 21 * 60
 
 
+## The party has come to the den of a monster it hunts, or to an animal it looks for.
+func _meet_den(q: QuestBook.Quest) -> void:
+	_still()
+	if q.kind == "stray" and q.species == "":
+		_say("%s sits there, frightened but unhurt, and comes along." % q.name)
+		_quests.beaten(q)
+		_read_news()
+		_save()
+		return
+	_fights += 1
+	_hunted = q
+	var seed_ := Lattice.mix([world.seed_value, posmod(land.party.x, world.voxels()), land.party.y, _fights]) & 0x7FFFFFFF
+	_heroes.close()
+	_heroes.visible = false
+	_fight.begin(Battle.of(party, _quests.encounter(q, party, seed_, _darkness())), Biomes.KEYS[world.f.biome[_tile()]], _is_night(), "%s, %s" % [_name(_tile()), _clock()],
+		"%s comes out of its den!" % q.name if q.kind == "hunt" else "%s is there, and something has cornered it!" % q.name)
+
+
 func _begin_fight(foes: Array, intro: String, surprised: bool = false) -> void:
 	_still()
 	_fights += 1
@@ -664,7 +697,6 @@ func _begin_fight(foes: Array, intro: String, surprised: bool = false) -> void:
 ## The fight is over: time has passed, the dead are gone, and the living remember.
 func _settle() -> void:
 	var b := _fight.battle
-	_pass(b.enc.round_no)
 	_life.remove(b.slain())
 	var chase := []
 	var rest := []
@@ -674,6 +706,16 @@ func _settle() -> void:
 	var state := b.state()
 	var learnt := Knowing.beaten(party, b.fallen()) if state != Battle.LOST else []
 	_fight.tell(learnt)
+	if _delve == null:
+		for q: QuestBook.Quest in _quests.slain(_tile_at(), b.fallen()):
+			if not q.done():
+				_fight.tell(["%s: %d of %d." % [q.title, q.progress, q.count]])
+	if _hunted:
+		if state == Battle.WON or b.fallen().any(func(t: Dictionary) -> bool: return t.name == _hunted.name):
+			_quests.beaten(_hunted)
+		_hunted = null
+	_fight.tell(_read_news())
+	_pass(b.enc.round_no)
 	if state == Battle.FLED:
 		_life.forget(rest)
 		_life.follow(chase)
@@ -735,6 +777,7 @@ func _again() -> void:
 func _pass(n: int) -> void:
 	var cured := Camp.fade_poison(party, minutes, minutes + n)
 	minutes += n
+	_on_time()
 	if _delve:
 		_delve.minutes = minutes
 		_delve.embers += Light.burn(party, n, _delve.smothered())
@@ -868,12 +911,16 @@ func _open_town(site: Records.Site, service: String) -> void:
 	_still()
 	if not party.members.any(func(h: Hero) -> bool: return h.alive()):
 		return
-	if Towns.standing(site, party) <= Towns.CLOSED:
-		_say("%s does not serve the party: its people think too badly of it." % site.name)
-		return
+	var shut := Towns.standing(site, party) <= Towns.CLOSED
+	if shut:
+		_say("%s does not serve the party: its people think too badly of it.%s" % [site.name, " Only the mission hall lets it in." if QuestBook.has_board(site) else ""])
+		if not QuestBook.has_board(site):
+			return
 	var town := _towns.at(site, party, minutes)
-	if service in town.services():
-		_service.open(town, _towns, party, service)
+	if shut or service in town.services():
+		_service.open(town, _towns, party, "board" if shut else service)
+		if not shut:
+			_look_at_board(site)
 
 
 ## A paid night under a roof: nobody comes, and the world goes on outside.
@@ -906,12 +953,93 @@ func _night_at_inn(room: Dictionary, until_morning: bool) -> void:
 ## An hour goes by behind the curtain, for the creatures as well.
 func _hour(what: String) -> void:
 	minutes += 60
+	_on_time()
 	_lived += 60
 	_curtain_text.text = "%s, %02d:%02d ..." % [what, minutes / 60 % 24, minutes % 60]
 	await get_tree().process_frame
 	while _lived or _life.busy():
 		if _live_on(12000):
 			await get_tree().process_frame
+
+
+# ---------------------------------------------------------- quests ----
+## The clock has moved: what cannot wait any longer is lost.
+func _on_time() -> void:
+	_quests.minutes = minutes
+	_quests.expire()
+	if _quests.news:
+		_read_news()
+
+
+## Tells what became of quests, and moves their marks. Returns the lines.
+func _read_news() -> Array:
+	var lines := []
+	for n: Array in _quests.news:
+		var q: QuestBook.Quest = n[0]
+		match n[1]:
+			"done": lines.append("%s: done. %s pays for it." % [q.title, Words.upper(_quests.payer_name(q))])
+			"found": lines.append("The party finds %s and three friends, starved but alive. Now lead them out." % q.name)
+			"failed": lines.append("%s: too late. The quest is lost." % q.title)
+			"dropped": lines.append("The party gives up a quest: %s." % q.title)
+	_quests.news.clear()
+	for line: String in lines:
+		_say(line)
+	_show_marks()
+	return lines
+
+
+func _show_marks() -> void:
+	map.marks = _quests.open.map(func(q: QuestBook.Quest) -> Array:
+		var back := q.kind != "letter" and _quests.ready(q, party)
+		return [Vector2i(world.sites[q.payer].x, world.sites[q.payer].y) if back else q.tile, back])
+	land.dens = _quests.dens(_tile_at()).filter(func(q: QuestBook.Quest) -> bool: return q.den != null).map(func(q: QuestBook.Quest) -> Vector2i: return q.den) if land.depth == 0 and _delve == null else []
+
+
+func _look_at_board(site: Records.Site) -> void:
+	if not QuestBook.has_board(site):
+		return
+	var due := _quests.due(site, party)
+	if due:
+		_service.say("A reward is waiting here: %s." % ", ".join(due.map(func(q: QuestBook.Quest) -> String: return q.title)))
+	elif _quests.people(site, party):
+		_service.say("Somebody here is looking for help.")
+
+
+## The quests the party has taken, and where each of them stands.
+func _show_quests() -> void:
+	if _busy or _fight.battle:
+		return
+	_still()
+	_read_news()                                             # what was bought or sold may have finished something
+	var parts := []
+	if _quests.open.is_empty():
+		parts.append("The party has no quest. Every village, town and city has a mission hall, next to its inn. T leads there.")
+	for q in _quests.open:
+		parts.append(HSeparator.new())
+		var head := HBoxContainer.new()
+		head.add_theme_constant_override("separation", 10)
+		var title := InkTheme.label(q.title, 19, InkTheme.RED if _quests.ready(q, party) and q.kind != "letter" else InkTheme.TEXT, true)
+		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		head.add_child(title)
+		if not q.done():
+			var b := InkTheme.button("Give up", _ask_drop.bind(q))
+			b.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+			head.add_child(b)
+		parts.append(head)
+		var left := _quests.hours_left(q)
+		parts.append(_quests.state(q, party, land.party, _delve != null) + ("" if left < 0 else " %s%s left." % [Words.count(left / 24, "day"), " and " + Words.count(left % 24, "hour") if left % 24 else ""] if left >= 24 else " Only %s left!" % Words.count(left, "hour")))
+		parts.append(InkTheme.label("%s\nLevel %d. Reward: %s, paid by %s." % [q.text.replace(" of here", " of " + world.sites[q.giver].name).replace("this town", world.sites[q.giver].name), q.level, QuestBook.reward(q, party), _quests.payer_name(q)], 15, InkTheme.DIM, true))
+	if _quests.finished:
+		parts.append(InkTheme.label("%s finished so far." % Words.upper(Words.count(_quests.finished, "quest")), 15, InkTheme.DIM, true))
+	_scroll.tell("Quests", parts, 640)
+
+
+func _ask_drop(q: QuestBook.Quest) -> void:
+	_scroll.menu(null, "Give up \"%s\"? It does not go back on the board." % q.title, [["Keep it", _show_quests], ["Give it up", func() -> void:
+		_quests.drop(q)
+		_read_news()
+		_save()
+		_show_quests()]])
 
 
 # -------------------------------------------------------- dungeons ----
@@ -1085,13 +1213,18 @@ func _below_notes(notes: Array) -> void:
 		return
 	var was := minutes
 	minutes = _delve.minutes
+	_on_time()
 	_fed = _delve.fed
 	_quiet = _delve.quiet
 	for n: Dictionary in notes + _delve.glow():
 		if n.kind == "gather" or n.kind == "loot" or n.kind == "item":
 			_lay_down(n.get("items", []))
+		if n.kind == "gather":
+			_quests.gathered(n.get("items", []))
 		if n.text and n.kind != "wall":
 			_say(n.text)
+	_quests.check(party)
+	_read_news()
 	if _delve.over == "defeat":
 		return _fall()
 	if _delve.over == "left":
@@ -1148,6 +1281,7 @@ func _below_deeds() -> Array:
 	out.append(["Light", _below_light, KEY_0])
 	out.append(["Plan", func() -> void: _crawl.show_plan(not _crawl.whole_plan().visible), KEY_M])
 	out.append(["Heroes", func() -> void: _open_sheet(_heroes.at), KEY_C])
+	out.append(["Quests", _show_quests, 0])
 	out.append(["Help", _help, KEY_H])
 	return out
 
@@ -1365,7 +1499,7 @@ func _save() -> void:
 			"start_x": _start.x, "start_y": _start.y, "minutes": minutes, "zoom": land.zoom, "party": party.to_list(),
 			"fed": _fed, "quiet": _quiet, "fights": _fights, "lost": _life.lost, "gathered": land.gathered_places(), "towns": _towns.to_dict(),
 			"edition": world.edition, "depth": land.depth, "dug": land.dug_places(), "mined": _mined.keys(), "piles": _piles.to_list(),
-			"light": [party.lit, party.lamp, party.fuel], "dungeons": _book.to_dict(), "below": _below.id if _below else -1, "knowing": true, "places": true}))
+			"light": [party.lit, party.lamp, party.fuel], "dungeons": _book.to_dict(), "below": _below.id if _below else -1, "quests": _quests.to_dict(), "knowing": true, "places": true}))
 
 
 func _load() -> Dictionary:
@@ -1453,6 +1587,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_take_near()
 	elif event.keycode == KEY_T:
 		_visit()
+	elif event.keycode == KEY_Q:
+		_show_quests()
 	elif event.keycode in [KEY_ENTER, KEY_KP_ENTER] and _stair_site and not map.visible:
 		_ask_stair(_stair_site)
 	elif event.keycode in [KEY_ENTER, KEY_KP_ENTER] and _mouth != null and not map.visible:
@@ -1602,6 +1738,7 @@ func _gather(to: Vector2i) -> void:
 					plants.append([_on_map(t[0]), t[1]])
 			take = Gather.pick(party, plants, world.f.wild_level[_tile()], world.seed_value, minutes)
 	land.gather(take.used)
+	_quests.gathered(take.items)
 	_lay_down(take.items)
 	if take.minutes:
 		_pass(take.minutes)
@@ -1672,6 +1809,7 @@ func _mine(to: Vector2i) -> void:
 		for id: String in take.used:
 			_mined[id] = true
 			_seams.erase(id)
+	_quests.gathered(take.items)
 	_lay_down(take.items)
 	_pass(take.minutes if take.minutes else 5)
 	_arrive()
@@ -1901,7 +2039,7 @@ func _menu(at: Vector2) -> void:
 	if st:
 		entries.append(["About %s" % st.site.name, func() -> void: _scroll.tell(st.site.name, [_about(st), _story(st.site)])])
 	if here:
-		entries += [["Gather nearby", _gather_near], ["Search the ground", _search], ["Dig for ore", _mine_here], ["Look around", _look], ["Go to the inn and shops", _visit], ["Camp for the night", _camp], ["Heroes", func() -> void: _open_sheet(_heroes.at)]]
+		entries += [["Gather nearby", _gather_near], ["Search the ground", _search], ["Dig for ore", _mine_here], ["Look around", _look], ["Go to the inn and shops", _visit], ["Quests", _show_quests], ["Camp for the night", _camp], ["Heroes", func() -> void: _open_sheet(_heroes.at)]]
 	entries += [["Map", _toggle_map], ["Help", _help]]
 	_scroll.menu(at, title, entries)
 
@@ -2089,6 +2227,10 @@ func _point() -> void:
 
 
 func _process(delta: float) -> void:
+	if _quests and not _busy and _delve == null and land.depth == 0 and _fight.battle == null:
+		for q: QuestBook.Quest in _quests.prepare(world.layout.site_in(_tile()), _tile_at(), party, 2500):
+			_say("%s: %s" % [q.title, _quests.state(q, party, land.party, false)])
+			_show_marks()
 	_hint.visible = not (_delve or _busy or _panel.visible or _heroes.is_open() or _service.visible or _fight.battle or _scroll.visible or map.visible)
 	if _hint.visible:
 		_point()
@@ -2156,6 +2298,10 @@ func _step(d: Vector2i, quiet: bool = false) -> bool:
 	_grace = maxi(0, _grace - 1)
 	var was := _house
 	_arrive()
+	var den: QuestBook.Quest = _quests.near(_on_map(land.party)) if land.depth == 0 and _grace == 0 else null
+	if den:
+		_meet_den(den)
+		return true
 	if _entering and _goal != null and _house == _stands(_goal):
 		_enter(_house)
 	elif _leads(_house) and _goal == null and was != _house:
@@ -2165,6 +2311,10 @@ func _step(d: Vector2i, quiet: bool = false) -> bool:
 	if minutes % 50 == 0:
 		_save()
 	return true
+
+
+func _tile_at() -> Vector2i:
+	return _on_map(land.party) / World.TILE
 
 
 func _tile() -> int:
@@ -2206,6 +2356,12 @@ func _arrive() -> void:
 			_descend.visible = true
 		_descend.text = "Go down" if land.depth == 0 or under else "Go up"
 	_see()
+	if _quests:
+		_show_marks()
+		for q: QuestBook.Quest in _quests.open:              # who comes into the land of a quest is told so once
+			if q.tile == _tile_at() and _quest_land != q.tile and not _quests.ready(q, party) and (q.den != null or q.kind not in ["hunt", "stray"]):
+				_say("%s: %s" % [q.title, _quests.state(q, party, land.party, false)])
+		_quest_land = _tile_at()
 	var tier: int = world.f.danger[tile]
 	if tier != _tier and not world.f.ocean[tile]:
 		if _tier:
@@ -2400,7 +2556,11 @@ func _tracks() -> String:
 
 func _describe_tile(t: Vector2i) -> String:
 	var i := t.y * world.w + t.x
-	var text := "%s: %s, %d degrees" % [world.region_name(i), _biome(i), roundi(world.f.temperature[i])]
+	var text := ""
+	for q: QuestBook.Quest in _quests.open if _quests else []:
+		if q.tile == t:
+			text += "Quest: %s. " % q.title
+	text += "%s: %s, %d degrees" % [world.region_name(i), _biome(i), roundi(world.f.temperature[i])]
 	if world.f.ocean[i]:
 		return text + ", %d m deep." % -world.f.elevation[i]
 	text += ", %d m high" % world.f.elevation[i]

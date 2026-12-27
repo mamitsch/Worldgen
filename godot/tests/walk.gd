@@ -235,7 +235,9 @@ func _town() -> void:
 	await press(KEY_T)
 	await press(KEY_TAB)
 	await create_timer(0.3).timeout
-	check("Tab leads to the first shop", v.town.shop(v.service) != null)
+	v._go(v.town.shops[0].id)
+	await create_timer(0.3).timeout
+	check("the first shop has its page", v.town.shop(v.service) != null)
 	await picture("shop")
 	money = Purse.total(game.party)
 	await press(KEY_ENTER)

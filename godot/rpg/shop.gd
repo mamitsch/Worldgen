@@ -243,13 +243,18 @@ func sell(seller: Hero, key: String, n: int = 1) -> Dictionary:
 	return {"ok": true, "text": "%s sells %s for %d gold." % [seller.name, pieces_text(it, n), sum]}
 
 
-## Everybody sells every trophy the shop wants, dearest first, until its purse is empty. Returns the lines for the log.
-func sell_trophies(party: Party) -> Dictionary:
+## Everybody sells every trophy the shop wants, dearest first, until its purse is empty. ``keep``: item -> pieces that stay. Returns the lines for the log.
+func sell_trophies(party: Party, keep: Dictionary = {}) -> Dictionary:
 	var bag := []
+	keep = keep.duplicate()
 	for m in party.members:
 		for t: Array in Bags.carried(m).values() if m.alive() else []:
 			if t[0].kind == "trophy" and offer(t[0], m) > 0:
-				bag.append([offer(t[0], m), m, t[0], t[1]])
+				var stays := mini(t[1], keep.get(t[0].key, 0))
+				if stays:
+					keep[t[0].key] -= stays
+				if t[1] > stays:
+					bag.append([offer(t[0], m), m, t[0], t[1] - stays])
 	if bag.is_empty():
 		return _no("The party has no trophies %s wants." % name)
 	var lines := []

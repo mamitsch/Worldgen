@@ -41,6 +41,16 @@ func delve(site: Records.Site, party: Party) -> Delve:
 	return _kept[site.id]
 
 
+## Floor of the last boss the party has slain in a place, without building anything.
+func beaten(id: int) -> int:
+	return _kept[id].beaten if _kept.has(id) else int(_saved.get(id, {}).get("beaten", 0))
+
+
+## The dungeon of a place if the party has been there, else null.
+func visited(site: Records.Site, party: Party) -> Delve:
+	return delve(site, party) if _kept.has(site.id) or _saved.has(site.id) else null
+
+
 ## What stands at the stair: the words, and whether the party is ready for it.
 func sign_of(site: Records.Site, party: Party) -> Dictionary:
 	var d := delve(site, party)
