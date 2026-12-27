@@ -1,0 +1,476 @@
+{
+ "grounds": {
+  "loam": {
+   "soil": true,
+   "tint": [
+    222,
+    234,
+    207
+   ],
+   "style": "grass"
+  },
+  "sand": {
+   "soil": true,
+   "tint": [
+    248,
+    241,
+    218
+   ],
+   "style": "sand"
+  },
+  "clay": {
+   "soil": true,
+   "tint": [
+    243,
+    226,
+    215
+   ],
+   "style": "earth"
+  },
+  "silt": {
+   "soil": true,
+   "tint": [
+    234,
+    231,
+    217
+   ],
+   "style": "earth"
+  },
+  "peat": {
+   "soil": true,
+   "tint": [
+    223,
+    218,
+    211
+   ],
+   "style": "grass"
+  },
+  "gravel": {
+   "soil": true,
+   "tint": [
+    233,
+    232,
+    229
+   ],
+   "style": "pebble"
+  },
+  "frozen_soil": {
+   "soil": true,
+   "tint": [
+    240,
+    244,
+    246
+   ],
+   "style": "ice"
+  },
+  "pelagic_ooze": {
+   "soil": true,
+   "tint": [
+    228,
+    229,
+    224
+   ],
+   "style": "earth"
+  },
+  "volcanic_ash": {
+   "soil": true,
+   "tint": [
+    225,
+    224,
+    225
+   ],
+   "style": "sand"
+  },
+  "sandstone": {
+   "soil": false,
+   "tint": [
+    246,
+    234,
+    217
+   ],
+   "style": "layered"
+  },
+  "siltstone": {
+   "soil": false,
+   "tint": [
+    237,
+    232,
+    219
+   ],
+   "style": "rock"
+  },
+  "mudstone": {
+   "soil": false,
+   "tint": [
+    234,
+    226,
+    217
+   ],
+   "style": "rock"
+  },
+  "shale": {
+   "soil": false,
+   "tint": [
+    224,
+    225,
+    231
+   ],
+   "style": "layered"
+  },
+  "claystone": {
+   "soil": false,
+   "tint": [
+    243,
+    226,
+    217
+   ],
+   "style": "rock"
+  },
+  "limestone": {
+   "soil": false,
+   "tint": [
+    240,
+    238,
+    230
+   ],
+   "style": "rock"
+  },
+  "dolomite": {
+   "soil": false,
+   "tint": [
+    239,
+    237,
+    235
+   ],
+   "style": "rock"
+  },
+  "conglomerate": {
+   "soil": false,
+   "tint": [
+    236,
+    228,
+    223
+   ],
+   "style": "rock"
+  },
+  "chalk": {
+   "soil": false,
+   "tint": [
+    245,
+    244,
+    239
+   ],
+   "style": "rock"
+  },
+  "chert": {
+   "soil": false,
+   "tint": [
+    231,
+    227,
+    225
+   ],
+   "style": "rock"
+  },
+  "rock_salt": {
+   "soil": false,
+   "tint": [
+    250,
+    242,
+    239
+   ],
+   "style": "rock"
+  },
+  "basalt": {
+   "soil": false,
+   "tint": [
+    220,
+    220,
+    223
+   ],
+   "style": "rock"
+  },
+  "andesite": {
+   "soil": false,
+   "tint": [
+    230,
+    229,
+    231
+   ],
+   "style": "rock"
+  },
+  "rhyolite": {
+   "soil": false,
+   "tint": [
+    244,
+    230,
+    228
+   ],
+   "style": "rock"
+  },
+  "dacite": {
+   "soil": false,
+   "tint": [
+    234,
+    233,
+    230
+   ],
+   "style": "rock"
+  },
+  "obsidian": {
+   "soil": false,
+   "tint": [
+    219,
+    217,
+    223
+   ],
+   "style": "rock"
+  },
+  "slate": {
+   "soil": false,
+   "tint": [
+    221,
+    226,
+    234
+   ],
+   "style": "layered"
+  },
+  "phyllite": {
+   "soil": false,
+   "tint": [
+    226,
+    228,
+    235
+   ],
+   "style": "rock"
+  },
+  "schist": {
+   "soil": false,
+   "tint": [
+    226,
+    231,
+    225
+   ],
+   "style": "layered"
+  },
+  "gneiss": {
+   "soil": false,
+   "tint": [
+    235,
+    230,
+    234
+   ],
+   "style": "layered"
+  },
+  "quartzite": {
+   "soil": false,
+   "tint": [
+    245,
+    241,
+    239
+   ],
+   "style": "rock"
+  },
+  "marble": {
+   "soil": false,
+   "tint": [
+    243,
+    242,
+    244
+   ],
+   "style": "rock"
+  },
+  "granite": {
+   "soil": false,
+   "tint": [
+    243,
+    231,
+    228
+   ],
+   "style": "rock"
+  },
+  "diorite": {
+   "soil": false,
+   "tint": [
+    235,
+    235,
+    237
+   ],
+   "style": "rock"
+  },
+  "gabbro": {
+   "soil": false,
+   "tint": [
+    221,
+    225,
+    225
+   ],
+   "style": "rock"
+  }
+ },
+ "covers": {
+  "water": {
+   "tint": [
+    210,
+    229,
+    254
+   ],
+   "style": "water"
+  },
+  "deep": {
+   "tint": [
+    207,
+    220,
+    245
+   ],
+   "style": "water"
+  },
+  "mid": {
+   "tint": [
+    208,
+    225,
+    250
+   ],
+   "style": "water"
+  },
+  "ice": {
+   "tint": [
+    242,
+    248,
+    251
+   ],
+   "style": "ice"
+  },
+  "snow": {
+   "tint": [
+    245,
+    249,
+    252
+   ],
+   "style": "snow"
+  },
+  "stones": {
+   "tint": [
+    244,
+    233,
+    220
+   ],
+   "style": "pebble"
+  },
+  "pool": {
+   "tint": [
+    214,
+    226,
+    224
+   ],
+   "style": "water"
+  },
+  "mire": {
+   "tint": [
+    225,
+    225,
+    209
+   ],
+   "style": "grass"
+  }
+ },
+ "marks": {
+  "grass": [
+   "tuft",
+   7
+  ],
+  "sand": [
+   "sand",
+   6
+  ],
+  "pebble": [
+   "stone",
+   14
+  ],
+  "rock": [
+   "crack",
+   7
+  ],
+  "layered": [
+   "crack",
+   7
+  ],
+  "ore": [
+   "stone",
+   9
+  ],
+  "gem": [
+   "stone",
+   9
+  ],
+  "arcane": [
+   "stone",
+   9
+  ],
+  "earth": [
+   "sand",
+   4
+  ],
+  "water": [
+   "wave",
+   5
+  ],
+  "snow": [
+   "snow",
+   4
+  ],
+  "ice": [
+   "crack",
+   3
+  ],
+  "lava": [
+   "glow",
+   30
+  ],
+  "cobble": [
+   "paving",
+   15
+  ]
+ },
+ "rocks": {
+  "sedimentary_continental": [
+   "sandstone",
+   "siltstone",
+   "mudstone",
+   "shale",
+   "claystone",
+   "limestone",
+   "dolomite",
+   "conglomerate",
+   "chalk",
+   "chert",
+   "rock_salt"
+  ],
+  "sedimentary_oceanic": [
+   "chalk",
+   "claystone",
+   "chert",
+   "limestone",
+   "mudstone"
+  ],
+  "extrusive": [
+   "basalt",
+   "andesite",
+   "rhyolite",
+   "dacite",
+   "obsidian"
+  ],
+  "metamorphic": [
+   "slate",
+   "phyllite",
+   "schist",
+   "gneiss",
+   "quartzite",
+   "marble"
+  ],
+  "intrusive": [
+   "granite",
+   "diorite",
+   "gabbro"
+  ]
+ }
+}

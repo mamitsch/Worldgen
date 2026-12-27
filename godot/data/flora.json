@@ -1,0 +1,1386 @@
+[
+ {
+  "key": "oak",
+  "kind": "tree",
+  "tree": true,
+  "habitats": [
+   "forest_broadleaf",
+   "hills",
+   "shrubland"
+  ],
+  "weight": 4,
+  "temp": [
+   2,
+   22
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "tree_broad"
+ },
+ {
+  "key": "maple",
+  "kind": "tree",
+  "tree": true,
+  "habitats": [
+   "forest_broadleaf",
+   "hills"
+  ],
+  "weight": 3,
+  "temp": [
+   0,
+   18
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "tree_gold"
+ },
+ {
+  "key": "beech",
+  "kind": "tree",
+  "tree": true,
+  "habitats": [
+   "forest_broadleaf"
+  ],
+  "weight": 3,
+  "temp": [
+   3,
+   16
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "tree_broad2"
+ },
+ {
+  "key": "birch",
+  "kind": "tree",
+  "tree": true,
+  "habitats": [
+   "forest_broadleaf",
+   "forest_conifer",
+   "taiga"
+  ],
+  "weight": 2.5,
+  "temp": [
+   -8,
+   14
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "tree_pale"
+ },
+ {
+  "key": "willow",
+  "kind": "tree",
+  "tree": true,
+  "habitats": [
+   "marsh",
+   "swamp",
+   "mangrove",
+   "grassland"
+  ],
+  "weight": 2,
+  "temp": [
+   0,
+   24
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "tree_wet"
+ },
+ {
+  "key": "alder",
+  "kind": "tree",
+  "tree": true,
+  "habitats": [
+   "swamp",
+   "marsh"
+  ],
+  "weight": 2,
+  "temp": [
+   -2,
+   18
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "tree_broad2"
+ },
+ {
+  "key": "pine",
+  "kind": "tree",
+  "tree": true,
+  "habitats": [
+   "forest_conifer",
+   "taiga",
+   "hills",
+   "mountain"
+  ],
+  "weight": 4,
+  "temp": [
+   -8,
+   20
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "pine"
+ },
+ {
+  "key": "spruce",
+  "kind": "tree",
+  "tree": true,
+  "habitats": [
+   "taiga",
+   "forest_conifer",
+   "mountain"
+  ],
+  "weight": 4,
+  "temp": [
+   -12,
+   10
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "tree_conifer"
+ },
+ {
+  "key": "larch",
+  "kind": "tree",
+  "tree": true,
+  "habitats": [
+   "taiga",
+   "tundra",
+   "mountain"
+  ],
+  "weight": 2,
+  "temp": [
+   -16,
+   6
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "tree_conifer"
+ },
+ {
+  "key": "cedar",
+  "kind": "tree",
+  "tree": true,
+  "habitats": [
+   "forest_conifer",
+   "hills",
+   "shrubland"
+  ],
+  "weight": 2,
+  "temp": [
+   8,
+   24
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "pine"
+ },
+ {
+  "key": "mahogany",
+  "kind": "tree",
+  "tree": true,
+  "habitats": [
+   "jungle"
+  ],
+  "weight": 3,
+  "temp": [
+   20,
+   60
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "tree_broad"
+ },
+ {
+  "key": "kapok",
+  "kind": "tree",
+  "tree": true,
+  "habitats": [
+   "jungle"
+  ],
+  "weight": 3,
+  "temp": [
+   20,
+   60
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "tree_palm"
+ },
+ {
+  "key": "rubber_tree",
+  "kind": "tree",
+  "tree": true,
+  "habitats": [
+   "jungle",
+   "swamp"
+  ],
+  "weight": 2,
+  "temp": [
+   22,
+   60
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "tree_broad2"
+ },
+ {
+  "key": "mangrove_tree",
+  "kind": "tree",
+  "tree": true,
+  "habitats": [
+   "mangrove"
+  ],
+  "weight": 6,
+  "temp": [
+   16,
+   60
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "tree_wet"
+ },
+ {
+  "key": "bald_cypress",
+  "kind": "tree",
+  "tree": true,
+  "habitats": [
+   "swamp",
+   "mangrove"
+  ],
+  "weight": 3,
+  "temp": [
+   12,
+   60
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "tree_conifer"
+ },
+ {
+  "key": "acacia",
+  "kind": "tree",
+  "tree": true,
+  "habitats": [
+   "savanna",
+   "shrubland",
+   "badlands"
+  ],
+  "weight": 3,
+  "temp": [
+   16,
+   60
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "tree_gold"
+ },
+ {
+  "key": "baobab",
+  "kind": "tree",
+  "tree": true,
+  "habitats": [
+   "savanna"
+  ],
+  "weight": 1.5,
+  "temp": [
+   20,
+   60
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "tree_gold"
+ },
+ {
+  "key": "date_palm",
+  "kind": "tree",
+  "tree": true,
+  "habitats": [
+   "desert_sand",
+   "savanna",
+   "mangrove",
+   "jungle"
+  ],
+  "weight": 1.5,
+  "temp": [
+   18,
+   60
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "tree_palm"
+ },
+ {
+  "key": "olive",
+  "kind": "tree",
+  "tree": true,
+  "habitats": [
+   "shrubland",
+   "hills"
+  ],
+  "weight": 2,
+  "temp": [
+   12,
+   24
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "tree_pale"
+ },
+ {
+  "key": "saguaro",
+  "kind": "tree",
+  "tree": true,
+  "habitats": [
+   "desert_rock",
+   "desert_sand",
+   "badlands"
+  ],
+  "weight": 2,
+  "temp": [
+   14,
+   60
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "tree_cactus"
+ },
+ {
+  "key": "apple",
+  "kind": "tree",
+  "tree": true,
+  "habitats": [
+   "forest_broadleaf",
+   "grassland",
+   "hills"
+  ],
+  "weight": 1,
+  "temp": [
+   4,
+   18
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "tree_blossom"
+ },
+ {
+  "key": "feather_tree",
+  "kind": "tree",
+  "tree": true,
+  "habitats": [
+   "forest_broadleaf",
+   "forest_conifer",
+   "taiga",
+   "jungle",
+   "grassland",
+   "savanna",
+   "shrubland",
+   "hills"
+  ],
+  "weight": 3,
+  "temp": [
+   -60.0,
+   60.0
+  ],
+  "alignment": 1,
+  "min_flux": 0,
+  "picture": "tree_pale"
+ },
+ {
+  "key": "silverbark",
+  "kind": "tree",
+  "tree": true,
+  "habitats": [
+   "forest_broadleaf",
+   "forest_conifer",
+   "taiga",
+   "jungle",
+   "hills"
+  ],
+  "weight": 2,
+  "temp": [
+   -60.0,
+   60.0
+  ],
+  "alignment": 1,
+  "min_flux": 0,
+  "picture": "tree_pale"
+ },
+ {
+  "key": "glumprong",
+  "kind": "tree",
+  "tree": true,
+  "habitats": [
+   "forest_broadleaf",
+   "forest_conifer",
+   "taiga",
+   "jungle",
+   "grassland",
+   "savanna",
+   "shrubland",
+   "hills",
+   "marsh",
+   "swamp",
+   "mangrove"
+  ],
+  "weight": 3,
+  "temp": [
+   -60.0,
+   60.0
+  ],
+  "alignment": -1,
+  "min_flux": 0,
+  "picture": "tree_dead"
+ },
+ {
+  "key": "gallows_oak",
+  "kind": "tree",
+  "tree": true,
+  "habitats": [
+   "forest_broadleaf",
+   "forest_conifer",
+   "taiga",
+   "jungle",
+   "hills",
+   "swamp"
+  ],
+  "weight": 2,
+  "temp": [
+   -60.0,
+   60.0
+  ],
+  "alignment": -1,
+  "min_flux": 0,
+  "picture": "tree_dead"
+ },
+ {
+  "key": "aetherwood",
+  "kind": "tree",
+  "tree": true,
+  "habitats": [
+   "forest_broadleaf",
+   "forest_conifer",
+   "taiga",
+   "jungle",
+   "grassland",
+   "savanna",
+   "shrubland",
+   "hills"
+  ],
+  "weight": 3,
+  "temp": [
+   -60.0,
+   60.0
+  ],
+  "alignment": null,
+  "min_flux": 60,
+  "picture": "tree_pale"
+ },
+ {
+  "key": "chestnut",
+  "kind": "tree",
+  "tree": true,
+  "habitats": [
+   "forest_broadleaf",
+   "hills"
+  ],
+  "weight": 2,
+  "temp": [
+   4,
+   18
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "tree_broad"
+ },
+ {
+  "key": "ash",
+  "kind": "tree",
+  "tree": true,
+  "habitats": [
+   "forest_broadleaf",
+   "swamp"
+  ],
+  "weight": 2,
+  "temp": [
+   2,
+   18
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "tree_broad2"
+ },
+ {
+  "key": "highwood",
+  "kind": "tree",
+  "tree": true,
+  "habitats": [
+   "forest_broadleaf",
+   "forest_conifer",
+   "jungle"
+  ],
+  "weight": 1,
+  "temp": [
+   4,
+   60
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "tree_conifer"
+ },
+ {
+  "key": "cacao",
+  "kind": "tree",
+  "tree": true,
+  "habitats": [
+   "jungle"
+  ],
+  "weight": 1.5,
+  "temp": [
+   22,
+   60
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "tree_palm"
+ },
+ {
+  "key": "banana",
+  "kind": "tree",
+  "tree": true,
+  "habitats": [
+   "jungle",
+   "swamp"
+  ],
+  "weight": 1.5,
+  "temp": [
+   22,
+   60
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "tree_palm"
+ },
+ {
+  "key": "ginkgo",
+  "kind": "tree",
+  "tree": true,
+  "habitats": [
+   "forest_broadleaf"
+  ],
+  "weight": 1,
+  "temp": [
+   8,
+   20
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "tree_gold"
+ },
+ {
+  "key": "hazel",
+  "kind": "shrub",
+  "tree": false,
+  "habitats": [
+   "forest_broadleaf",
+   "hills"
+  ],
+  "weight": 2,
+  "temp": [
+   2,
+   18
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "shrub2"
+ },
+ {
+  "key": "juniper",
+  "kind": "shrub",
+  "tree": false,
+  "habitats": [
+   "hills",
+   "mountain",
+   "forest_conifer",
+   "shrubland"
+  ],
+  "weight": 2,
+  "temp": [
+   -6,
+   20
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "shrub2"
+ },
+ {
+  "key": "heather",
+  "kind": "shrub",
+  "tree": false,
+  "habitats": [
+   "tundra",
+   "hills",
+   "mountain"
+  ],
+  "weight": 3,
+  "temp": [
+   -14,
+   12
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "shrub"
+ },
+ {
+  "key": "blueberry",
+  "kind": "shrub",
+  "tree": false,
+  "habitats": [
+   "taiga",
+   "forest_conifer",
+   "tundra"
+  ],
+  "weight": 2,
+  "temp": [
+   -12,
+   12
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "shrub2"
+ },
+ {
+  "key": "sagebrush",
+  "kind": "shrub",
+  "tree": false,
+  "habitats": [
+   "badlands",
+   "shrubland",
+   "desert_rock"
+  ],
+  "weight": 3,
+  "temp": [
+   4,
+   60
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "shrub"
+ },
+ {
+  "key": "thornbush",
+  "kind": "shrub",
+  "tree": false,
+  "habitats": [
+   "savanna",
+   "shrubland",
+   "badlands"
+  ],
+  "weight": 3,
+  "temp": [
+   14,
+   60
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "shrub2"
+ },
+ {
+  "key": "bamboo",
+  "kind": "shrub",
+  "tree": false,
+  "habitats": [
+   "jungle",
+   "swamp"
+  ],
+  "weight": 3,
+  "temp": [
+   18,
+   60
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "reed"
+ },
+ {
+  "key": "fern",
+  "kind": "herb",
+  "tree": false,
+  "habitats": [
+   "forest_broadleaf",
+   "forest_conifer",
+   "taiga",
+   "jungle",
+   "swamp"
+  ],
+  "weight": 3,
+  "temp": [
+   0,
+   60
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "herb"
+ },
+ {
+  "key": "reed",
+  "kind": "herb",
+  "tree": false,
+  "habitats": [
+   "marsh",
+   "swamp",
+   "mangrove"
+  ],
+  "weight": 4,
+  "temp": [
+   -4,
+   60
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "reed"
+ },
+ {
+  "key": "cattail",
+  "kind": "herb",
+  "tree": false,
+  "habitats": [
+   "marsh",
+   "swamp"
+  ],
+  "weight": 2,
+  "temp": [
+   -4,
+   30
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "reed"
+ },
+ {
+  "key": "wild_wheat",
+  "kind": "herb",
+  "tree": false,
+  "habitats": [
+   "grassland",
+   "savanna"
+  ],
+  "weight": 3,
+  "temp": [
+   4,
+   26
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "reed"
+ },
+ {
+  "key": "wild_flax",
+  "kind": "herb",
+  "tree": false,
+  "habitats": [
+   "grassland",
+   "hills"
+  ],
+  "weight": 2,
+  "temp": [
+   2,
+   22
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "flower_ce8496"
+ },
+ {
+  "key": "hemp",
+  "kind": "herb",
+  "tree": false,
+  "habitats": [
+   "grassland",
+   "savanna",
+   "shrubland"
+  ],
+  "weight": 2,
+  "temp": [
+   8,
+   30
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "reed"
+ },
+ {
+  "key": "cotton",
+  "kind": "shrub",
+  "tree": false,
+  "habitats": [
+   "savanna",
+   "shrubland"
+  ],
+  "weight": 1.5,
+  "temp": [
+   18,
+   60
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "flower_dcb45a"
+ },
+ {
+  "key": "wild_strawberry",
+  "kind": "herb",
+  "tree": false,
+  "habitats": [
+   "grassland",
+   "forest_broadleaf",
+   "hills"
+  ],
+  "weight": 2,
+  "temp": [
+   2,
+   20
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "herb"
+ },
+ {
+  "key": "prickle_berry",
+  "kind": "shrub",
+  "tree": false,
+  "habitats": [
+   "hills",
+   "shrubland",
+   "grassland",
+   "forest_broadleaf"
+  ],
+  "weight": 2,
+  "temp": [
+   0,
+   24
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "shrub2"
+ },
+ {
+  "key": "lichen",
+  "kind": "moss",
+  "tree": false,
+  "habitats": [
+   "tundra",
+   "mountain",
+   "glacier",
+   "taiga",
+   "badlands",
+   "desert_rock"
+  ],
+  "weight": 4,
+  "temp": [
+   -60.0,
+   60.0
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "moss"
+ },
+ {
+  "key": "edelweiss",
+  "kind": "herb",
+  "tree": false,
+  "habitats": [
+   "mountain"
+  ],
+  "weight": 1,
+  "temp": [
+   -10,
+   8
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "flower_968cce"
+ },
+ {
+  "key": "prickly_pear",
+  "kind": "shrub",
+  "tree": false,
+  "habitats": [
+   "desert_rock",
+   "desert_sand",
+   "badlands"
+  ],
+  "weight": 2,
+  "temp": [
+   12,
+   60
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "shrub2"
+ },
+ {
+  "key": "aloe",
+  "kind": "herb",
+  "tree": false,
+  "habitats": [
+   "desert_sand",
+   "desert_rock",
+   "savanna"
+  ],
+  "weight": 1.5,
+  "temp": [
+   16,
+   60
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "flower_ce8496"
+ },
+ {
+  "key": "dwarf_willow",
+  "kind": "shrub",
+  "tree": false,
+  "habitats": [
+   "tundra"
+  ],
+  "weight": 2,
+  "temp": [
+   -20,
+   4
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "shrub"
+ },
+ {
+  "key": "longland_grass",
+  "kind": "herb",
+  "tree": false,
+  "habitats": [
+   "grassland",
+   "savanna",
+   "hills",
+   "shrubland"
+  ],
+  "weight": 3,
+  "temp": [
+   0,
+   60
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "reed"
+ },
+ {
+  "key": "sun_berry",
+  "kind": "shrub",
+  "tree": false,
+  "habitats": [
+   "forest_broadleaf",
+   "forest_conifer",
+   "taiga",
+   "jungle",
+   "grassland",
+   "savanna",
+   "shrubland",
+   "hills"
+  ],
+  "weight": 3,
+  "temp": [
+   -60.0,
+   60.0
+  ],
+  "alignment": 1,
+  "min_flux": 0,
+  "picture": "shrub2"
+ },
+ {
+  "key": "sliver_barb",
+  "kind": "shrub",
+  "tree": false,
+  "habitats": [
+   "forest_broadleaf",
+   "forest_conifer",
+   "taiga",
+   "jungle",
+   "grassland",
+   "savanna",
+   "shrubland",
+   "hills",
+   "marsh",
+   "swamp",
+   "mangrove",
+   "tundra",
+   "mountain",
+   "badlands",
+   "desert_sand",
+   "desert_rock"
+  ],
+  "weight": 3,
+  "temp": [
+   -60.0,
+   60.0
+  ],
+  "alignment": -1,
+  "min_flux": 0,
+  "picture": "shrub"
+ },
+ {
+  "key": "mana_root",
+  "kind": "herb",
+  "tree": false,
+  "habitats": [
+   "forest_broadleaf",
+   "forest_conifer",
+   "taiga",
+   "jungle",
+   "grassland",
+   "savanna",
+   "shrubland",
+   "hills",
+   "marsh",
+   "swamp",
+   "mangrove",
+   "tundra",
+   "mountain",
+   "badlands",
+   "desert_sand",
+   "desert_rock"
+  ],
+  "weight": 3,
+  "temp": [
+   -60.0,
+   60.0
+  ],
+  "alignment": null,
+  "min_flux": 45,
+  "picture": "flower_968cce"
+ },
+ {
+  "key": "aether_bloom",
+  "kind": "herb",
+  "tree": false,
+  "habitats": [
+   "forest_broadleaf",
+   "forest_conifer",
+   "taiga",
+   "jungle",
+   "grassland",
+   "savanna",
+   "shrubland",
+   "hills",
+   "marsh",
+   "swamp",
+   "mangrove"
+  ],
+  "weight": 2.5,
+  "temp": [
+   -60.0,
+   60.0
+  ],
+  "alignment": null,
+  "min_flux": 62,
+  "picture": "flower_dcb45a"
+ },
+ {
+  "key": "rat_weed",
+  "kind": "herb",
+  "tree": false,
+  "habitats": [
+   "grassland",
+   "savanna",
+   "shrubland",
+   "hills",
+   "marsh"
+  ],
+  "weight": 2,
+  "temp": [
+   0,
+   60
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "herb"
+ },
+ {
+  "key": "fisher_berry",
+  "kind": "shrub",
+  "tree": false,
+  "habitats": [
+   "forest_broadleaf",
+   "forest_conifer",
+   "taiga",
+   "hills"
+  ],
+  "weight": 2,
+  "temp": [
+   -4,
+   18
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "shrub2"
+ },
+ {
+  "key": "rope_reed",
+  "kind": "herb",
+  "tree": false,
+  "habitats": [
+   "marsh",
+   "swamp",
+   "mangrove",
+   "jungle"
+  ],
+  "weight": 2,
+  "temp": [
+   8,
+   60
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "reed"
+ },
+ {
+  "key": "blade_weed",
+  "kind": "herb",
+  "tree": false,
+  "habitats": [
+   "grassland",
+   "savanna",
+   "shrubland",
+   "badlands"
+  ],
+  "weight": 2,
+  "temp": [
+   6,
+   60
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "herb"
+ },
+ {
+  "key": "hide_root",
+  "kind": "herb",
+  "tree": false,
+  "habitats": [
+   "grassland",
+   "savanna",
+   "shrubland",
+   "desert_rock"
+  ],
+  "weight": 1.5,
+  "temp": [
+   10,
+   60
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "herb"
+ },
+ {
+  "key": "muck_root",
+  "kind": "herb",
+  "tree": false,
+  "habitats": [
+   "marsh",
+   "swamp"
+  ],
+  "weight": 2,
+  "temp": [
+   0,
+   60
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "herb"
+ },
+ {
+  "key": "bloated_tuber",
+  "kind": "herb",
+  "tree": false,
+  "habitats": [
+   "grassland",
+   "tundra",
+   "hills"
+  ],
+  "weight": 1.5,
+  "temp": [
+   -12,
+   14
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "herb"
+ },
+ {
+  "key": "valley_herb",
+  "kind": "herb",
+  "tree": false,
+  "habitats": [
+   "hills",
+   "mountain",
+   "forest_conifer"
+  ],
+  "weight": 1,
+  "temp": [
+   -6,
+   14
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "flower_968cce"
+ },
+ {
+  "key": "kobold_bulb",
+  "kind": "herb",
+  "tree": false,
+  "habitats": [
+   "forest_broadleaf",
+   "hills",
+   "shrubland"
+  ],
+  "weight": 1,
+  "temp": [
+   2,
+   20
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "herb"
+ },
+ {
+  "key": "whip_vine",
+  "kind": "herb",
+  "tree": false,
+  "habitats": [
+   "forest_broadleaf",
+   "forest_conifer",
+   "taiga",
+   "jungle",
+   "grassland",
+   "savanna",
+   "shrubland",
+   "hills"
+  ],
+  "weight": 2,
+  "temp": [
+   -60.0,
+   60.0
+  ],
+  "alignment": 1,
+  "min_flux": 0,
+  "picture": "herb"
+ },
+ {
+  "key": "bog_cotton",
+  "kind": "herb",
+  "tree": false,
+  "habitats": [
+   "tundra",
+   "marsh",
+   "taiga"
+  ],
+  "weight": 2,
+  "temp": [
+   -16,
+   8
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "flower_968cce"
+ },
+ {
+  "key": "cranberry",
+  "kind": "shrub",
+  "tree": false,
+  "habitats": [
+   "marsh",
+   "taiga",
+   "tundra"
+  ],
+  "weight": 1.5,
+  "temp": [
+   -12,
+   10
+  ],
+  "alignment": null,
+  "min_flux": 0,
+  "picture": "shrub"
+ },
+ {
+  "key": "silver_barb",
+  "kind": "shrub",
+  "tree": false,
+  "habitats": [
+   "forest_broadleaf",
+   "forest_conifer",
+   "taiga",
+   "jungle",
+   "grassland",
+   "savanna",
+   "shrubland",
+   "hills",
+   "marsh",
+   "swamp",
+   "mangrove",
+   "tundra",
+   "mountain",
+   "badlands",
+   "desert_sand",
+   "desert_rock"
+  ],
+  "weight": 2,
+  "temp": [
+   -60.0,
+   60.0
+  ],
+  "alignment": -1,
+  "min_flux": 0,
+  "picture": "shrub2"
+ },
+ {
+  "key": "ghost_orchid",
+  "kind": "herb",
+  "tree": false,
+  "habitats": [
+   "marsh",
+   "swamp",
+   "mangrove",
+   "jungle",
+   "forest_broadleaf"
+  ],
+  "weight": 2,
+  "temp": [
+   -60.0,
+   60.0
+  ],
+  "alignment": -1,
+  "min_flux": 30,
+  "picture": "flower_8cb0ce"
+ },
+ {
+  "key": "moon_lily",
+  "kind": "herb",
+  "tree": false,
+  "habitats": [
+   "marsh",
+   "swamp",
+   "mangrove",
+   "grassland",
+   "savanna",
+   "shrubland",
+   "hills"
+  ],
+  "weight": 2,
+  "temp": [
+   -60.0,
+   60.0
+  ],
+  "alignment": 1,
+  "min_flux": 30,
+  "picture": "flower_8cb0ce"
+ }
+]

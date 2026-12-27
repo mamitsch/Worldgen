@@ -1225,3 +1225,9 @@ Spielstände speichern nur den Schlüssel (`rpg/forge.py`). `gameui/workshop.py`
 Gemessen mit zwei Gruppen, die von Stufe 1 bis 50 gespielt wurden, je 40 Kämpfe auf Stufe 50 gegen den Boss der passenden
 Ebene und den vier Ebenen tiefer: mit der Ausrüstung von früher 45 bis 50 % und 35 bis 40 % Siege, nur mit neuen Funden 88 bis
 92 % und 70 bis 75 %, mit Handwerk 90 bis 98 % und 80 bis 82 %. Bosse werden deshalb in der Tiefe nicht mehr abgeschwächt.
+
+## Godot-Version
+
+Unter `godot/` entsteht das Spiel neu in Godot, für iPad, Web und Desktop. Der erste Schritt ist spielbar: dieselben Welten, in Tusche
+gezeichnet und mit Tastatur oder Finger zu begehen, im Browser unter https://mamitsch.github.io/Worldgen/. Was schon übertragen ist
+und wie man es baut, steht in [godot/README.md](godot/README.md).
