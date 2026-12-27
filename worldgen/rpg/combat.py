@@ -24,9 +24,11 @@ from collections import Counter
 from dataclasses import dataclass, field
 
 from ..core import py_rng
+from ..words import a as an
 from ..data.behavior import NORMAL, STALKER, TERRITORIAL, TIMID
 from . import rules as R
 from .actor import Actor, AttackProfile, Condition
+from .beasts import heroes, spirit_beast, tame_kind, taming_chance
 from .items import ITEM_BY_KEY, Item
 from .lineage import BLINDNESS
 from .legends import FULL_FORCE, MERCY_SHARE, STAY_HIDDEN
@@ -94,6 +96,12 @@ class Dispel:
 class Rally:
     """A leader spends its turn on its followers, see ``rally``."""
     command: str
+
+
+@dataclass
+class Tame:
+    """Win over a wounded wild beast, see ``beasts``."""
+    target: "Actor | int" = 0
 
 
 @dataclass
@@ -171,6 +179,7 @@ class Result:
     level_ups: dict = field(default_factory=dict)
     loot: list = field(default_factory=list)   # (Item, count, receiver) found on the fallen, already handed out; receiver None: no room
     shares: dict = field(default_factory=dict)  # member uid -> experience; ``xp_each`` is their mean, see ``rules.xp_share``
+    tamed: list = field(default_factory=list)   # spirit beasts won over, already with the party
 
     @property
     def log(self) -> str:
@@ -193,6 +202,8 @@ class Encounter:
         self.party = Side("party", [g for g in (front, back) if g])
         self.monsters = Side("monsters", [g for g in monsters if g])
         self.members = members
+        self.home = party if hasattr(party, "beast_room") else None        # where a tamed beast goes
+        self.tamed: list[tuple[Actor, Monster]] = []        # (who tamed it, the wild beast)
         for m in members:
             m.long_dead = not m.alive           # a lost fight brings back only those who fell in it
             m.conditions.pop("reborn", None)
@@ -307,6 +318,7 @@ class Encounter:
             "breathe": self._can_breathe(actor),
             "dispel": "dispel" in actor.abilities,
             "berserk": "berserk" in actor.abilities,
+            "tame": [i for i, g in enumerate(groups) if self.tameable(actor, g)],
             "flee": self.side_of(actor) is self.party,
             "flee_chance": self.flee_chance(),
             "pursuers": sorted({t.template.name for t in self.pursuers()}),
@@ -405,22 +417,24 @@ class Encounter:
         shares = {}
         ups = {}
         found = []
+        won = [t for _, t in self.tamed]
         if self.winner == "party":
             for m in self.monsters.actors:
                 if isinstance(m, Monster) and m.alive and m.has(R.STONED):
                     m.die()                               # what has turned to stone is beaten like the others
-            fallen = [m for m in self.monsters.actors if isinstance(m, Monster) and not m.alive and not m.summoned]
+            fallen = [m for m in self.monsters.actors if isinstance(m, Monster) and (not m.alive or m in won) and not m.summoned]
             xp = sum(m.xp for m in fallen)
             alive = [m for m in self.members if m.alive]
             shares = {m.uid: int(sum(f.xp * R.xp_share(m.level, f.level, self.rules) for f in fallen) / len(alive) + 1e-6)
                       for m in alive}
             each = round(sum(shares.values()) / max(1, len(shares)))
             self._say("victory", text="The foes are gone." if not fallen else f"The party is victorious and gains {'about ' if len(set(shares.values())) > 1 else ''}{each} experience each.", amount=each)
-            drop = roll_loot(fallen, self.rng, items=self.loot)
+            drop = roll_loot([m for m in fallen if m not in won], self.rng, items=self.loot)
             gold = drop.gold
             if gold and alive:
-                for i, m in enumerate(alive):
-                    m.gold += gold // len(alive) + (i < gold % len(alive))
+                purses = heroes(alive)
+                for i, m in enumerate(purses):
+                    m.gold += gold // len(purses) + (i < gold % len(purses))
                 self._say("loot", text=f"The party finds {gold} gold.", amount=gold)
             for it, n in drop.items if alive else ():
                 for who, part in hand_out(alive, it, n):
@@ -435,7 +449,7 @@ class Encounter:
                             self._say("level_up", m, text=f"{m.name} reaches {u.text()}.", amount=u.level)
         elif self.winner == "monsters":
             self._say("defeat", text="The party has fallen.")
-        self.result = Result(self.winner, self.round_no, xp, each, gold, self.events, ups, found, shares)
+        self.result = Result(self.winner, self.round_no, xp, each, gold, self.events, ups, found, shares, self._lead_home())
 
     # ------------------------------------------------------------ one action
     def _act(self, actor: Actor, action) -> None:
@@ -482,6 +496,8 @@ class Encounter:
             self._dispel(actor, action)
         elif isinstance(action, Rally):
             self._rally(actor, COMMANDS[action.command])
+        elif isinstance(action, Tame):
+            self._tame(actor, action)
         elif isinstance(action, Flee):
             self._flee(actor)
         else:
@@ -1074,6 +1090,35 @@ class Encounter:
                 kill(t, actor, self._ev, "crumbles to dust", self.rng, self.rules)
             else:
                 self._say("resist", actor, t, text=f"{t.name} resists.")
+
+    def tameable(self, actor: Actor, group: list[Actor]) -> list[Actor]:
+        """The foes of a group that ``actor`` could win over now, the most willing first."""
+        if self.home is None or actor not in self.members or actor.is_beast or actor.has(R.CHARMED) or self.home.beast_room <= len(self.tamed):
+            return []
+        return sorted((t for t in group if taming_chance(actor, t)), key=lambda t: -taming_chance(actor, t))
+
+    def _tame(self, actor: Actor, action: Tame) -> None:
+        wanted = action.target
+        group = next((g for g in self.monsters.groups if wanted in g), []) if isinstance(wanted, Actor) else self._group(actor, wanted)
+        foe = next(iter(self.tameable(actor, group)), None)
+        if foe is None:
+            return self._say("lost", actor, text=f"{actor.name} finds no beast that would listen.")
+        if self.rng.randint(1, 100) > taming_chance(actor, foe):
+            return self._say("lost", actor, foe, text=f"{actor.name} speaks to {foe.name}, but it bares its teeth.", detail="tame")
+        foe.fled = True
+        self.tamed.append((actor, foe))
+        self._say("tame", actor, foe, text=f"{foe.name} lowers its head before {actor.name}. It is tamed!")
+
+    def _lead_home(self) -> list:
+        """The tamed beasts join the party, unless it has fallen."""
+        out = []
+        for tamer, foe in self.tamed if self.winner != "monsters" else ():
+            beast = spirit_beast(tame_kind(foe).key, tamer, seed=self.rng.getrandbits(32), level=min(tamer.level, foe.level), rules=self.rules)
+            if self.home.welcome(beast):
+                out.append(beast)
+                where = "walks with the party from now on" if beast in self.home.members else "rests in the beast pouch"
+                self._say("tamed", tamer, text=f"{beast.name}, {an(f'{beast.age} {beast.kind.name}')} of level {beast.level}, {where}.")
+        return out
 
     def _flee(self, actor: Actor) -> None:
         if self.side_of(actor) is not self.party:

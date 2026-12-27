@@ -585,7 +585,7 @@ class IsoMap:
                     foot = put(cell, image if image is not None else c, 0, 0 if ring else size * 3 // 5, ring)
                     if ring:
                         glow.append((ring, foot, size))
-        lead = next((c for c in [game.character, *game.party] if c is not None and c.alive and c.look), None)
+        lead = game.leader
         size = max(28, w)
         hero = art.figure(lead.look, size) if lead is not None else None
         if hero is None:

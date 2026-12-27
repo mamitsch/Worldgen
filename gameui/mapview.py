@@ -484,7 +484,7 @@ class LocalMap:
 
     def _draw_party(self, screen: pygame.Surface, centre: tuple[int, int]) -> bool:
         """The leader stands for the party, in a golden ring."""
-        lead = next((c for c in [self.game.character, *self.game.party] if c is not None and c.alive and c.look), None)
+        lead = self.game.leader
         n = max(24, self.sprite_size)
         image = art.figure(lead.look, n) if lead is not None else None
         if image is None:
@@ -1106,7 +1106,7 @@ class DelveView:
                 screen.blit(image, box)
             else:
                 self._feature(screen, f, box)
-        lead = next((c for c in [self.game.character, *self.game.party] if c is not None and c.alive and c.look), None)
+        lead = self.game.leader
         n = max(26, t * 3 // 2)
         hero = art.figure(lead.look, n) if lead is not None else None
         centre = ox + px * t + t // 2, oy + py * t + t // 2

@@ -8,11 +8,13 @@
     fight.round({party.members[1]: Cast("sleep", 1, 0)})
     result = fight.run()
 """
+from .beasts import (BEAST_BY_KEY, KIND_OF, SPIRIT_BEAST, SPIRIT_BEASTS, BeastKind, SpiritBeast, beast_name, heroes, random_kind, spirit_beast, tame_kind,
+                     taming_chance)
 from .branches import BRANCH_BY_KEY, BRANCHES, Branch
-from .character import (Character, LevelUp, Party, create_character, create_party, eligible_classes,
+from .character import (POUCH_BEASTS, Character, LevelUp, Party, create_character, create_party, eligible_classes,
                         points_needed, roll_bonus_points, starting_attributes)
 from .classes import CLASS_BY_KEY, CLASSES, CharacterClass
-from .combat import (Attack, Breathe, Cast, Defend, Dispel, Encounter, Equip, Flee, Hide, Rally, Result, UseItem,
+from .combat import (Attack, Breathe, Cast, Defend, Dispel, Encounter, Equip, Flee, Hide, Rally, Result, Tame, UseItem,
                      encounter_from_creatures)
 from .crafts import (CRAFTS, RECIPES, Recipe, Target, Work, best_crafter, changed, craft, find_target, hire, materials, outlook, recipe,
                      recipes, salvage, salvage_of, targets)

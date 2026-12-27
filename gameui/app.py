@@ -663,7 +663,7 @@ class App:
             return
         verbs = b.verbs()
         keys = {combat.FIGHT: "F", combat.PARRY: "P", combat.SPELL: "S", combat.USE: "U", combat.RUN: "R",
-                combat.HIDE: "H", combat.BERSERK: "B", combat.BREATHE: "A", combat.DISPEL: "D", combat.SWITCH: "W"}
+                combat.HIDE: "H", combat.BERSERK: "B", combat.BREATHE: "A", combat.DISPEL: "D", combat.SWITCH: "W", combat.TAME: "T"}
         shown = list(combat.VERBS[:5]) + [v for v in combat.VERBS[5:] if v in verbs]
         n = len(shown) + 1
         bw = (inner.w - 6 * (n - 1)) // n
@@ -671,7 +671,7 @@ class App:
             box = pygame.Rect(inner.x + k * (bw + 6), y, bw, 52)
             if verb in verbs:
                 self.button(box, combat.LABELS[verb], lambda _pos, verb=verb: self.battle_order(verb),
-                            hint=keys[verb] + (f"  {b.run_chance()} %" if verb == combat.RUN else ""))
+                            hint=keys[verb] + (f"  {b.run_chance()} %" if verb == combat.RUN else f"  {b.tame_chance()} %" if verb == combat.TAME else ""))
             else:
                 pygame.draw.rect(self.screen, C.BORDER, box, 1, border_radius=4)
                 self.text(combat.LABELS[verb], (box.centerx, box.centery - 9), "bold", C.FAINT, "center")
@@ -816,6 +816,15 @@ class App:
             self.text(value, (x2 + col, yb), "body", C.TEXT, "right")
             yb += 20
         y = max(ya, yb) + (4 if c.body_short else 10)
+        if c.beast:
+            self.text("Spirit beast", (r.x, y), "bold", C.ACCENT)
+            lines = [c.beast[:1].upper() + c.beast[1:] + ".", *(f"Attack: {t}." for t in c.attacks), *(f"{what}: {words}." for what, words in c.body),
+                     *([f"Follows {c.master}."] if c.master else []),
+                     "It levels up by itself, needs no gear, and grows at levels 20 and 40."]
+            y += 22
+            for line in lines:
+                y = self.paragraph(line, r.x, y, r.w, "body", C.TEXT) + 2
+            return
         self.text("Equipment", (r.x, y), "bold", C.ACCENT)
         y += 22
         for i, slot in enumerate(EQUIP_SLOTS):
@@ -881,7 +890,7 @@ class App:
         self.text(f"{len(s['bags'])} of {s['bags_most']} bags", (r.right, r.y + 26), "small", C.DIM, "right")
         y = r.y + 48
         if not c.inventory:
-            self.text("The pack is empty.", (r.x, y + 4), "body", C.DIM)
+            self.text("A beast carries nothing." if c.beast else "The pack is empty.", (r.x, y + 4), "body", C.DIM)
             return
         edge = r.right - 12
         for label, x, align in (("Item", r.x + 30, "left"), ("Kind", edge - 190, "left"), ("Qty", edge - 80, "right"),
@@ -991,7 +1000,7 @@ class App:
         """Who gets the picked thing?"""
         def whom(key: str, n: int | None, words: str) -> None:
             g = self.game
-            others = [(i, m) for i, m in enumerate(g.rpg.members) if i != g.active and m.alive]
+            others = [(i, m) for i, m in enumerate(g.rpg.members) if i != g.active and m.alive and not m.is_beast]
             if not others:
                 g.say("Nobody else can take it.")
                 return
@@ -1034,7 +1043,7 @@ class App:
             recipe, _ = shop.current()
             self.ask("Who is it for?", f"{recipe.name}: who gets it when the work is done?",
                      [("Whoever it suits best", pygame.K_RETURN, lambda: g.craft_for(None, hired)), ("Cancel", pygame.K_ESCAPE, None)],
-                     [(self.bearer(i, recipe.item.key), lambda i=i: g.craft_for(i, hired)) for i, m in enumerate(g.rpg.members) if m.alive])
+                     [(self.bearer(i, recipe.item.key), lambda i=i: g.craft_for(i, hired)) for i, m in enumerate(g.rpg.members) if m.alive and not m.is_beast])
         else:
             g.craft_for(None, hired)
 
@@ -1353,7 +1362,7 @@ class App:
         grid_w = inner.right - x0 - zoom_w - 8
         cols = 7
         hidden = "enter" if g.mode == "world" else "travel"          # these two share a place: one is for each map
-        shown = [a for a in self.actions if a.id != hidden and (a.id != "take" or g.on_ground())]
+        shown = [a for a in self.actions if a.id != hidden and (a.id != "take" or g.on_ground()) and (a.id != "beasts" or g.has_beasts)]
         rows = (len(shown) + cols - 1) // cols
         bw, bh = (grid_w - 6 * (cols - 1)) // cols, min(56, (inner.h - 6 * (rows - 1)) // rows)
         for i, a in enumerate(shown):
@@ -1396,8 +1405,54 @@ class App:
         if y + 34 <= inner.bottom:
             self.text(f"Camping: {g.supplies_text()}. Light: {g.light_text()}.", (x0, y + 18), "small", C.TEXT, max_width=inner.right - x0)
 
+    def ask_beasts(self) -> None:
+        """The spirit beasts of the party: at its side and in the pouch."""
+        g = self.game
+        if not g.has_beasts or not g.can_change_places:
+            g.tell_beasts()
+            return
+        rows = [(f"{self.beast_words(b)}, {'rests in the pouch' if b in g.rpg.pouch else 'walks with the party'}", lambda b=b: self.ask_beast(b))
+                for b in [m for m in g.rpg.members if m.is_beast] + g.rpg.pouch]
+        self.ask("Spirit beasts", f"A beast takes the place of a party member. The pouch holds {rpg.POUCH_BEASTS} more, who rest and learn nothing.",
+                 [("Close", pygame.K_ESCAPE, None)], rows)
+
+    @staticmethod
+    def beast_words(b) -> str:
+        return f"{b.name}, {b.age} {b.kind.name}, level {b.level}, {f'{b.hp} of {b.max_hp} hit points' if b.alive else 'fallen'}"
+
+    def ask_beast(self, b) -> None:
+        g, resting = self.game, b in self.game.rpg.pouch
+        full = len(g.rpg.members) >= PARTY_SIZE
+        out = [m for m in g.rpg.members if m.is_beast]
+        rows = [(f"Let it out instead of {m.name}", lambda m=m: g.let_out(b, m)) for m in out] if resting else []
+        if resting and not full:
+            rows.insert(0, ("Let it out", lambda: g.let_out(b)))
+        if not resting:
+            rows.append(("Let it rest in the pouch", lambda: g.call_back(b)))
+        words = b.kind.text[:1].upper() + b.kind.text[1:] + "." + (" The party is full. A hero can stay at an inn to make room." if resting and full and not out else "")
+        self.ask(self.beast_words(b), words, [("Rename", pygame.K_r, lambda: (g.rename_beast(b), self.ask_beast(b))),
+                                              ("Set free", pygame.K_f, lambda: self.ask_free(b)), ("Back", pygame.K_ESCAPE, self.ask_beasts)], rows)
+
+    def ask_free(self, b) -> None:
+        self.ask(f"Set {b.name} free?", f"{self.beast_words(b)}. It goes back into the wild and does not return.",
+                 [("Set free", pygame.K_RETURN, lambda: self.game.set_free(b)), ("Keep it", pygame.K_ESCAPE, lambda: self.ask_beast(b))])
+
+    def ask_companions(self) -> None:
+        """At the inn: who stays behind, and who comes along again."""
+        g = self.game
+        full = len(g.rpg.members) >= PARTY_SIZE
+        def words(m) -> str:
+            return f"{m.name}, {m.cls.name}, level {m.level}"
+        rows = [(f"Fetch {words(m)}", lambda m=m: g.fetch(m)) for m in g.rpg.waiting] if not full else []
+        rows += [(f"Let {m.name} rest in the beast pouch", lambda m=m: g.call_back(m)) for m in g.rpg.members if m.is_beast and full]
+        rows += [(f"Leave {words(m)} here", lambda m=m: g.leave_behind(m)) for m in g.rpg.members if not m.is_beast]
+        self.ask("Companions", "Who stays keeps all they carry, learns nothing meanwhile, and is found again at any inn." + (
+            " The party is full." if full and g.rpg.waiting else ""), [("Close", pygame.K_ESCAPE, None)], rows[:9])
+
     def run_action(self, action: Action) -> None:
         self.log_scroll = 0
+        if action.id == "beasts":
+            return self.ask_beasts()
         sick = self.game.ailments() if action.id in ("rest", "camp") and not self.game.busy else []
         if sick:
             self.ask("Camp all the same?", " ".join(sick), [("Camp", pygame.K_RETURN, lambda: action.run(self.game)),
@@ -1759,6 +1814,13 @@ class App:
                           C.ACCENT if room["affordable"] else C.DEAR, "right")
                 self.paragraph(room["description"], row.x + 6, row.y + 22, w2 - 12, "small", C.DIM)
                 yy += 66
+            row = pygame.Rect(x2, yy, w2, 42)
+            self.list_row(row, False, lambda _pos: self.ask_companions())
+            self.text("Companions", (row.x + 6, row.y + 3), "bold", C.TEXT)
+            who = [m.name for m in g.rpg.waiting]
+            self.text(f"Waiting here: {', '.join(who)}." if who else "Leave a hero here, for example to make room for a spirit beast.",
+                      (row.x + 6, row.y + 22), "small", C.DIM, max_width=w2 - 12)
+            yy += 46
             self.paragraph("A night here is safe and needs no supplies. Outside, Camp (R) uses one portion per head, heals little and may be ambushed. General stores sell supplies.",
                                 x2, yy + 6, w2, "small", C.DIM)
             return
@@ -2139,7 +2201,7 @@ class App:
         g, b = self.game, self.game.battle
         keys = {pygame.K_f: combat.FIGHT, pygame.K_p: combat.PARRY, pygame.K_s: combat.SPELL, pygame.K_u: combat.USE,
                 pygame.K_r: combat.RUN, pygame.K_h: combat.HIDE, pygame.K_b: combat.BERSERK, pygame.K_a: combat.BREATHE,
-                pygame.K_d: combat.DISPEL, pygame.K_w: combat.SWITCH}
+                pygame.K_d: combat.DISPEL, pygame.K_w: combat.SWITCH, pygame.K_t: combat.TAME}
         if event.key == pygame.K_TAB:
             self.tab = (self.tab + (-1 if event.mod & pygame.KMOD_SHIFT else 1)) % len(TABS)
         elif b.state != combat.ONGOING:

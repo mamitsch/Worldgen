@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 
 from ..data.reagents import GRADES, TOP_GRADE, of_grade
 from . import forge as F
+from .beasts import heroes
 from .items import ITEM_BY_KEY, ITEMS, Item
 from .loot import hand_out, handed_text, stack_name
 from .rules import clamp, stat_bonus
@@ -185,7 +186,7 @@ def recipes(craft: str, grade: int | None = None) -> list[Recipe]:
 
 # ---------------------------------------------------------------- materials
 def _members(party) -> list:
-    return [m for m in (party.members if hasattr(party, "members") else party) if m.alive]
+    return heroes(m for m in (party.members if hasattr(party, "members") else party) if m.alive)
 
 
 def _serves(key: str) -> list[str]:

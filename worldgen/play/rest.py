@@ -447,6 +447,8 @@ def sleep(party, clock: GameClock, hours: int | None = None, *, safe: bool = Fal
     if result.ambush is None and result.hours >= rules.slept_off_after:
         for s in sleepers:
             _sleep_off(s.ch)
+        for ch in [*getattr(party, "pouch", ()), *getattr(party, "waiting", ())]:       # elsewhere the night is just as long
+            ch.rest()
     result.restored = {s.ch.name: s.gained() for s in sleepers}
     if result.ambush is not None:
         if not supplied:
