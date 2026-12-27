@@ -246,6 +246,8 @@ func _below(site: Records.Site) -> Array:
 		_dress(_put(out, site, BUILDING, r.kind, at.x, at.y, 6, 5, -1), r, roles, apart)
 	_halls[site.id] = h
 	_boxes[site.id] = out.filter(func(st: Structure) -> bool: return st.level < 0 and st.kind != YARD).map(func(st: Structure) -> Rect2i: return st.box)
+	if not site.stands():
+		h.fall(w, _boxes[site.id])
 	if site.kind == "farm" and site.extent >= 3:
 		_fields(out, site, plan.corner)
 		if site.subtype == "fungus caverns":                 # in the cave and not under the surface fields

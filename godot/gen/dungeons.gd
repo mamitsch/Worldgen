@@ -81,7 +81,7 @@ func gap(a: Vector2i, b: Vector2i) -> int:
 
 ## The places whose stair may lie within some columns of another column.
 func around(at: Vector2i, reach: int) -> Array:
-	return sites.filter(func(s: Records.Site) -> bool: return gap(_middle[s.id], at) <= reach + (Halls.SIDE.city if s.lives() else SEARCH))
+	return sites.filter(func(s: Records.Site) -> bool: return gap(_middle[s.id], at) <= reach + (Halls.SIDE.city if s.lives() or (s.kind != "lair" and Halls.has(w, s)) else SEARCH))
 
 
 ## The place whose stair lies within reach of a column, or null.

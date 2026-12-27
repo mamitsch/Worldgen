@@ -1,7 +1,7 @@
 class_name BeastView
 extends Node2D
 ## The creatures in ink. Those that may attack stand in a ring with the colour of their level. What is steeped in an element
-## is washed with its colour.
+## is washed with its colour and bears its signs, see ``Signs``.
 
 const ATLAS := preload("res://art/creatures.png")
 const DIRE := Color8(176, 170, 178)     # they are darker than their kin
@@ -124,5 +124,5 @@ func _draw_row(node: Node2D) -> void:
 			node.draw_polyline(_loop, Color(InkMesh.SUMI, 0.6), 0.17, true)
 			node.draw_polyline(_loop, ring_of(b.level), 0.09, true)
 		node.draw_set_transform(at + Vector2(0, -0.45 - up - (size_of(b.species) - 1) * 0.6), 0, Vector2(-1 if _seen[b][1] else 1, 1) * size_of(b.species))      # the pictures look to the left
-		node.draw_texture_rect_region(ATLAS, Rect2(-1, -1, 2, 2), _places.get_or_add(b.species.key, place(b.species.key)), DIRE if b.species.has("dire") else _tints.get(b.aspect, Color.WHITE))
+		Signs.draw(node, b.species.key, b.aspect, Rect2(-1, -1, 2, 2), DIRE if b.species.has("dire") else _tints.get(b.aspect, Color.WHITE), _places.get_or_add(b.species.key, place(b.species.key)))
 	node.draw_set_transform(Vector2.ZERO)

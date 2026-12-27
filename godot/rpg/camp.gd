@@ -192,11 +192,18 @@ func wake(minutes: int) -> void:
 			sp += s.who.sp[r][0] - s.sp[r]
 	log.append("The party sleeps for %d hour%s and wakes at %02d:%02d on day %d (%d hit points and %d spell points restored)." % [
 		slept, "" if slept == 1 else "s", minutes / 60 % 24, minutes % 60, minutes / 1440 + 1, hp, sp])
-	for m in party.members:
+	log.append_array(ailing(party))
+
+
+## A line for each wounded hero whom poison or disease keeps from healing in their sleep.
+static func ailing(of: Party) -> Array:
+	var out := []
+	for m in of.members:
 		if m.alive() and m.hp < m.max_hp:
 			for c: String in ["poisoned", "diseased"]:
 				if m.has(c):
-					log.append("%s is %s: %s." % [m.name, c, "wounds heal only once the poison is gone" if c == "poisoned" else "no wound heals until that is cured"])
+					out.append("%s is %s: %s." % [m.name, c, "wounds heal only once the poison is gone" if c == "poisoned" else "no wound heals until that is cured"])
+	return out
 
 
 ## Something falls upon the camp, and not everybody wakes in time.

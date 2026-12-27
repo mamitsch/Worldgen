@@ -12,6 +12,7 @@ signal opened
 signal spent(lines: Array)            # a spell or a potion took a minute, and this came of it
 signal companion(whose: Hero)        # its page
 signal told(line: String)            # somebody has grown
+signal left(items: Array)            # [item, pieces, null] of what somebody puts on the ground
 
 const PAGES := ["Gear", "Skills", "Spells", "Body", "Growth"]
 const GROWTH := 4
@@ -22,6 +23,7 @@ const GROUPS := [["Pouches", ["bag"]], ["Weapons and ammunition", ["weapon", "am
 	["Trophies and materials", ["trophy", "material"]]]
 
 var scroll: ScrollView               # for the menu of a hero
+var hint: Callable                   # (hero, skill) -> where a full skill can be taken further, or ""
 var party: Party
 var at := 0
 var page := 0
@@ -358,11 +360,15 @@ func _show_gear(h: Hero) -> void:
 			bare.append(slot.replace("accessory2", "second accessory"))
 			continue
 		_choice(slot.replace("2", "").capitalize() + ": " + it.name + _times(h.ammo.get(it.key, 1)), it.about + Treasure.fed_text(h, it), "take off", _take_off.bind(h, slot))
+		if it.stackable:
+			scroll.listen(_choices[-1], _parting.bind(h, it, h.ammo.get(it.key, 1)))
 	if Treasure.side(h):
 		_choice("At its side: " + Treasure.side(h).name, Treasure.side(h).about + Treasure.fed_text(h, Treasure.side(h)), "", Callable())
 	if bare:
 		_rows.add_child(InkTheme.label("Nothing on: %s." % ", ".join(bare), 14, InkTheme.DIM, true))
 	var things := Bags.carried(h)
+	if things:
+		_rows.add_child(InkTheme.label("Hold or right-click a thing in the pack to pass it on or to leave it behind.", 14, InkTheme.DIM, true))
 	for group: Array in GROUPS:
 		var said := false
 		for t: Array in things.values():
@@ -371,30 +377,38 @@ func _show_gear(h: Hero) -> void:
 			if not said:
 				_head(group[0])
 				said = true
+				var all: Array = things.values().filter(func(o: Array) -> bool: return o[0].kind == "material")
+				if "material" in group[1] and all.size() > 1:
+					_choice("All materials", "%d kinds, to pass on or to leave behind at once." % all.size(), "move ...", func() -> void: _parting(get_global_mouse_position(), h, {}, 0))
 			var it: Dictionary = t[0]
-			if h.alive() and Encounter.usable(it) and (it.effect == "mana" or (it.spell and Rules.entry("spells", it.spell).kind in HELPS)):
-				_choice(it.name + _times(t[1]), it.about, "use", _use.bind(h, it))
-			else:
-				if it.effect and it.effect.begins_with("blood:"):
-					var why := h.blood_obstacle()
-					_choice(it.name, it.about, why if why else "take in", func() -> void:
-						if h.take_in_blood(it.effect.get_slice(":", 1)):
-							h.take(it.key)
-							_tell("", "%s takes in the blood." % h.name)
-						else:
-							_tell(why, ""))
-					continue
-				if Unknown.hides(it):
-					_choice(it.name, it.about, "look ...", _look_at.bind(h, it))
-					continue
-				if Realms.is_pill(it):
-					_choice(it.name + _times(t[1]), it.about, "pass on ...", _pass_on.bind(h, it))
-					continue
-				if Treasure.loose(h, it):
-					_choice(it.name, it.about + Treasure.fed_text(h, it), "bind ...", _bond.bind(h, it))
-					continue
-				var use := h.can_use(it)
-				_choice(it.name + _times(t[1]), it.about + Treasure.fed_text(h, it), "" if not it.slot else "put on" if use else "pass on ...", _put_on.bind(h, it) if use else _pass_on.bind(h, it))
+			_gear_row(h, it, t[1])
+			scroll.listen(_choices[-1], _parting.bind(h, it, t[1]))
+
+
+func _gear_row(h: Hero, it: Dictionary, n: int) -> void:
+	if h.alive() and Encounter.usable(it) and (it.effect == "mana" or (it.spell and Rules.entry("spells", it.spell).kind in HELPS)):
+		_choice(it.name + _times(n), it.about, "use", _use.bind(h, it))
+	else:
+		if it.effect and it.effect.begins_with("blood:"):
+			var why := h.blood_obstacle()
+			_choice(it.name, it.about, why if why else "take in", func() -> void:
+				if h.take_in_blood(it.effect.get_slice(":", 1)):
+					h.take(it.key)
+					_tell("", "%s takes in the blood." % h.name)
+				else:
+					_tell(why, ""))
+			return
+		if Unknown.hides(it):
+			_choice(it.name, it.about, "look ...", _look_at.bind(h, it))
+			return
+		if Realms.is_pill(it):
+			_choice(it.name + _times(n), it.about, "pass on ...", _pass_on.bind(h, it))
+			return
+		if Treasure.loose(h, it):
+			_choice(it.name, it.about + Treasure.fed_text(h, it), "bind ...", _bond.bind(h, it))
+			return
+		var use := h.can_use(it)
+		_choice(it.name + _times(n), it.about + Treasure.fed_text(h, it), "" if not it.slot else "put on" if use else "pass on ...", _put_on.bind(h, it) if use else _pass_on.bind(h, it))
 
 
 static func _times(n: int) -> String:
@@ -466,6 +480,56 @@ func _bond(h: Hero, it: Dictionary) -> void:
 	scroll.tell(it.name, [it.about, ["Bond", "A treasure binds itself to one soul, once and for good. It can never be sold or passed on after that, and nobody has a second one. Bound, it takes a tenth of the hero's experience until it is sated, and can then be raised."],
 		[h.name, CreationView._upper(why) + "." if why else "It suits %s." % h.name],
 		["It suits", _suited(it)]], 540, does)
+
+
+## What can be done with a thing besides using it: some or all of it goes to somebody else or on the ground. Without a thing all materials.
+func _parting(spot: Vector2, h: Hero, it: Dictionary, n: int) -> void:
+	var rows: Array = [[it, n]] if it else Bags.carried(h).values().filter(func(t: Array) -> bool: return t[0].kind == "material")
+	var entries := []
+	var counts := [1] if n == 1 else [0] if not it else [1, n] if n < 4 else [1, n / 2, n]
+	for k: int in counts:
+		var some: String = "" if counts.size() == 1 else "%d of them " % k if k < n else "all %d " % n
+		entries.append(["Pass %son ..." % some, _pass_to.bind(spot, h, rows, k)])
+	for k: int in counts:
+		var some: String = "it " if n == 1 else "them all " if not it else "%d of them " % k if k < n else "all %d " % n
+		entries.append(["Leave %shere" % some, _leave.bind(h, rows, k)])
+	if it and Treasure.shape(Unknown.real(it)):
+		entries = [["Pass it on ...", _pass_to.bind(spot, h, rows, 1)]]      # nobody loses such a thing by a slip of the finger
+	scroll.menu(spot, it.name + _times(n) if it else "All materials", entries)
+
+
+## ``n`` pieces of each, 0 for all.
+func _pass_to(spot: Vector2, h: Hero, rows: Array, n: int) -> void:
+	var entries := []
+	for m in party.members:
+		if m == h or m is Beast or not m.alive():
+			continue
+		var fits := func(r: Array) -> int: return mini(n if n else r[1], Bags.room_for(m, r[0]))
+		if not rows.any(func(r: Array) -> bool: return fits.call(r) > 0):
+			continue
+		entries.append([m.name, func() -> void:
+			var short := false
+			for r: Array in rows:
+				var goes: int = fits.call(r)                    # counted anew, because every kind takes room
+				short = short or goes < (n if n else r[1])
+				if goes > 0 and not (r[0].kind == "bag" and not Bags.can_spare(h, r[0])):
+					m.give(r[0], h.take(r[0].key, goes))
+				elif goes > 0:
+					return _tell("%s needs the %s for what is in it" % [h.name, r[0].name], "")
+			_tell("", "%s passes %s to %s.%s" % [h.name, "the " + rows[0][0].name if rows.size() == 1 else "materials", m.name, " There was no room for the rest." if short else ""])])
+	if entries.is_empty():
+		return _tell("nobody else has room for it", "")
+	scroll.menu(spot, "Pass on to", entries)
+
+
+func _leave(h: Hero, rows: Array, n: int) -> void:
+	var gone := []
+	for r: Array in rows:
+		if r[0].kind == "bag" and not Bags.can_spare(h, r[0]):
+			return _tell("%s needs the %s for what is in it" % [h.name, r[0].name], "")
+		gone.append([r[0], h.take(r[0].key, n if n else r[1]), null])
+	left.emit(gone)
+	_tell("", "%s leaves %s on the ground, where it stays for a day." % [h.name, "the " + rows[0][0].name if rows.size() == 1 else "all that"])
 
 
 ## Hands a thing from the pack to somebody else.
@@ -703,7 +767,7 @@ func _show_growth(h: Hero) -> void:
 			_choice("%s, %d of %d" % [s.name, h.skill(s.key), h.skill_ceiling(s.key)], s.use, "+%d" % mini(h.per_point(s.key), h.skill_ceiling(s.key) - h.skill(s.key)),
 				_grow.bind(h, func() -> bool: return h.train(s.key) > 0, ""))
 		elif h.may_learn(s.key) and h.skill(s.key) and h.skill(s.key) >= h.skill_ceiling(s.key) and t:
-			_rows.add_child(InkTheme.line("%s, %d" % [s.name, h.skill(s.key)], "Full. The next tier, %s, %s." % [t.name, h.tier_obstacle(s.key)]))
+			_rows.add_child(InkTheme.line("%s, %d" % [s.name, h.skill(s.key)], "Full. The next tier, %s, %s.%s" % [t.name, h.tier_obstacle(s.key), hint.call(h, s.key) if hint else ""]))
 
 
 ## The arts of a spirit beast and what its core asks for.

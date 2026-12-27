@@ -95,6 +95,9 @@ var lost := {}                          # uid -> when it died
 var _seed: int
 var _awake := {}                        # cell -> Cell, on the canvas
 var _dormant := {}
+var _kept := {}                         # uid -> what a save tells of it, until its cell wakes
+var _elsewhere := {}                    # ... and all of them, for the generator to leave them out
+var _heroes := []
 var _full := {}                         # pack -> how many it had at first
 var _ground: Callable
 var _ox := 0
@@ -194,9 +197,72 @@ func _derive(cell: Vector2i) -> Cell:
 	c.forage = c.capacity.duplicate()
 	for b in _born(cell):
 		_full[b.group] = _full.get(b.group, 0) + 1
-		if not _is_lost(b.uid):
+		if not _is_lost(b.uid) and not _elsewhere.has(b.uid):
 			c.asleep.append(b)
+	for uid: int in _kept.keys():
+		if Vector2i(int(_kept[uid].x), int(_kept[uid].y)) / World.CELL == cell:
+			if not _is_lost(uid):
+				c.asleep.append(_back(uid))
+			_kept.erase(uid)
 	return c
+
+
+# ------------------------------------------------- over a save and back ----
+## Those who are wounded, after the party, keep away from it or have been looked at, for a save. All others are as the generator puts them.
+## ``heroes``: who may have looked at them.
+func marks(heroes: Array) -> Dictionary:
+	var out := {}
+	for uid: int in _kept:
+		out[str(uid)] = _kept[uid]
+	var all: Array = beings.duplicate()
+	for c: Cell in _dormant.values() + _awake.values():
+		all.append_array(c.asleep)
+	for b: Being in all:
+		if b.hurt < 0.01 and b.trail <= time and b.calm <= time and b.lessons.is_empty():
+			continue
+		var seen := {}
+		for i in range(heroes.size()):
+			if b.lessons.has(heroes[i]):
+				seen[str(i)] = b.lessons[heroes[i]]
+		out[str(b.uid)] = {"species": b.species.key, "level": b.level, "x": b.x, "y": b.y, "home": [b.home_x, b.home_y], "group": b.group, "aspect": b.aspect, "hurt": b.hurt,
+			"calm": b.calm, "trail": b.trail, "seen": seen, "at": time}
+	return out
+
+
+## What ``marks`` gave, before anybody has woken.
+func recall(rows: Dictionary, heroes: Array) -> void:
+	_heroes = heroes
+	for uid: String in rows:
+		_kept[int(uid)] = rows[uid]
+		_elsewhere[int(uid)] = true
+
+
+func _back(uid: int) -> Being:
+	var row: Dictionary = _kept[uid]
+	var b := Being.new()
+	b.uid = uid
+	b.species = Dungeon.species(row.species)
+	b.level = int(row.level)
+	b.x = int(row.x)
+	b.y = int(row.y)
+	b.home_x = int(row.home[0])
+	b.home_y = int(row.home[1])
+	b.group = row.group
+	b.aspect = row.aspect
+	b.domain = {"land": LAND, "water": WATER, "air": AIR}[b.species.medium]
+	b.hunger = 0.6 * Lattice.point(uid, 0, 99, _seed)
+	_dress(b)
+	_remember(b, row)
+	return b
+
+
+func _remember(b: Being, row: Dictionary) -> void:
+	b.hurt = maxf(0.0, row.hurt - (time - row.at) / (60 * HEAL_HOURS))
+	b.calm = row.calm
+	b.trail = row.trail
+	for i: String in row.seen:
+		if int(i) < _heroes.size():
+			b.lessons[_heroes[int(i)]] = int(row.seen[i])
 
 
 func _is_lost(uid: int) -> bool:
@@ -214,6 +280,7 @@ func _refill(c: Cell, cell: Vector2i) -> void:
 	for b in _born(cell):
 		if b.uid in due:
 			lost.erase(b.uid)
+			_elsewhere.erase(b.uid)
 			if not here.has(b.uid):
 				c.asleep.append(b)
 

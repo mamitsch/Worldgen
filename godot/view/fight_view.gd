@@ -623,7 +623,7 @@ func _draw_pack(g: Dictionary, rank: int, base: float, side: float) -> void:
 		var tint := BeastView.DIRE if m.template.has("art") else BeastView.tint(g.aspect)
 		if m.has("hidden"):
 			tint.a = 0.4
-		_stage.draw_texture_rect_region(BeastView.ATLAS, Rect2(at.x - n / 2, base - n + (-n / 14 if bird else n / 8), n, n), BeastView.place(g.species), tint)
+		Signs.draw(_stage, g.species, g.aspect, Rect2(at.x - n / 2, base - n + (-n / 14 if bird else n / 8), n, n), tint, BeastView.place(g.species))
 		var wound := 1 - m.hp / float(m.max_hp)
 		if wound > 0.02:
 			_blot(at + Vector2(n * 0.05, -n * 0.38), n * 0.1 * sqrt(wound), k * 31 + g.index, 0.75)
