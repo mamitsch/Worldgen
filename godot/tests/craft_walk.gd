@@ -39,9 +39,8 @@ func _play() -> void:
 			h.skills[c] = 60
 		h.level = 20
 		h.gold = 4000
-	smith.attributes.str = 25                                      # for all the ore
 	for t: Array in [["iron_ore", 12], ["coal", 10], ["healing_herb", 6], ["arcane_dust", 12], ["gemstone", 3]]:
-		smith.give(Rules.item(t[0]), t[1])
+		(smith if t[0] in ["iron_ore", "arcane_dust"] else party.members[4]).give(Rules.item(t[0]), t[1])      # no pack holds it all
 	v.turn("brewing")
 	await picture("craft_brew")
 	var r := Crafts.recipe("brewing:heal_potion")

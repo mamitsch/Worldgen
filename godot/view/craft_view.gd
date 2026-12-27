@@ -330,7 +330,7 @@ func _show_salvage() -> void:
 
 # --------------------------------------------------------- treasures ----
 func _show_treasures() -> void:
-	_tell("A treasure of fate is bound to one soul. It takes a tenth of its hero's experience until it is sated. Then a master can raise it to its next shape, for materials and some days in the workshop.")
+	_tell("A treasure of fate is bound to one soul. It takes a tenth of its hero's experience until it is sated. Then a master can deepen the bond by a level, for materials and some days in the workshop.")
 	for row: Dictionary in party.raising:
 		var it := Rules.item(row.key)
 		var here: bool = row.site == place.get("id", -1)
@@ -349,7 +349,7 @@ func _show_treasures() -> void:
 		var full := s >= Treasure.TOP
 		var why := Treasure.obstacle(party, t.owner, t.item)
 		var end := "not bound" if Treasure.loose(t.owner, t.item) else "full grown" if full else "sated" if Treasure.sated(t.owner, t.item) else "%d %%" % (100 * Treasure.fed(t.owner, t.item) / Treasure.need(t.owner, t.item))
-		_choice(t.item.name, "%s. Shape %d of %d%s." % [_owner(t), s, Treasure.TOP, "" if full else ", " + (why if why else "ready to be raised")], end, _look_treasure.bind(t), why == "")
+		_choice(t.item.name, "%s. Soul bond %d of %d%s." % [_owner(t), s, Treasure.TOP, "" if full else ", " + (why if why else "ready to be raised")], end, _look_treasure.bind(t), why == "")
 	if not any:
 		_tell("The party has no treasure of fate. Some heroes are born with one, and now and then a boss in a dungeon has slept on one.")
 
@@ -360,7 +360,7 @@ func _look_treasure(t: Crafts.Target) -> void:
 		return scroll.tell(it.name, [it.about], 540)
 	var next := Treasure.next(it)
 	var why := Treasure.obstacle(party, t.owner, it)
-	var parts: Array = [it.about, ["Its next shape", next.about],
+	var parts: Array = [it.about, ["Next level", next.about],
 		["Hunger", "It has taken %d of %d experience." % [Treasure.fed(t.owner, it), Treasure.need(t.owner, it)] + (" It has to be worn to feed." if Treasure.ONLY_WORN and t.slot == "" and it.slot and not Treasure.sated(t.owner, it) else "")],
 		["It takes", ", ".join(Treasure.needs(it).map(func(n: Array) -> String: return "%d %s (you have %d)" % [n[1], Rules.item(n[0]).name, Crafts.held(party, n[0])])) + ", and %s in the workshop." % Words.count(Treasure.days(it), "day")]]
 	if why:

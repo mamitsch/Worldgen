@@ -6,7 +6,8 @@ extends RefCounted
 ## A treasure is bound to one soul for good. The gifts of fate are bound from the beginning, found ones when a hero they suit puts them on. A
 ## hero has one bond. A bound treasure takes a share of the experience of its hero until it is sated. Then it can be raised to its next of seven
 ## shapes, once the hero has reached the level of that shape. That takes materials, a master of that rank, a craftsman of the place or a skilled
-## hero, and days, during which the treasure stays in the workshop.
+## hero, and days, during which the treasure stays in the workshop. The number of its shape is the level of the soul bond, and that is what
+## players read.
 
 const ONLY_WORN := false                # true: a treasure in the pack takes nothing
 const FOUND := 0.2                      # chance that a boss slain for the first time has one
@@ -220,11 +221,8 @@ static func fetch(party: Party, row: Dictionary, now: int) -> Dictionary:
 			h.give(it)
 			party.raising.erase(row)
 			var worn := " and puts it on" if own and it.slot and h.equipment.get(it.slot) == null and h.equip(it) == "" else ""
-			return {"ok": true, "text": "%s takes the %s%s. It has its %s shape now: %s" % [h.name, it.name, worn, ORDINALS[shape(it)], it.about]}
+			return {"ok": true, "text": "%s takes the %s%s. The soul bond is at level %d now: %s" % [h.name, it.name, worn, shape(it), it.about]}
 	return {"ok": false, "text": "%s has no room for it." % (row.owner if own else "Nobody")}
-
-
-const ORDINALS := ["", "first", "second", "third", "fourth", "fifth", "sixth", "last"]
 
 
 static func wait_text(row: Dictionary, now: int) -> String:
@@ -238,6 +236,6 @@ static func reword(it: Dictionary) -> void:
 	if s == 0:
 		return
 	var old := "grows with its bearer, next at level %d" % Rules.table("growth")[s] if s < TOP else "fully grown"
-	var new := "shape %d of %d, can be raised at level %d" % [s, TOP, Rules.table("growth")[s]] if s < TOP else "fully grown"
+	var new := "soul bond %d of %d, can be raised at level %d" % [s, TOP, Rules.table("growth")[s]] if s < TOP else "fully grown"
 	it.description = it.description.replace(old, new)
 	it.about = it.about.replace(old, new)
