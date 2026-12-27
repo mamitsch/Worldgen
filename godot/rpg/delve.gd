@@ -572,7 +572,7 @@ func _look() -> void:
 			seen[t - side] = true
 			if f.tile(t) != Dungeon.FLOOR:
 				break
-	if Ranks.on and seen.size() > knew + NEW_GROUND:         # drawing maps is learnt by drawing them
+	if Ranks.on and knew and seen.size() > knew + NEW_GROUND:         # drawing maps is learnt by drawing them
 		var by := SkillList.best(party, "mapping")
 		if by:
 			by.use_skill("mapping", rng, Rules.rule("lessons_exploring"))
