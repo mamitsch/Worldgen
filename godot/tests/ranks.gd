@@ -44,12 +44,28 @@ func _init() -> void:
 	var a := m[0]
 	var b := m[4]
 	e._act(a, Order.of(Order.SWAP, b))
-	check("changing places", e.heroes.row_of(a) == 2 and e.heroes.row_of(b) == 0 and e.swaps.size() == 1)
+	check("changing places", e.rank_of(a) == 2 and e.rank_of(b) == 0 and e.swaps.size() == 1)
 	b.hp = 0
 	b.die()
-	e._close_ranks()
-	check("who stands behind steps up: %s" % [e.heroes.actors().map(func(h: Actor) -> String: return h.name)], e.heroes.row_of(m[2]) == 0)
-	check("nobody is lost by it", e.heroes.actors().size() == 6)
+	check("one is enough to hold the front", e.distance(g[0][0], m[2]) > Rules.SHORT and e.rank_of(m[2]) == 1)
+	m[1].hp = 0
+	m[1].die()
+	e._ev = []
+	e._mind_the_gap()
+	check("nobody moves up: %s" % [e._ev.map(func(x: FightEvent) -> String: return x.text)], e.rank_of(m[2]) == 1 and e._ev.size() == 1)
+	check("the foes come to the middle, whose weapons reach no further", e.distance(g[0][0], m[2]) == Rules.SHORT and e.distance(m[2], g[0][0]) == Rules.EXTENDED)
+	e._act(m[2], Order.of(Order.STEP, 0))
+	check("a step into the place of a fallen one", e.rank_of(m[2]) == 0 and e.heroes.groups[0].size() == 2 and e.heroes.actors().size() == 6)
+	var walker := m[2]
+	p.settle()
+	check("kept after the fight: %s" % [p.members.map(func(h: Hero) -> int: return h.place)], Ranks.of(walker.place) == 0 and p.members.map(func(h: Hero) -> int: return h.place) == range(6))
+	var two := Party.new()
+	two.add(p.members[5])
+	two.add(p.members[4])
+	Ranks.arrange(two)
+	print("      a party of two: ", two.members.map(func(h: Hero) -> String: return "%s %d" % [h.name, h.place + 1]))
+	two.put(two.members[0], 5)
+	check("places may stay empty", two.members[1].place == 5 and Party.from_list(two.to_list()).members[1].place == 5)
 	for s: Dictionary in Rules.table("spells"):
 		if Magic.hostile(s):
 			print("      %-22s %-6s %s" % [s.name, Ranks.word(s), Ranks.about(s)])

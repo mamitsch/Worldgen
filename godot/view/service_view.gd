@@ -647,6 +647,26 @@ func _show_temple() -> void:
 		var r := towns.raising(town, h, party, now.call())
 		_choice("Raise %s" % h.name, "Level %d. " % h.level + ("The party cannot pay the full %d gold, and the priests take pity." % r.full if r.alms else ""), "%d gold" % r.price if r.price else "for nothing",
 			func() -> void: _done(towns.raise_dead(town, h, party, now.call())), r.affordable)
+	_tell("A night of incense and silence also opens the next realm to whoever is ready for it.")
+	for h: Hero in party.members.filter(func(m: Hero) -> bool: return m.alive() and not m is Beast):
+		var to := h.realm + 1
+		if Realms.obstacle(h) == "":
+			var cost: int = Realms.TABLE[to - 1][2]
+			_choice("%s: %s" % [h.name, Realms.called(to)], "A breakthrough in the temple." if to < Realms.NATURE else "A breakthrough in the temple. It leaves a flaw: only a pill of the hero's own nature would not.", "%d gold" % cost, func() -> void:
+				if to < Realms.NATURE:
+					return _rest_in_temple(h, cost)
+				scroll.tell("%s: a flaw" % h.name, ["The priests can open %s, but not in the nature of %s. The foundation gets a flaw: from this realm on the skills of path and element, blood and body and the treasure grow no further. To mend it costs %d gold and the right pill." % [Realms.called(to), h.name, Realms.mend_price(to)]], 500,
+					[["Do it all the same, %d gold" % cost, _rest_in_temple.bind(h, cost)]]), cost <= Purse.total(party))
+		if Realms.flaw(h):
+			var price := Realms.mend_price(Realms.flaw(h))
+			var it := Realms.mending(h, party)
+			_choice("Mend the flaw of " + h.name, "In %s. " % Realms.called(Realms.flaw(h)) + ("With the %s." % it.name if it else "The party lacks a pill of this realm of %s." % (" or ".join(Realms.nature(h).map(func(e: String) -> String: return Rules.entry("elements", e).name)) if Realms.nature(h) else "the hero's nature")), "%d gold" % price,
+				func() -> void: _done({"ok": true, "text": Realms.mend(h, party)}), not it.is_empty() and price <= Purse.total(party))
+
+
+func _rest_in_temple(h: Hero, cost: int) -> void:
+	Purse.pay(party, cost, h)
+	_done({"ok": true, "text": Realms.step(h)})
 
 
 func _show_masters() -> void:

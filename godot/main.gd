@@ -818,7 +818,7 @@ func _settle() -> void:
 		_hunted = null
 	_fight.tell(_read_news())
 	for beast: Beast in b.enc.joined:
-		if beast in party.members and party.members.find(beast) >= Ranks.WIDE and not beast.nature().gentle:
+		if beast in party.members and beast.place >= Ranks.WIDE and not beast.nature().gentle:
 			_fight.tell(["%s stands at the back and reaches nobody from there. Hold or right-click a hero to change places." % beast.name])
 	_pass(b.enc.round_no)
 	if _siege and state != Battle.LOST:

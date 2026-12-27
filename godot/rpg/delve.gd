@@ -743,6 +743,11 @@ func after_fight() -> Array:
 			notes.append(note("boss_slain", "%s is dead. %s" % [pack.name.get_slice(",", 0), "Its hoard is yours." if last else "The stair down lies open."]))
 			if fresh and Ranks.on:
 				notes += _treasure()
+				var luck := Lattice.rng(["pill", dungeon.seed_value, depth])
+				var pill := Realms.found(party, pack.level(), luck) if luck.random() < Realms.BOSS_PILL else {}
+				if pill:
+					alive()[0].give(pill)
+					notes.append(note("pill", "In a jade box lies a %s. %s takes it." % [pill.name, alive()[0].name]))
 			if fresh:
 				notes.append(note("portal", ("A portal opens in the hall and leads out." if last else "Beside the foot of the stair a portal opens and leads out.")
 					+ " Whoever leaves comes back in there, and the floors above are closed for good."))

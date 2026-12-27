@@ -244,7 +244,7 @@ func _pick(n: int) -> void:
 		return
 	match p.ask:
 		"power": _do(battle.power.bind(n))
-		"ally": _do(battle.ally.bind(n - 1))
+		"ally": _do(battle.step.bind(n - 1 - Party.SIZE) if n > Party.SIZE else battle.ally.bind(n - 1))
 		"group":
 			var there := battle.groups()
 			if n <= there.size():
@@ -346,7 +346,7 @@ func _show() -> void:
 		var p := battle.pending
 		var said: String = {"spell": "which spell?", "use": "use what?", "switch": "which weapon?"}.get(_list, "what now?")
 		if p:
-			said = "%s: %s" % [p.label, {"power": "how much power?", "group": "which one?" if p.verb == "tame" else "at which group?", "ally": "with whom?" if p.verb == "swap" else "for whom?"}[p.ask]]
+			said = "%s: %s" % [p.label, {"power": "how much power?", "group": "which one?" if p.verb == "tame" else "at which group?", "ally": "where to?" if p.verb == "swap" else "for whom?"}[p.ask]]
 		_orders.add_child(InkTheme.label("%s, %s" % [h.name, said], 18 if Pages.slim or Pages.low else 20, InkTheme.TEXT, true))
 		if _list:
 			_show_list(h)
@@ -402,8 +402,10 @@ func _show_pending(p: Battle.Pending) -> void:
 					_wide("%d  %s%s" % [k + 1, there[k].name, "  %d %%" % battle.tame_chance(there[k].index) if p.verb == "tame" else ""], _pick.bind(k + 1), flow)
 		"ally":
 			for k in range(battle.party.members.size()):
-				if p.allies.is_empty() or battle.party.members[k] in p.allies:
+				if (p.allies.is_empty() and p.verb != "swap") or battle.party.members[k] in p.allies:
 					_wide("%d  %s%s" % [k + 1, battle.party.members[k].name, ", " + Ranks.NAMES[battle.rank(battle.party.members[k])] if p.verb == "swap" else ""], _pick.bind(k + 1), flow)
+			for r: int in p.free:
+				_wide("%d  %s, a free place" % [r + 1 + Party.SIZE, Ranks.NAMES[r].capitalize()], _pick.bind(r + 1 + Party.SIZE), flow)
 	_wide("Back", _back, flow)
 
 
