@@ -9,6 +9,8 @@ from __future__ import annotations
 import numpy as np
 import pygame
 
+from worldgen.play import light
+
 from . import art, brush, ink, mapview
 from .game import Game
 from .look import C
@@ -127,17 +129,17 @@ class IsoMap:
                 self._pieces[key] = self._cut(self._inked_top(rgb, a, b, spot, rims), inside)
                 return self._pieces[key]
             line = 2.2 / w if w > 16 else 1.6 / w
-            light = np.ones(a.shape, np.float32)
+            shine = np.ones(a.shape, np.float32)
             for bit, rim in ((1, b > 1 - line), (2, a > 1 - line)):
                 if rims & bit:
-                    light[rim] = 1.24
+                    shine[rim] = 1.24
             for bit, d in ((16, b), (32, a)):
                 if rims & bit:
-                    light[d < line * 1.4] = 0.66
+                    shine[d < line * 1.4] = 0.66
             for bit, d in ((4, b), (8, a)):
                 if rims & bit:                              # the wall behind throws its shadow here
-                    light = np.where(d < 0.14, light * 0.55, np.where(d < 0.34, light * 0.78, light))
-            self._pieces[key] = self._cut(np.clip(rgb * light[..., None], 0, 255), inside)
+                    shine = np.where(d < 0.14, shine * 0.55, np.where(d < 0.34, shine * 0.78, shine))
+            self._pieces[key] = self._cut(np.clip(rgb * shine[..., None], 0, 255), inside)
         return self._pieces[key]
 
     def _inked_top(self, rgb: np.ndarray, a: np.ndarray, b: np.ndarray, spot: int, rims: int) -> np.ndarray:
@@ -396,8 +398,8 @@ class IsoMap:
             u, v = (a * n).astype(int) + spot % 8 * n, (b * n).astype(int) + spot // 8 * n
             # rows of shingles run along the slope
             tone = t[u % len(t), v % len(t)] if (abs(gb) >= abs(ga)).mean() > 0.5 else t[v % len(t), u % len(t)]
-            light = np.clip(1.0 + (0.62 * ga + 0.22 * gb) / w, 0.68, 1.18)
-            tone = tone * light[..., None]
+            shine = np.clip(1.0 + (0.62 * ga + 0.22 * gb) / w, 0.68, 1.18)
+            tone = tone * shine[..., None]
             if art.INK:
                 tone = self._inked_roof(t, u, v, abs(gb) >= abs(ga), a, b, corners, (ga * 0.40 + gb * 0.14) / w)
             rgb, inside = np.zeros((w, w // 2 + top + 1, 3), np.float32), np.zeros((w, w // 2 + top + 1), bool)
@@ -616,7 +618,7 @@ class IsoMap:
         self._signs(canvas, scene)
         dark = int((1.0 - game.clock.light) * 170)
         if dark > 0:
-            canvas.blit(art.night(rect.size, dark, max(130, w * 6) if game.rpg.lit else 1), (0, 0))
+            canvas.blit(art.night(rect.size, dark, max(130, w * 6) * light.reach(game.rpg) // 4 if game.rpg.lit else 1), (0, 0))
             for style, right, spot, drop, at in scene["lit"]:
                 canvas.blit(self._panes(style, right, spot, drop), at)
             for colour, foot, n_ in glow:

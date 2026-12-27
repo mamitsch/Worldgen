@@ -180,10 +180,10 @@ class Result:
 class Encounter:
     def __init__(self, party, monsters: "list[list[Monster]] | list[Monster]", seed=0, rng: random.Random | None = None,
                  rules: Rules | None = None, award_xp: bool = True, loot: bool = True, dark: "bool | int" = False,
-                 surprised: bool = False):
+                 surprised: bool = False, faint: bool = False):
         """``dark``: 1 (or True) by moonlight, 2 in total darkness. Foes that carry light spoil it. A party without a light of
         its own (``Party.lit``) strikes badly there unless it sees in the dark, and may then surprise foes. ``surprised``: the party
-        had no moment to hide before the fight."""
+        had no moment to hide before the fight. ``faint``: its light is on, but glimmers no brighter than the moon."""
         members = list(party.members if hasattr(party, "members") else party)
         self.rules = rules or getattr(party, "rules", DEFAULT_RULES)
         self.rng = rng or py_rng("encounter", seed, len(members))
@@ -216,7 +216,8 @@ class Encounter:
         self._volleyed: set[int] = set()    # whose second shot has flown this round
         self.ambushed = False               # the foes cannot act in the first round
         self.dark = bool(dark) and not any(LIGHT_BEARERS & t.kinds for t in self.monsters.actors)
-        self.gloom = int(dark) if self.dark and not getattr(party, "lit", True) else 0     # what the party's own eyes must cope with
+        self.unlit = not getattr(party, "lit", True)
+        self.gloom = 0 if not self.dark else int(dark) if self.unlit else int(faint)      # what the party's own eyes must cope with
         if not surprised:
             for m in members:
                 if m.can_act and getattr(m, "stealth", -1) >= (IN_DARKNESS if self.dark else BEFORE_COMBAT):
@@ -229,7 +230,7 @@ class Encounter:
         """A legend of Ninjutsu brings the party close unseen: the foes miss the first round."""
         guide = next((m for m in self.members if m.can_act and m.legend("ninjutsu")), None)
         self.ambushed = guide is not None
-        if guide is None and self.gloom and all(not BLINDNESS[m.sight][self.gloom] for m in self.members if m.alive):
+        if guide is None and self.unlit and self.gloom and all(not BLINDNESS[m.sight][self.gloom] for m in self.members if m.alive):
             keen = any(t.deathless or KEEN_SENSES & t.kinds for t in self.monsters.actors)
             if self.rng.randint(1, 100) <= UNSEEN[keen]:
                 self.ambushed = True

@@ -44,6 +44,11 @@ _OTHER = LOOKS["crypt"]
 _THINGS = {"chest": ("thing/chest", 0.46), "fountain": ("thing/fountain", 0.66), "portal": ("thing/portal", 0.92), "trap": ("thing/trap", 0.42)}
 
 
+def sight_of(v: dict) -> float:
+    """Tiles until everything is dark, by the light the party has: a torch or better shows all there is."""
+    return min(FAR, 1.5 + 1.7 * v.get("reach", 4))
+
+
 def look_of(theme: str) -> tuple:
     """(wall, floor, ceiling, light) of a theme; the light as factors near 1."""
     wall, floor, ceiling, glow = LOOKS.get(theme, _OTHER)
@@ -183,7 +188,7 @@ class CrawlView:
         self._follow(v)
         d = self.game.delve
         theme = d.dungeon.theme
-        key = (rect.size, self.facing, v["position"], theme, tuple(v["map"]), repr(v["features"]), v["depth"] == 1 and not self.game.clock.is_night,
+        key = (rect.size, self.facing, v["position"], v["reach"], theme, tuple(v["map"]), repr(v["features"]), v["depth"] == 1 and not self.game.clock.is_night,
                art.INK)
         if self._kept is None or self._kept[0] != key:
             self._kept = key, (self._paint_ink if art.INK else self._paint)(rect.size, v, theme)
@@ -214,7 +219,7 @@ class CrawlView:
         w, h = size[0] // GRAIN + 1, size[1] // GRAIN + 1
         wall, floor, ceiling, glow = look_of(theme)
         rgb, reach = self._walls(w, h, v, fabric(*wall), fabric(*floor), fabric(*ceiling))
-        light = self._light(reach["z"], w, h, reach["dusk"])
+        light = self._light(reach["z"], w, h, reach["dusk"], sight_of(v))
         out = np.clip(rgb * light[..., None] * glow, 0, 255).astype(np.uint8)
         surf = pygame.surfarray.make_surface(out)
         self._things(surf, v, reach["near"], glow)
@@ -227,7 +232,7 @@ class CrawlView:
         wall, floor, ceiling, _glow = look_of(theme)
         rgb, reach = self._walls(w, h, v, fabric(*wall), fabric(*floor), fabric(*ceiling))
         z = reach["z"]
-        light = np.clip(1.10 / (1 + 0.055 * z * z), 0, 1) * np.clip((FAR + 1.0 - z) / 3.5, 0, 1)
+        light = np.clip(1.10 / (1 + 0.055 * z * z), 0, 1) * np.clip((sight_of(v) + 1.0 - z) / 3.5, 0, 1)
         light *= np.clip((reach["dusk"][:, None] - z) / np.minimum(2.0, reach["dusk"][:, None] * 0.6) + 0.12, 0, 1)
         side = np.where(reach["side"][:, None] & (abs(z - reach["far"][:, None]) < 0.02), 0.88, 1.0)
         over_head = np.where((np.arange(h) < h / 2)[None, :] & (z < reach["near"] - 0.02), 0.84, 1.0)
@@ -274,11 +279,11 @@ class CrawlView:
                     brush.stroke(surf, [(x, top), (x + rng.uniform(-1, 1), H / 2), (x, min(H, H / 2 + half[j]))], wide, wide * 0.75, rng, 0.05, brush.SUMI, alpha, behind)
 
     @staticmethod
-    def _light(z: np.ndarray, w: int, h: int, dusk: np.ndarray | None = None) -> np.ndarray:
+    def _light(z: np.ndarray, w: int, h: int, dusk: np.ndarray | None = None, limit: float = FAR) -> np.ndarray:
         """The party's lantern: bright near by, dark after a few tiles, in few steps mixed by a grid."""
         bayer = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]) / 16 - 0.5
         grain = np.tile(bayer, (w // 4 + 1, h // 4 + 1))[:w, :h]
-        bright = 1.16 / (1 + 0.075 * z * z) * np.clip((FAR - z) / 2.5, 0, 1)
+        bright = 1.16 / (1 + 0.075 * z * z) * np.clip((limit - z) / 2.5, 0, 1)
         if dusk is not None:                                # unknown places swallow the light before they begin
             bright = bright * np.clip((dusk[:, None] - z) / np.minimum(2.0, dusk[:, None] * 0.6), 0, 1)
         return np.clip(np.round(bright * 12 + grain) / 12, 0, 1.1)
@@ -495,7 +500,7 @@ class CrawlView:
                 z, n, foot = 0.8, int(h * 0.42 * tall), h * 0.97
             image = self._fine(name, n)
             left = int(w / 2 + right * lens / z - n / 2)
-            light = float(self._light(np.full((4, 4), z), 4, 4).mean())
+            light = float(self._light(np.full((4, 4), z), 4, 4, None, sight_of(v)).mean())
             if art.INK:
                 light = max(0.62, min(1.0, light + 0.15))
             image = image.copy()

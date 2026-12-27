@@ -19,6 +19,7 @@ from worldgen.words import a, count, listing
 
 from . import combat
 from worldgen import rpg
+from worldgen.play import light
 from worldgen.play import (ROOMS, Frontier, GameClock, Guards, Journey, Piles, ServiceBook, ShopError, Strongholds, TravelError,
                            Waystone, Waystones, ailing, ailment_text, teachers_of, camp, fade_poison, gather, plan_route, supplies, total_gold)
 from worldgen.quests import CULL, GOODS, HUNT, LETTER, ORE, PLANTS, RESCUE, STRAY, QuestBook
@@ -86,6 +87,7 @@ class Game:
         self.rpg = party if party is not None else (rpg.Party([]) if create else default_party(world.config.seed))
         if party is None and not create:
             supplies.outfit(self.rpg)
+            light.outfit(self.rpg)
         self.creation: Creation | None = Creation(world.config.seed) if create and party is None else None
         self.choosing = False                             # the party is made and picks on the world map where to begin
         self._fixed_start = start_tile is not None        # the start was given: nothing to choose
@@ -330,6 +332,7 @@ class Game:
             return False
         self.rpg = rpg.Party(c.members)
         supplies.outfit(self.rpg)
+        light.outfit(self.rpg)
         self.creation = None
         self.active = 0
         self.refresh()
@@ -589,6 +592,9 @@ class Game:
         before = self.clock.minutes
         self.clock.advance(minutes)
         self._by_cell = None
+        if self.clock.is_dark and self.journey is None and self.town_here() is None:
+            for line in light.burn(self.rpg, minutes):
+                self.say(line)
         cured = fade_poison(self.rpg, before, self.clock.minutes)
         if cured:
             self.refresh()
@@ -778,7 +784,7 @@ class Game:
     def delve_notes(self, notes: list) -> None:
         """Log what happened below, and follow it: into a fight, or back to the surface."""
         self.delve_ask = None
-        for n in notes:
+        for n in notes + (self.delve.glow() if self.delve is not None else []):
             if n.text and n.kind != "wall":
                 self.say(n.text)
             if n.kind == "gather":
@@ -1131,20 +1137,41 @@ class Game:
 
     @property
     def light_hint(self) -> str:
-        return "0 · lit" if self.rpg.lit else "0 · out"
+        """Under the button: the key, and what burns."""
+        p = self.rpg
+        if not p.lit:
+            return "0 · out"
+        return "0 · lit" if p.lamp is None else f"0 · {p.fuel}'" if p.lamp == light.TORCH else "0 · stone" if p.lamp == light.GLOWSTONE else "0 · lamp"
+
+    def light_text(self) -> str:
+        return light.text(self.rpg)
 
     def toggle_light(self) -> None:
-        """Put the torches out or light them again."""
-        party = self.rpg
-        party.lit = not party.lit
-        dark = 2 if self.delve is not None else 1
+        """Put the light out, or kindle the best there is for this place."""
+        party, below = self.rpg, self.delve is not None and self.delve.smothered
         if party.lit:
-            self.say("The party lights its torches. Everybody sees, and is seen.")
-        elif party.sees_in(dark):
-            self.say("The party puts out its torches. Everybody sees well enough, and foes may be taken unawares.")
+            party.lit = False
+            dark = 2 if self.delve is not None else 1
+            if party.sees_in(dark):
+                self.say("The party puts out its light. Everybody sees well enough, and foes may be taken unawares.")
+            else:
+                blind = [m.name for m in party.members if m.alive and rpg.BLINDNESS[m.sight][dark]]
+                self.say(f"The party puts out its light. {listing(blind)} can hardly see.")
         else:
-            blind = [m.name for m in party.members if m.alive and rpg.BLINDNESS[m.sight][dark]]
-            self.say(f"The party puts out its torches. {listing(blind)} can hardly see.")
+            self._kindle(None, below)
+        self._light_changed()
+
+    def _kindle(self, key: str | None, smothered: bool) -> None:
+        party = self.rpg
+        if not light.kindle(party, key, smothered):
+            self.say("The party has nothing to light. General stores sell torches.")
+        elif light.faint(party, smothered):
+            self.say(f"The {rpg.ITEM_BY_KEY[party.lamp].name.lower()} only glimmers here. A torch would burn.")
+        else:
+            self.say({None: "The party lights its torches.", light.TORCH: f"The party lights a torch. It has {party.fuel} minutes left."}.get(
+                party.lamp, f"The {rpg.ITEM_BY_KEY[party.lamp].name.lower() if party.lamp else ''} shines."))
+
+    def _light_changed(self) -> None:
         if self.delve is not None:
             self.delve.look()
         self.refresh()
@@ -1929,6 +1956,9 @@ class Game:
                 self.say(f"{c.name} equips the {item.name}.")
             except ValueError as err:
                 self.say(_sentence(err))
+        elif item.kind == light.KIND:                     # this one, not the best one
+            self._kindle(item.key, self.delve is not None and self.delve.smothered)
+            self._light_changed()
         elif not item.usable:
             self.say(f"{c.name} cannot do anything with the {item.name} here.")
         else:

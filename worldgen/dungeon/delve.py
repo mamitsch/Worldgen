@@ -26,6 +26,7 @@ from dataclasses import dataclass, field, replace
 from ..core import py_rng
 from ..play.clock import MINUTES_PER_DAY
 from ..play.gather import NODE_DAYS, NODE_KINDS, nodes, work_node
+from ..play import light as _light
 from ..play.rest import camp as _camp
 from ..data.aspects import aspect_of
 from ..data.behavior import STALKER
@@ -52,7 +53,7 @@ SEARCH_RADIUS = 2
 SEARCH_BONUS = 20                 # looking on purpose is easier than noticing in passing
 WANDER_CHANCE = 0.012             # per step
 WANDER_UNLIT = 0.6                # ... times this without a light
-LIGHT = 4                         # tiles the party sees along a passage
+LIGHT = 4                         # tiles along a passage that dark vision sees; for lights see ``play.light``
 FULL_PARTY = 6                    # encounters are sized for this many; smaller parties meet fewer monsters, see ``pack_scale``
 BOSS_HP, TITAN_HP = 1.5, 2.5      # times the hit points of a unique monster
 TITAN_ACTIONS = (0, 8)            # a titan acts twice a round, and a third time from the later level
@@ -244,6 +245,7 @@ class Delve:
         self.closed = 0                       # the floors down to this one stay behind on this visit
         self.steps = 0
         self.floating = 0                     # steps left of a Levitate spell
+        self.embers: list = []                # what the light had to say since the last note of it, see ``glow``
         self._nodes: dict = {}
         self.trial: list = []                 # (member, insight) at stake in the fight with a spirit
         self.fight_depth: int | None = None   # floor the monsters of the fight come from, if not this one
@@ -337,7 +339,7 @@ class Delve:
                 "position": self.pos, "size": f.size,
                 "map": ["".join(self.tile_shown(x, y) for x in range(f.size)) for y in range(f.size)],
                 "features": feats, "actions": self.actions(), "spells": self.spells(), "stair_sign": self.stair_sign(), "floating": self.floating, "in_fight": self.fight is not None,
-                "boss_slain": f.boss is not None and f.boss in st.cleared, "closed": self.closed}
+                "reach": self.reach, "smothered": self.smothered, "boss_slain": f.boss is not None and f.boss in st.cleared, "closed": self.closed}
 
     # --------------------------------------------------------------- portals
     @property
@@ -387,7 +389,8 @@ class Delve:
         boss = self.dungeon.floor(below).boss is not None and self.dungeon.floor(below).boss not in self.state[below].cleared
         return {"depth": below, "recommended_level": need, "party_level": level, "ready": level is None or level >= need,
                 "boss": boss, "guarded": f.boss is not None and f.boss not in self.here.cleared, "position": f.down,
-                "text": f"Floor {below}{', home of a boss' if boss else ''}: recommended from level {self.dungeon.recommended_text(below)}."}
+                "text": f"Floor {below}{', home of a boss' if boss else ''}: recommended from level {self.dungeon.recommended_text(below)}."
+                + (" Magic light is smothered down there." if self.dungeon.smothers(below) else "")}
 
     def text(self) -> list[str]:
         v = self.view()
@@ -482,6 +485,20 @@ class Delve:
             self.hunt["lead"] -= minutes / STEP_MINUTES * self.hunt["pace"]
         if self.clock is not None:
             self.clock.advance(minutes)
+        self.embers += _light.burn(self.party, minutes, self.smothered)
+
+    def glow(self) -> list[Note]:
+        """What the light had to say since it was last asked."""
+        said, self.embers = self.embers, []
+        return [Note("light", t) for t in said]
+
+    def _air(self) -> list[Note]:
+        return [Note("smothered", "Something on this floor smothers magic light. Only the flame of a torch burns bright here.")] if self.smothered else []
+
+    @property
+    def smothered(self) -> bool:
+        """Does this floor smother magic light?"""
+        return self.dungeon.smothers(self.depth)
 
     def _wear_off(self) -> None:
         """A step counts like a round for spells, sleep and poison."""
@@ -563,8 +580,8 @@ class Delve:
         f, st = self.floor, self.here
         x, y = self.pos
         room = f.room_of(x, y)
-        light = LIGHT if self.party_sees else 1
-        if room and self.party_sees:
+        light = self.reach
+        if room and light > _light.GLIMMER:
             for ty in range(room.y - 1, room.y + room.h + 1):
                 for tx in range(room.x - 1, room.x + room.w + 1):
                     st.seen.add((tx, ty))
@@ -583,9 +600,10 @@ class Delve:
         self._look()
 
     @property
-    def party_sees(self) -> bool:
-        """By its light, or because somebody who sees in total darkness leads the way."""
-        return getattr(self.party, "lit", True) or any(not BLINDNESS[m.sight][2] for m in self.alive)
+    def reach(self) -> int:
+        """Tiles the party sees along a passage: by its light, or because somebody who sees in total darkness leads the way."""
+        own = _light.reach(self.party, self.smothered)
+        return max(own, LIGHT) if any(not BLINDNESS[m.sight][2] for m in self.alive) else own
 
     @property
     def _wander_chance(self) -> float:
@@ -639,6 +657,7 @@ class Delve:
             self.hunt["lead"] += 1
         self._wear_off()
         self._look()
+        notes += self.glow()
         if armed and trap.kind == "pit" and self.floating > 0:
             st.known_traps.add(to)
             notes.append(Note("floated", "The party floats over a pit.", {"at": to}))
@@ -703,7 +722,8 @@ class Delve:
             groups = [g for g in groups if g]
             self.hunt = None
         self.fight = Encounter(self.party, groups, rng=random.Random(self.rng.getrandbits(48)),
-                               dark=2 * (pack.kind != BOSS))    # a boss's hall is lit
+                               dark=2 * (pack.kind != BOSS),    # a boss's hall is lit
+                               faint=_light.faint(self.party, self.smothered))
         self.fight.foes_stay = pack.kind == BOSS                # a boss does not leave its hall
         self.fight_pack = pack
         count = sum(len(g) for g in groups)
@@ -1220,7 +1240,7 @@ class Delve:
         self._tick(STEP_MINUTES)
         self._look()
         return [Note("descend", f"Floor {self.depth} of {self.dungeon.depth}. The air grows colder.",
-                     {"depth": self.depth, "tier": self.floor.tier})] + self._refill()
+                     {"depth": self.depth, "tier": self.floor.tier})] + self._air() + self._refill()
 
     def ascend(self) -> list[Note]:
         b = self._blocked()
@@ -1237,7 +1257,7 @@ class Delve:
         self.depth -= 1
         self.prev = self.pos = self.floor.down
         self._look()
-        return [Note("ascend", f"Back up to floor {self.depth}.", {"depth": self.depth})] + self._refill()
+        return [Note("ascend", f"Back up to floor {self.depth}.", {"depth": self.depth})] + self._air() + self._refill()
 
     def enter(self, depth: int | None = None) -> list[Note]:
         """Come into the dungeon, or back into it. Behind every third floor waits a boss: a party that has beaten
@@ -1260,7 +1280,7 @@ class Delve:
         for d in range(self.closed + 1, min(self.closed + BOSS_EVERY, self.dungeon.depth) + 1):
             self.state[d].warned.clear()
         return [Note("enter", text, {"depth": self.depth, "portal": self.closed > 0})] \
-            + self._refill()
+            + self._air() + self._refill()
 
     def _boss_returns(self, depth: int) -> None:
         """A boss others have slain is back after ``BOSS_RETURN_DAYS`` for every danger tier of the land, and its

@@ -49,7 +49,7 @@ class Item:
 
 # the groups of the pack, in display order: heading, kinds
 GROUPS = (("Pouches", ("bag",)), ("Weapons and ammunition", ("weapon", "ammo")), ("Armour", ("armor", "shield")), ("Jewellery", ("accessory",)),
-          ("Pills, talismans and tools", ("potion", "bomb", "scroll", "wand", "instrument", "treasure")), ("Supplies", ("supply", "plant")),
+          ("Pills, talismans and tools", ("potion", "bomb", "scroll", "wand", "instrument", "treasure")), ("Supplies and light", ("supply", "light", "plant")),
           ("Trophies and materials", ("trophy", "material")))
 
 

@@ -21,7 +21,7 @@ PARTY_SLOTS, MOST_SLOTS = 72, 24                           # ... a small one sha
 BAGS_WORN = 3
 SPECIAL_FACTOR = 2.5
 GEAR_SLOTS = {"torso": 3, "legs": 2}                       # other worn pieces take one
-STACKS = {"ammo": 60, "material": 5, "supply": 6, "trophy": 2, "potion": 5, "bomb": 5, "scroll": 5}
+STACKS = {"ammo": 60, "material": 5, "supply": 6, "light": 12, "trophy": 2, "potion": 5, "bomb": 5, "scroll": 5}
 THROWN_STACK = 20
 
 SORTS = {"herb": "herbs and fibre", "ore": "ore and gems", "part": "monster parts, hides and essences"}

@@ -980,12 +980,18 @@ hinterlassen selten Herzblut (`heart_blood_*`), das einem Menschen ab Stufe 40 e
 `Character.body_mod(key)`, Gaben mit `Character.gift(key)`. Figuren alter Spielstände behalten Volk, Werte und Wurzeln
 (`Character.old_people`). `python tools/balance/bloods.py` vergleicht alle in Kämpfen.
 
-**Licht und Sicht.** Die Gruppe hat immer Fackeln; `Party.lit` sagt, ob sie brennen (Taste `0`). Ohne Licht zählt `Character.sight`
-(`lineage.BLINDNESS`): bei Mondlicht trifft *day* 10 % schlechter, in völliger Dunkelheit (Dungeon, drei mondlose Nächte in 28,
-`GameClock.is_moonless`) *day* und *night* 25 %, *dark* nie. Im Dungeon sieht eine Gruppe ohne Licht und ohne *dark* nur das nächste
-Feld. Dafür streifen dort weniger Monster heran (`WANDER_UNLIT`), und sehen alle genug, sind Gegner in 30 % der Kämpfe überrascht
-(15 % bei Tieren, Untoten, Drachen). Gegner, die selbst Licht tragen, heben beides auf. `Encounter(dark=)` nimmt
-`GameClock.darkness`: 0 hell, 1 Mondlicht, 2 dunkel.
+**Licht und Sicht.** Licht trägt die Gruppe mit sich (`play/light.py`). Eine *Fackel* (`torch`, 1 Gold) brennt 60 Minuten, ein Schritt im
+Dungeon kostet eine, eine Suche zehn; dann wird die nächste angezündet. Sie brennt nur im Dungeon und nachts in der Wildnis, nicht am Tag,
+in Orten oder beim Rasten. Ein *Glowstone* geht nie aus, ist aber schwächer, eine *Spirit Lantern* (`magic_lantern`) geht nie aus und reicht am
+weitesten (`light.REACH`: 4, 3 und 6 Felder). Ein Fünftel bis Viertel der Dungeonebenen ab Monsterstufe 8 dämpft magisches Licht
+(`Dungeon.smothers`): Glowstone und Laterne zeigen dort nur zwei Felder und im Kampf ist es wie bei Mondlicht, Fackeln brennen normal.
+Eine neue Gruppe hat zwölf Fackeln, alte Spielstände bekommen sie geschenkt. Taste `0` löscht oder entzündet das beste Licht, „Use“ im
+Inventar ein bestimmtes. `Party.lit`, `lamp` und `fuel` halten den Stand; mit `lamp = None` (Simulationen) brennt das Licht ohne Ende.
+Ohne Licht zählt `Character.sight` (`lineage.BLINDNESS`): bei Mondlicht trifft *day* 10 % schlechter, in völliger Dunkelheit (Dungeon, drei
+mondlose Nächte in 28, `GameClock.is_moonless`) *day* und *night* 25 %, *dark* nie. Im Dungeon sieht eine Gruppe ohne Licht und ohne *dark*
+nur das nächste Feld. Dafür streifen dort weniger Monster heran (`WANDER_UNLIT`), und sehen alle genug, sind Gegner in 30 % der Kämpfe
+überrascht (15 % bei Tieren, Untoten, Drachen). Gegner, die selbst Licht tragen, heben beides auf. `Encounter(dark=, faint=)` nimmt
+`GameClock.darkness` (0 hell, 1 Mondlicht, 2 dunkel) und ob das Licht der Gruppe gedämpft ist.
 
 **Dao** (`rpg/dao.py`). Ab Stufe 4 wählt eine Figur eins von acht Elementen mit kleinem Bonus: Die starke Wurzel verdoppelt ihn, unter
 der schwachen wächst Übung nur halb so schnell. Das Element bestimmt auch, was die schwere Wunde eines Bosses
@@ -1082,7 +1088,7 @@ ch.space                     # Space(used=9, slots=18, special=(("ore", 4, 15),)
 ch.room_for("iron_ore")      # so viele Stücke passen noch
 ```
 
-- **Fächer:** Ein Pack hat 12, in kleinen Gruppen mehr (`bags.pack_slots`): zu fünft 14, zu viert 18, zu dritt und kleiner 24. Getragenes braucht keins, wiegt aber. Kleines stapelt sich: 60 Pfeile, 20 Wurfwaffen, 6 Vorräte,
+- **Fächer:** Ein Pack hat 12, in kleinen Gruppen mehr (`bags.pack_slots`): zu fünft 14, zu viert 18, zu dritt und kleiner 24. Getragenes braucht keins, wiegt aber. Kleines stapelt sich: 60 Pfeile, 20 Wurfwaffen, 12 Fackeln, 6 Vorräte,
   5 Tränke, Bomben, Schriftrollen oder Material, 2 Trophäen je Fach. Zweihänder, Schilde und Beinkleider brauchen 2, Rumpfrüstung 3.
 - **Gewicht:** Über die volle Traglast (9 × Stärke + 4,5 × Vitalität) nimmt niemand etwas auf.
 - **Raumtaschen** geben Fächer, und ihr Inhalt wiegt nichts. Jede Figur nutzt bis zu drei. Taschen für Kräuter, Erz und Edelsteine oder
