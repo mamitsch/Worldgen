@@ -25,7 +25,17 @@ static func brush() -> ShaderMaterial:
 	return m
 
 
-## The picture of a hero, see ``Hero.look``. Every people has a sheet of its own, read when it is first needed.
+## Where the strokes of a hero are, see ``Hero.look`` and ``Studio.picture``.
+static func strokes(look: String) -> String:
+	var who := look.split("/")
+	if who[0].begins_with("familiar:"):
+		return BeastView.strokes(FAMILIARS[who[0].get_slice(":", 1)][0])
+	if who[0].begins_with("beast:"):
+		return BeastView.strokes(Rules.entry("beasts", who[0].get_slice(":", 1)).looks[int(who[1])][0])
+	return "hero_%s/%s/%s" % [who[0].replace(":", "_"), who[1], who[2]]
+
+
+## The fixed picture of a hero, for as long as there is no painted one. See ``Hero.look``. Every people has a sheet of its own, read when it is first needed.
 static func hero(look: String) -> AtlasTexture:
 	var who := look.split("/")
 	var t := AtlasTexture.new()

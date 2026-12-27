@@ -13,6 +13,7 @@ var _rows := {}                      # row of chunks -> the node that draws who 
 var _seen := {}                      # being -> [where it is drawn, whether it looks to the right]
 var _places := {}
 var _tints := {}
+static var _strokes := {}
 var _loop := PackedVector2Array()
 
 
@@ -33,6 +34,13 @@ static func place(key: String) -> Rect2:
 	var cell := Vector2.ONE * float(t.cell)
 	var i := int(t.places[key if t.places.has(key) else Dungeon.species(key).looks])      # a dire animal looks like its kin, only larger
 	return Rect2(Vector2(i % int(t.columns), i / int(t.columns)) * cell + Vector2(1, 1), cell - Vector2(2, 2))
+
+
+## Where the strokes of a species are.
+static func strokes(key: String) -> String:
+	if not _strokes.has(key):
+		_strokes[key] = "creature/" + (key if Tables.of("creatures").places.has(key) else str(Dungeon.species(key).looks))
+	return _strokes[key]
 
 
 static func tint(aspect: String) -> Color:
@@ -110,6 +118,7 @@ static func ring_of(level: int) -> Color:
 
 func _draw_row(node: Node2D) -> void:
 	var middle: Vector2 = node.get_meta("middle")
+	var dots := Studio.pixels(node, 2)
 	for b: Life.Being in node.get_meta("who"):
 		if not _seen.has(b):
 			continue
@@ -124,5 +133,5 @@ func _draw_row(node: Node2D) -> void:
 			node.draw_polyline(_loop, Color(InkMesh.SUMI, 0.6), 0.17, true)
 			node.draw_polyline(_loop, ring_of(b.level), 0.09, true)
 		node.draw_set_transform(at + Vector2(0, -0.45 - up - (size_of(b.species) - 1) * 0.6), 0, Vector2(-1 if _seen[b][1] else 1, 1) * size_of(b.species))      # the pictures look to the left
-		Signs.draw(node, b.species.key, b.aspect, Rect2(-1, -1, 2, 2), DIRE if b.species.has("dire") else _tints.get(b.aspect, Color.WHITE), _places.get_or_add(b.species.key, place(b.species.key)))
+		Signs.draw(node, b.species.key, b.aspect, Rect2(-1, -1, 2, 2), DIRE if b.species.has("dire") else _tints.get(b.aspect, Color.WHITE), _places.get_or_add(b.species.key, place(b.species.key)), dots * size_of(b.species))
 	node.draw_set_transform(Vector2.ZERO)
