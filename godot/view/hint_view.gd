@@ -4,7 +4,7 @@ extends Control
 ## where the party is going.
 
 const DISC := 19.0
-const SIGNS := {"walk": Color8(110, 140, 96), "attack": Color8(168, 32, 38), "look": Color8(92, 124, 160), "inspect": Color8(214, 158, 62), "no": Color8(150, 140, 130)}
+const SIGNS := {"walk": Color8(110, 140, 96), "attack": Color8(168, 32, 38), "look": Color8(92, 124, 160), "inspect": Color8(214, 158, 62), "gather": Color8(78, 130, 72), "no": Color8(150, 140, 130)}
 
 var sign_ := ""                      # one of ``SIGNS``, or nothing
 var at := Vector2.ZERO               # of the pointer
@@ -64,6 +64,12 @@ func _draw() -> void:
 		"inspect":                                             # a glass
 			draw_circle(Vector2(-2, -3), 7, ink, false, 2.5, true)
 			draw_line(Vector2(3.5, 2.5), Vector2(9.5, 9), ink, 4, true)
+		"gather":                                              # a sprig with leaves
+			draw_line(Vector2(0, 11), Vector2(0, -6), ink, 2.5, true)
+			for leaf: Array in [[Vector2(0, -8), 0.0], [Vector2(-5, 0), -0.95], [Vector2(5, 0), 0.95], [Vector2(-4.5, 6), -1.1], [Vector2(4.5, 6), 1.1]]:
+				draw_set_transform(middle + leaf[0] * big, leaf[1], Vector2(0.5, 1) * big)
+				draw_circle(Vector2.ZERO, 5.4, SIGNS.gather, true, -1, true)
+				draw_circle(Vector2.ZERO, 5.4, ink, false, 1.6, true)
 		"no":
 			for s: float in [-1.0, 1.0]:
 				draw_line(Vector2(-7 * s, -7), Vector2(7 * s, 7), ink, 3, true)

@@ -20,6 +20,7 @@ var hurry := false                   # nothing is shown yet, so that frames may 
 var ahead: Array[Vector2i] = []      # chunks somebody will need soon; worked out when nothing else is to be done
 
 var _grounds := {}                   # Vector2i -> Ground, ready ones
+var gathered := {}                   # chunk of the map -> places in it whose plant is gone
 var _making := {}                    # ... those in work
 var _chunks := {}                    # Vector2i -> [ground node, plant node]
 var _built := {}                     # structure -> its node, for all that touch a painted chunk
@@ -69,9 +70,43 @@ func ground(c: Vector2i) -> Ground:
 		return null
 	var g := _begin(c)
 	g.work()
+	_finished(c)
+	return g
+
+
+## A worked out ground, without the plants that somebody has gathered.
+func _finished(c: Vector2i) -> void:
+	var g: Ground = _making[c]
 	_making.erase(c)
 	_grounds[c] = g
-	return g
+	var corner := Vector2i(posmod(c.x, world.w * 16), c.y) * S
+	for spot: Vector2i in gathered.get(corner / S, []):
+		g.plants.erase(spot)
+
+
+## [x, y] of every column whose plant is gone, to be saved.
+func gathered_places() -> Array:
+	var out := []
+	for c: Vector2i in gathered:
+		for spot: Vector2i in gathered[c]:
+			out.append([c.x * S + spot.x, c.y * S + spot.y])
+	return out
+
+
+## Takes plants from the land for good. ``places``: columns, on any lap around the planet.
+func gather(places: Array) -> void:
+	for at: Vector2i in places:
+		var c := chunk_of(Vector2i(posmod(at.x, world.voxels()), at.y))
+		var spot := Vector2i(posmod(at.x, S), posmod(at.y, S))
+		if not gathered.has(c):
+			gathered[c] = []
+		gathered[c].append(spot)
+		for key: Vector2i in _grounds:
+			if key.y == c.y and posmod(key.x - c.x, world.w * 16) == 0:
+				_grounds[key].plants.erase(spot)
+				if _chunks.has(key):
+					_chunks[key][1].queue_free()
+					_chunks[key][1] = _standing(key)
 
 
 ## The ground of a chunk of the map, on whatever lap around the planet the party is.
@@ -180,8 +215,7 @@ func _work(wanted: Array[Vector2i]) -> void:
 			if rest <= 0:
 				return
 			if _begin(c).work(rest):
-				_grounds[c] = _making[c]
-				_making.erase(c)
+				_finished(c)
 			else:
 				return
 		_paint(key)
@@ -190,8 +224,7 @@ func _work(wanted: Array[Vector2i]) -> void:
 	for c in ahead:
 		if not _grounds.has(c):
 			if _begin(c).work(maxi(500, until - Time.get_ticks_usec())):
-				_grounds[c] = _making[c]
-				_making.erase(c)
+				_finished(c)
 			return
 	if _grounds.size() > 160:
 		for c: Vector2i in _grounds.keys():
@@ -333,6 +366,20 @@ func _paint(key: Vector2i) -> void:
 	low.add_child(_drawn(marks, Pictures.ATLAS))
 	_low.add_child(low)
 
+	var high := _standing(key)
+	_chunks[key] = [low, high]
+	low.modulate.a = 0.0
+	high.modulate.a = 0.0
+	var tween := create_tween().set_parallel()
+	tween.tween_property(low, "modulate:a", 1.0, 0.35)
+	tween.tween_property(high, "modulate:a", 1.0, 0.5)
+
+
+## The plants of a chunk.
+func _standing(key: Vector2i) -> Node2D:
+	var g: Ground = _grounds[key]
+	var wx := posmod(key.x, world.w * 16) * S
+	var wy := key.y * S
 	var stand := InkMesh.new()
 	var roofs := world.layout.in_chunk(key).filter(func(st: Layout.Structure) -> bool: return st.kind in [Layout.BUILDING, Layout.WALL]).map(
 		func(st: Layout.Structure) -> Rect2i: return st.box)
@@ -345,12 +392,7 @@ func _paint(key: Vector2i) -> void:
 	var high := _drawn(stand, Pictures.ATLAS)
 	high.z_index = 10 + key.y                                # those in the south stand before those in the north
 	_high.add_child(high)
-	_chunks[key] = [low, high]
-	low.modulate.a = 0.0
-	high.modulate.a = 0.0
-	var tween := create_tween().set_parallel()
-	tween.tween_property(low, "modulate:a", 1.0, 0.35)
-	tween.tween_property(high, "modulate:a", 1.0, 0.5)
+	return high
 
 
 func _drawn(ink: InkMesh, texture: Texture2D) -> MeshInstance2D:

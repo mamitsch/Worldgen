@@ -5,19 +5,21 @@ extends Node
 ## click the right button, for a menu.
 
 const PACES := {"Slow": [0.32, 0.35], "Calm": [0.21, 0.5], "Brisk": [0.115, 1.0]}      # seconds between steps, and how much creatures move about for themselves
-const HELP := [["Walking", [["Arrows, W A S D", "walk, two keys at once go diagonally"], ["L", "look around"], ["F", "attack a creature next to you"], ["R", "camp for the night"],
+const HELP := [["Walking", [["Arrows, W A S D", "walk, two keys at once go diagonally"], ["L", "look around"], ["F", "attack a creature next to you"], ["G", "gather herbs, food or wood"], ["E", "search the ground"], ["R", "camp for the night"],
 	["X", "menu for where you stand"], ["+  -", "closer, farther"]]],
 	["Heroes", [["C or 1 to 6", "sheet of a hero"], ["V", "take a new level, spend points"], ["left, right", "on a sheet: next hero"], ["Tab", "on a sheet: next page"], ["I", "making a hero: about a choice"], ["Enter", "put on, take off, use, choose"]]],
 	["World", [["M", "map of the world"], ["Z", "danger zones on the map"], ["N", "a new world"], ["H", "this page"], ["Escape", "close what is open"]]],
 	["In a fight", [["Enter", "everybody as before"], ["F  P  S  U", "fight, parry, spell, use a thing"], ["R", "run, with Shift: all run"], ["W  H", "switch weapon, hide"], ["B  A  D", "berserk, breath, dispel"],
 		["1 to 9", "pick a target or a power"], ["I", "study a group: all about it, for a turn"], ["Backspace", "take the last order back"]]],
-	["By touch or mouse", [["Tap", "walk there, attack what is hostile, look at what is not"], ["Drag", "lead the party"], ["Hold, or right click", "menu; the world waits meanwhile"]]]]
+	["By touch or mouse", [["Tap", "walk there, attack what is hostile, look at what is not, gather a herb or food nearby"], ["Drag", "lead the party"], ["Hold, or right click", "menu; the world waits meanwhile"]]]]
 const LOSE_SIGHT := 40               # columns at which the party gives up going after a creature
 const LIFE_BUDGET := 3500            # microseconds per frame for the creatures
 const WAKE_WITHIN := Vector2i(70, 46)      # columns: creatures this near to the party live ...
 const SLEEP_BEYOND := Vector2i(130, 110)   # ... and those farther away than this wait
 const JOIN_PACKS := 2                # most packs in one fight; the others keep out of it and leave the party alone
 const JOIN_FOES := 12
+const SEARCH_MINUTES := 10
+const SEARCH_RADIUS := 10            # columns
 const GRACE := 6                     # steps after a flight during which nobody pounces
 const SAVE := "user://journey.json"
 const SETTINGS := "user://settings.json"
@@ -37,6 +39,8 @@ var _taps: Array[Vector2i] = []      # keys that went down: each is a step, howe
 var _finger: Variant = null          # where the finger leads the party
 var _down := false                   # a finger is on the ground, and may still be a tap or a long touch
 var _goal: Variant = null            # the column the party walks to after a tap
+var _work := Callable()              # what the party does where it goes after a tap, once within ...
+var _work_reach := 0                 # ... so many columns
 var _prey: Life.Being = null         # the creature the party goes for after a tap
 var _hint := HintView.new()
 var _pace := "Calm"
@@ -269,7 +273,9 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 		at = Vector2i(-1, -1)
 		land.enter(world, Vector2i.ZERO)
 		at = _street(_start)
+	land.gathered = {}
 	land.enter(world, at)
+	land.gather(saved.get("gathered", []).map(func(p: Array) -> Vector2i: return Vector2i(int(p[0]), int(p[1]))))
 	if saved.has("zoom") and int(saved.zoom) in LandView.ZOOMS:
 		land.zoom = int(saved.zoom)
 	_bring_to_life()
@@ -378,6 +384,7 @@ func _still() -> void:
 	_finger = null
 	_down = false
 	_goal = null
+	_work = Callable()
 	_prey = null
 
 
@@ -684,7 +691,7 @@ func _save() -> void:
 	if file:
 		file.store_string(JSON.stringify({"seed": world.seed_value, "side": world.w, "x": posmod(land.party.x, world.voxels()), "y": land.party.y,
 			"start_x": _start.x, "start_y": _start.y, "minutes": minutes, "zoom": land.zoom, "party": party.to_list(),
-			"fed": _fed, "quiet": _quiet, "fights": _fights, "lost": _life.lost}))
+			"fed": _fed, "quiet": _quiet, "fights": _fights, "lost": _life.lost, "gathered": land.gathered_places()}))
 
 
 func _load() -> Dictionary:
@@ -727,6 +734,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	if KEYS.has(key):
 		_goal = null
+		_work = Callable()
 		_prey = null
 		if not event.echo:
 			_held[key] = true
@@ -757,6 +765,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_camp()
 	elif event.keycode == KEY_F:
 		_attack()
+	elif event.keycode == KEY_G:
+		_gather_near()
+	elif event.keycode == KEY_E:
+		_search()
 	elif event.keycode == KEY_X and not map.visible:
 		_menu(land.get_viewport_rect().size / 2)
 	elif event.keycode in [KEY_H, KEY_F1] or sign == "?":
@@ -826,13 +838,119 @@ func _deed(to: Vector2i) -> String:
 		return "attack" if b.species.temper == "hostile" or _life.attacks(b) else "inspect" if _close(_gap(b)) else "look"
 	var col := land.column(to)
 	var st := world.layout.at(to.x, to.y)
-	return "no" if col.is_empty() or col[0].wet[col[1]] or (st and st.kind == Layout.WALL and not st.ruined) else "walk"
+	if col.is_empty() or col[0].wet[col[1]] or (st and st.kind == Layout.WALL and not st.ruined):
+		return "no"
+	var p: Variant = _plant_at(to)                          # trees are only felled from the menu, and what is farther away is a place to walk to
+	return "gather" if p != null and Gather.use(p) in ["herb", "food"] and _far(to) <= Gather.RADIUS else "walk"
+
+
+func _plant_at(at: Vector2i) -> Variant:
+	var col := land.column(at)
+	return null if col.is_empty() or col[0].wet[col[1]] else col[0].plants.get(Vector2i(posmod(at.x, 48), posmod(at.y, 48)))
+
+
+func _far(to: Vector2i) -> int:
+	return maxi(absi(to.x - land.party.x), absi(to.y - land.party.y))
+
+
+# ------------------------------------------------- what the land gives ----
+## Goes to a plant and takes what it gives.
+func _go_gather(to: Vector2i) -> void:
+	var p: Variant = _plant_at(to)
+	if p == null:
+		return
+	_goal = to
+	_work_reach = Gather.RADIUS if Gather.use(p) == "herb" else 1
+	_work = _gather.bind(to)
+
+
+## [place, plant] with a use within some columns of the party, the nearest first.
+func _plants_near(r: int) -> Array:
+	var out := []
+	for dy in range(-r, r + 1):
+		for dx in range(-r, r + 1):
+			var p: Variant = _plant_at(land.party + Vector2i(dx, dy))
+			if p != null and Gather.use(p):
+				out.append([land.party + Vector2i(dx, dy), p])
+	return Records.ordered(out, func(t: Array) -> int: return (t[0] - land.party).length_squared())
+
+
+func _gather(to: Vector2i) -> void:
+	var p: Variant = _plant_at(to)
+	if p == null or _busy:
+		return
+	var take := {}
+	match Gather.use(p):
+		"": return _say("The %s is of no use to the party." % p.key.replace("_", " "))
+		"wood": take = Gather.fell(party, _on_map(to), p, world.seed_value)
+		"food": take = Gather.forage(party, _on_map(to))
+		"herb":
+			var plants := [[_on_map(to), p]]
+			for t: Array in _plants_near(Gather.RADIUS):
+				if t[0] != to and Gather.use(t[1]) == "herb":
+					plants.append([_on_map(t[0]), t[1]])
+			take = Gather.pick(party, plants, world.f.wild_level[_tile()], world.seed_value, minutes)
+	land.gather(take.used)
+	if take.minutes:
+		_pass(take.minutes)
+		_arrive()                                            # the clock
+		_heroes.refresh()
+		_save()
+	_say(take.text)
+
+
+## A column as the map counts it, whatever lap around the planet the party is on.
+func _on_map(at: Vector2i) -> Vector2i:
+	return Vector2i(posmod(at.x, world.voxels()), at.y)
+
+
+## Takes what is nearest: herbs within a few steps, then food, then a tree next to the party.
+func _gather_near() -> void:
+	if _busy or map.visible:
+		return
+	_still()
+	var near := _plants_near(Gather.RADIUS)
+	for want: Array in [["herb", Gather.RADIUS], ["food", Gather.RADIUS], ["wood", 1]]:
+		for t: Array in near:
+			if Gather.use(t[1]) == want[0] and _far(t[0]) <= want[1]:
+				return _go_gather(t[0])
+	_say("Nothing grows here that could be gathered. E searches farther around.")
+
+
+## Ten minutes on hands and knees: what grows around that is of use, and who has passed.
+func _search() -> void:
+	if _busy or map.visible:
+		return
+	_still()
+	_pass(SEARCH_MINUTES)
+	_arrive()
+	var found := {}
+	for t: Array in _plants_near(SEARCH_RADIUS):
+		var gives: String = t[1].gives if t[1].gives else "supplies"
+		if gives != "wood" and not found.has(gives):
+			found[gives] = t
+	var tracks := _tracks()
+	if tracks:
+		_say(tracks)
+	for gives: String in found.keys().slice(0, 4):
+		var t: Array = found[gives]
+		_say("%s grows %s: %s." % [Words.upper(t[1].key.replace("_", " ")), _where(t[0] - land.party), "food" if gives == "supplies" else Rules.item(gives).name])
+	if found.is_empty() and tracks == "":
+		_say("The party searches the ground and finds nothing of value.")
+
+
+static func _where(d: Vector2i) -> String:
+	var n := maxi(absi(d.x), absi(d.y))
+	return "right here" if n == 0 else "%d step%s %s" % [n, "" if n == 1 else "s", _direction(d)]
 
 
 func _tap(to: Vector2i) -> void:
 	match _deed(to):
-		"walk": _goal = to
+		"walk":
+			_goal = to
+			_work = Callable()
 		"attack": _prey = _being_near(to)
+		"gather": _go_gather(to)
 		"no": _say("The party cannot go there.")
 		_:
 			if to == land.party:
@@ -862,12 +980,16 @@ func _menu(at: Vector2) -> void:
 		title = _short_name(to, st)
 	if not here:
 		entries.append(["Walk here", func() -> void: _goal = to])
+	var p: Variant = null if b else _plant_at(to)
+	if p != null and Gather.use(p):
+		var name_: String = p.key.replace("_", " ")
+		entries.push_front([{"herb": "Gather the %s", "food": "Gather food: %s", "wood": "Fell the %s"}[Gather.use(p)] % name_, _go_gather.bind(to)])
 	if not b:
 		entries.append(["Inspect" if close else "Look", func() -> void: _scroll.tell(_name(_tile()) if here else title, _tell_ground(to, close))])
 	if st:
 		entries.append(["About %s" % st.site.name, func() -> void: _scroll.tell(st.site.name, [_about(st), _story(st.site)])])
 	if here:
-		entries += [["Look around", _look], ["Camp for the night", _camp], ["Heroes", func() -> void: _open_sheet(_heroes.at)]]
+		entries += [["Gather nearby", _gather_near], ["Search the ground", _search], ["Look around", _look], ["Camp for the night", _camp], ["Heroes", func() -> void: _open_sheet(_heroes.at)]]
 	entries += [["Map", _toggle_map], ["Help", _help]]
 	_scroll.menu(at, title, entries)
 
@@ -902,7 +1024,8 @@ func _tell_ground(at: Vector2i, close: bool) -> Array:
 	if not close:
 		out = ["The ground is %s." % g.top[col[1]].replace("_", " ")]
 	elif p != null:
-		out.append("Here grows %s." % Words.a(p.key.replace("_", " ")))
+		var use := Gather.use(p)
+		out.append("Here grows %s. %s" % [Words.a(p.key.replace("_", " ")), {"": "It is of no use to the party.", "food": "It can be eaten."}.get(use, "It gives %s." % Rules.item(p.gives).name if use != "" and use != "food" else "")])
 	if g.wet[col[1]]:
 		out = ["Deep water. The party cannot cross it."]
 	var tile := at.y / World.TILE * world.w + posmod(at.x, world.voxels()) / World.TILE
@@ -993,6 +1116,11 @@ func _way() -> Vector2i:
 		else:
 			d = gap.sign()
 	if d == Vector2i.ZERO and _goal != null and not map.visible:
+		if _work.is_valid() and _far(_goal) <= _work_reach:
+			var work := _work
+			_still()
+			work.call()
+			return Vector2i.ZERO
 		d = (_goal - land.party).sign()
 		if d == Vector2i.ZERO:
 			_goal = null
@@ -1004,7 +1132,7 @@ func _point() -> void:
 	var middle := land.get_viewport_rect().size / 2
 	var to: Variant = Vector2(land.party + _gap(_prey)) if _prey else Vector2(_goal) if _goal != null else null
 	_hint.goal = null if to == null else middle + (to - land.shown) * land.zoom
-	_hint.goal_sign = "attack" if _prey else "walk"
+	_hint.goal_sign = "attack" if _prey else "gather" if _work.is_valid() else "walk"
 	_hint.zoom = land.zoom
 	if get_viewport().gui_get_hovered_control() != null and not _down:
 		_hint.sign_ = ""

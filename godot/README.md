@@ -6,7 +6,7 @@ for the rules: a seed must give the same world in both.
 **Done:** plates, erosion, climate, rivers, biomes, spirit veins, rock provinces, names, the ground with rivers, lakes, coasts
 and plants, 250 years of history (realms, rulers, faiths, trade, wars, works, books, ruins), towns, villages, farms and mines with
 their houses, walls, gates, fields and floor plans, danger zones with their hearts and strongholds, the choice of a starting place,
-220 kinds of creatures on land, in the air and in the water that graze, hunt, flee and come for the party, the ink look for land and world map, walking by keyboard and touch, a help page (H), a menu by right click or long touch that pauses the game, a sign that shows what a tap does, looking and inspecting (`rpg/lore.gd`, a rule the Python game does not have), saving where
+220 kinds of creatures on land, in the air and in the water that graze, hunt, flee and come for the party, the ink look for land and world map, walking by keyboard and touch, a help page (H), a menu by right click or long touch that pauses the game, a sign that shows what a tap does, gathering herbs, food and wood and searching the ground, looking and inspecting (`rpg/lore.gd`, a rule the Python game does not have), saving where
 the party stands. The rules of the heroes: seven peoples with their bloodlines, 14 professions, skills and their tiers, the Dao, spells,
 641 pieces of gear, growing by levels; a ready-made party, heroes of one's own or heroes rolled by fate
 with growing treasures and spirit beasts, a scroll that explains every choice (`view/guide.gd`), and a sheet for each with gear to put on and off.
@@ -36,6 +36,8 @@ python godot/tests/hero_reference.py /tmp/heroes.json 7               # and for 
 godot --headless --path godot -s tests/hero_compare.gd -- /tmp/heroes.json
 python godot/tests/fate_reference.py /tmp/fates.json 7                # rolls of fate, their heroes and spirit beasts
 godot --headless --path godot -s tests/fate_compare.gd -- /tmp/fates.json
+python godot/tests/gather_reference.py /tmp/gather.json 7            # herbs and wood
+godot --headless --path godot -s tests/gather_compare.gd -- /tmp/gather.json
 python godot/tests/fight_reference.py /tmp/fights.json 7 200          # and for whole fights, what they leave behind and the night after
 godot --headless --path godot -s tests/fight_compare.gd -- /tmp/fights.json
 godot --path godot -s tests/walk.gd -- /tmp                           # plays by keys and touch and saves pictures
