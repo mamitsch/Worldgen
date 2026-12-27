@@ -122,3 +122,11 @@ def test_no_class_has_a_japanese_name():
     assert names["samurai"] == "Sword Cultivator" and names["ninja"] == "Shadow Assassin" and len(set(names.values())) == len(names)
     texts = [*names.values(), *(i.name for i in rpg.ITEMS), *(f"{s.name} {s.description}" if hasattr(s, "description") else str(s) for s in rpg.SKILLS)]
     assert not [t for t in texts if re.search(r"samurai|\bninjas?\b", t, re.I)]
+
+
+def test_no_weapon_or_skill_has_a_japanese_name():
+    names = [i.name for i in rpg.ITEMS] + [s.name for s in rpg.SKILLS]
+    assert not [n for n in names if re.search(r"katana|wakizashi|naginata|shuriken|muramasa|bushido|jutsu|ninja", n, re.I)]
+    item = rpg.ITEM_BY_KEY
+    assert item["katana"].name == "Miao Dao" and item["muramasa_blade"].name == "Blood-Drinking Dao"
+    assert len({i.name for i in rpg.ITEMS}) == len({i.key for i in rpg.ITEMS})

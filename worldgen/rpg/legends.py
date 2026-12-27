@@ -39,5 +39,5 @@ FINDER_BONUS, FINDER_FLOOR = 15, 90
 RESIST_LESS = 15
 BOOK_POWER = 1.4
 ITEM_POWER = 2
-STAY_HIDDEN = 50                    # Divine Ninjutsu, and the Dao of Night
+STAY_HIDDEN = 50                    # Divine Shadow Arts, and the Dao of Night
 MERCY_SHARE = 0.25                  # a boss below this share of its hit points can be killed outright
