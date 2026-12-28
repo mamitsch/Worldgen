@@ -149,16 +149,26 @@ static func rounded(v: float) -> int:
 
 
 ## What part of a monster's experience a hero of a level gets: danger pays, bullying does not.
-static func xp_share(level: int, foe: int) -> float:
+## ``members``: of the party; the fewer they are, the longer a hero learns from what is weaker.
+static func xp_share(level: int, foe: int, members: int = Party.SIZE) -> float:
 	var k: int = rule("xp_double_until")
 	if Ranks.on and foe > level:
 		return _worth(maxi(2, mini(foe, k - 1)) - maxi(2, mini(level, k - 1)), foe - level, Realms.at(foe) - Realms.at(level))
 	var gap := level - foe
 	if gap > 0:
 		var built_in := maxi(0, mini(level, k - 1) - mini(foe, k - 1))
-		var free: int = rule("xp_gap_free")
+		var free: int = rule("xp_gap_free") + (Party.SIZE - members if Ranks.on else 0)
 		return pow(0.5, maxf(0.0, (gap - free) / float(rule("xp_gap_halves")) - built_in)) if gap > free else 1.0
 	return 1.0 + rule("xp_daring") * mini(rule("xp_daring_max"), maxi(0, foe - maxi(level, k)))
+
+
+## Who fights beside few others has to do more, and learns more by it, beside having to share with fewer. So a small party is soon stronger than the land
+## around it, and that is how it beats a dungeon made for six. By the number of heroes in the party, also the dead; measured by ``tests/career.gd``.
+static var FEW := [1.0, 4.0, 3.0, 2.0, 1.5, 1.2, 1.0]
+
+
+static func few(members: int) -> float:
+	return FEW[clampi(members, 1, Party.SIZE)] if Ranks.on else 1.0
 
 
 const DARES := 1.3                      # what each level counts by which a foe stands above the party, where its own experience no longer doubles

@@ -952,7 +952,7 @@ static func shares(q: Quest, party: Party) -> Dictionary:
 	var up := party.members.filter(func(m: Hero) -> bool: return m.alive())
 	var out := {}
 	for m: Hero in up:
-		out[m] = int(minf(q.xp * Rules.xp_share(m.level, q.level) / (party.members.size() if Ranks.on else up.size()), LEVEL_SHARE * (m.xp_for(m.level + 1) - m.xp_for(m.level))))
+		out[m] = int(minf(q.xp * Rules.few(party.members.size()) * Rules.xp_share(m.level, q.level, party.members.size()) / (party.members.size() if Ranks.on else up.size()), LEVEL_SHARE * (m.xp_for(m.level + 1) - m.xp_for(m.level))))
 	return out
 
 

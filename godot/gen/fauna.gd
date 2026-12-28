@@ -28,6 +28,9 @@ const MAX_LEVEL := 20.0
 const MAX_HEADS := 9
 const ELDER_FROM := 5                   # from this level of a place on, its monsters have at least ...
 const ELDER_SHARE := 0.9                # ... this share of its level
+const STRAYS := 0.06                    # share of the spawn cells in which a single monster lives ...
+const STRAY_BELOW := 2.0                # ... that is so much weaker than the land, and starts no fight. Only in the Godot game, for small parties
+const STRAY := "stray"                  # their packs are called so
 const STREAMS := ["land", "air", "water"]
 
 
@@ -259,6 +262,8 @@ func populate(cell: Vector2i) -> Array[Creature]:
 				var tile := _lie.owner(ax, ay)
 				var chance: float = 0.16 + 0.30 * w.f.vegetation[tile] / 100.0 if stream == "land" else 0.10 if stream == "air" else 0.22
 				if there >= chance:
+					if Ranks.on and stream == "land" and there < chance + STRAYS:
+						_stray(cell, hx, cy, Vector2i(ax, ay), seed_value, out, taken, settled)
 					continue
 				var level := clampf(level_at(ax, ay, cell), 1.0, PLACE_MAX)
 				var who := shares(tile, level, stream)
@@ -293,6 +298,31 @@ func populate(cell: Vector2i) -> Array[Creature]:
 		_starter_packs(cell, out, settled)
 	out.sort_custom(func(a: Creature, b: Creature) -> bool: return a.x < b.x or (a.x == b.x and (a.y < b.y or (a.y == b.y and a.z < b.z))))
 	return out
+
+
+## A monster on its own, weaker than what else lives there. A party of six may well leave it alone; for two or three it is worth a hunt.
+func _stray(cell: Vector2i, hx: int, cy: int, at: Vector2i, seed_value: int, out: Array[Creature], taken: Dictionary, settled: Array[Rect2i]) -> void:
+	if at.x < cell.x * World.CELL or at.y < cell.y * World.CELL or at.x >= (cell.x + 1) * World.CELL or at.y >= (cell.y + 1) * World.CELL or _lived_in(settled, at.x, at.y):
+		return
+	var level := maxf(1.0, clampf(level_at(at.x, at.y, cell), 1.0, PLACE_MAX) - STRAY_BELOW)
+	var who := strays(_lie.owner(at.x, at.y), level)
+	var z := _place("land", at.x, at.y, 0.0)
+	if who.is_empty() or z < 0 or taken.has(Vector3i(at.x, at.y, z)):
+		return
+	taken[Vector3i(at.x, at.y, z)] = true
+	var c := Creature.new()
+	c.species = _pick(who, Lattice.point(hx, cy, 4, seed_value))
+	c.level = _level_of(c.species, level)
+	c.x = at.x
+	c.y = at.y
+	c.z = z
+	c.group = "%s:%d:%d" % [STRAY, hx, cy]
+	out.append(c)
+
+
+## What may live on its own at a level: no hunters, who would follow the party.
+func strays(tile: int, level: float) -> Array:
+	return shares(tile, level, "land").filter(func(r: Array) -> bool: return not r[0].benign and r[0].nature != "hunter")
 
 
 ## Level of one creature: that of its species, but in deadly land even an orc is a veteran.

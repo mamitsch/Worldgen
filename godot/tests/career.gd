@@ -4,7 +4,9 @@ extends SceneTree
 ## Again and again a party goes down three floors that begin a level below its own, to their packs, chests and boss, and home when it has to run. Experience, gold and things are what the game gives. It sells what
 ## nobody needs, buys better gear in a city, pays for rituals, medicines and for the dead, and feeds and raises its bonds as soon as it can and has the
 ## gold. BONDS: "none", "one" (a beast or familiar each), "beasts", "treasures" or "mix" (a beast, a treasure, a beast), bound as soon as there is a
-## place. With swap=monk two monks stand where a warrior and a thief stood. The party of every level is written down. Each time a quest is paid as well. Not played: sects, crafts and lessons, so a real party has a little more.
+## place. After these come options: "swap=monk" lets two monks stand where a warrior and a thief stood; "size=3" lets only three of the six set out, another three for each seed; "wild" lets them hunt in the open instead of
+## in dungeons: three fights a day, at the level they can just manage, and a quest every other day, so that parties of different size can be compared by
+## the day; "wild=9" lets the land around them grow no harder than that; "days=40" ends it then. The party of every level is written down. Each time a quest is paid as well. Not played: sects, crafts and lessons, so a real party has a little more.
 
 const GEAR := ["weapon", "armor", "shield", "accessory"]
 const SPEND := 0.5                      # of its gold for one piece of gear, at most
@@ -21,6 +23,14 @@ var deaths := 0
 var earned := 0
 var paid := {"gear": 0, "realms": 0, "bonds": 0, "dead": 0}
 var week := 0
+var size := 6
+var most := 2000                        # days or journeys
+var wild := false
+var cap := 99.0                         # level of the land around, at most
+var aim := 1.0                          # what the party dares to hunt
+var fauna: Fauna
+var lands := []                         # tiles
+var days := {}                          # level -> the day it was reached
 
 
 func _init() -> void:
@@ -29,6 +39,16 @@ func _init() -> void:
 	var seed_ := int(args[1]) if args.size() > 1 else 1
 	bonds = args[2] if args.size() > 2 else "mix"
 	var until := int(args[3]) if args.size() > 3 else 50
+	for a: String in args:
+		if a.begins_with("size="):
+			size = int(a.substr(5))
+		if a.begins_with("few="):                           # to find the right share
+			Rules.FEW[size] = float(a.substr(4))
+		if a.begins_with("days="):
+			most = int(a.substr(5))
+		if a.begins_with("wild"):
+			wild = true
+			cap = float(a.substr(5)) if "=" in a else 99.0
 	rng = Lattice.rng(["career", seed_])
 	p = Party.ready_made(seed_)
 	for a: String in args:                                  # "swap=monk": two of this profession instead of the warrior and the thief, for ``fighters.gd``
@@ -38,6 +58,17 @@ func _init() -> void:
 				p.members[i] = Hero.create("%s %d" % [cls.capitalize(), i / 2 + 1], "human", cls, {"sex": "female" if cls == "valkyrie" else "male", "seed": seed_ * 10 + i})
 			p.settle()
 			Ranks.arrange(p)
+	if size < 6:                                            # one who holds the front, one who heals or helps, one with magic or a bow
+		var who: Array = [[0, 3, 4], [1, 3, 5], [0, 2, 3], [1, 4, 3], [0, 5, 3], [1, 2, 4]][seed_ % 6].slice(0, size)
+		p.members.assign(range(6).filter(func(i: int) -> bool: return i in who).map(func(i: int) -> Hero: return p.members[i]))
+	if wild:
+		var w := World.new([3, 7, 11, 23][seed_ % 4], 65)
+		w.generate()
+		var start: Vector2i = w.starts[seed_ % w.starts.size()]
+		fauna = Fauna.new(w, start * World.TILE, Callable())
+		for i in range(w.w * w.h):
+			if not w.f.ocean[i] and absi(i / w.w - start.y) < 9 and absf(Grid.wrap_delta(i % w.w - start.x, w.w, w.wrap)) < 9:
+				lands.append(i)
 	for h: Hero in p.members:
 		h.companions = []
 		h.bounds = {}
@@ -46,17 +77,22 @@ func _init() -> void:
 	Ranks.arrange(p)
 	var out := {}
 	var seen := 1
-	while p.level() < until and trips < 2000:
-		_outing()
-		_quest()
+	while p.level() < until and trips < most:
+		if wild:
+			_day()
+		else:
+			_outing()
+			_quest()
 		_town()
 		var now := int(p.level())
 		if now > seen:
 			seen = now
+			days[now] = trips
 			out[str(now)] = JSON.parse_string(JSON.stringify(p.to_list()))
 			if now in [2, 5, 9, 12, 14, 20, 28, 36, 40, 44, 48, 50]:
 				_tell(now)
 	FileAccess.open(args[0], FileAccess.WRITE).store_string(JSON.stringify([out]))
+	print("days ", JSON.stringify(days))
 	quit(0)
 
 
@@ -64,7 +100,7 @@ func _tell(now: int) -> void:
 	var deep := p.members.map(func(h: Hero) -> String:
 		return "/".join(h.companions.map(func(c: Beast) -> String: return "b%d" % c.soul) + h.bounds.values().map(func(n: int) -> String: return "t%d" % n)))
 	print("%-6s level %2d after %3d trips, %4d fights, %3d lost, %3d deaths; earned %7d each, for gear %7d, realms %6d, bonds %6d, the dead %6d, has %6d; bonds %s" % [bonds, now, trips, fights, lost, deaths,
-		earned / 6, paid.gear / 6, paid.realms / 6, paid.bonds / 6, paid.dead / 6, Purse.total(p) / 6, " ".join(deep)])
+		earned / size, paid.gear / size, paid.realms / size, paid.bonds / size, paid.dead / size, Purse.total(p) / size, " ".join(deep)])
 	if "why" in OS.get_cmdline_user_args():
 		for h: Hero in p.members:
 			for c: Beast in h.companions:
@@ -105,6 +141,37 @@ func _outing() -> void:
 				return
 
 
+## A day in the open: a pack like those that live there, three times. It dares more after a clean fight, and less after a bad one.
+func _day() -> void:
+	trips += 1
+	for i in range(3):
+		_rest(1.0 if i == 0 else 0.5)
+		fights += 1
+		var level := clampf(aim, 1.0, minf(cap, Fauna.MAX_LEVEL))
+		var weak := maxf(1.0, cap - Fauna.STRAY_BELOW) if cap < 99 else 0.0      # a stray of the land around, while packs as strong as that are too much
+		var alone := Fauna.STRAYS > 0 and aim < weak and weak <= p.level() + 2
+		if alone:
+			level = weak
+		var tile: int = rng.choice(lands)
+		var fierce := fauna.strays(tile, level) if alone else fauna.shares(tile, level, "land").filter(func(r: Array) -> bool: return not r[0].benign)
+		if fierce.is_empty():
+			continue
+		var kind: Dictionary = rng.weighted(fierce.map(func(r: Array) -> Dictionary: return r[0]), fierce.map(func(r: Array) -> float: return r[1]))
+		var foes := []
+		var at := maxi(1, Rules.rounded(weak if alone else clampf(aim, 1.0, cap)))
+		for _k in range(1 if alone else mini(rng.randint(kind.group[0], kind.group[1]), 8)):
+			foes.append([kind, at, ""])
+		var up := p.members.filter(func(h: Hero) -> bool: return h.alive()).size()
+		var won := _play(Encounter.against(p, foes, rng.below(1 << 30)), up)
+		var fell := up - p.members.filter(func(h: Hero) -> bool: return h.alive()).size()
+		aim = clampf(aim + (0.5 if won and not fell else -0.5 if won else -1.5), 1.0, minf(cap, p.level() + 6))
+		_sort_out()
+		if not won or fell:
+			break
+	if trips % 2 == 0:
+		_quest(int(minf(aim, cap)))
+
+
 func _rest(mana: float) -> void:
 	for h: Hero in p.members:
 		if h.alive():
@@ -121,9 +188,13 @@ func _rest(mana: float) -> void:
 func _fight(pack: Dungeon.Pack, hard: float, boss: bool) -> bool:
 	var seed_ := rng.below(1 << 30)
 	var up := p.members.filter(func(h: Hero) -> bool: return h.alive()).size()
-	var e := Encounter.new(p.members, Delve.spawn_pack(pack, Lattice.rng(["pack", seed_]), up, 6, 1.0, seed_, PACK, hard), seed_, {"dark": 0 if boss else 2})
+	var e := Encounter.new(p.members, Delve.spawn_pack(pack, Lattice.rng(["pack", seed_]), up, size, 1.0, seed_, PACK, hard), seed_, {"dark": 0 if boss else 2})
 	e.home = p
 	e.foes_stay = boss
+	return _play(e, up)
+
+
+func _play(e: Encounter, up: int) -> bool:
 	while e.winner == "" and e.round_no < 60:
 		var standing := p.members.filter(func(h: Hero) -> bool: return h.in_fight())
 		var orders := {}
@@ -138,9 +209,9 @@ func _fight(pack: Dungeon.Pack, hard: float, boss: bool) -> bool:
 	return true
 
 
-func _quest() -> void:
+func _quest(level := 0) -> void:
 	var q := QuestBook.Quest.new()
-	q.level = maxi(1, int(p.level()))
+	q.level = maxi(1, level if level else int(p.level()))
 	q.xp = QuestBook.MONSTERS.cull * Monster.derive("quest", "quest", q.level, [], "medium", [2, 3]).xp
 	var all := QuestBook.shares(q, p)
 	for h: Hero in all:
@@ -265,7 +336,7 @@ func _shop() -> void:
 ## Gold that is kept for the next ritual when it is near.
 func _saved(h: Hero) -> int:
 	var next := h.realm + 1
-	return 6 * Realms.price(next) if next <= Realms.TOP and Realms.level(next) - h.level <= 2 else 0
+	return size * Realms.price(next) if next <= Realms.TOP and Realms.level(next) - h.level <= 2 else 0
 
 
 func _rise() -> void:
@@ -276,7 +347,7 @@ func _rise() -> void:
 			var could := Realms.nature(h)
 			for grade in range(Realms.top_grade(to), 0, -1):
 				var pill := Realms.pill(Realms.key(could[-1], grade))
-				if grade <= 4 and pill.value <= (Purse.total(p) - Realms.price(to)) / 6:
+				if grade <= 4 and pill.value <= (Purse.total(p) - Realms.price(to)) / size:
 					it = pill
 					break
 			if it:

@@ -669,7 +669,7 @@ func _overawed(b: Being) -> bool:
 
 ## Whether it goes for the party where it meets it.
 func attacks(b: Being) -> bool:
-	return b.calm <= time and (b.trail > time or b.species.temper == "hostile" and not _overawed(b) and b.hurt <= UNFIT[b.species.nature])
+	return b.calm <= time and (b.trail > time or b.species.temper == "hostile" and not b.group.begins_with(Fauna.STRAY) and not _overawed(b) and b.hurt <= UNFIT[b.species.nature])
 
 
 ## How fast it flees in this minute: it tires, so that a party that stays behind it catches it.
