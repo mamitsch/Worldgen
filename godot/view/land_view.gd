@@ -282,7 +282,7 @@ func gather(places: Array) -> void:
 ## The plant on a column as far as the party knows, or null.
 func plant_at(at: Vector2i) -> Variant:
 	var col := column(at)
-	if col.is_empty() or col[0].wet[col[1]]:
+	if col.is_empty():
 		return null
 	var spot := Vector2i(posmod(at.x, S), posmod(at.y, S))
 	var p: Variant = col[0].plants.get(spot)

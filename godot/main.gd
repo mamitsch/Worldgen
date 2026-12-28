@@ -2774,8 +2774,13 @@ func _deed(to: Vector2i) -> String:
 	var st := _stands(to)
 	if not col.is_empty() and land.is_solid(to):
 		return "mine"
-	if not col.is_empty() and col[0].wet[col[1]] and Fishing.rod(party):
-		return "fish"
+	var p: Variant = _plant_at(to)                          # trees are only felled from the menu, and what is farther away is a place to walk to
+	var gather := p != null and Gather.use(p) in ["herb", "food"] and _far(to) <= Gather.RADIUS
+	if not col.is_empty() and col[0].wet[col[1]]:
+		if gather:
+			return "gather"
+		if Fishing.rod(party):
+			return "fish"
 	if col.is_empty() or col[0].bars(col[1]) or (st and st.kind == Layout.WALL and not st.ruined):
 		return "no"
 	if _serves(st) or _leads(st):
@@ -2790,8 +2795,7 @@ func _deed(to: Vector2i) -> String:
 		return "take"
 	if _seam_at(to):
 		return "mine"
-	var p: Variant = _plant_at(to)                          # trees are only felled from the menu, and what is farther away is a place to walk to
-	return "gather" if p != null and Gather.use(p) in ["herb", "food"] and _far(to) <= Gather.RADIUS else "attack" if _small_at(to) else "walk"
+	return "gather" if gather else "attack" if _small_at(to) else "walk"
 
 
 func _way_sign(st: Layout.Structure) -> String:
@@ -2893,7 +2897,8 @@ func _go_gather(to: Vector2i) -> void:
 	_goal = to
 	_deed_sign = "gather"
 	_entering = false
-	_work_reach = Gather.RADIUS if Gather.use(p) == "herb" else 1
+	var col := land.column(to)
+	_work_reach = Gather.RADIUS if Gather.use(p) == "herb" else 2 if col[0].wet[col[1]] else 1
 	_work = _gather.bind(to)
 
 
@@ -3467,7 +3472,7 @@ func _short_name(at: Vector2i, st: Layout.Structure) -> String:
 	if col.is_empty():
 		return "The edge of the world"
 	var p: Variant = _plant_at(at)
-	return _water_name(col[0], col[1]) if col[0].wet[col[1]] else CreationView._upper(p.key.replace("_", " ") if p != null else _rock(col[0].top[col[1]]))
+	return _water_name(col[0], col[1]) if p == null and col[0].wet[col[1]] else CreationView._upper(p.key.replace("_", " ") if p != null else _rock(col[0].top[col[1]]))
 
 
 static func _water_name(g: Ground, i: int) -> String:
@@ -3492,19 +3497,25 @@ func _tell_ground(at: Vector2i, close: bool) -> Array:
 	if not close and land.depth == 0:
 		out = ["The ground is %s." % _rock(g.top[col[1]])]
 	elif p != null:
-		var use := Gather.use(p)
-		out.append("Here grows %s. %s" % [Words.a(p.key.replace("_", " ")), {"": "It is of no use to the party.", "food": "It can be eaten."}.get(use, "It gives %s." % Rules.item(p.gives).name if use != "" and use != "food" else "")])
+		out.append(_tell_plant(p))
 	var little := _small_at(at) if land.depth == 0 else null
 	if little:
 		out.push_front("%s. %s" % [Words.upper(SmallLife.words(little)), little.kind.about])
 	if g.wet[col[1]]:
 		out = ["%s. %s With a rod and bait the party can fish here." % [_water_name(g, col[1]), "It is shallow: the party can wade through." if g.shallow[col[1]] else "The water is deep, the party cannot cross it."]]
+		if p != null and close:
+			out.append(_tell_plant(p))
 	if land.depth:
 		return out
 	var tile := at.y / World.TILE * world.w + posmod(at.x, world.voxels()) / World.TILE
 	out.append(["The land around", "%s, %s: danger %d of %d, monsters around level %d." % [_biome(tile).capitalize(), Danger.WORDS[world.f.danger[tile] - 1], world.f.danger[tile], Danger.TIERS,
 		roundi(world.f.wild_level[tile])]])
 	return out
+
+
+static func _tell_plant(p: Dictionary) -> String:
+	var use := Gather.use(p)
+	return "Here grows %s. %s" % [Words.a(p.key.replace("_", " ")), {"": "It is of no use to the party.", "food": "It can be eaten."}.get(use, "It gives %s." % Rules.item(p.gives).name if use != "" and use != "food" else "")]
 
 
 ## Who looks at a creature: the hero who knows it best. The skill Inspect decides between equals, and where there is no creature.

@@ -245,7 +245,7 @@ func _grown(column: Callable) -> void:
 			for spot: Vector2i in g.plants:
 				var gap := Vector2(corner + spot - at)
 				var p: Dictionary = g.plants[spot]
-				if gap.length() > FAR or (not p.tree and gap.length() > FAR / 2) or Herbs.hides(p):
+				if p.kind == "water" and p.where != "bank" or gap.length() > FAR or (not p.tree and gap.length() > FAR / 2) or Herbs.hides(p):
 					continue
 				_put(gap, "plant/%s/%d" % [p.picture, (posmod(corner.x + spot.x, world.voxels()) * 7 + (corner.y + spot.y) * 13) % 4], 3.75 if p.tree else 1.5)
 	var cold := ground.get_pixel(ACROSS / 2, DOWN - 1).is_equal_approx(Color8(245, 249, 252))

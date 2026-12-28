@@ -23,6 +23,7 @@ import pygame  # noqa: E402
 import build_godot  # noqa: E402
 import drawings  # noqa: E402
 import scrub  # noqa: E402
+import water_plants  # noqa: E402
 
 from gameui import art, beasts, brush, ink  # noqa: E402
 from worldgen.data import fauna as A  # noqa: E402
@@ -120,6 +121,9 @@ def land() -> dict:
     for name in dict.fromkeys(row[1] for row in scrub.SCRUB):
         for seed in range(4):
             out[f"plant/{name}/{seed}"] = sketched(lambda: scrub.plant(name, SIZE, seed))
+    for name in water_plants.PAINTERS:
+        for seed in range(4):
+            out[f"plant/{name}/{seed}"] = sketched(lambda: water_plants.plant(name, SIZE, seed))
     for kind in build_godot.MARK_KINDS:
         for k in range(6):
             out[f"mark/{kind}/{k}"] = sketched(lambda: ink._mark(kind, SIZE - 1, k))

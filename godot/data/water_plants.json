@@ -1,0 +1,519 @@
+[
+ {
+  "key": "water_lily",
+  "kind": "water",
+  "tree": false,
+  "habitats": [],
+  "temp": [
+   2,
+   40
+  ],
+  "picture": "lily_white",
+  "size": 1.6,
+  "gives": "",
+  "food": false,
+  "where": "float",
+  "waters": [
+   "pond",
+   "lake"
+  ],
+  "weight": 5
+ },
+ {
+  "key": "rose_lily",
+  "kind": "water",
+  "tree": false,
+  "habitats": [],
+  "temp": [
+   8,
+   40
+  ],
+  "picture": "lily_rose",
+  "size": 1.6,
+  "gives": "",
+  "food": false,
+  "where": "float",
+  "waters": [
+   "pond",
+   "lake"
+  ],
+  "weight": 3
+ },
+ {
+  "key": "yellow_pond_lily",
+  "kind": "water",
+  "tree": false,
+  "habitats": [],
+  "temp": [
+   -2,
+   24
+  ],
+  "picture": "lily_gold",
+  "size": 1.5,
+  "gives": "",
+  "food": false,
+  "where": "float",
+  "waters": [
+   "pond",
+   "lake",
+   "river"
+  ],
+  "weight": 3
+ },
+ {
+  "key": "giant_lily",
+  "kind": "water",
+  "tree": false,
+  "habitats": [],
+  "temp": [
+   19,
+   60
+  ],
+  "picture": "lily_giant",
+  "size": 2.3,
+  "gives": "",
+  "food": false,
+  "where": "float",
+  "waters": [
+   "pond",
+   "lake"
+  ],
+  "weight": 5
+ },
+ {
+  "key": "water_hyacinth",
+  "kind": "water",
+  "tree": false,
+  "habitats": [],
+  "temp": [
+   15,
+   60
+  ],
+  "picture": "hyacinth",
+  "size": 1.5,
+  "gives": "",
+  "food": false,
+  "where": "float",
+  "waters": [
+   "pond",
+   "lake",
+   "river"
+  ],
+  "weight": 3
+ },
+ {
+  "key": "duckweed",
+  "kind": "water",
+  "tree": false,
+  "habitats": [],
+  "temp": [
+   0,
+   32
+  ],
+  "picture": "duckweed",
+  "size": 1.5,
+  "gives": "",
+  "food": false,
+  "where": "float",
+  "waters": [
+   "pond",
+   "lake"
+  ],
+  "weight": 2
+ },
+ {
+  "key": "water_crowfoot",
+  "kind": "water",
+  "tree": false,
+  "habitats": [],
+  "temp": [
+   -4,
+   22
+  ],
+  "picture": "crowfoot",
+  "size": 1.4,
+  "gives": "",
+  "food": false,
+  "where": "float",
+  "waters": [
+   "river"
+  ],
+  "weight": 3
+ },
+ {
+  "key": "common_reed",
+  "kind": "water",
+  "tree": false,
+  "habitats": [],
+  "temp": [
+   -6,
+   34
+  ],
+  "picture": "reeds",
+  "size": 1.9,
+  "gives": "",
+  "food": false,
+  "where": "stand",
+  "waters": [
+   "pond",
+   "lake",
+   "river"
+  ],
+  "weight": 7
+ },
+ {
+  "key": "bulrush",
+  "kind": "water",
+  "tree": false,
+  "habitats": [],
+  "temp": [
+   -4,
+   32
+  ],
+  "picture": "bulrush",
+  "size": 1.8,
+  "gives": "",
+  "food": false,
+  "where": "stand",
+  "waters": [
+   "pond",
+   "lake",
+   "river"
+  ],
+  "weight": 5
+ },
+ {
+  "key": "papyrus",
+  "kind": "water",
+  "tree": false,
+  "habitats": [],
+  "temp": [
+   18,
+   60
+  ],
+  "picture": "papyrus",
+  "size": 2.0,
+  "gives": "",
+  "food": false,
+  "where": "stand",
+  "waters": [
+   "pond",
+   "lake",
+   "river"
+  ],
+  "weight": 6
+ },
+ {
+  "key": "lotus",
+  "kind": "water",
+  "tree": false,
+  "habitats": [],
+  "temp": [
+   11,
+   60
+  ],
+  "picture": "lotus",
+  "size": 1.8,
+  "gives": "",
+  "food": true,
+  "where": "stand",
+  "waters": [
+   "pond",
+   "lake"
+  ],
+  "weight": 4
+ },
+ {
+  "key": "arrowhead",
+  "kind": "water",
+  "tree": false,
+  "habitats": [],
+  "temp": [
+   4,
+   34
+  ],
+  "picture": "arrowhead",
+  "size": 1.4,
+  "gives": "",
+  "food": true,
+  "where": "stand",
+  "waters": [
+   "pond",
+   "lake",
+   "river"
+  ],
+  "weight": 2
+ },
+ {
+  "key": "watercress",
+  "kind": "water",
+  "tree": false,
+  "habitats": [],
+  "temp": [
+   -2,
+   26
+  ],
+  "picture": "cress",
+  "size": 1.3,
+  "gives": "",
+  "food": true,
+  "where": "stand",
+  "waters": [
+   "creek"
+  ],
+  "weight": 5
+ },
+ {
+  "key": "water_crowfoot",
+  "kind": "water",
+  "tree": false,
+  "habitats": [],
+  "temp": [
+   -4,
+   22
+  ],
+  "picture": "crowfoot",
+  "size": 1.4,
+  "gives": "",
+  "food": false,
+  "where": "stand",
+  "waters": [
+   "creek"
+  ],
+  "weight": 4
+ },
+ {
+  "key": "jade_lotus",
+  "kind": "water",
+  "tree": false,
+  "habitats": [],
+  "temp": [
+   6,
+   60
+  ],
+  "picture": "lotus_jade",
+  "size": 1.7,
+  "gives": "mana_root",
+  "food": false,
+  "where": "stand",
+  "waters": [
+   "pond",
+   "lake"
+  ],
+  "weight": 0.6
+ },
+ {
+  "key": "common_reed",
+  "kind": "water",
+  "tree": false,
+  "habitats": [],
+  "temp": [
+   -6,
+   34
+  ],
+  "picture": "reeds",
+  "size": 1.9,
+  "gives": "",
+  "food": false,
+  "where": "bank",
+  "waters": [
+   "pond",
+   "lake",
+   "river"
+  ],
+  "weight": 4
+ },
+ {
+  "key": "rushes",
+  "kind": "water",
+  "tree": false,
+  "habitats": [],
+  "temp": [
+   -10,
+   34
+  ],
+  "picture": "rushes",
+  "size": 1.5,
+  "gives": "fibre",
+  "food": false,
+  "where": "bank",
+  "waters": [
+   "pond",
+   "lake",
+   "river",
+   "creek"
+  ],
+  "weight": 4
+ },
+ {
+  "key": "yellow_iris",
+  "kind": "water",
+  "tree": false,
+  "habitats": [],
+  "temp": [
+   2,
+   26
+  ],
+  "picture": "iris_gold",
+  "size": 1.5,
+  "gives": "",
+  "food": false,
+  "where": "bank",
+  "waters": [
+   "pond",
+   "lake",
+   "river",
+   "creek"
+  ],
+  "weight": 3
+ },
+ {
+  "key": "blue_iris",
+  "kind": "water",
+  "tree": false,
+  "habitats": [],
+  "temp": [
+   4,
+   30
+  ],
+  "picture": "iris_blue",
+  "size": 1.5,
+  "gives": "",
+  "food": false,
+  "where": "bank",
+  "waters": [
+   "pond",
+   "lake",
+   "river",
+   "creek"
+  ],
+  "weight": 2
+ },
+ {
+  "key": "marsh_marigold",
+  "kind": "water",
+  "tree": false,
+  "habitats": [],
+  "temp": [
+   -6,
+   18
+  ],
+  "picture": "marigold",
+  "size": 1.3,
+  "gives": "",
+  "food": false,
+  "where": "bank",
+  "waters": [
+   "pond",
+   "lake",
+   "creek"
+  ],
+  "weight": 4
+ },
+ {
+  "key": "horsetail",
+  "kind": "water",
+  "tree": false,
+  "habitats": [],
+  "temp": [
+   -12,
+   24
+  ],
+  "picture": "horsetail",
+  "size": 1.4,
+  "gives": "",
+  "food": false,
+  "where": "bank",
+  "waters": [
+   "pond",
+   "lake",
+   "river",
+   "creek"
+  ],
+  "weight": 3
+ },
+ {
+  "key": "butterbur",
+  "kind": "water",
+  "tree": false,
+  "habitats": [],
+  "temp": [
+   -2,
+   22
+  ],
+  "picture": "butterbur",
+  "size": 1.7,
+  "gives": "",
+  "food": false,
+  "where": "bank",
+  "waters": [
+   "river",
+   "creek"
+  ],
+  "weight": 3
+ },
+ {
+  "key": "water_mint",
+  "kind": "water",
+  "tree": false,
+  "habitats": [],
+  "temp": [
+   0,
+   30
+  ],
+  "picture": "mint",
+  "size": 1.3,
+  "gives": "healing_herb",
+  "food": false,
+  "where": "bank",
+  "waters": [
+   "pond",
+   "lake",
+   "river",
+   "creek"
+  ],
+  "weight": 2
+ },
+ {
+  "key": "sweet_flag",
+  "kind": "water",
+  "tree": false,
+  "habitats": [],
+  "temp": [
+   2,
+   34
+  ],
+  "picture": "sweet_flag",
+  "size": 1.5,
+  "gives": "healing_herb",
+  "food": false,
+  "where": "bank",
+  "waters": [
+   "pond",
+   "lake"
+  ],
+  "weight": 2
+ },
+ {
+  "key": "cotton_grass",
+  "kind": "water",
+  "tree": false,
+  "habitats": [],
+  "temp": [
+   -20,
+   5
+  ],
+  "picture": "cotton_grass",
+  "size": 1.4,
+  "gives": "",
+  "food": false,
+  "where": "bank",
+  "waters": [
+   "pond",
+   "lake",
+   "river",
+   "creek"
+  ],
+  "weight": 5
+ }
+]

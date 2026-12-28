@@ -14,6 +14,37 @@ func _play() -> void:
 	var b := w.brooks
 	check("the party begins on dry land", not land.column(land.party)[0].wet[land.column(land.party)[1]])
 
+	var home := land.party
+
+	# --- something to eat that grows in the water ---
+	var food := func(g: Ground, i: int) -> bool:
+		var p: Variant = g.plants.get(Vector2i(i % Ground.S, i / Ground.S))
+		return g.wet[i] == 1 and p != null and p.kind == "water" and p.food
+	var cress := Vector2i(-1, -1)
+	for i in range(b.to.size()):
+		if cress.x < 0 and b.runs(i) and b._gap(land.party, b.spot[i]).length() < 1500:
+			cress = _find(Vector2i(b.spot[i]), food)
+	check("something to eat grows in a creek or pond at %s" % cress, cress.x >= 0)
+	var shore := cress
+	for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(-1, -1), Vector2i(2, 0), Vector2i(-2, 0), Vector2i(0, 2), Vector2i(0, -2)]:
+		await _stand(cress + d)
+		if game._open(cress + d):
+			shore = cress + d
+			break
+	check("one can stand beside it", shore != cress)
+	var plant: Dictionary = land.plant_at(cress)
+	check("it is named: %s, %s" % [game._short_name(cress, null), game._tell_ground(cress, true)[1]], "It can be eaten" in game._tell_ground(cress, true)[1])
+	await picture("cress")                                  # by now the party has seen where it is
+	check("a tap gathers it: %s" % game._deed(cress), game._deed(cress) == "gather")
+	game._go_gather(cress)
+	for k in range(200):
+		if land.plant_at(cress) == null:
+			break
+		await process_frame
+	check("the %s is gathered: %s" % [plant.key, game._log[-1]], land.plant_at(cress) == null)
+
+	await _stand(home)
+
 	# --- a ford, and the deep river beside it ---
 	var best := INF
 	var ford := Vector2i.ZERO
