@@ -31,6 +31,14 @@ func _init() -> void:
 	check("other creatures still teach", Knowing.of_kind(h, "deer") > 0)
 	check("a cousin is known by the family only", Knowing.of_kind(h, "ice_wolf") == 0 and Lore.facts(h, "ice_wolf", []).has("level_about") and not Lore.facts(h, "ice_wolf", []).has("special"))
 	check("the very kind shows what is special", Lore.facts(h, "wolf", []).has("special") and not Lore.facts(h, "wolf", []).has("life_exact"))
+	var one := party.members[2]
+	one.lore = {}
+	Knowing.look(one, "bear", [], Knowing.STUDIED, 0)
+	var after: Dictionary = one.lore.duplicate(true)
+	var saw := Lore.facts(one, "bear", []).size()
+	var told: Variant = Knowing.look(one, "bear", [], Knowing.STUDIED, 1)
+	check("a second look teaches only if it shows more: %s" % [told], (told == null and one.lore == after) or Lore.facts(one, "bear", []).size() > saw)
+	check("and at last nothing", Knowing.look(one, "bear", [], Knowing.STUDIED, Knowing.LESSONS) == null)
 	h.skills.mythology = 25
 	h.level = 3
 	h.highest_level = 3

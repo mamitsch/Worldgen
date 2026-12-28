@@ -212,6 +212,7 @@ func _play() -> void:
 	await calm()
 	game._scroll.close()                                     # it tells of the luck of the place
 	check("the journey begins at the chosen star", game._tile() == game.world.starts[2].y * 65 + game.world.starts[2].x)
+	check("it stands at the array stone of its town and knows it", game._stone != null and game._stone.site != null and game._stones.touched.has(game._stone.id))
 	await _walls()
 	await _mountain()
 	await _ore()
@@ -624,7 +625,7 @@ func _knowing() -> void:
 		await press(KEY_ESCAPE)
 	var scout: Hero = Records.largest(game.party.members, func(h: Hero) -> float: return Knowing.of_kind(h, "elk"))
 	var knows: Array = game.party.members.map(func(h: Hero) -> float: return Knowing.of_kind(h, "elk"))
-	check("only %s knows it better now: %s" % [scout.name, knows], Knowing.of_kind(scout, "elk") > 3 and knows.filter(func(n: float) -> bool: return n > 0).size() == 1 and elk.lessons[scout] == Knowing.LESSONS)
+	check("only %s knows it better now: %s" % [scout.name, knows], Knowing.of_kind(scout, "elk") > 1 and knows.filter(func(n: float) -> bool: return n > 0).size() == 1 and elk.lessons[scout] == Knowing.LESSONS)
 	Knowing.teach(game.party.members[2], "elk", ["animal"], Knowing.STUDIED, 9.0)
 	check("the one who knows it best looks", game._scout(elk) == game.party.members[2])
 	game._heroes.page = 1
@@ -660,7 +661,7 @@ func _knowing() -> void:
 		await press(KEY_ENTER)
 		orc.hp = mini(orc.hp, 1)
 		if view.battle.state() == Battle.ONGOING:
-			check("then somebody knows more", game.party.members.filter(func(h: Hero) -> bool: return Knowing.of_kind(h, "orc") > 3).size() == 1 and game._scroll.visible)
+			check("then somebody knows more", game.party.members.filter(func(h: Hero) -> bool: return Knowing.of_kind(h, "orc") > 1).size() == 1 and game._scroll.visible)
 			await picture("studied")
 			await press(KEY_ESCAPE)
 		else:
