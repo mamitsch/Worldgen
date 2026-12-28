@@ -346,7 +346,7 @@ def main() -> None:
     covers = {name: {"tint": ink.tint(art.colour_of(k)), "style": art.style_of(k)} for name, k in (
         ("water", art.WATER), ("deep", art.DEEP), ("mid", art.MID), ("ice", art.ICE), ("snow", art.SNOW), ("stones", art.STONES),
         ("pool", art.POOL), ("mire", art.MIRE))}
-    for name, tint in (("water", (176, 207, 236)), ("mid", (158, 193, 227)), ("deep", (138, 176, 215)), ("shoal", (197, 221, 238))):
+    for name, tint in (("water", (176, 207, 236)), ("mid", (158, 193, 227)), ("deep", (138, 176, 215)), ("shoal", (197, 221, 238)), ("ford", (214, 230, 238))):
         covers[name] = {"tint": tint, "style": "water"}      # a clearer blue than the Python game has: water has to be seen at once
     write("materials.json", {"grounds": grounds, "covers": covers, "marks": {k: list(v) for k, v in ink._MARKS.items()},
                              "rocks": {"sedimentary_continental": M.SEDIMENTARY_CONTINENTAL, "sedimentary_oceanic": M.SEDIMENTARY_OCEANIC,

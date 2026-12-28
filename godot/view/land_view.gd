@@ -442,7 +442,7 @@ func _paint(key: Vector2i, at_once: bool = false) -> void:
 				name = "ice"
 			elif g.wet[i]:
 				var deep := g.level[i] - g.surface[i] + (2.4 if g.level[i] == World.Z_SEA else 0.8) * (drift - 0.5)
-				name = "shoal" if g.shallow[i] else "deep" if deep > 5.5 else "mid" if deep > 3 else "water"
+				name = ("ford" if g.water[i] == Ground.RIVER else "shoal") if g.shallow[i] else "deep" if deep > 5.5 else "mid" if deep > 3 else "water"
 			else:
 				for l: Array in laid:
 					if drift < l[1]:
@@ -453,7 +453,7 @@ func _paint(key: Vector2i, at_once: bool = false) -> void:
 				looks[name] = _rock_look(name)
 			elif not looks.has(name):
 				var d: Dictionary = t.covers[name] if t.covers.has(name) else t.grounds[name]
-				looks[name] = [Color8(int(d.tint[0]), int(d.tint[1]), int(d.tint[2])), ["mire", 9] if name == "mire" else t.marks.get(d.style, ["", 0])]
+				looks[name] = [Color8(int(d.tint[0]), int(d.tint[1]), int(d.tint[2])), ["mire", 9] if name == "mire" else ["stone", 45] if name == "ford" else t.marks.get(d.style, ["", 0])]
 			tints.set_pixel(x, y, looks[name][0])
 			var mark: Array = looks[name][1]
 			var v := steady(wx + x, wy + y)
