@@ -26,29 +26,33 @@ func _init() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_sheet)
-	var box := InkTheme.box(Color8(252, 249, 240), 20)
-	box.set_border_width_all(1)
-	box.shadow_color = Color(InkMesh.SUMI, 0.25)
-	box.shadow_size = 12
-	_sheet.add_theme_stylebox_override("panel", box)
+	unroll(_sheet)
 	_page.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_page.follow_focus = true
 	_sheet.add_child(_page)
 	_rows.add_theme_constant_override("separation", 7)
 	_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_page.add_child(_rows)
-	_sheet.draw.connect(_draw_rollers)
-	_sheet.resized.connect(_sheet.queue_redraw)
 
 
-## The wood at both ends of the scroll.
-func _draw_rollers() -> void:
-	for y: float in [0.0, _sheet.size.y]:
-		var bar := Rect2(-12, y - 7, _sheet.size.x + 24, 14)
-		_sheet.draw_rect(bar, WOOD)
-		_sheet.draw_rect(bar, InkMesh.SUMI, false, 1.5)
-		for x: float in [-20.0, _sheet.size.x + 12]:
-			_sheet.draw_rect(Rect2(x, y - 4, 8, 8), InkMesh.SUMI)
+## Makes a sheet look like a scroll: old paper, and wood at both ends.
+static func unroll(sheet: PanelContainer) -> void:
+	var box := InkTheme.box(Color8(252, 249, 240), 20)
+	box.set_border_width_all(1)
+	box.shadow_color = Color(InkMesh.SUMI, 0.25)
+	box.shadow_size = 12
+	sheet.add_theme_stylebox_override("panel", box)
+	sheet.draw.connect(_draw_rollers.bind(sheet))
+	sheet.resized.connect(sheet.queue_redraw)
+
+
+static func _draw_rollers(sheet: Control) -> void:
+	for y: float in [0.0, sheet.size.y]:
+		var bar := Rect2(-12, y - 7, sheet.size.x + 24, 14)
+		sheet.draw_rect(bar, WOOD)
+		sheet.draw_rect(bar, InkMesh.SUMI, false, 1.5)
+		for x: float in [-20.0, sheet.size.x + 12]:
+			sheet.draw_rect(Rect2(x, y - 4, 8, 8), InkMesh.SUMI)
 
 
 func _open(wide: float) -> void:

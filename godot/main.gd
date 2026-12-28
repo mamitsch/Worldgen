@@ -5,7 +5,7 @@ extends Node
 ## click the right button, for a menu.
 
 const PACES := {"Slow": [0.32, 0.35], "Calm": [0.21, 0.5], "Brisk": [0.115, 1.0]}      # seconds between steps, and how much creatures move about for themselves
-const HELP := [["Walking", [["Arrows, W A S D", "walk, two keys at once go diagonally"], ["L", "look around"], ["F", "attack a creature next to you, or strike at small animals"], ["G", "gather herbs, food or wood"], ["I", "go fishing, beside water, with a rod and bait"], ["T", "inn, mission hall, shops and temple"], ["J", "workbench: forge, brew, enchant, take apart"], ["Q", "the quests of the party"], ["K", "bonds: treasures, spirit beasts and familiars, and how they help their heroes"], ["O", "what others think of the party"], ["Y", "music and sounds: how loud"], ["F5", "save the journey, at an array stone"], ["E", "search the ground for tracks, ore and plants that hide"], ["B", "dig for ore, or into rock"], ["P", "pick up what lies near"], ["R", "camp for the night"], [".", "wait a while, ten minutes"], ["0", "put the light out or kindle it"], ["Enter", "stairs, caves and array stones"], ["M, then T", "travel to a place on the map"],
+const HELP := [["Walking", [["Arrows, W A S D", "walk, two keys at once go diagonally"], ["L", "look around"], ["F", "attack a creature next to you, or strike at small animals"], ["U", "catch small animals next to you, a game of skill"], ["G", "gather herbs, food or wood"], ["I", "go fishing, beside water, with a rod and bait"], ["T", "inn, mission hall, shops and temple"], ["J", "workbench: forge, brew, enchant, take apart"], ["Q", "the quests of the party"], ["K", "bonds: treasures, spirit beasts and familiars, and how they help their heroes"], ["O", "what others think of the party"], ["Y", "music and sounds: how loud"], ["F5", "save the journey, at an array stone"], ["E", "search the ground for tracks, ore and plants that hide"], ["B", "dig for ore, or into rock"], ["P", "pick up what lies near"], ["R", "camp for the night"], [".", "wait a while, ten minutes"], ["0", "put the light out or kindle it"], ["Enter", "stairs, caves and array stones"], ["M, then T", "travel to a place on the map"],
 	["Fog", "what the party has never seen is blank paper, on the land and on the map; walk there, let a quest show the way, or buy a map in a settlement"],
 	["X", "menu for where you stand"], ["+  -", "closer, farther"]]],
 	["Heroes", [["C or 1 to 6", "sheet of a hero; hold or right click one to change places"], ["V", "take a new level, spend points"], ["left, right", "on a sheet: next hero"], ["Tab", "on a sheet: next page"], ["I", "making a hero: about a choice"], ["Enter", "put on, take off, use, choose"]]],
@@ -13,7 +13,7 @@ const HELP := [["Walking", [["Arrows, W A S D", "walk, two keys at once go diago
 	["In a shop or an inn", [["Tab", "next door"], ["left, right", "next hero"], ["S", "buy or sell"], ["J", "to the workshops"], ["Hold, right click", "look at a thing closely"]]],
 	["In a fight", [["Left  Right", "pick a foe or a friend"], ["Tab", "pick oneself, or the foe"], ["Enter", "everybody as before"], ["F  P  S  U", "fight, parry, spell, use a thing"], ["R", "run, with Shift: all run"], ["W  H", "switch weapon, hide"], ["B  A  X", "berserk, breath, exorcise"], ["D", "dispel a barrier, a formation or a cloud of the foes"],
 		["1 to 9", "pick a target or a power"], ["I", "study a group for a turn, to know them better"], ["C", "change places with another hero"], ["T", "tame a beast that is worn down to half its life"], ["O", "command something bound to the hero to help in another way, for a turn"], ["L", "lay a formation of array stones, which stops blows until it is used up"], ["Backspace", "take the last order back"]]],
-	["By touch or mouse", [["Drag a page", "scroll it; a small arrow shows that there is more"], ["Tap", "walk there, attack what is hostile, look at what is not, gather a herb or food nearby, dig where ore shows, take what lies there, fish in water, enter a door or gate"], ["Drag", "lead the party"], ["Hold, or right click", "menu; the world waits meanwhile"]]],
+	["By touch or mouse", [["Drag a page", "scroll it; a small arrow shows that there is more"], ["Tap", "walk there, attack what is hostile and small animals, look at what is not, gather a herb or food nearby, dig where ore shows, take what lies there, fish in water, enter a door or gate"], ["Drag", "lead the party"], ["Hold, or right click", "menu, also to catch small animals instead of striking at them; the world waits meanwhile"]]],
 	["In a dungeon", [["Enter", "go down where a stair or a cave is, and up again"], ["Up, down", "walk ahead or back"], ["Left, right", "turn"], ["M", "plan of the floor; tap a place on it to walk there"], ["F", "search for secret doors and traps"], ["0", "put out or kindle the light, also in a cave"],
 		["L", "what is around"], ["Tap", "the middle goes ahead, the sides turn, the lower edge goes back"]]]]
 const LOSE_SIGHT := 40               # columns at which the party gives up going after a creature
@@ -109,6 +109,7 @@ var _creation := CreationView.new()
 var _towns: Towns
 var _service := ServiceView.new()
 var _craft := CraftView.new()
+var _catch := CatchView.new()
 var _fish := FishView.new()
 var _fishing: Array = []              # where the line goes: [column, patch], see ``Fishing.patch``
 var _fished := {}                    # patch of water -> [fish taken there of late, minute of the last]
@@ -320,6 +321,8 @@ func _build_hud(hud: CanvasLayer) -> void:
 	_craft.fetched.connect(func(row: Dictionary) -> void: _at_bench(Treasure.fetch(party, row, minutes).text))
 	_service.bench.connect(_open_bench)
 	hud.add_child(_craft)
+	_catch.ended.connect(_caught)
+	hud.add_child(_catch)
 	_fish.scroll = _scroll
 	_fish.opened.connect(_still)
 	_fish.cast.connect(_cast_line)
@@ -400,7 +403,7 @@ func _fold() -> void:
 	_begin_row.custom_minimum_size.x = _deeds.custom_minimum_size.x
 	_words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_end.vertical = Pages.slim
-	for view: Control in [_heroes, _service, _craft, _fish, _fight, _creation, _front]:
+	for view: Control in [_heroes, _service, _craft, _catch, _fish, _fight, _creation, _front]:
 		view.fold.call_deferred()
 	_set_place.call_deferred()
 	if _scroll.visible:
@@ -494,6 +497,7 @@ func _make(seed_value: int, side: int, saved: Dictionary, into: String = "") -> 
 	_heroes.close()
 	_service.close()
 	_craft.close()
+	_catch.close()
 	_fish.break_off()
 	_heroes.visible = false
 	_fight.close()
@@ -2610,7 +2614,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		elif event.keycode == KEY_ESCAPE:
 			_go_menu()
 		return
-	if _busy or _heroes.is_open() or _service.visible or _craft.visible or _fish.visible or _fight.battle or _scroll.visible:
+	if _busy or _heroes.is_open() or _service.visible or _craft.visible or _catch.visible or _fish.visible or _fight.battle or _scroll.visible:
 		if event.keycode == KEY_ESCAPE:
 			_stop = true
 		return
@@ -2652,6 +2656,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_bide()
 	elif event.keycode == KEY_F:
 		_attack()
+	elif event.keycode == KEY_U and not map.visible:
+		_catch_near()
 	elif event.keycode == KEY_G:
 		_gather_near()
 	elif event.keycode == KEY_I:
@@ -2697,7 +2703,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _busy or map.visible or _heroes.is_open() or _service.visible or _craft.visible or _fish.visible or _fight.battle or _scroll.visible or _delve:
+	if _busy or map.visible or _heroes.is_open() or _service.visible or _craft.visible or _catch.visible or _fish.visible or _fight.battle or _scroll.visible or _delve:
 		return
 	if event is InputEventMouseButton:                      # touches arrive as mouse events too
 		if event.button_index == MOUSE_BUTTON_LEFT:
@@ -2803,38 +2809,75 @@ func _small_at(at: Vector2i) -> SmallLife.Group:
 	return g if g and _small.gap(land.party, g).length() <= land.clear else null
 
 
-func _go_strike(g: SmallLife.Group) -> void:
+## Goes there to strike at them, or to catch them.
+func _go_strike(g: SmallLife.Group, alive: bool = false) -> void:
 	_goal = land.party + _small.gap(land.party, g)
 	_deed_sign = "attack"
 	_entering = false
 	_work_reach = 1
-	_work = _strike.bind(g)
+	_work = (_begin_catch if alive else _strike).bind(g)
 
 
 ## One stroke, without a fight: they are hit, or they get away.
 func _strike(g: SmallLife.Group) -> void:
 	if _busy:
 		return
-	if g not in _small.groups.values():                      # night has fallen meanwhile, or it is morning
-		return _say("The %s are gone." % g.kind.many)
-	var way := _small.gap(land.party, g)
-	if way:
-		_heading = way
-	if (way.x - way.y if land.slant else way.x) != 0:
-		land.facing = signi(way.x - way.y if land.slant else way.x)
+	if not _faces(g):
+		return
 	var done := _small.strike(party, g, minutes)
 	Sounds.play("swing_dagger", 0.6)
 	if done.hits:
 		Sounds.play("knock", 0.4, 1.4, 0.1)
 	if g.kind.has("sound") and done.hits < g.many:
 		Sounds.play(g.kind.sound, 0.5, 1.2, 0.15)
+	_struck(done, 1)
+
+
+## Turns to them, if they are still there.
+func _faces(g: SmallLife.Group) -> bool:
+	if g not in _small.groups.values():                      # night has fallen meanwhile, or it is morning
+		_say("The %s are gone." % g.kind.many)
+		return false
+	var way := _small.gap(land.party, g)
+	if way:
+		_heading = way
+	if (way.x - way.y if land.slant else way.x) != 0:
+		land.facing = signi(way.x - way.y if land.slant else way.x)
+	return true
+
+
+func _struck(done: Dictionary, took: int) -> void:
 	_quests.gathered(done.items)
 	_lay_down(done.items)
 	_say(done.text)
-	_pass(1)
+	_pass(took)
 	_arrive()
 	_heroes.refresh()
 	_save()
+
+
+func _catch_near() -> void:
+	if _busy:
+		return
+	var g := _small.near(land.party, 1)
+	if g == null:
+		return _say("No small animals within reach. Step next to some first.")
+	_still()
+	_begin_catch(g)
+
+
+## The other way to get them: a game of skill, see ``Catching``. The world waits meanwhile.
+func _begin_catch(g: SmallLife.Group) -> void:
+	if _busy or not _faces(g):
+		return
+	_still()
+	_catch.begin(g, SmallLife.striker(party), land.small.pace / 0.75, _darkness() > 0)
+
+
+func _caught(g: SmallLife.Group, n: int) -> void:
+	var done := _small.caught(party, g, n, minutes)
+	_struck(done, 5)
+	_catch.tell(done.text)
 
 
 func _far(to: Vector2i) -> int:
@@ -3370,6 +3413,7 @@ func _menu(at: Vector2) -> void:
 		if not here:
 			title = Words.upper(SmallLife.words(little))
 		entries.append(["Attack", _go_strike.bind(little)])
+		entries.append(["Catch", _go_strike.bind(little, true)])
 	if (_serves(st) or _leads(st)) and not b:
 		entries.push_front(["%s %s" % ["Take" if _leads(st) and land.depth else "Enter", _door_name(st)], _go_in.bind(st)])
 	var under: Records.Site = null if b else _stair_near(to)
@@ -3626,12 +3670,12 @@ func _process(delta: float) -> void:
 			_show_marks()
 		if Time.get_ticks_usec() - began > 6000:             # a long frame now and then, but never two in a row
 			_rest = 10
-	_hint.visible = not (_delve or _busy or _heroes.is_open() or _service.visible or _craft.visible or _fish.visible or _fight.battle or _scroll.visible or map.visible)
+	_hint.visible = not (_delve or _busy or _heroes.is_open() or _service.visible or _craft.visible or _catch.visible or _fish.visible or _fight.battle or _scroll.visible or map.visible)
 	if _hint.visible:
 		_point()
 	if _fish.visible and _fish.state != FishView.PULL and not _busy and not _scroll.visible:      # the world goes on while somebody waits for a bite
 		_live()
-	if _busy or _heroes.is_open() or _service.visible or _craft.visible or _fish.visible or _fight.battle or _scroll.visible:
+	if _busy or _heroes.is_open() or _service.visible or _craft.visible or _catch.visible or _fish.visible or _fight.battle or _scroll.visible:
 		return
 	if _delve:
 		if not _crawl.whole_plan().visible:
