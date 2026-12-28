@@ -1,7 +1,7 @@
 """Writes what the brush does for every creature and hero, for the Godot version to paint them itself in any size.
 
 ``python tools/build_strokes.py``. A picture is a recipe: the limbs, marks and strokes that a ``Beast`` of ``gameui/beasts.py``
-has collected before it is painted; those of the elements are in ``element_layers.py``. ``godot/data/strokes/*.gz`` hold one recipe a line, its name, a tab and JSON (see
+has collected before it is painted; those of the elements are in ``element_layers.py``, and what only this game has in ``drawings.py``. ``godot/data/strokes/*.gz`` hold one recipe a line, its name, a tab and JSON (see
 ``godot/view/strokes.gd`` for what is in it). Lengths are in the unit of the recipe; ``frame`` brings them to a picture of side 1.
 """
 from __future__ import annotations
@@ -20,8 +20,12 @@ sys.path.insert(0, str(ROOT))
 import element_layers  # noqa: E402
 import pygame  # noqa: E402
 
-from gameui import art, beasts  # noqa: E402
+import build_godot  # noqa: E402
+import drawings  # noqa: E402
+
+from gameui import art, beasts, brush, ink  # noqa: E402
 from worldgen.data import fauna as A  # noqa: E402
+from worldgen.data import flora as F  # noqa: E402
 from worldgen.rpg import classes, lineage  # noqa: E402
 
 OUT = ROOT / "godot" / "data" / "strokes"
@@ -70,6 +74,62 @@ def recipe(b: beasts.Beast) -> dict:
     return out | {"under": marks(b.under), "over": marks(b.top)}
 
 
+def sketched(make, straight=False) -> dict:
+    """The recipe of a picture that is painted on a ``Sketch`` of ``gameui/brush.py``: its strokes, drops and patches in their order.
+    ``straight``: its lines keep their corners instead of becoming curves, for what is built and does not grow."""
+    strokes, seed = [], [0]
+    kept = {k: getattr(brush.Sketch, k) for k in ("line", "dab", "patch", "done")}
+    flat = lambda points: [_n(v) for p in points for v in p]                         # noqa: E731
+
+    def line(self, points, wide, thin=None, colour=brush.SUMI, alpha=235, dry=0.0):
+        strokes.append([flat(points), _n(wide), _n(wide if thin is None else thin), *map(int, colour), int(alpha)] + (["dry", _n(dry)] if dry else []))
+        self.rng.uniform(0, 6)                              # what follows takes the chances it always took
+
+    def dab(self, x, y, r, colour, alpha=200, flat_=1.0):
+        strokes.append([flat([(x, y)]), _n(r), _n(r), *map(int, colour), int(alpha), "dab", _n(flat_)])
+        self.rng.integers(99)
+
+    def patch(self, points, colour, alpha=255):
+        strokes.append([flat(points), 0, 0, *map(int, colour), int(alpha), "patch"])
+
+    def done(self):
+        seed[0] = int(self.seed)
+        raise Caught(self)
+
+    for k, f in (("line", line), ("dab", dab), ("patch", patch), ("done", done)):
+        setattr(brush.Sketch, k, f)
+    try:
+        make()
+    except Caught:
+        return {"seed": seed[0], "frame": [1, 0, 0], "parts": [], "under": [], "over": strokes} | ({"straight": 1} if straight else {})
+    finally:
+        for k, f in kept.items():
+            setattr(brush.Sketch, k, f)
+    raise LookupError("not painted on a sketch")
+
+
+def land() -> dict:
+    """What the atlas ``art/ink.png`` holds, by the same names: plants, marks on the ground, places on the map, things and signs."""
+    out = {}
+    for sp in F.FLORA:
+        shape, colour = build_godot.shape_of(sp)
+        name = shape if colour is None else f"{shape}_{'%02x%02x%02x' % colour}"
+        for seed in range(4):
+            out[f"plant/{name}/{seed}"] = sketched(lambda: brush.plant(shape, SIZE, colour, seed))
+    for kind in build_godot.MARK_KINDS:
+        for k in range(6):
+            out[f"mark/{kind}/{k}"] = sketched(lambda: ink._mark(kind, SIZE - 1, k))
+    for name in brush.THINGS:
+        out[f"thing/{name}"] = sketched(lambda: brush.thing(name, SIZE), True)
+    for name, look in build_godot.SITES.items():
+        out[f"site/{name}"] = sketched(lambda: ink.site_mark(*look, SIZE - 1), True)
+    out |= {name: make() for name, make in drawings.DRAWINGS.items()}
+    places = json.loads((ROOT / "godot/data/ink.json").read_text(encoding="utf-8"))["places"]
+    if missing := places.keys() - out.keys():
+        raise LookupError(f"no strokes for {sorted(missing)}")
+    return {name: out[name] for name in places}
+
+
 def write(book: str, recipes: dict) -> None:
     rows = "\n".join(f"{name}\t{json.dumps(r, separators=(',', ':'))}" for name, r in recipes.items())
     OUT.mkdir(parents=True, exist_ok=True)
@@ -89,6 +149,7 @@ def main() -> None:
     pygame.display.set_mode((8, 8))
     art.set_ink(True)
     write("creature", {c.key: recipe(caught(lambda c=c: art.creature(c.key, SIZE))) for c in A.FAUNA})
+    write("ink", land())
     write("element", {name: make() for name, make in element_layers.LAYERS.items()})
     for who in ["human", "dwarf", "elf", "half_dwarf", "half_elf"] + [f"{p}:{b.key}" for p in ("yao", "half_yao") for b in lineage.BLOODLINES]:
         write("hero_" + who.replace(":", "_"), {f"{c.key}/{sex}": recipe(caught(lambda c=c, sex=sex: art.figure((who, sex, c.key), SIZE))) for c in classes.CLASSES for sex in ("female", "male")})

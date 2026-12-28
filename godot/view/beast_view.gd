@@ -3,7 +3,6 @@ extends Node2D
 ## The creatures in ink. Those that may attack stand in a ring with the colour of their level. What is steeped in an element
 ## is washed with its colour and bears its signs, see ``Signs``.
 
-const ATLAS := preload("res://art/creatures.png")
 const DIRE := Color8(176, 170, 178)     # they are darker than their kin
 const QUIET := Color8(222, 204, 134)
 const RINGS := [[4, Color8(222, 204, 134)], [8, Color8(214, 158, 104)], [99, Color8(118, 74, 112)]]      # up to this level
@@ -13,8 +12,9 @@ var _rows := {}                      # row of chunks -> the node that draws who 
 var _seen := {}                      # being -> [where it is drawn, whether it looks to the right]
 var _places := {}
 var _tints := {}
-static var _strokes := {}
 var _loop := PackedVector2Array()
+static var _atlas: Texture2D
+static var _strokes := {}
 
 
 func _init() -> void:
@@ -97,6 +97,13 @@ func show_near(shown: Vector2, half: Vector2, delta: float) -> void:
 		_rows[row].set_meta("who", there[row])
 		_rows[row].set_meta("middle", shown)
 		_rows[row].queue_redraw()
+
+
+## The fixed pictures, read when they are first needed, or null where the game comes without them.
+static func atlas() -> Texture2D:
+	if _atlas == null and Studio.fixed():
+		_atlas = load("res://art/creatures.png")
+	return _atlas
 
 
 static func size_of(species: Dictionary) -> float:

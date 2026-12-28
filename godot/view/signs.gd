@@ -17,7 +17,7 @@ var indices := PackedInt32Array()
 
 
 ## Draws a species, behind it the layer of its element, which is the same for all. ``box``: where the whole picture lies, ``dots``: how many
-## pixels of the screen that is wide. As long as nothing is painted, the fixed picture with its signs is there.
+## pixels of the screen that is wide. Where the device does not paint, the fixed picture with its signs is there, and as long as there is neither, a blot of ink.
 static func draw(on: CanvasItem, species: String, aspect: String, box: Rect2, tint: Color, part: Rect2, dots: float) -> void:
 	var painted := Studio.picture(BeastView.strokes(species), dots)
 	if painted:
@@ -26,14 +26,21 @@ static func draw(on: CanvasItem, species: String, aspect: String, box: Rect2, ti
 			on.draw_texture_rect(layer, box, false, Color(1, 1, 1, tint.a))
 		on.draw_texture_rect(painted, box, false, tint)
 		return
+	if Studio.paints() or not Studio.fixed():
+		blot(on, box, tint.a)
+		return
 	var signs := of(species, aspect)
 	var at := Transform2D(0, box.size, 0, box.position)
 	var veil := Color(1, 1, 1, tint.a)
 	if signs and signs[0]:
 		on.draw_mesh(signs[0], _soft, at, veil)
-	on.draw_texture_rect_region(BeastView.ATLAS, box, part, tint)
+	on.draw_texture_rect_region(BeastView.atlas(), box, part, tint)
 	if signs and signs[1]:
 		on.draw_mesh(signs[1], _soft, at, veil)
+
+
+static func blot(on: CanvasItem, box: Rect2, much: float = 1.0) -> void:
+	on.draw_texture_rect(soft(), Rect2(box.position + box.size * Vector2(0.22, 0.35), box.size * Vector2(0.56, 0.5)), false, Color(InkMesh.SUMI, 0.3 * much))
 
 
 ## Both meshes in a square of side 1, or nothing for a plain creature.

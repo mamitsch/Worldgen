@@ -12,6 +12,7 @@ const BUDGET := 7000                 # microseconds per frame for new land
 var world: World
 var party := Vector2i.ZERO           # x may leave the map to the east or west; the planet is round
 var shown := Vector2.ZERO            # where the party is drawn, on its way to ``party``
+const TREE := 2.5                       # columns the picture of a tree is wide, the largest of all
 var zoom := 28
 var facing := 1
 static var step_time := 0.2          # seconds the party takes for a step
@@ -227,6 +228,7 @@ func _process(delta: float) -> void:
 	shown = Vector2(party) if gap.length() > 3 else glide(shown, party, delta)
 	position = _middle()
 	scale = Vector2(zoom, zoom)
+	Sheet.need(Studio.pixels(self, TREE))
 	var half := _middle() / zoom + Vector2(3, 3)
 	var from := chunk_of(Vector2i((shown - half).floor()))
 	var to := chunk_of(Vector2i((shown + half).ceil()))
@@ -435,8 +437,8 @@ func _paint(key: Vector2i, at_once: bool = false) -> void:
 	paint.set_shader_parameter("origin", Vector2(wx % 64, wy % 64))
 	wash.material = paint
 	low.add_child(wash)
-	low.add_child(_drawn(ink, null))
-	low.add_child(_drawn(marks, Pictures.ATLAS))
+	low.add_child(_drawn(ink, false))
+	low.add_child(_drawn(marks, true))
 	_low.add_child(low)
 
 	var high := _standing(key)
@@ -475,23 +477,24 @@ func _standing(key: Vector2i) -> Node2D:
 		if roofs.any(func(b: Rect2i) -> bool: return b.has_point(Vector2i(wx, wy) + spot)):
 			continue                                        # none grows through the roof of a ruin
 		_plant(stand, g.plants[spot], spot, wx + spot.x, wy + spot.y, 1.0)
-	var high := _drawn(stand, Pictures.ATLAS)
+	var high := _drawn(stand, true)
 	high.z_index = 10 + key.y                                # those in the south stand before those in the north
 	_high.add_child(high)
 	return high
 
 
-func _drawn(ink: InkMesh, texture: Texture2D) -> MeshInstance2D:
+func _drawn(ink: InkMesh, pictures: bool) -> MeshInstance2D:
 	var node := MeshInstance2D.new()
 	node.mesh = ink.mesh()
-	node.texture = texture
-	if texture == null:
+	if pictures:
+		Sheet.hang(node)
+	else:
 		node.material = _brush
 	return node
 
 
 static func _plant(into: InkMesh, species: Dictionary, at: Vector2, gx: int, gy: int, alpha: float) -> void:
-	var size := 2.5 if species.tree else 1.5
+	var size := TREE if species.tree else 1.5
 	if species.tree and alpha == 1.0:
 		into.picture("shadow", Rect2(at.x + 0.5 - 0.7, at.y + 0.88 - 0.3, 1.4, 0.6))
 	into.picture("plant/%s/%d" % [species.picture, (gx * 7 + gy * 13) % 4], Rect2(at.x + 0.5 - size / 2, at.y + 1 - size * 0.9, size, size), Color(1, 1, 1, alpha))
@@ -585,8 +588,7 @@ func _draw_figure() -> void:
 		p.x -= roundf(p.x / world.voxels()) * world.voxels()
 		if at.z == depth and absf(p.x) < 80:
 			_disc(p + Vector2(0, 0.3), 1.1, Color(InkMesh.SUMI, 0.25))
-			var picture := Pictures.part("stair")
-			_figure.draw_texture_rect_region(Pictures.ATLAS, Rect2(p.x - 1.0, p.y - 1.0, 2.0, 2.0), Rect2(picture.position * Vector2(Pictures.ATLAS.get_size()), picture.size * Vector2(Pictures.ATLAS.get_size())))
+			Sheet.draw(_figure, "stair", Rect2(p.x - 1.0, p.y - 1.0, 2.0, 2.0))
 	for at: Vector2i in mouths:
 		var p := Vector2(at) - shown
 		p.x -= roundf(p.x / world.voxels()) * world.voxels()
@@ -610,13 +612,15 @@ func _draw_figure() -> void:
 			_figure.draw_line(p + Vector2(-0.18, -0.32), p + Vector2(0.18, -0.32), Color8(168, 32, 38), 0.15, true)
 			_figure.draw_line(p + Vector2(-0.14, -0.34), p + Vector2(-0.28, -0.6), InkMesh.SUMI, 0.07, true)
 			_figure.draw_line(p + Vector2(0.14, -0.34), p + Vector2(0.28, -0.6), InkMesh.SUMI, 0.07, true)
-	var size := Vector2(Pictures.ATLAS.get_size())
 	var bob := -absf(sin((shown.x + shown.y) * PI)) * 0.10
 	_figure.draw_set_transform(Vector2.ZERO, 0, Vector2(facing, 1))
 	var painted := Studio.picture(Pictures.strokes(figure), Studio.pixels(_figure, 2.1))
 	if painted == null:
 		painted = Pictures.hero(figure)
-	_figure.draw_texture_rect(painted, Rect2(-1.05, -1.55 + bob, 2.1, 2.1), false)
+	if painted:
+		_figure.draw_texture_rect(painted, Rect2(-1.05, -1.55 + bob, 2.1, 2.1), false)
+	else:
+		Signs.blot(_figure, Rect2(-1.05, -1.55 + bob, 2.1, 2.1))
 	_figure.draw_set_transform(Vector2.ZERO)
 	for dy in range(1, 4):
 		for dx in range(-2, 3):
@@ -627,7 +631,6 @@ func _draw_figure() -> void:
 			var species: Variant = g.plants.get(Vector2i(posmod(at.x, S), posmod(at.y, S)))
 			if species == null or not species.tree:
 				continue
-			var picture := Pictures.part("plant/%s/%d" % [species.picture, (posmod(at.x, world.voxels()) * 7 + at.y * 13) % 4])
 			var foot := Vector2(at) - shown
-			_figure.draw_texture_rect_region(Pictures.ATLAS, Rect2(foot.x - 1.25, foot.y + 0.5 - 2.25, 2.5, 2.5), Rect2(picture.position * size, picture.size * size),
+			Sheet.draw(_figure, "plant/%s/%d" % [species.picture, (posmod(at.x, world.voxels()) * 7 + at.y * 13) % 4], Rect2(foot.x - 1.25, foot.y + 0.5 - 2.25, 2.5, 2.5),
 				Color(1, 1, 1, 0.35 if absi(dx) <= 1 and dy <= 2 else 1.0))
