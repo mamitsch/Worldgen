@@ -347,7 +347,7 @@ func _show_gear(h: Hero) -> void:
 		var often: int = p.attacks * p.swings
 		_rows.add_child(InkTheme.line(p.name, "%s damage, %d %% to hit%s" % [Rules.dice_text(p.dice), roundi(h.to_hit_base() + p.to_hit), ", up to %d times a round" % often if often > 1 else ""] + (". " + Qi.words(h, p)).trim_suffix(". ")))
 	for b: Dictionary in Treasure.blows(h):
-		_rows.add_child(InkTheme.line(b.name, "%s damage, strikes along once a round%s" % [Rules.dice_text(b.dice), "" if b.share == 100 else " with %d %% of its strength" % b.share]))
+		_rows.add_child(InkTheme.line(b.name, "%s damage, strikes along %s a round%s" % [Rules.dice_text(b.dice), Treasure.often(b.attacks), "" if b.share == 100 else " with %d %% of its strength" % b.share]))
 	if h is Beast:
 		_rows.add_child(InkTheme.label("A beast wears nothing and carries nothing. Its arts are on the page Growth.", 15, InkTheme.DIM, true))
 		return
@@ -487,7 +487,7 @@ func _bond(h: Hero, it: Dictionary) -> void:
 			_tell(no, "The %s is bound to the soul of %s." % [it.name, h.name])])
 	if party.members.any(func(m: Hero) -> bool: return m != h and not m is Beast):
 		does.append(["Pass it on ...", _pass_on.bind(h, it)])
-	scroll.tell(it.name, [it.about, ["Bond", "A treasure binds itself to one soul, once and for good. It can never be sold or passed on after that, and it takes one of the places a soul has for bonds: %s. Bound, it takes a tenth of the hero's experience until it is sated, and can then be raised." % Bonds.words(h)],
+	scroll.tell(it.name, [it.about, ["Bond", "A treasure binds itself to one soul, once and for good. It can never be sold or passed on after that, and it takes one of the places a soul has for bonds: %s. Bound, it takes a twentieth of the hero's experience until it is sated, and can then be raised." % Bonds.words(h)],
 		[h.name, CreationView._upper(why) + "." if why else "It suits %s." % h.name],
 		["It suits", _suited(it)]], 540, does)
 

@@ -8,8 +8,13 @@ extends RefCounted
 ##
 ## Many bonds do not simply add up: one blow or spell is answered by one helper only, of several independent weapons the second and third strike with
 ## less force, and of equal bonuses of independent treasures only the strongest counts.
+##
+## A soul that carries more grows each of its bonds more slowly: with two or three each takes a smaller part of the experience, and the ritual that
+## raises it costs more, see ``SLOWER``. So a hero of the same level has one deep bond, or several that are less deep.
 
 const OPENS := [1, 4, 7]                # the realms with which the first, second and third place for a bond come
+const SLOWER := [1.0, 1.5, 2.0]         # how many times longer each bond takes to grow, and how many times dearer it is, with one, two and three of them
+const RITUAL := [100, 800, 4000, 12000, 30000, 70000]      # gold for the ritual that raises a bond, by the level it has
 const BACK := "back"
 const STRIKE := "strike"
 const DEFLECT := "deflect"
@@ -31,6 +36,25 @@ static func places(h: Hero) -> int:
 
 static func taken(h: Hero) -> int:
 	return h.bounds.size() + h.companions.size()
+
+
+static func slower(h: Hero) -> float:
+	return SLOWER[clampi(taken(h), 1, SLOWER.size()) - 1]
+
+
+## The part of its experience that a hero gives to one bond. ``whole``: what it would be if it were the only one.
+static func share(h: Hero, whole: float) -> float:
+	return whole / slower(h)
+
+
+## Gold for the ritual that raises a bond of this level.
+static func ritual(h: Hero, level: int) -> int:
+	return int(RITUAL[clampi(level, 1, RITUAL.size()) - 1] * slower(h))
+
+
+## "With two bonds each takes half as long again to grow ...", or ""
+static func slower_text(h: Hero) -> String:
+	return "" if taken(h) < 2 else "With %s each takes %s to grow, and its ritual costs %s." % ([["two bonds", "half as long again", "half as much again"], ["three bonds", "twice as long", "twice as much"]][mini(taken(h), 3) - 2])
 
 
 static func room(h: Hero) -> bool:

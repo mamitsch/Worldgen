@@ -16,7 +16,7 @@ func _init(on: ScrollView) -> void:
 
 ## Everybody and what is bound to them.
 func overview() -> void:
-	var parts := ["Treasures of fate, spirit beasts and familiars are bound to the soul. A hero can have one of them, a second from the realm of %s on, and a third from %s on, in any mix. None of them takes a place in the party, and beasts never attack by themselves. You choose how each one helps; in a fight it takes the turn of its hero to change that. Spirit beasts are tamed in a fight, once they are worn down to half their life. Mages can call familiars from other planes. The beast pouch keeps up to %d more beasts, who rest." % [Realms.called(Bonds.OPENS[1]), Realms.called(Bonds.OPENS[2]), Party.POUCH]]
+	var parts := ["Treasures of fate, spirit beasts and familiars are bound to the soul. A hero can have one of them, a second from the realm of %s on, and a third from %s on, in any mix. But a soul with two bonds grows each of them more slowly than one alone, and with three it takes twice as long and costs twice as much. None of them takes a place in the party, and beasts never attack by themselves. You choose how each one helps; in a fight it takes the turn of its hero to change that. Spirit beasts are tamed in a fight, once they are worn down to half their life. Mages can call familiars from other planes. The beast pouch keeps up to %d more beasts, who rest." % [Realms.called(Bonds.OPENS[1]), Realms.called(Bonds.OPENS[2]), Party.POUCH]]
 	for h: Hero in party.members:
 		var names := h.companions.map(func(c: Beast) -> String: return "%s (%s, bond %d)" % [c.name, c.people_name(), c.soul]) + h.bounds.keys().map(func(k: String) -> String: return "%s (bond %d)" % [_treasure(k), h.bounds[k]])
 		parts.append(InkTheme.choice(h.name, "%s. %s." % [Words.listing(names) if names else "No bonds", Words.upper(Bonds.words(h))], "open", show_hero.bind(h)))
@@ -31,7 +31,7 @@ static func _treasure(stem: String) -> String:
 
 ## All bonds of one hero.
 func show_hero(h: Hero) -> void:
-	var parts := ["%s. No bond grows deeper than the realm of its hero: %s is in the realm of %s, so bond %d at most." % [Words.upper(Bonds.words(h)), h.name, Realms.called(h.realm), h.realm]]
+	var parts := ["%s. No bond grows deeper than the realm of its hero: %s is in the realm of %s, so bond %d at most. %s" % [Words.upper(Bonds.words(h)), h.name, Realms.called(h.realm), h.realm, Bonds.slower_text(h)]]
 	for c: Beast in h.companions:
 		parts.append(InkTheme.choice(c.name, "%s, bond %d of 7. %s. %s." % [c.people_name(), c.soul, Bonds.called(c.task), Companion.state(c)], "open", show_one.bind(h, c)))
 	var beside := Bonds.helpers(h)
@@ -129,7 +129,7 @@ func show_one(h: Hero, c: Beast) -> void:
 			_done("%s: %s." % [c.name, Bonds.called(t).to_lower()])
 			show_one(h, c)))
 	var why := Companion.obstacle(c, h, party)
-	var better := "Helps more often and better, and has more life. Takes %d %s." % [Rules.table("core_pieces"), Companion.essence(c).name]
+	var better := "Helps more often and better, and has more life. Takes %d %s and a ritual for %d gold. %s" % [Rules.table("core_pieces"), Companion.essence(c).name, Bonds.ritual(h, c.soul), Bonds.slower_text(h)]
 	if why == "":
 		parts.append(InkTheme.choice("Raise the bond", better, "raise", func() -> void:
 			Companion.raise(c, h, party)

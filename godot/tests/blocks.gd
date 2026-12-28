@@ -1,15 +1,16 @@
 extends SceneTree
 ## How hard is a dungeon? Parties of the level at which a block of three floors begins go down to its boss and fight by themselves:
-## godot --headless --path godot -s tests/blocks.gd -- PARTIES.json [RUNS] [COMPANIONS] [HARD] [ABOVE] [BONDS]
+## godot --headless --path godot -s tests/blocks.gd -- PARTIES.json [RUNS] [COMPANIONS] [HARD] [ABOVE] [BONDS] [LEVELS]
 ## The parties come from ``parties_export.py``. A party meets PACKS packs a floor, rests on every floor and before the boss, wins back half of
 ## its mana between fights, and runs when it goes badly. For every floor and for the boss: how many of those who began it got through, how many
 ## had to run, how many never came back, and how many heroes fell. BONDS: how every place for a bond is filled: "mix", or one kind of help for all
-## of them, such as "guard", "dodge", "counter" (mages: "ward", "focus", "spring"), "swords" or "pearls"; "one": one companion each and no more.
+## of them, such as "guard", "dodge", "counter" (mages: "ward", "focus", "spring"), "swords" or "pearls"; "one": one companion each and no more; "one sword" and "one pearl": a treasure each.
+## Parties of ``career.gd`` bring the bonds they really have when BONDS is left out.
 
 const PACKS := 3
 const RUN_BELOW := 0.4                  # share of its hit points at which a party runs, or with this many down
 const RUN_FALLEN := 2
-const LEVELS := [2, 5, 9, 14, 20, 28, 36, 44]
+var LEVELS := [2, 5, 9, 14, 20, 28, 36, 44]
 
 var careers: Array
 var hard := 1.0
@@ -30,6 +31,8 @@ func _init() -> void:
 		probe = true
 	above = int(args[4]) if args.size() > 4 else 0
 	bonds = args[5] if args.size() > 5 else ""
+	if args.size() > 6:
+		LEVELS = Array(args[6].split(",")).map(func(l: String) -> int: return int(l))
 	print("level   floor 1           floor 2           floor 3           boss              the block")
 	print("        through/ran/lost, heroes fallen each")
 	var all := [0, 0, 0]
@@ -86,9 +89,9 @@ const HELP := {"guard": "ward", "dodge": "focus", "counter": "spring"}      # wh
 func _fill(h: Hero, i: int, k: int, level: int) -> void:
 	h.bounds = {}
 	var soul: int = mini(h.realm, Rules.table("growth").filter(func(need: int) -> bool: return level >= need).size())
-	for n in range(1 if bonds == "one" else Bonds.places(h)):
-		if bonds in ["swords", "pearls"] or (bonds == "mix" and n == 1):
-			var it := Rules.item("fate_%s_%s_%d" % ["sword" if bonds == "swords" else "pearl", ["fire", "water", "metal"][n], soul])
+	for n in range(1 if bonds.begins_with("one") else Bonds.places(h)):
+		if bonds in ["swords", "pearls", "one sword", "one pearl"] or (bonds == "mix" and n == 1):
+			var it := Rules.item("fate_%s_%s_%d" % ["sword" if "sword" in bonds else "pearl", ["fire", "water", "metal"][n], soul])
 			Treasure.bind(h, it)
 			h.give(it)
 			if it.kind != "weapon":
