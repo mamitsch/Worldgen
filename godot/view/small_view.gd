@@ -11,10 +11,11 @@ var pace := 0.75                        # how fast they move about
 var _troops := {}                       # Group -> Troop
 
 
-## Puts a group where it belongs on the sheet, ``off`` columns from the middle, and among what stands around it.
-static func place(node: Troop, off: Vector2) -> void:
-	node.position = off
-	node.z_index = 4002 if node.group.kind.has("glows") else 10 + node.group.at.y / World.CHUNK      # lights shine through the night, see ``LandView._eyes``
+## Puts a group where its column is on the sheet, among the houses and plants as ``BeastView`` does.
+static func place(node: Troop, land: LandView, column: Vector2) -> void:
+	node.position = land._put(column - land.shown)
+	node.z_index = 4002 if node.group.kind.has("glows") else mini(land._behind(column)[0], 3950) if land.slant else 10 + node.group.at.y / World.CHUNK      # lights shine through the night, see ``LandView._eyes``
+	node.cover = land._cover.bind(column, Vector2.ZERO)
 
 
 func clear() -> void:
@@ -43,14 +44,14 @@ func show_near(land: LandView, sight: float, delta: float) -> void:
 		if g.struck():
 			t.left += delta
 			if t.left == delta:
-				t.away = Vector2(life.gap(land.party, g)).angle() if g.at != land.party else -PI / 2
+				t.away = land._put(life.gap(land.party, g)).angle() if g.at != land.party else -PI / 2
 		else:
 			t.modulate.a = move_toward(t.modulate.a, float(there.has(g)), delta * 2)
 		if t.left > LEAVING or (t.modulate.a == 0 and not there.has(g)):
 			t.queue_free()
 			_troops.erase(g)
 			continue
-		place(t, Vector2(land.party + life.gap(land.party, g)) - land.shown)
+		place(t, land, land.party + life.gap(land.party, g))
 		t.queue_redraw()
 
 
@@ -59,6 +60,7 @@ class Troop extends Node2D:
 	var time := randf() * 50
 	var left := 0.0                     # seconds since somebody struck at them
 	var away := 0.0                     # which way they flee
+	var cover := Callable()             # paints the plants before them once more
 	var _own := 0.0
 
 	func _init(g: SmallLife.Group) -> void:
@@ -139,3 +141,5 @@ class Troop extends Node2D:
 			elif not Studio.paints():                        # only a speck of ink where nothing can be painted
 				draw_circle(Vector2.ZERO, size * 0.2, Color(InkMesh.SUMI, 0.7 * tint.a))
 		draw_set_transform(Vector2.ZERO)
+		if not flies and cover.is_valid():                   # what flies is over the plants
+			cover.call(self)

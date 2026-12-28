@@ -141,6 +141,7 @@ var _sounds := Soundscape.new(self)
 
 func _ready() -> void:
 	Tables.warm()
+	land.slant = "above" not in OS.get_cmdline_user_args()  # the land is seen from the south-east; from above only for comparing: godot --path godot -- above
 	var kept: Variant = JSON.parse_string(FileAccess.get_file_as_string(SETTINGS)) if FileAccess.file_exists(SETTINGS) else null
 	_pace = kept.pace if kept is Dictionary and kept.get("pace") in PACES else "Calm"
 	LandView.step_time = PACES[_pace][0]
@@ -1229,10 +1230,12 @@ func _door_name(st: Layout.Structure) -> String:
 ## Walks to a house and in.
 func _go_in(st: Layout.Structure) -> void:
 	_still()
-	if _stands(land.party) == st:
+	if _stands(land.party) == st or (st.kind == Layout.BUILDING and land.party == _door(st)):
 		return _enter(st)
 	var way := posmod(st.box.get_center().x - land.party.x + world.voxels() / 2, world.voxels()) - world.voxels() / 2
 	_goal = Vector2i(land.party.x + way, st.box.get_center().y)
+	if st.kind == Layout.BUILDING:                           # to the column before its door
+		_goal = _door(st)
 	_work = _enter.bind(st)
 	_work_reach = 0
 	_entering = true
@@ -2713,6 +2716,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## The column of the world under a place on the screen.
 func _column_at(at: Vector2) -> Vector2i:
+	if land.slant:
+		return land.column_at(at)
 	return Vector2i(((at - land.get_viewport_rect().size / 2) / land.zoom + Vector2(land.party)).round())
 
 
@@ -2798,8 +2803,8 @@ func _strike(g: SmallLife.Group) -> void:
 	var way := _small.gap(land.party, g)
 	if way:
 		_heading = way
-	if way.x:
-		land.facing = signi(way.x)
+	if (way.x - way.y if land.slant else way.x) != 0:
+		land.facing = signi(way.x - way.y if land.slant else way.x)
 	var done := _small.strike(party, g, minutes)
 	Sounds.play("swing_dagger", 0.6)
 	if done.hits:
@@ -3195,8 +3200,26 @@ func _open(at: Vector2i) -> bool:
 	var col := land.column(at)
 	if col[0].wet[col[1]] or land.is_solid(at):
 		return false
-	var st := _stands(at) if land.depth == 0 and world.layout.sites_on(_on_map(at) / Ground.S) else null
-	return st == null or st.kind != Layout.WALL or st.ruined
+	var st := _stands(at) if land.depth > 0 or world.layout.sites_on(_on_map(at) / Ground.S) else null
+	return not Layout.solid(st)
+
+
+## The column before the door of a house, on the lap around the planet the party is on.
+func _door(st: Layout.Structure) -> Vector2i:
+	return Vector2i(st.door.x + roundi(float(land.party.x - st.door.x) / world.voxels()) * world.voxels(), st.door.y)
+
+
+## Out of a house the party cannot be in: after a journey, an array stone or a save from before houses were solid.
+func _out_of_houses() -> void:
+	if not Layout.solid(_stands(land.party)):
+		return
+	for r in range(1, 40):
+		for y in range(-r, r + 1):
+			for x in range(-r, r + 1):
+				var at := land.party + Vector2i(x, y)
+				if maxi(absi(x), absi(y)) == r and not land.column(at).is_empty() and _open(at):
+					land.party = at
+					return
 
 
 ## What can be done with what lies under a place on the screen.
@@ -3426,11 +3449,12 @@ func _way() -> Vector2i:
 		d = _taps.pop_front()
 	elif d != Vector2i.ZERO:
 		_taps.clear()
+	if land.slant:                                           # up is up on the screen
+		d = land.way_of(Vector2(d))
 	if d == Vector2i.ZERO and _finger != null and not map.visible:
 		var to: Vector2 = _finger - land.get_viewport_rect().size / 2
 		if to.length() > land.zoom * 0.8:
-			var a := roundi(to.angle() / (PI / 4))
-			d = Vector2i(roundi(cos(a * PI / 4)), roundi(sin(a * PI / 4)))
+			d = land.way_of(to)
 	if d == Vector2i.ZERO and _prey and not map.visible:
 		var gap := _gap(_prey)
 		if _prey.dead or _prey not in _life.beings or gap.length() > LOSE_SIGHT:
@@ -3457,7 +3481,7 @@ func _way() -> Vector2i:
 func _point() -> void:
 	var middle := land.get_viewport_rect().size / 2
 	var to: Variant = Vector2(land.party + _gap(_prey)) if _prey else Vector2(_goal) if _goal != null else null
-	_hint.goal = null if to == null else middle + (to - land.shown) * land.zoom
+	_hint.goal = null if to == null else middle + land.on_screen(to)
 	_hint.goal_sign = "attack" if _prey else "walk" if not _work.is_valid() else "enter" if _entering else _deed_sign
 	_hint.zoom = land.zoom
 	if get_viewport().gui_get_hovered_control() != null and not _down:
@@ -3524,7 +3548,18 @@ func _step(d: Vector2i, quiet: bool = false) -> bool:
 			_say("Deep water blocks the way.")
 		return false
 	var st := _stands(to)
-	if st and st.kind == Layout.WALL and not st.ruined:     # houses and the rubble of ruins let the party through
+	if st and st.kind == Layout.BUILDING and Layout.solid(st):      # a house is entered at its door and nowhere else
+		if land.party == _door(st):
+			if _serves(st):
+				_still()
+				_enter(st)
+			elif not quiet:
+				_say("%s. The door is shut: nothing here is for travellers." % _about(st).trim_suffix("."))
+		elif not quiet:
+			var way := _door(st) - land.party
+			_say("A house bars the way. Its door is %s." % ("right beside the party" if maxi(absi(way.x), absi(way.y)) <= 1 else "%d steps %s" % [maxi(absi(way.x), absi(way.y)), _direction(way)]))
+		return false
+	if st and st.kind == Layout.WALL and not st.ruined:     # the rubble of ruins lets the party through
 		if not quiet:
 			var gate: Variant = world.layout.gate_ahead(st.site, land.party)
 			_say("A wall blocks the way." + ("" if gate == null else " The nearest gate is %d steps %s." % [maxi(absi(gate.x), absi(gate.y)), _direction(gate)]))
@@ -3541,7 +3576,9 @@ func _step(d: Vector2i, quiet: bool = false) -> bool:
 		_live(1 << 40)
 	land.party = to
 	_heading = d
-	if d.x:
+	if land.slant and d.x != d.y:
+		land.facing = signi(d.x - d.y)
+	elif d.x and not land.slant:
 		land.facing = signi(d.x)
 	_pass(1)
 	_grace = maxi(0, _grace - 1)
@@ -3584,6 +3621,7 @@ static func _direction(d: Vector2i) -> String:
 
 
 func _arrive() -> void:
+	_out_of_houses()
 	var tile := _tile()
 	var name := _name(tile)
 	if name != _region:
@@ -3773,6 +3811,11 @@ func _toggle_danger() -> void:
 		map.show_danger(not map.danger)
 	if map.danger:
 		_say("The paler and greener, the safer; the darkest land is apocalyptic. Each diamond is the heart of a zone with its danger from 1 to 9.")
+
+
+## The land from the south-east with houses as bodies, as the game shows it, or from above as it once did: only tests still ask for this.
+func _toggle_slant() -> void:
+	land.slant = not land.slant
 
 
 func _zoom(step: int) -> void:

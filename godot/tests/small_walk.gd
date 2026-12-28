@@ -66,7 +66,7 @@ func _play() -> void:
 		await create_timer(0.6).timeout
 		await picture("s_before_%d" % struck)
 		var was: int = game.minutes
-		await touch(root.get_visible_rect().size / 2 + Vector2(at - land.party) * land.zoom, 0.1)
+		await touch(place_of(at), 0.1)
 		for _t in range(400):
 			if g.struck() or game._goal == null:
 				break
@@ -92,7 +92,7 @@ func _play() -> void:
 	_show_all([kinds[4]], 3)
 	await create_timer(0.5).timeout
 	var one: SmallLife.Group = game._small.near(land.party, 9)
-	game._menu(root.get_visible_rect().size / 2 + Vector2(game._small.gap(land.party, one)) * land.zoom)
+	game._menu(place_of(land.party + game._small.gap(land.party, one)))
 	await picture("s_menu")
 	await press(KEY_ESCAPE)
 	var gone: Array = game._small.gone.keys()

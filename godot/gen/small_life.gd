@@ -117,6 +117,9 @@ func _fits(land: LandView, at: Vector2i) -> bool:
 	var st := _w.layout.at(posmod(at.x, _w.voxels()), at.y, 0)
 	if st and st.kind not in [Layout.YARD, Layout.FIELD]:
 		return false
+	for d: Vector2i in [Vector2i(2, 0), Vector2i(-2, 0), Vector2i(0, 2), Vector2i(0, -2), Vector2i(2, 2), Vector2i(-2, -2), Vector2i(2, -2), Vector2i(-2, 2)]:
+		if Layout.solid(_w.layout.at(posmod(at.x + d.x, _w.voxels()), at.y + d.y, 0)):
+			return false                                     # they need some room, and no house to vanish into
 	var p: Variant = land.plant_at(at)
 	return p == null or Gather.use(p) == ""
 

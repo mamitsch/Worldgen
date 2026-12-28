@@ -8,6 +8,9 @@ const QUIET := Color8(222, 204, 134)
 const RINGS := [[4, Color8(222, 204, 134)], [8, Color8(214, 158, 104)], [99, Color8(118, 74, 112)]]      # up to this level
 
 var life: Life
+var slant := false                   # see ``LandView.slant``
+var rank := func(_col: Vector2) -> int: return 0      # slanted: the depth at which somebody on a column stands among the houses
+var cover := func(_pen: CanvasItem, _col: Vector2, _origin: Vector2) -> void: pass      # paints the plants before a column once more
 var sight := INF                     # columns from the party beyond which nobody is seen
 var _rows := {}                      # row of chunks -> the node that draws who stands there
 var _seen := {}                      # being -> [where it is drawn, whether it looks to the right]
@@ -81,7 +84,7 @@ func show_near(shown: Vector2, half: Vector2, delta: float) -> void:
 		elif absf(gap.x) > 0.3:
 			old[1] = gap.x > 0
 		now[b] = [LandView.glide(from, at, delta), old[1]]
-		there.get_or_add(floori(at.y / World.CHUNK), []).append(b)
+		there.get_or_add(mini(rank.call(now[b][0]), 3950) if slant else floori(at.y / World.CHUNK), []).append(b)
 	_seen = now
 	for row: int in _rows.keys():
 		if not there.has(row):
@@ -90,11 +93,11 @@ func show_near(shown: Vector2, half: Vector2, delta: float) -> void:
 	for row: int in there:
 		if not _rows.has(row):
 			var node := Node2D.new()
-			node.z_index = 10 + row                          # before the plants of its row, behind those further south
+			node.z_index = row if slant else 10 + row        # before the plants of its row, behind those further south; slanted: among the houses
 			node.draw.connect(_draw_row.bind(node))
 			add_child(node)
 			_rows[row] = node
-		there[row].sort_custom(func(a: Life.Being, b: Life.Being) -> bool: return now[a][0].y < now[b][0].y)
+		there[row].sort_custom(func(a: Life.Being, b: Life.Being) -> bool: return now[a][0].y + (now[a][0].x if slant else 0.0) < now[b][0].y + (now[b][0].x if slant else 0.0))
 		_rows[row].set_meta("who", there[row])
 		_rows[row].set_meta("middle", shown)
 		_rows[row].queue_redraw()
@@ -114,7 +117,7 @@ static func size_of(species: Dictionary) -> float:
 ## Where the eyes of those shine who see in the dark: [place from the middle, how large it is].
 func eyes(shown: Vector2) -> Array:
 	return _seen.keys().filter(func(b: Life.Being) -> bool: return b.species.has("sight")).map(func(b: Life.Being) -> Array:
-		return [_seen[b][0] - shown + Vector2(0.42 if _seen[b][1] else -0.42, -0.22) * size_of(b.species), size_of(b.species) * 0.75])
+		return [(LandView.lay(_seen[b][0] - shown) if slant else _seen[b][0] - shown) + Vector2(0.42 if _seen[b][1] else -0.42, -0.22) * size_of(b.species), size_of(b.species) * 0.75])
 
 
 static func ring_of(level: int) -> Color:
@@ -131,6 +134,9 @@ func _draw_row(node: Node2D) -> void:
 		if not _seen.has(b):
 			continue
 		var at: Vector2 = _seen[b][0] - middle
+		var foot := LandView.lay(at) if slant else at
+		if slant:
+			at = foot + Vector2(0, -0.2)
 		var up := 0.0
 		if b.domain == Life.AIR:                             # it hovers over its shadow
 			up = 0.7
@@ -142,4 +148,7 @@ func _draw_row(node: Node2D) -> void:
 			node.draw_polyline(_loop, ring_of(b.level), 0.09, true)
 		node.draw_set_transform(at + Vector2(0, -0.45 - up - (size_of(b.species) - 1) * 0.6), 0, Vector2(-1 if _seen[b][1] else 1, 1) * size_of(b.species))      # the pictures look to the left
 		Signs.draw(node, b.species.key, b.aspect, Rect2(-1, -1, 2, 2), DIRE if b.species.has("dire") else _tints.get(b.aspect, Color.WHITE), _places.get_or_add(b.species.key, place(b.species.key)), dots * size_of(b.species))
+		if b.domain != Life.AIR:                             # what flies is over the trees
+			node.draw_set_transform(Vector2.ZERO)
+			cover.call(node, _seen[b][0], foot)
 	node.draw_set_transform(Vector2.ZERO)
