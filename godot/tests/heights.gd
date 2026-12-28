@@ -65,5 +65,35 @@ func _play() -> void:
 				await process_frame
 			await create_timer(4.0).timeout
 			await picture("hilltown_%d" % shots)
+	var done := false
+	for s: Records.Site in w.sites:                          # higher ground before a place covers its streets
+		if done or not s.lives() or Halls.has(w, s):
+			continue
+		for st: Layout.Structure in w.layout.of(s):
+			if st.kind != Layout.YARD or st.level != 0 or done:
+				continue
+			var mid: Array = game.land.column(st.box.get_center())
+			var foot: int = mid[0].level[mid[1]]
+			for k in range(2, st.box.size.x - 2, 3):
+				var at := Vector2i(st.box.position.x + k, st.box.end.y + 1)
+				var col: Array = game.land.column(at)
+				if col[0].level[col[1]] <= foot or col[0].wet[col[1]]:
+					continue
+				game.land.enter(w, at + Vector2i(2, 4))
+				if game._atlas:
+					game._atlas.uncover(Rect2i(at - Vector2i(90, 90), Vector2i(180, 180)))
+				game._arrive()
+				game.land.zoom = 28
+				game._log.clear()
+				game._say("")
+				while not game.land.ready_here():
+					await process_frame
+				await create_timer(4.0).timeout
+				var node: Node2D = game.land._built.get(st)
+				check("the hill before the streets of %s is painted over them" % s.name, node != null and node.get_children().any(func(n: Node) -> bool: return str(n.name).begins_with("hills")))
+				await picture("hill_before_streets")
+				done = true
+				break
+	check("a place with higher ground before it was found", done)
 	print("all well" if bad == 0 else "%d WRONG" % bad)
 	quit(1 if bad else 0)
