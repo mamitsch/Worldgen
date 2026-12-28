@@ -320,7 +320,16 @@ func way_of(d: Vector2) -> Vector2i:
 
 func column_at(screen: Vector2) -> Vector2i:
 	if slant:
-		return Vector2i((unlay((screen - _middle()) / zoom) + shown + Vector2(0.5, 0.5)).floor())
+		var on := (screen - _middle()) / zoom
+		var best: Layout.Structure = null                    # a tap on a house means the house, not the ground behind it
+		for st: Layout.Structure in _built:
+			if st.kind == Layout.BUILDING and Layout.solid(st) and SlantTown.stands(st) and (best == null or _built[st].z_index > _built[best].z_index):
+				if Geometry2D.is_point_in_polygon(on - _built[st].position, _built[st].get_meta("outline")):
+					best = st
+		if best:
+			var c := Vector2i(best.box.get_center())
+			return Vector2i(c.x + roundi((shown.x - c.x) / world.voxels()) * world.voxels(), c.y)
+		return Vector2i((unlay(on) + shown + Vector2(0.5, 0.5)).floor())
 	return Vector2i(((screen - _middle()) / zoom + shown + Vector2(0.5, 0.5)).floor())
 
 
@@ -469,8 +478,12 @@ func _stand_between(delta: float) -> void:
 			covers.position += node.position
 			if here.x < box.end.x and here.y < box.end.y and covers.intersects(body):
 				z = mini(z, node.z_index + piece[0].z_index - 1)
-				hidden = hidden or box.has_point(here) or covers.grow(-0.3).intersects(body.grow(-0.3))
-		hidden = hidden and node.get_meta("hides")
+				hidden = true
+		if hidden and node.get_meta("hides"):                # only a house whose body is before the party, not one it stands beside
+			var outline: PackedVector2Array = node.get_meta("outline")
+			hidden = [Vector2(0, -0.1), Vector2(0, -0.8), Vector2(0, -1.4)].any(func(p: Vector2) -> bool: return Geometry2D.is_point_in_polygon(p - node.position, outline))
+		else:
+			hidden = false
 		node.modulate.a = move_toward(node.modulate.a, 0.3 if hidden else 1.0, delta * 3.5)
 	_walker.z_index = z
 	_figure.z_index = z - 1                                  # the markers on the ground lie just behind the party

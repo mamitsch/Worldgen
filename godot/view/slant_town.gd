@@ -89,6 +89,8 @@ static func paint(st: Layout.Structure, brush: ShaderMaterial, plants: Array = [
 		node.add_child(piece)
 		pieces.append([piece, box, covers])
 	node.set_meta("pieces", pieces)
+	var top := STOREY + 0.8
+	node.set_meta("outline", PackedVector2Array([at(0, size.y), at(size.x, size.y), at(size.x, 0), at(size.x, 0, top), at(0, 0, top), at(0, size.y, top)]))
 	node.set_meta("hides", st.kind == Layout.BUILDING and not st.ruined)
 	return node
 
@@ -109,7 +111,7 @@ static func _swept(ink: InkMesh, a: Vector2, b: Vector2, wide: float, thin: floa
 ## Posts, a rail, paper windows behind a lattice and perhaps a door on one side of a house. ``on``: from a place along the wall and a height to the sheet.
 static func _side(ink: InkMesh, on: Callable, wide: float, tall: float, colour: Color, door: bool) -> void:
 	ink.patch([on.call(0.0, 0.0), on.call(wide, 0.0), on.call(wide, tall), on.call(0.0, tall)], colour)
-	var gate := Rect2(wide / 2 - 0.42, 0, 0.84, 1.15)
+	var gate := Rect2(floorf(wide / 2) + 0.5 - 0.42, 0, 0.84, 1.15)      # before the column of ``Layout.before``
 	var x := 0.55
 	while x < wide - 0.9:
 		var pane := Rect2(x, 0.55, 0.7, 0.6)
@@ -153,8 +155,13 @@ static func _house(ink: InkMesh, pictures: InkMesh, st: Layout.Structure) -> voi
 	# --- the slope that looks away, the walls, the gable ---
 	var far := [at(-o, d / 2, top), at(w + o, d / 2, top), at(w + o, -o, low), at(-o, -o, low)] if long else [at(w / 2, -o, top), at(w / 2, d + o, top), at(-o, d + o, low), at(-o, -o, low)]
 	ink.patch(far, dim)
-	_side(ink, south, w, tall, PLASTER, true)
-	_side(ink, east, d, tall, SHADE, false)
+	var step := Vector2(st.door - st.box.position)          # a slab of stone before the door, also where the door looks away from us
+	ink.patch([at(step.x + 0.1, step.y + 0.1), at(step.x + 0.9, step.y + 0.1), at(step.x + 0.9, step.y + 0.9), at(step.x + 0.1, step.y + 0.9)], Color8(236, 232, 224))
+	for k in range(4):
+		var c := [Vector2(0.1, 0.1), Vector2(0.9, 0.1), Vector2(0.9, 0.9), Vector2(0.1, 0.9)]
+		ink.stroke([at(step.x + c[k].x, step.y + c[k].y), at(step.x + c[(k + 1) % 4].x, step.y + c[(k + 1) % 4].y)], 0.07, 0.05, 0.2, InkMesh.SUMI, 0.6)
+	_side(ink, south, w, tall, PLASTER, st.face == 0)
+	_side(ink, east, d, tall, SHADE, st.face == 1)
 	var gable := [east.call(0.0, tall), east.call(d, tall), east.call(d / 2, top)] if long else [south.call(0.0, tall), south.call(w, tall), south.call(w / 2, top)]
 	ink.patch(gable, SHADE if long else PLASTER)
 	ink.stroke([gable[2], (gable[0] + gable[1]) / 2], LINE, LINE * 0.8)

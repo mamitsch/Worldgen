@@ -1211,10 +1211,12 @@ func _door_name(st: Layout.Structure) -> String:
 ## Walks to a house and in.
 func _go_in(st: Layout.Structure) -> void:
 	_still()
-	if _stands(land.party) == st:
+	if _stands(land.party) == st or (st.kind == Layout.BUILDING and land.party == _door(st)):
 		return _enter(st)
 	var way := posmod(st.box.get_center().x - land.party.x + world.voxels() / 2, world.voxels()) - world.voxels() / 2
 	_goal = Vector2i(land.party.x + way, st.box.get_center().y)
+	if st.kind == Layout.BUILDING:                           # to the column before its door
+		_goal = _door(st)
 	_work = _enter.bind(st)
 	_work_reach = 0
 	_entering = true
@@ -3110,8 +3112,26 @@ func _open(at: Vector2i) -> bool:
 	var col := land.column(at)
 	if col[0].wet[col[1]] or land.is_solid(at):
 		return false
-	var st := _stands(at) if land.depth == 0 and world.layout.sites_on(_on_map(at) / Ground.S) else null
-	return st == null or st.kind != Layout.WALL or st.ruined
+	var st := _stands(at) if land.depth > 0 or world.layout.sites_on(_on_map(at) / Ground.S) else null
+	return not Layout.solid(st)
+
+
+## The column before the door of a house, on the lap around the planet the party is on.
+func _door(st: Layout.Structure) -> Vector2i:
+	return Vector2i(st.door.x + roundi(float(land.party.x - st.door.x) / world.voxels()) * world.voxels(), st.door.y)
+
+
+## Out of a house the party cannot be in: after a journey, an array stone or a save from before houses were solid.
+func _out_of_houses() -> void:
+	if not Layout.solid(_stands(land.party)):
+		return
+	for r in range(1, 40):
+		for y in range(-r, r + 1):
+			for x in range(-r, r + 1):
+				var at := land.party + Vector2i(x, y)
+				if maxi(absi(x), absi(y)) == r and not land.column(at).is_empty() and _open(at):
+					land.party = at
+					return
 
 
 ## What can be done with what lies under a place on the screen.
@@ -3429,7 +3449,18 @@ func _step(d: Vector2i, quiet: bool = false) -> bool:
 			_say("Deep water blocks the way.")
 		return false
 	var st := _stands(to)
-	if st and st.kind == Layout.WALL and not st.ruined:     # houses and the rubble of ruins let the party through
+	if st and st.kind == Layout.BUILDING and Layout.solid(st):      # a house is entered at its door and nowhere else
+		if land.party == _door(st):
+			if _serves(st):
+				_still()
+				_enter(st)
+			elif not quiet:
+				_say("%s. The door is shut: nothing here is for travellers." % _about(st).trim_suffix("."))
+		elif not quiet:
+			var way := _door(st) - land.party
+			_say("A house bars the way. Its door is %s." % ("right beside the party" if maxi(absi(way.x), absi(way.y)) <= 1 else "%d steps %s" % [maxi(absi(way.x), absi(way.y)), _direction(way)]))
+		return false
+	if st and st.kind == Layout.WALL and not st.ruined:     # the rubble of ruins lets the party through
 		if not quiet:
 			var gate: Variant = world.layout.gate_ahead(st.site, land.party)
 			_say("A wall blocks the way." + ("" if gate == null else " The nearest gate is %d steps %s." % [maxi(absi(gate.x), absi(gate.y)), _direction(gate)]))
@@ -3490,6 +3521,7 @@ static func _direction(d: Vector2i) -> String:
 
 
 func _arrive() -> void:
+	_out_of_houses()
 	var tile := _tile()
 	var name := _name(tile)
 	if name != _region:
