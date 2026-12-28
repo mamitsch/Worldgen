@@ -116,7 +116,7 @@ func _play() -> void:
 	var sign: Vector2 = game.map.size / 2 + (Vector2(home.x, home.y) + Vector2(0.5, 0.5) - game.map._held()) * game.map._scale()
 	var free: Array = Waystones.AROUND.slice(0, 4).filter(func(d: Vector2i) -> bool: return not w.sites.any(func(o: Records.Site) -> bool: return Vector2i(o.x, o.y) == Vector2i(home.x, home.y) + d))
 	var beside: Vector2i = Vector2i(home.x, home.y) + free[0]
-	var off := Vector2(free[0]) * game.map._scale() * 0.52
+	var off: Vector2 = Vector2(free[0]) * game.map._scale() * 0.52
 	print("      %.1f pixels a tile, %s has no sign" % [game.map._scale(), beside])
 	check("a finger beside a small sign means it", game.map._meant(beside, sign + off) == Vector2i(home.x, home.y))
 	check("a finger far from it does not", game.map._meant(beside, sign + off * 4) != Vector2i(home.x, home.y))
