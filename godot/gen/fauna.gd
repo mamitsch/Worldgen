@@ -387,7 +387,7 @@ static func _lived_in(settled: Array[Rect2i], gx: int, gy: int) -> bool:
 func _starter_packs(cell: Vector2i, all: Array[Creature], settled: Array[Rect2i]) -> void:
 	var have := {}
 	for c in all:
-		if c.level <= STARTER_LEVEL and c.species.medium == "land" and c.species.temper == "hostile":
+		if c.level <= STARTER_LEVEL and c.species.medium == "land" and c.species.temper == "hostile" and not c.group.begins_with(STRAY):
 			have[c.group] = true
 	var want := STARTER_PACKS - have.size()
 	if want <= 0:
