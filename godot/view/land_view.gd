@@ -41,6 +41,7 @@ var _low := Node2D.new()
 var _town := Node2D.new()
 var _high := Node2D.new()
 var _beasts := BeastView.new()
+var small := SmallView.new()
 var figure := "":                     # who leads the party, see ``Hero.look``
 	set(v):
 		figure = v
@@ -63,7 +64,7 @@ var _drifts: Image = preload("res://art/drifts.png").get_image()
 
 func _init() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	for part: Node2D in [_low, _town, _high, _beasts, _figure, _fog, _dark, _eyes]:
+	for part: Node2D in [_low, _town, _high, _beasts, small, _figure, _fog, _dark, _eyes]:
 		add_child(part)
 	_figure.draw.connect(_draw_figure)
 	_fog.z_index = 4000                                      # as the party, which stands in the clear; the night lies over both
@@ -92,6 +93,7 @@ func enter(new_world: World, at: Vector2i, new_depth: int = 0) -> void:
 	_making.clear()
 	ahead.clear()
 	_beasts.clear()
+	small.clear()
 	for key: Vector2i in _chunks.keys():
 		_drop(key)
 	_survey()
@@ -320,6 +322,7 @@ func _process(delta: float) -> void:
 	_figure.queue_redraw()
 	_beasts.sight = clear if atlas and depth == 0 else INF
 	_beasts.show_near(shown, half, delta)
+	small.show_near(self, _beasts.sight, delta)
 	_lay_fog(from, to)
 	var outside := depth == 0 and night > 0.01
 	_dark.visible = (sight > 0 and depth > 0) or outside
