@@ -85,8 +85,8 @@ func fold() -> void:
 		return
 	if Pages.low:
 		room.x -= clampf(room.x * 0.32, 170, 280) + 12
-	_want = Vector2(minf(620, room.x), 190 if _won() and not Pages.low else 150)
-	_title.visible = not (Pages.low and _won())             # the words name it as well
+	_want = Vector2(minf(620, room.x), 190 if _won() and not Pages.low and not Pages.slim else 150)
+	_title.visible = not ((Pages.low or Pages.slim) and _won())             # the words name it as well
 	if _left.get_parent():
 		_split.remove_child(_left)
 		_row.reparent(_foot, false)
@@ -201,7 +201,7 @@ func _done() -> void:
 	open(fish.name if _won() else "Gone" if struggle else "Nothing bites", _told, _want)
 	if _won():
 		_look.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		_look.add_child(InkTheme.picture(fish.look, 190 if not Pages.low else 150))
+		_look.add_child(InkTheme.picture(fish.look, 150 if Pages.low or Pages.slim else 190))
 		_about.text = Rules.item(fish.key).about
 		_about.visible = not Pages.low
 	var does := [["Rod, bait and catch", _back], ["Leave", close]]
