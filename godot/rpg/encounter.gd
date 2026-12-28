@@ -846,6 +846,9 @@ func _strike(a: Actor, t: Actor, prof: Dictionary, mode: String, how: Dictionary
 		_say("glance", a, t, "%s's blow glances off %s." % [a.name, t.name], 0, mode)
 		_parried(t, a)
 		return false
+	if Monk.is_one(t) and not helpless and rng.randint(1, 100) <= Monk.dodge(t):
+		_say("miss", a, t, "%s steps aside, and the blow of %s meets nothing." % [t.name, a.name], 0, mode)
+		return false
 	var helper := Companion.ready(t, "dodge")
 	if helper:
 		_answered = true

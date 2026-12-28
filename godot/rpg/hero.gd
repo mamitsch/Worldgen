@@ -1243,7 +1243,7 @@ func can_use(it: Dictionary) -> bool:
 		return false
 	match it.kind:
 		"weapon":
-			return it.skill in cls().learns
+			return it.skill in cls().learns and (not Ranks.on or Monk.holds(cls_key, it) or Treasure.is_bound(self, it))
 		"shield":
 			return cls_key in Rules.table("shield_users")
 		"armor":
@@ -1465,5 +1465,6 @@ static func from_dict(d: Dictionary) -> Hero:
 		if d.equipment.has(s):
 			h.equipment[s] = Rules.item(d.equipment[s])
 	h.inventory = d.inventory.map(Rules.item)
+	Monk.settle(h)
 	h._refresh()
 	return h
