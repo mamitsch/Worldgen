@@ -79,6 +79,9 @@ static func rewrite(t: Dictionary) -> void:
 			c.learns = c.learns.filter(func(k: String) -> bool: return k not in FIGHTERS_ONLY)
 		if c.key == "thief":
 			c.primary.append("legerdemain")                  # chests and locks are its own
+		if c.key == Monk.KEY:
+			for part: String in ["skills", "learns"]:
+				c[part].erase(Monk.DROPPED)
 		if c.key == "ninja":                                 # they carry no shields
 			c.skills.erase("shield")
 			c.learns.erase("shield")
@@ -118,7 +121,7 @@ static func gone(it: Dictionary) -> bool:
 
 static func slings(h: Hero) -> bool:
 	Rules.table("skills")
-	return h.cls_key in _held.sling
+	return h.cls_key in _held.sling and h.cls_key != Monk.KEY
 
 
 ## The one skill in which a hero may be a realm ahead by profession.

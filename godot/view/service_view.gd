@@ -17,7 +17,7 @@ signal left_over(items: Array)         # a reward nobody had room for
 signal bench                          # the party goes to the workshops
 signal sheet(hero: int)              # the party wants to look at its gear
 
-const COMMON := ["inn", "temple", "board", "people", "guards", "keep"]      # no single hero deals here, nor in the halls of factions
+const COMMON := ["inn", "temple", "board", "people", "guards", "keep", "maps"]      # no single hero deals here, nor in the halls of factions
 const GROUPS := [["Supplies and light", ["supply", "light"]], ["Pouches", ["bag"]], ["Weapons", ["weapon"]], ["Ammunition", ["ammo"]], ["Armour", ["armor", "shield"]], ["Jewellery", ["accessory"]],
 	["Pills, talismans and tools", ["potion", "bomb", "scroll", "wand", "instrument", "treasure"]], ["Trophies and materials", ["trophy", "material"]]]
 
@@ -27,6 +27,9 @@ var towns: Towns
 var party: Party
 var quests: QuestBook = null
 var reputation: Reputation = null
+var charts: Charts = null           # the maps for sale
+var _shelf: Array[Charts.Chart] = []
+var standing_at := Vector2.ZERO      # where the party is on the map, in tiles
 var service := "inn"                 # one of ``doors()``
 var at := 0                          # the hero who trades
 var selling := false
@@ -155,6 +158,8 @@ func doors() -> Array:
 		all.insert(mini(all.find("inn") + 1, all.size()), "board")
 		if quests.people(town.site, party) or quests.due(town.site, party).any(func(q: QuestBook.Quest) -> bool: return q.person != ""):
 			all.insert(all.find("board") + 1, "people")
+	if charts and Towns.tier_of(town.site) > 0 and refusal("maps") == "":
+		all.append("maps")
 	if reputation:
 		all += reputation.halls(town.site).map(func(k: String) -> String: return "hall:" + k)
 		if Guards.full(town.site):
@@ -284,6 +289,7 @@ func show_page() -> void:
 		"board", "people": _show_work()
 		"guards": _show_guards()
 		"keep": _show_keep()
+		"maps": _show_maps()
 		var hall when hall.begins_with("hall:"): _show_hall(hall.trim_prefix("hall:"))
 		_: _show_shop(town.shop(service))
 	if _choices:
@@ -296,7 +302,7 @@ func _door(s: String) -> String:
 	if s.begins_with("hall:"):
 		return Reputation.about(s.trim_prefix("hall:")).name
 	var shop := town.shop(s)
-	return {"guards": "Garrison" if keeps() and keeps().has(town.site) else "Town guard", "keep": "The walls", "inn": "Inn", "temple": "Temple", "school": "Masters", "board": "Mission hall", "people": "People"}.get(s, "") if shop == null else "Corner market" if shop.quarter else shop.about().name
+	return {"guards": "Garrison" if keeps() and keeps().has(town.site) else "Town guard", "keep": "The walls", "inn": "Inn", "temple": "Temple", "school": "Masters", "board": "Mission hall", "people": "People", "maps": "Maps"}.get(s, "") if shop == null else "Corner market" if shop.quarter else shop.about().name
 
 
 ## The page once more after a deed, with the keys where they were.
@@ -406,7 +412,7 @@ func _done(r: Dictionary, bought: Dictionary = {}) -> void:
 	_say(r.text, bought)
 	if r.ok:
 		told.emit(r.text)
-		if not _is_common() or service == "temple":
+		if not _is_common() or service in ["temple", "maps"]:
 			served.emit()
 		changed.emit()
 	_again()
@@ -485,6 +491,35 @@ func _show_work() -> void:
 		_choice(q.title, "%s\n%s" % ["%s: %s" % [q.person, q.text] if people else q.text, "%sReward: %s." % ["Distance: %s. " % quests.way_there(q, party) if quests.way_there(q, party) else "", QuestBook.reward(q, party)]],
 			"level %d%s" % [q.level, ", hard" if q.level > party.level() + 2 else ""], func() -> void: _done(quests.take(q.id, party)))
 	_tell("%s%s" % ["The party has %d of at most %d quests." % [quests.open.size(), QuestBook.MAX_OPEN], "" if people else " New %s in %s." % ["work" if hall else "notices", Words.count(quests.days_left(), "day")]])
+
+
+## While somebody looks at the maps, what is on them is made ready.
+func _process(_delta: float) -> void:
+	if visible and service == "maps" and charts:
+		charts.work(_shelf)
+
+
+## Maps of the land somewhere near. An outline beside each says what it covers, for the rest is what the party pays for.
+func _show_maps() -> void:
+	var site := town.site
+	_head("Maps for sale")
+	_tell("The ring in each outline is the land the map covers. The house is %s, the gold dot the party, and grey is land it knows. Better maps show more of less land, and dangerous land is dear." % site.name)
+	var factor: float = reputation.terms(site, "maps")[0] if reputation else 1.0
+	_shelf = charts.offers(site, quests.week())
+	for c in _shelf:
+		var cost := charts.price(c, site, party, factor)
+		var news := charts.is_news(c)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		_rows.add_child(row)
+		row.add_child(ChartSample.new(charts, c, site, standing_at, Vector2(112, 92) if Pages.slim else Vector2(164, 118)))
+		var n := charts.fresh(c)
+		var parts := ["%s %s" % [charts.where(c, site), "%d of its %d tiles are new to the party." % [n, c.tiles.size()] if news else "The party has this map." if charts.atlas.bought.has(c.key()) else "The party knows all of that already."], charts.danger_text(c), Charts.GRADES[c.grade].shows]
+		var b := InkTheme.tall_choice(c.called(), "\n".join(parts), "%d gold" % cost if news else "known", func() -> void: _done(charts.buy(c, cost, party)), news and cost <= Purse.total(party))
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(b)
+		_choices.append(b)
+	_tell("New maps in %s." % Words.count(quests.days_left(), "day"))
 
 
 ## The hall of a sect or an organization: what it gives its members, and its work.

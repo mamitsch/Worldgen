@@ -535,10 +535,8 @@ func _fetch(site: Records.Site, party: Party, level: float, land: PackedByteArra
 
 ## [material, how often it was seen] at a few spots of a tile, the most common first.
 func found_in(tile: Vector2i, deep: int) -> Array:
-	var n := World.TILE / World.CHUNK
 	var seen := {}
-	for at: Vector2i in [Vector2i(n / 4, n / 4), Vector2i(3 * n / 4, n / 4), Vector2i(n / 4, 3 * n / 4), Vector2i(3 * n / 4, 3 * n / 4)]:
-		var c := tile * n + at
+	for c in _spots(tile):
 		if _trying and not _finds.has([c, deep]):
 			_missing.append([c, deep])
 			continue
@@ -546,6 +544,23 @@ func found_in(tile: Vector2i, deep: int) -> Array:
 		for key: String in here:
 			seen[key] = seen.get(key, 0) + here[key]
 	return Records.ordered(seen.keys(), func(k: String) -> Array: return [-seen[k], k]).map(func(k: String) -> Array: return [k, seen[k]])
+
+
+static func _spots(tile: Vector2i) -> Array[Vector2i]:
+	var n := World.TILE / World.CHUNK
+	var out: Array[Vector2i] = []
+	for at: Vector2i in [Vector2i(n / 4, n / 4), Vector2i(3 * n / 4, n / 4), Vector2i(n / 4, 3 * n / 4), Vector2i(3 * n / 4, 3 * n / 4)]:
+		out.append(tile * n + at)
+	return out
+
+
+## Looks at one spot of a tile that ``found_in`` will ask for. False if it has seen them all.
+func look_ahead(tile: Vector2i, deep: int) -> bool:
+	for c in _spots(tile):
+		if not _finds.has([c, deep]):
+			_look(c, deep)
+			return true
+	return false
 
 
 ## What the ground of a chunk holds and what grows on it.
@@ -962,7 +977,7 @@ static func shares(q: Quest, party: Party) -> Dictionary:
 	var up := party.members.filter(func(m: Hero) -> bool: return m.alive())
 	var out := {}
 	for m: Hero in up:
-		out[m] = int(minf(q.xp * Rules.xp_share(m.level, q.level) / (party.members.size() if Ranks.on else up.size()), LEVEL_SHARE * (m.xp_for(m.level + 1) - m.xp_for(m.level))))
+		out[m] = int(minf(q.xp * Rules.few(party.members.size()) * Rules.xp_share(m.level, q.level, party.members.size()) / (party.members.size() if Ranks.on else up.size()), LEVEL_SHARE * (m.xp_for(m.level + 1) - m.xp_for(m.level))))
 	return out
 
 

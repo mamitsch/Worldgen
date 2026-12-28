@@ -18,6 +18,11 @@ as far as the light at night; creatures out of sight are not shown), on the map 
 over land that is on the map. Settlements show where the land is charted; ruins, lairs, caves and stairs have to be found. A letter comes with its way drawn on the map, other quests with a rough
 ring. Where a journey begins, everybody knows the lie of the land and the peaceful places, no more. `tests/fog_walk.gd`
 
+**Maps for sale** (`rpg/charts.gd`, `view/chart_sample.gd`, only here). Every settlement with an inn sells maps, new ones each week. Four grades show more and more and cover less and less: a rough sketch of the
+land around (about 20 gold), a traveller's map, a surveyor's map with ruins, lairs, caves and what creatures were seen, and a master's chart with the ways in, herbs and ore. The price grows with the danger of the land
+on it, from about 200, 700 and 2,300 gold in peaceful land to many thousands. An outline beside each says what it covers before the party pays. The party notes on its own map what it meets, gathers and digs up;
+notes of the same thing nearby become one ring. `tests/map_walk.gd`
+
 **Rules of fighting and growing that only the Godot game has** (all behind `Ranks.on`; the comparisons turn them off):
 - Realms (`rpg/realms.gd`): a breakthrough takes a level, a ritual and a medicine; a foundation can be broken, for a price. `tests/realm_walk.gd`
 - Weapon qi (`rpg/qi.gd`): from Expert on a blow reaches further than the weapon, for stamina. The minor Dao and the second Dao of pure humans (`rpg/minor.gd`). `tests/qi_walk.gd`
@@ -111,6 +116,13 @@ far as the experience goes. Only who does both reaches the top of a realm before
 Healing plants, Qi roots, orchids and food hide (`rpg/herbs.gd`), and there are fewer of them. The best herbalist notices them from near by, more of them and from farther
 away the better the skill and the knowledge of that plant; a little luck is left for everybody. A quest for plants tells what they look like, so its plants are found more easily.
 From Herbalism 5 on the page Gear makes simple remedies from them: Healing Paste, Bitter Tonic and Root Tonic, weak ones for the first levels. `tests/herbs.gd`
+
+The Monk (`rpg/monk.gd`) takes only staves, throwing stars and darts, and steps out of 5 % of the blows that hit it, and 0.8 % more with each level. `tests/fighters.gd` lets
+parties with two of each fighting profession, grown up by `tests/career.gd` with `swap=`, go through the same dungeons; a dodge helped more than a self heal where the Monk was weak, from level 14 on.
+
+**Small parties.** What waits in a dungeon goes by its land and is made for six. A party of fewer learns more from each fight and quest (`Rules.few`), beside sharing it with
+fewer, and goes on learning from weaker foes for longer, so it is soon some levels above the land around it. There are single monsters in the open (`Fauna.strays`), two levels
+weaker than the land, that start no fight. `tests/few.gd` checks this, and `tests/career.gd` with `size=3 wild=9` measures how fast a party of any size rises.
 
 **Different from the Python game on purpose** (`World.EDITION`): every shop, inn and temple is a house, no stairs lead to them. Dwarves settle in mountains only,
 elves in forests and jungles, each kind of Yao in its own land, humans everywhere (`History.HOMES`). The cities of dwarves and dokkaebi lie below the

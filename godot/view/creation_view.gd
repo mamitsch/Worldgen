@@ -461,7 +461,7 @@ func _dismiss(h: Hero) -> void:
 
 func _advice() -> String:
 	var n := party.members.size()
-	return "A full party is the safest." if n == Party.SIZE else "Experience will be shared, so a small party rises faster, but a pack in the open is dangerous for it."
+	return "A full party is the safest." if n == Party.SIZE else "A small party learns more from every fight and soon outgrows the land around it. Until then it should hunt what lives alone, and go into a dungeon only when it is some levels above it."
 
 
 # -------------------------------------------------------------- showing ----

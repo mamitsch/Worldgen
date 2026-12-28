@@ -108,5 +108,5 @@ func _play() -> void:
 	for k in range(50):
 		game._atlas.picture(Rect2i(out / 48 - Vector2i(3, 3), Vector2i(8, 6)))
 	print("      the picture of the fog takes %d microseconds" % ((Time.get_ticks_usec() - t) / 50))
-	print("%d wrong" % bad)
+	print("all well" if bad == 0 else "%d wrong" % bad)
 	quit(bad)

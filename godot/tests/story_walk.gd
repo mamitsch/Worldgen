@@ -170,5 +170,5 @@ func _play() -> void:
 	game._open_town(home, "inn")
 	await create_timer(0.3).timeout
 	check("and the town is a town again", game._service.visible)
-	print("%d WRONG" % bad if bad else "all as it should be")
+	print("%d WRONG" % bad if bad else "all well")
 	quit(int(bad > 0))
