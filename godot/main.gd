@@ -2854,7 +2854,18 @@ func _spot(at: Vector2i) -> Vector3i:
 func _show_finds() -> void:
 	_piles.clear_old(minutes)
 	land.piles = _piles.places()
-	land.signs = _seams.values()
+	land.signs = _seams.keys().filter(_tells).map(func(id: String) -> Vector2i: return _seams[id])
+	land.doubts = _seams.keys().filter(func(id: String) -> bool: return not _tells(id)).map(func(id: String) -> Vector2i: return _seams[id])
+
+
+## Does the party know what ore a seam holds?
+func _tells(id: String) -> bool:
+	return Ores.known(party, id.get_slice(" ", 2), _quests.shown() if _quests else [])
+
+
+## The name of rock or soil, or only what it looks like.
+func _rock(what: String) -> String:
+	return Ores.called(party, what, _quests.shown() if _quests else [])
 
 
 ## What no pack had room for stays where the party is.
@@ -2893,7 +2904,7 @@ func _mine(to: Vector2i) -> void:
 		if not land.is_solid(to):
 			return
 		var col := land.column(to)
-		take = Gather.dig_wall(party, col[0].top[col[1]], _on_map(to), world.seed_value, minutes)
+		take = Gather.dig_wall(party, col[0].top[col[1]], _on_map(to), world.seed_value, minutes, _quests.shown())
 		if take.minutes:
 			land.dig(to)
 			Sounds.play("dig")
@@ -2901,7 +2912,7 @@ func _mine(to: Vector2i) -> void:
 		var st := _stands(land.party)
 		if st and st.kind != Layout.FIELD:
 			return _say("Nobody digs inside a building or in the street.")
-		take = Gather.mine(party, world.veins().seams(_on_map(land.party), Gather.reach(party), 0, _mined, land.ground_of), world.seed_value, minutes)
+		take = Gather.mine(party, world.veins().seams(_on_map(land.party), Gather.reach(party), 0, _mined, land.ground_of), world.seed_value, minutes, _quests.shown())
 		for id: String in take.used:
 			_mined[id] = true
 			_seams.erase(id)
@@ -2999,14 +3010,36 @@ func _search() -> void:
 		var t: Array = found[gives]
 		_say("%s grows %s: %s." % [Words.upper(t[1].key.replace("_", " ")), _where(t[0] - land.party), "food" if gives == "supplies" else Rules.item(gives).name])
 	var ores := {}
+	var lessons := []                                       # what is found anew and known teaches the best miner
 	if land.depth == 0:
 		for q: Veins.Seam in world.veins().seams(_on_map(land.party), Gather.reach(party), 2, _mined, land.ground_of):
+			var fresh := not _seams.has(q.id())
 			_seams[q.id()] = land.party + q.way
+			if fresh and not ores.has(q.mineral) and _tells(q.id()):
+				lessons.append(q.mineral)
 			_atlas.see(land.party + q.way, 3)                   # who follows the signs has been there
 			if not ores.has(q.mineral):
 				ores[q.mineral] = q
-		for q: Veins.Seam in ores.values().slice(0, 5):
-			_say("Signs of %s %s, %s" % [Gather.signs_of(q.mineral), _where(q.way), "%d levels down." % q.depth if q.depth > 1 else "close to the surface."])
+		var looks := []
+		var told := 0
+		for q: Veins.Seam in ores.values():
+			var deep := "%d levels down." % q.depth if q.depth > 1 else "close to the surface."
+			if told == 5:
+				break
+			if _tells(q.id()):
+				_say("Signs of %s %s, %s" % [Gather.signs_of(q.mineral), _where(q.way), deep])
+			elif Ores.look(q.mineral) in looks:
+				continue
+			else:
+				looks.append(Ores.look(q.mineral))
+				_say("%s %s, %s" % [Words.upper(looks[-1]), _where(q.way), deep])
+			told += 1
+		if looks:
+			_say("Nobody in the party can tell what %s. Digging there may show it; Mining tells it at sight." % ("that is" if looks.size() == 1 else "these are"))
+		var miner := Gather.best(party, Ores.SKILL)
+		for m: String in lessons:
+			if Ores.teach(miner, m, Ores.SEEN):
+				_say("%s improves in Mining." % miner.name)
 	_show_finds()
 	if found.is_empty() and tracks == "" and ores.is_empty():
 		_say("The party searches the ground and finds nothing of value.")
@@ -3168,11 +3201,11 @@ func _short_name(at: Vector2i, st: Layout.Structure) -> String:
 		return CreationView._upper(st.label)
 	var col := land.column(at)
 	if col and land.is_solid(at):
-		return "Rock: " + col[0].top[col[1]].replace("_", " ")
+		return "Rock: " + _rock(col[0].top[col[1]])
 	if col.is_empty():
 		return "The edge of the world"
 	var p: Variant = _plant_at(at)
-	return "Water" if col[0].wet[col[1]] else CreationView._upper((p.key if p != null else col[0].top[col[1]]).replace("_", " "))
+	return "Water" if col[0].wet[col[1]] else CreationView._upper(p.key.replace("_", " ") if p != null else _rock(col[0].top[col[1]]))
 
 
 ## From afar only what the land is like.
@@ -3181,15 +3214,15 @@ func _tell_ground(at: Vector2i, close: bool) -> Array:
 	if col.is_empty():
 		return ["Nobody has ever come back from there."]
 	var g: Ground = col[0]
-	var out := ["The ground is %s, about %d m above the sea." % [g.top[col[1]].replace("_", " "), maxi((g.surface[col[1]] - World.Z_SEA) * int(World.METERS_PER_Z), 0)]]
+	var out := ["The ground is %s, about %d m above the sea." % [_rock(g.top[col[1]]), maxi((g.surface[col[1]] - World.Z_SEA) * int(World.METERS_PER_Z), 0)]]
 	var p: Variant = _plant_at(at)
 	if land.depth:
 		var what: String = g.top[col[1]]
 		if land.is_solid(at):
-			return ["A wall of %s." % what.replace("_", " "), "It holds %s." % Gather.signs_of(what) if Tables.of("veins").ore_of.has(what) else "It can be dug away.", "Tap it to dig, or press B beside it."]
-		out = ["The floor is %s, under %d m of rock." % ["paved" if what == "paved" else what.replace("_", " "), g.roof(col[1]) * int(World.METERS_PER_Z)]]
+			return ["A wall of %s." % _rock(what), "It can be dug away." if not Tables.of("veins").ore_of.has(what) else "It holds %s." % Gather.signs_of(what) if _rock(what) != Ores.look(what) else "Nobody in the party can tell what it holds.", "Tap it to dig, or press B beside it."]
+		out = ["The floor is %s, under %d m of rock." % ["paved" if what == "paved" else _rock(what), g.roof(col[1]) * int(World.METERS_PER_Z)]]
 	if not close and land.depth == 0:
-		out = ["The ground is %s." % g.top[col[1]].replace("_", " ")]
+		out = ["The ground is %s." % _rock(g.top[col[1]])]
 	elif p != null:
 		var use := Gather.use(p)
 		out.append("Here grows %s. %s" % [Words.a(p.key.replace("_", " ")), {"": "It is of no use to the party.", "food": "It can be eaten."}.get(use, "It gives %s." % Rules.item(p.gives).name if use != "" and use != "food" else "")])
@@ -3702,7 +3735,7 @@ func _look() -> void:
 		_say(" ".join(_tell_ground(land.party, true)))
 		return _say(tracks if tracks else "Nothing stirs in the light." if land.sight else "All is quiet.")
 	var height := (g.surface[col[1]] - World.Z_SEA) * int(World.METERS_PER_Z)
-	_say("The ground is %s, about %d m above the sea. %s" % [g.top[col[1]].replace("_", " "), maxi(height, 0),
+	_say("The ground is %s, about %d m above the sea. %s" % [_rock(g.top[col[1]]), maxi(height, 0),
 		"Around here grow " + ", ".join(names.slice(0, 4)) + "." if names else "Nothing grows here."])
 	if tracks:
 		_say(tracks)

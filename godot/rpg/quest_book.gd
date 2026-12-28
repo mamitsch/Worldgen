@@ -609,6 +609,8 @@ func _material(kind: String, site: Records.Site, party: Party, level: float, lan
 		var text := "%s needs %d pieces of %s%s. %s %s, %s of here, but any other place will do. The party has to %s itself. Goods from a shop do not count." % [asks, n, it.name.to_lower(),
 			" (%s)" % " or ".join(stones) if stones and stones != [it.name.to_lower()] else "", "It lies in the ground of" if kind == "ore" else "It grows in", region(tile),
 			way(Vector2i(site.x, site.y), tile), "dig it up" if kind == "ore" else "gather it"]
+		if Ranks.on and kind == "ore":
+			text += " The party is shown a piece, to know it by."
 		return _quest(kind, site, maxi(1, Rules.rounded(_wild(tile))), party, rng, {"title": "%s %d x %s" % ["Dig up" if kind == "ore" else "Gather", n, it.name], "text": text, "tile": tile,
 			"goods": it.key, "count": n}, Rules.rounded(GOODS_PRICE * it.value * n))
 	return null
@@ -930,6 +932,11 @@ static func _steps(d: Vector2i) -> String:
 
 
 # ---------------------------------------------------------------- reward ----
+## The materials that open quests ask for and of which the party was shown a piece.
+func shown() -> Array:
+	return open.filter(func(q: Quest) -> bool: return CRAFT.has(q.kind)).map(func(q: Quest) -> String: return q.goods)
+
+
 ## Pieces of the wanted goods that the living carry. Of ore and plants only what they gathered for it.
 static func carried(q: Quest, party: Party) -> int:
 	var n := 0
