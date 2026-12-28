@@ -92,5 +92,5 @@ func _play() -> void:
 
 
 func _end() -> void:
-	print("%d faults" % bad)
+	print("all well" if bad == 0 else "%d faults" % bad)
 	quit(1 if bad else 0)
