@@ -184,12 +184,17 @@ houses and plants (`LandView._marks`, `_behind`, `_cover`): what stands before t
 (`LandView.FREE`), and in worlds of edition 3 no house stands before one (`Waystones._free`, `Dungeons.entrance_of`). Fights and dungeons look as before.
 The view from above is still in the code for comparing (`godot --path godot -- above`); `tests/slant.gd` saves pictures of the same places in both.
 
+**The land lies in terraces.** Every level of the ground (`Ground.level`) is drawn 0.7 columns further up the sheet (`LandView.STEP`, `rise`), with the
+faces of higher ground that look south and east in a darker wash (`_terraces`); plants, houses, creatures, marks and taps follow. All that a place has built stands
+on one level, that of the middle of its streets (`_foot`, `_tops_of`), so a town on a slope has its own terrace. Nothing of the rules changes: a step up or down costs
+nothing. Below the ground all is flat. `tests/heights.gd` saves pictures of hills and mountains and checks that a tap finds its column.
+
 **Houses are solid.** The base of a standing house bars the way like a wall, in both views and below the mountains (`Layout.solid`). Every house has a door, in the
 south where nothing stands before it (`Layout._doors`, `Structure.door` is the column before it). A step from there into the house opens the inn, shop or temple; a tap on
 a house walks around it to the door. In worlds of edition 3 houses stand in rows of two that touch, with lanes of four columns between the rows (`Layout._rows`, `ROOMY`);
 where two houses still stand closer than three columns without touching, as burrows do, the larger gives way or the two grow into a row (`Layout._apart`), and below the mountains every second house of a row stands against its neighbour. Journeys from before keep their towns. `tests/doors.gd` checks whole worlds, `tests/slant.gd` walks to a door.
 
-**Left out on purpose:** the pixel look, heights of the land in the view, and the plan in place of the view inside a dungeon.
+**Left out on purpose:** the pixel look, and the plan in place of the view inside a dungeon.
 
 ## Running it
 

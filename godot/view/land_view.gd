@@ -42,6 +42,11 @@ var _built := {}                     # structure -> its node, for all that touch
 var _to_build: Array[Layout.Structure] = []
 const LAY := Vector2(0.72, 0.36)      # the slanted view: what a step east is on the sheet; a step south goes as far to the left
 const RISE := 0.88                    # ... and a column of height
+const STEP := 0.7                     # ... and a level of the land, which lies in terraces
+const SINK := STEP / (2 * 0.36)       # the same on the slanted ground: so far a column moves to the north-west for each level
+var _tops := {}                       # chunk -> the level of every column as it is shown: water, and one level under all a place has built
+var _feet := {}                       # structure -> the level it stands on
+var _base := 0.0                      # how high the middle of the screen lies
 var slant := false:                   # the land seen from the south-east and above, with houses as bodies; a trial, see ``SlantTown``
 	set(v):
 		if v == slant:
@@ -105,6 +110,7 @@ func _init() -> void:
 	_figure.draw.connect(_draw_figure)
 	_beasts.rank = func(col: Vector2) -> int: return _behind(col)[0]
 	_beasts.cover = _cover
+	_beasts.rise = func(col: Vector2) -> float: return rise(Vector2i(col.round()))
 	_walker.draw.connect(func() -> void: _draw_party(_walker))
 	_walker.visible = false
 	_fog.z_index = 4000                                      # as the party, which stands in the clear; the night lies over both
@@ -134,6 +140,9 @@ func enter(new_world: World, at: Vector2i, new_depth: int = 0) -> void:
 	_grounds.clear()
 	_making.clear()
 	_cleared.clear()
+	_tops.clear()
+	_feet.clear()
+	_base = INF
 	_stand += 1
 	ahead.clear()
 	_beasts.clear()
@@ -367,9 +376,58 @@ func _put(v: Vector2) -> Vector2:
 	return lay(v) if slant else v
 
 
+## The level a structure stands on: that of the middle of its place, so that a town lies on one terrace; fields, ponds and what stands
+## alone have their own.
+func _foot(st: Layout.Structure) -> int:
+	if not _feet.has(st):
+		var on := st.box
+		if st.kind not in [Layout.FIELD, Layout.POND]:
+			for o: Layout.Structure in world.layout.of(st.site):
+				if o.kind == Layout.YARD and o.level == 0:
+					on = o.box
+					break
+		var col := column(on.get_center())
+		_feet[st] = 0 if col.is_empty() else col[0].level[col[1]]
+	return _feet[st]
+
+
+## The levels of a chunk as they are shown, or nothing while its ground is not worked out.
+func _tops_of(key: Vector2i) -> PackedInt32Array:
+	if _tops.has(key):
+		return _tops[key]
+	if not _grounds.has(key):
+		return PackedInt32Array()
+	var out: PackedInt32Array = _grounds[key].level.duplicate()
+	var origin := Vector2i(posmod(key.x, world.w * 16), key.y) * S
+	var built: Array = world.layout.in_chunk(key, 0)
+	for turn: Array in [[Layout.FIELD, Layout.POND], [Layout.YARD], [Layout.BUILDING, Layout.WALL, Layout.GATE, Layout.ENTRANCE]]:
+		for st: Layout.Structure in built:
+			if st.kind not in turn or st.level != 0:
+				continue
+			var from := Vector2i(posmod(st.box.position.x - origin.x + world.voxels() / 2, world.voxels()) - world.voxels() / 2, st.box.position.y - origin.y)
+			var foot := _foot(st)
+			for y in range(maxi(from.y, 0), mini(from.y + st.box.size.y, S)):
+				for x in range(maxi(from.x, 0), mini(from.x + st.box.size.x, S)):
+					out[y * S + x] = foot
+	_tops[key] = out
+	return out
+
+
+## How far up the sheet a column of the land is drawn, in the slanted view: the land lies in terraces.
+func rise(at: Vector2i) -> float:
+	if not slant or depth > 0:
+		return 0.0
+	var tops := _tops_of(chunk_of(at))
+	return (_base if is_finite(_base) else 0.0) if tops.is_empty() else tops[posmod(at.y, S) * S + posmod(at.x, S)] * STEP
+
+
 ## Where a column is on the screen, in pixels from its middle.
 func on_screen(column: Vector2) -> Vector2:
-	return _put(column - shown) * zoom
+	return (_put(column - shown) - Vector2(0, rise(Vector2i(column.round())) - _level())) * zoom
+
+
+func _level() -> float:
+	return _base if is_finite(_base) else 0.0
 
 
 ## The step on the ground that goes the way of an arrow key or a finger on the screen.
@@ -382,7 +440,7 @@ func way_of(d: Vector2) -> Vector2i:
 
 func column_at(screen: Vector2) -> Vector2i:
 	if slant:
-		var on := (screen - _middle()) / zoom
+		var on := (screen - position) / zoom
 		var best: Layout.Structure = null                    # a tap on a house means the house, not the ground behind it
 		for st: Layout.Structure in _built:
 			if st.kind == Layout.BUILDING and Layout.solid(st) and SlantTown.stands(st) and (best == null or _built[st].z_index > _built[best].z_index):
@@ -391,7 +449,12 @@ func column_at(screen: Vector2) -> Vector2i:
 		if best:
 			var c := Vector2i(best.box.get_center())
 			return Vector2i(c.x + roundi((shown.x - c.x) / world.voxels()) * world.voxels(), c.y)
-		return Vector2i((unlay(on) + shown + Vector2(0.5, 0.5)).floor())
+		for k in range(16, -17, -1):                         # the nearest ground whose terrace lies under the finger
+			var up := _level() + k * STEP * 0.5
+			var c := Vector2i((unlay(on + Vector2(0, up)) + shown + Vector2(0.5, 0.5)).floor())
+			if rise(c) >= up - 0.01:
+				return c
+		return Vector2i((unlay(on + Vector2(0, _level())) + shown + Vector2(0.5, 0.5)).floor())
 	return Vector2i(((screen - _middle()) / zoom + shown + Vector2(0.5, 0.5)).floor())
 
 
@@ -416,8 +479,12 @@ func _process(delta: float) -> void:
 		return
 	var gap := Vector2(party) - shown
 	shown = Vector2(party) if gap.length() > 3 else glide(shown, party, delta)
-	position = _middle()
+	var lies := rise(Vector2i(shown.round()))
+	_base = lies if not is_finite(_base) or absf(lies - _base) > 4 else move_toward(_base, lies, delta * maxf(1.5, absf(lies - _base) * 6))
+	position = _middle() + Vector2(0, _base * zoom)       # the party stays in the middle, on whatever level it stands
 	scale = Vector2(zoom, zoom)
+	for part: Node2D in [_walker, _figure, _fog, _dark]:
+		part.position = Vector2(0, -_base)
 	Sheet.need(Studio.pixels(self, TREE))
 	var half := _middle() / zoom + Vector2(3, 3)
 	var sheet := half
@@ -443,14 +510,18 @@ func _process(delta: float) -> void:
 		_chunks[key][1].position = _put(at)
 		if slant:
 			_chunks[key][1].z_index = 400 + clampi(key.x + key.y - from.x - from.y, -300, 300)
+			_chunks[key][0].z_index = -3000 + clampi(key.x + key.y - from.x - from.y, -300, 300)      # a hill in front covers the land behind it
 	if dropped:
 		_survey()
 	for st: Layout.Structure in _built:                      # the copy of it that is nearest on the round planet
 		var at := Vector2(st.box.position)
 		at.x += roundf((shown.x - at.x) / world.voxels()) * world.voxels()
 		_built[st].position = at - shown - Vector2(0.5, 0.5)
+		var foot := _foot(st) * STEP if slant and depth == 0 else 0.0
 		if slant and SlantTown.stands(st):
-			_built[st].position = lay(_built[st].position)
+			_built[st].position = lay(_built[st].position) - Vector2(0, foot)
+		else:
+			_built[st].position -= Vector2.ONE * foot / (2 * LAY.y)
 			_built[st].z_index = 2000 + 2 * clampi(roundi(at.x + at.y + st.box.size.x + st.box.size.y - shown.x - shown.y), -400, 400)
 	_show_marks()
 	if slant:
@@ -504,6 +575,7 @@ func _work(wanted: Array[Vector2i]) -> void:
 		for c: Vector2i in _grounds.keys():
 			if centre.distance_to(c) > 9:
 				_grounds.erase(c)
+				_tops.erase(c)
 
 
 func _drop(key: Vector2i) -> void:
@@ -546,7 +618,7 @@ func _behind(col: Vector2) -> Array:
 			var corner := Vector2(st.box.position)
 			corner.x += roundf((col.x - corner.x) / world.voxels()) * world.voxels()
 			var here := col - corner + Vector2(0.5, 0.5)     # in columns from the corner of the structure
-			var off := lay(-here)                            # the corner seen from the column
+			var off := lay(-here) - Vector2(0, (_foot(st) * STEP if depth == 0 else 0.0) - rise(Vector2i(col.round())))      # the corner seen from the column
 			var hit := false
 			for piece: Array in node.get_meta("pieces"):
 				var box: Rect2 = piece[1]
@@ -597,7 +669,7 @@ func _front(col: Vector2) -> Array:
 			var at := from + d
 			if (at.x + at.y <= col.x + col.y) if slant else (at.y + 0.5 <= col.y):
 				continue
-			var foot := lay(Vector2(at) - col) if slant else Vector2(at) - col + Vector2(0, 0.5)
+			var foot := lay(Vector2(at) - col) - Vector2(0, rise(at) - rise(from)) if slant else Vector2(at) - col + Vector2(0, 0.5)
 			var species: Variant = plant_at(at)
 			if species == null:
 				continue
@@ -615,7 +687,7 @@ func _cover(pen: CanvasItem, col: Vector2, origin: Vector2) -> void:
 	for f: Array in _front(col):
 		var at: Vector2i = f[1]
 		var size: float = TREE if f[0].tree else f[0].get("size", 1.5)
-		var foot := origin + (lay(Vector2(at) - col) if slant else Vector2(at) - col + Vector2(0, 0.5))
+		var foot := origin + (lay(Vector2(at) - col) - Vector2(0, rise(at) - rise(Vector2i(col.round()))) if slant else Vector2(at) - col + Vector2(0, 0.5))
 		Sheet.draw(pen, "plant/%s/%d" % [f[0].picture, (posmod(at.x, world.voxels()) * 7 + at.y * 13) % 4], Rect2(foot.x - size / 2, foot.y - size * 0.9, size, size))
 
 
@@ -631,7 +703,7 @@ func _before(st: Layout.Structure) -> Array:
 			for spot: Vector2i in g.plants:
 				var at := Vector2i(cx, cy) * S + spot
 				if reach.has_point(at) and (at.x >= st.box.end.x or at.y >= st.box.end.y) and plant_at(at) != null:
-					out.append([g.plants[spot], Vector2(at - st.box.position), at])
+					out.append([g.plants[spot], Vector2(at - st.box.position), at, rise(at) - _foot(st) * STEP if depth == 0 else 0.0])
 	out.sort_custom(func(a: Array, b: Array) -> bool: return a[2].x + a[2].y < b[2].x + b[2].y or (a[2].x + a[2].y == b[2].x + b[2].y and a[2].x < b[2].x))
 	return out
 
@@ -687,6 +759,10 @@ func _paint(key: Vector2i, at_once: bool = false) -> void:
 	var looks := {}
 	var corner := func(x: int, y: int) -> Vector2:                   # lines that meet in a corner are moved the same way
 		return Vector2(x + (steady(wx + x, wy + y) / 10000.0 - 0.5) * 0.6, y + (steady(wx + x + 977, wy + y) / 10000.0 - 0.5) * 0.6)
+	var stepped := slant and depth == 0                      # the land lies in terraces: every level is drawn a little further up the sheet
+	var tops := _tops_of(key) if stepped else PackedInt32Array()
+	var tops_north := _tops_of(key + Vector2i.UP) if stepped else PackedInt32Array()
+	var tops_west := _tops_of(key + Vector2i.LEFT) if stepped else PackedInt32Array()
 	for y in range(S):
 		for x in range(S):
 			var i := y * S + x
@@ -712,8 +788,9 @@ func _paint(key: Vector2i, at_once: bool = false) -> void:
 			tints.set_pixel(x, y, looks[name][0])
 			var mark: Array = looks[name][1]
 			var v := steady(wx + x, wy + y)
+			var up := Vector2.ONE * tops[i] * SINK if stepped else Vector2.ZERO
 			if v / 100 < mark[1]:
-				marks.picture("mark/%s/%d" % [mark[0], v % 6], Rect2(x - 0.25, y - 0.25, 1.5, 1.5))
+				marks.picture("mark/%s/%d" % [mark[0], v % 6], Rect2(x - 0.25 - up.x, y - 0.25 - up.y, 1.5, 1.5))
 			# --- lines towards the column to the north and to the west ---
 			for way in range(2):
 				var other := g
@@ -729,12 +806,35 @@ func _paint(key: Vector2i, at_once: bool = false) -> void:
 				var a: Vector2 = corner.call(x, y)
 				var b: Vector2 = corner.call(x + 1, y) if way == 0 else corner.call(x, y + 1)
 				var water: bool = g.wet[i] or other.wet[j]
+				var fall := g.surface[i] - other.surface[j]
+				if stepped:
+					var beyond := tops_north if other == north else tops_west if other == west else tops
+					if beyond.is_empty():
+						continue
+					fall = tops[i] - beyond[j]
+					if fall < 0 and not water:                  # the foot of the face that looks at us
+						ink.stroke([a - up, b - up], 0.09, 0.07, 0.3, InkMesh.SUMI, 0.5)
+					var edge := Vector2.ONE * maxi(tops[i], beyond[j]) * SINK
+					a -= edge
+					b -= edge
 				if water:
 					if g.wet[i] != other.wet[j]:
 						ink.stroke([a, b], 0.20, 0.17, 0.1, InkMesh.SUMI, 0.88)
 					continue
-				var fall := g.surface[i] - other.surface[j]
 				if fall == 0 or g.ice[i]:
+					continue
+				if stepped and fall < 0:
+					a += Vector2.ONE * -fall * SINK              # its shadow falls on the lower ground
+					b += Vector2.ONE * -fall * SINK
+					var dark := Color8(90, 92, 110, 33)
+					var gone := Color(dark, 0)
+					var down := Vector2(0, 0.8) if way == 0 else Vector2(0.8, 0)
+					ink.shaded([a, b, b + down, a + down], [dark, dark, gone, gone])
+					a -= Vector2.ONE * -fall * SINK
+					b -= Vector2.ONE * -fall * SINK
+					var steep_ := mini(3, absi(fall))
+					var wide_ := 0.11 * (0.8 + 0.5 * steep_)
+					ink.stroke([a, b], wide_, wide_ * 0.75, 0.1 if steep_ > 1 else 0.3, InkMesh.SUMI, 0.84 if steep_ > 1 else 0.6)
 					continue
 				if fall < 0:                                    # a wash in the shadow of the step
 					var down := Vector2(0, 0.8) if way == 0 else Vector2(0.8, 0)
@@ -747,11 +847,14 @@ func _paint(key: Vector2i, at_once: bool = false) -> void:
 
 	var low := Node2D.new()
 	var wash := MeshInstance2D.new()
-	var quad := QuadMesh.new()
-	quad.size = Vector2(S, S)
-	wash.mesh = quad
-	wash.position = Vector2(S, S) / 2
-	wash.scale = Vector2(1, -1)                              # a quad has its first row at the bottom
+	if stepped:
+		wash.mesh = _terraces(tops, tops_north, tops_west)
+	else:
+		var quad := QuadMesh.new()
+		quad.size = Vector2(S, S)
+		wash.mesh = quad
+		wash.position = Vector2(S, S) / 2
+		wash.scale = Vector2(1, -1)                          # a quad has its first row at the bottom
 	var paint := ShaderMaterial.new()
 	paint.shader = preload("res://view/ground.gdshader")
 	paint.set_shader_parameter("tints", ImageTexture.create_from_image(tints))
@@ -772,6 +875,48 @@ func _paint(key: Vector2i, at_once: bool = false) -> void:
 	var tween := create_tween().set_parallel()
 	tween.tween_property(low, "modulate:a", 1.0, 0.35)
 	tween.tween_property(high, "modulate:a", 1.0, 0.5)
+
+
+## The ground of a chunk as terraces: a square for every column, moved up the sheet by its level, and before it the faces of higher
+## ground in the north and west, which look at us. From the far corner to the near one, so that a hill covers what lies behind it.
+func _terraces(tops: PackedInt32Array, north: PackedInt32Array, west: PackedInt32Array) -> ArrayMesh:
+	var points := PackedVector2Array()
+	var uvs := PackedVector2Array()
+	var shades := PackedColorArray()
+	var indices := PackedInt32Array()
+	var quad := func(corners: Array, uv: Array, shade: Color) -> void:
+		var first := points.size()
+		points.append_array(corners)
+		uvs.append_array(uv)
+		shades.append_array([shade, shade, shade, shade])
+		indices.append_array([first, first + 1, first + 2, first, first + 2, first + 3])
+	for d in range(2 * S - 1):
+		for x in range(maxi(0, d - S + 1), mini(S - 1, d) + 1):
+			var y := d - x
+			var h := tops[y * S + x]
+			var up := Vector2.ONE * h * SINK
+			var mid := Vector2(x + 0.5, y + 0.5) / S
+			var behind := tops[(y - 1) * S + x] if y > 0 else north[(S - 1) * S + x] if not north.is_empty() else h
+			if behind > h:                                    # the south face of the column in the north
+				var top := Vector2.ONE * behind * SINK
+				var uv := Vector2(mid.x, maxf(mid.y - 1.0 / S, 0.5 / S))
+				quad.call([Vector2(x, y) - top, Vector2(x + 1, y) - top, Vector2(x + 1, y) - up, Vector2(x, y) - up], [uv, uv, uv, uv], Color(0.74, 0.73, 0.76))
+			behind = tops[y * S + x - 1] if x > 0 else west[y * S + S - 1] if not west.is_empty() else h
+			if behind > h:                                    # the east face of the column in the west
+				var top := Vector2.ONE * behind * SINK
+				var uv := Vector2(maxf(mid.x - 1.0 / S, 0.5 / S), mid.y)
+				quad.call([Vector2(x, y) - top, Vector2(x, y + 1) - top, Vector2(x, y + 1) - up, Vector2(x, y) - up], [uv, uv, uv, uv], Color(0.6, 0.59, 0.64))
+			quad.call([Vector2(x, y) - up, Vector2(x + 1, y) - up, Vector2(x + 1, y + 1) - up, Vector2(x, y + 1) - up],
+				[Vector2(x, y) / S, Vector2(x + 1, y) / S, Vector2(x + 1, y + 1) / S, Vector2(x, y + 1) / S], Color.WHITE)
+	var parts := []
+	parts.resize(Mesh.ARRAY_MAX)
+	parts[Mesh.ARRAY_VERTEX] = points
+	parts[Mesh.ARRAY_TEX_UV] = uvs
+	parts[Mesh.ARRAY_COLOR] = shades
+	parts[Mesh.ARRAY_INDEX] = indices
+	var out := ArrayMesh.new()
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, parts)
+	return out
 
 
 ## [colour, marks] of rock that bars the way, and of paved halls. Ore glows a little in the dark stone.
@@ -804,7 +949,7 @@ func _standing(key: Vector2i) -> Node2D:
 		if Herbs.hides(g.plants[spot]) and not found[depth].get(Vector2i(wx, wy) / S, {}).has(spot):
 			continue                                        # nobody has noticed it yet
 		if slant:
-			plant_on(stand, g.plants[spot], lay(Vector2(spot) + Vector2(0.5, 0.5)), wx + spot.x, wy + spot.y, 1.0)
+			plant_on(stand, g.plants[spot], lay(Vector2(spot) + Vector2(0.5, 0.5)) - Vector2(0, rise(key * S + spot)), wx + spot.x, wy + spot.y, 1.0)
 		else:
 			_plant(stand, g.plants[spot], spot, wx + spot.x, wy + spot.y, 1.0)
 	var high := _drawn(stand, true)
@@ -911,6 +1056,7 @@ func _draw_stone(p: Vector2, awake: bool) -> void:
 func _draw_eyes() -> void:
 	for e: Array in _beasts.eyes(shown):
 		var far: float = e[0].length()
+		far = (e[0] + Vector2(0, _base)).length()
 		if far > _lit_to * 0.75 and far < 17:
 			for side: float in [-0.16, 0.16]:
 				_eyes.draw_circle(e[0] + Vector2(side * e[1], 0), 0.15 * e[1], Color(1.0, 0.72, 0.25, 0.35))
@@ -953,7 +1099,7 @@ func _show_marks() -> void:
 		var col: Vector2 = m[1]
 		col.x += roundf((shown.x - col.x) / world.voxels()) * world.voxels()
 		node.visible = absf(col.x - shown.x) < 80 and absf(col.y - shown.y) < 80
-		node.position = _put(col - shown)
+		node.position = _put(col - shown) - Vector2(0, rise(Vector2i(col.round())))
 		var found := _behind(col)
 		node.z_index = (found[0] if found[0] < 3990 else 3900) if slant else 10 + floori(col.y / S)      # as the creatures: before the plants of its row of chunks
 		if node.visible and m[0] in ["stone", "stair"]:
@@ -1058,7 +1204,7 @@ func _draw_party(_figure: Node2D) -> void:
 			var foot := Vector2(at) - shown
 			var thin := absi(dx) <= 1 and dy <= 2
 			if slant:
-				foot = lay(foot) - Vector2(0, 0.5)
+				foot = lay(foot) - Vector2(0, 0.5 + rise(at) - _level())
 				if absf(foot.x) > 2.0:
 					continue
 				thin = absf(foot.x) < 1.2 and foot.y < 2.2
