@@ -27,10 +27,16 @@ func _init() -> void:
 			if new:
 				sheet.draw_texture_rect(new, Rect2(at, Vector2(size, size)), false)
 			var key: String = who[i].get_slice("/", 1)
+			if who[i].begins_with("ink/"):
+				var part := Pictures.part(who[i].trim_prefix("ink/"))
+				var whole := Vector2(Pictures.ATLAS.get_size())
+				sheet.draw_texture_rect_region(Pictures.ATLAS, Rect2(at + Vector2(0, size), Vector2(size, size)), Rect2(part.position * whole, part.size * whole))
 			if who[i].begins_with("creature/"):
-				sheet.draw_texture_rect_region(BeastView.ATLAS, Rect2(at + Vector2(0, size), Vector2(size, size)), BeastView.place(key))
+				sheet.draw_texture_rect_region(BeastView.atlas(), Rect2(at + Vector2(0, size), Vector2(size, size)), BeastView.place(key))
 			elif who[i].begins_with("hero"):
+				Studio.off = true
 				var old := Pictures.hero("%s/%s/%s" % [who[i].get_slice("/", 0).trim_prefix("hero_"), key, who[i].get_slice("/", 2)])
+				Studio.off = false
 				sheet.draw_texture_rect(old, Rect2(at + Vector2(0, size), Vector2(size, size)), false))
 	var studio := Studio.me()
 	await process_frame

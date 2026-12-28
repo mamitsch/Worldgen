@@ -38,7 +38,7 @@ func _notification(what: int) -> void:
 
 
 func _painted(name_: String) -> void:
-	if name_ == Pictures.strokes(look) or name_ == "element/" + _element():
+	if name_ == "" or name_ == Pictures.strokes(look) or name_ == "element/" + _element():
 		_show()
 
 
@@ -53,8 +53,9 @@ func _show() -> void:
 	var side := minf(size.x, size.y)
 	var much := Studio.pixels(self, side)
 	var new := Studio.picture(Pictures.strokes(look), much)
-	texture = new if new else Pictures.hero(look)
-	self_modulate = Pictures.tint(look)
+	var old := null if new else Pictures.hero(look)
+	texture = new if new else old if old else Signs.soft()     # a blot of ink as long as there is neither
+	self_modulate = Pictures.tint(look) if new or old else Color(InkMesh.SUMI, 0.2)
 	var element := _element()
 	var behind := Studio.picture("element/" + element, much) if new and element else null
 	if behind and _layer == null:
@@ -67,7 +68,7 @@ func _show() -> void:
 		add_child(_layer)
 	if _layer:
 		_layer.texture = behind
-	var on := Signs.of(Pictures.steeped(look)[0], element) if element and new == null else []
+	var on := Signs.of(Pictures.steeped(look)[0], element) if element and old else []
 	if on and on[1] and _signs == null:
 		_signs = MeshInstance2D.new()
 		_signs.texture = Signs.soft()
