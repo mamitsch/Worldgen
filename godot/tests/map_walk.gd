@@ -126,5 +126,5 @@ func _play() -> void:
 			game._service.open(game._towns.at(s, game.party, game.minutes), game._towns, game.party, "maps")
 			await picture("maps_city")
 			break
-	print("%d wrong" % bad)
+	print("all well" if bad == 0 else "%d wrong" % bad)
 	quit(bad)
