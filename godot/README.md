@@ -146,8 +146,12 @@ comes with a piece to know it by. `tests/ores.gd`
 
 Fishing (`rpg/fishing.gd`, `view/fish_view.gd`): with a rod and bait in the pack a tap on water, or I, casts a line. When a fish bites, a mark runs up and down a bar, and a pull counts while it is
 in the green range. Bait, skill, Dexterity, Speed and knowing the fish against its level and agility make the range wider, the place of it is chance; the agility of both sets the pace, the strength of the fish against
-the rod how many pulls it takes, and the line bears only a few misses. 25 fish live in creeks, rivers, ponds, lakes, the sea and caves. They can be sold or cleaned for food, those with Qi give essence too, and a
+the rod how many pulls it takes, and the line bears only a few misses. 25 kinds of fish live in creeks, rivers, ponds, lakes, the sea and caves. They can be sold or cleaned for food, those with Qi give essence too, and a
 place where many were caught needs days to recover. Any item with a field `bait` goes on the hook. `tests/fishing.gd` has the odds, `tests/fish_walk.gd` plays it.
+
+Fish are as strong as the land around them (`rpg/fish_growth.gd`): a carp becomes a Large, an Old, a Hundred-Year and at last a Ten-Thousand-Year Carp, with more meat. From level 4 on some are steeped in flame, frost,
+thunder, venom, iron, yin or blood, more of them where the land is dangerous and each where its element is at home. They hold a reagent beside their meat, for which alchemists have recipes, and from level 24 on an essence.
+The key of such a fish says what it is, `fish_carp~24~flame`, and `Rules.item` builds it from that. What a hero knows of carps holds for all of them.
 
 The Monk (`rpg/monk.gd`) takes only staves, throwing stars and darts, and steps out of 5 % of the blows that hit it, and 0.8 % more with each level. `tests/fighters.gd` lets
 parties with two of each fighting profession, grown up by `tests/career.gd` with `swap=`, go through the same dungeons; a dodge helped more than a self heal where the Monk was weak, from level 14 on.
