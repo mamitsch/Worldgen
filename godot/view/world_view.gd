@@ -16,7 +16,8 @@ const SMALL := ["farm", "mine", "lair"]
 const TAP := 16.0                    # a finger that comes so close to a sign means it ...
 const EXACT := 40.0                  # ... unless the tiles are so large that it can hit each of them
 const ROAD := Color8(150, 112, 84)
-const SEA := Color8(96, 128, 168)
+const SEA := Color8(74, 122, 178)
+const CREEKS := 0.35                    # runoff from which a creek is on the map, see ``Brooks``
 const NOTED := [Color8(126, 74, 52), Color8(58, 112, 70), Color8(92, 92, 116), InkMesh.SUMI]      # creatures, plants, ore, places
 
 var world: World
@@ -439,6 +440,25 @@ func _meant(t: Vector2i, at: Vector2) -> Vector2i:
 	return best
 
 
+## Rivers, the larger creeks and the lakes, each where it is on the land.
+func _paint_waters(ink: InkMesh) -> void:
+	var b := world.brooks
+	var line := func(from: Vector2, to: Vector2, wide: float, strong: float) -> void:
+		var by := (to - from).orthogonal() * 0.12
+		ink.stroke([from, from.lerp(to, 0.3) + by, from.lerp(to, 0.7) - by, to], wide, wide, 0.0, SEA, strong)
+	for i in range(b.to.size()):
+		if b.runs(i) and b.flow[i] >= CREEKS:
+			var from := b.spot[i] / World.TILE
+			line.call(from, from + b._gap(b.spot[i], b.spot[b.to[i]]) / World.TILE, clampf(0.05 + 0.03 * sqrt(b.flow[i]), 0.06, 0.12), 0.8)
+	for tile: int in world.segments:
+		for s: PackedFloat64Array in world.segments[tile]:
+			if int(s[1]) * world.w + int(s[0]) == tile:      # each is listed with both of its ends
+				line.call(Vector2(s[0], s[1]), Vector2(s[2], s[3]), clampf(0.1 + 0.025 * sqrt(s[4]), 0.16, 0.26), 0.9)
+	for i in range(b.radius.size()):
+		if b.radius[i] > Brooks.LAKE_FROM:
+			ink.dot(b.spot[i] / World.TILE, maxf(0.09, b.radius[i] / World.TILE * 1.6), Color(SEA, 0.9))
+
+
 ## Rivers, mountains, woods, marshes and dunes, each a few strokes. One unit is one tile.
 func _paint() -> ArrayMesh:
 	var ink := InkMesh.new(world.seed_value)
@@ -462,7 +482,10 @@ func _paint() -> ArrayMesh:
 			var river: bool = world.f.water[j] == World.WATER_RIVER
 			if (river or not _dry(j)) and (way.x + way.y > 0 or not river):
 				var bend: Vector2 = (mids[i] + mids[j]) / 2 + Vector2(u.call(-0.18, 0.18), u.call(-0.18, 0.18))
-				ink.stroke([mids[i], (mids[i] + bend) / 2, bend, (mids[j] + bend) / 2, mids[j]], 0.19, 0.19, 0.0, SEA, 0.82)
+				if not world.brooks:
+					ink.stroke([mids[i], (mids[i] + bend) / 2, bend, (mids[j] + bend) / 2, mids[j]], 0.19, 0.19, 0.0, SEA, 0.82)
+	if world.brooks:
+		_paint_waters(ink)
 	for r in world.trade_routes:                           # trade roads over land, while they are open
 		if r.closed != Records.NEVER or r.mode == "sea":
 			continue

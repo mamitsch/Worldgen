@@ -54,6 +54,7 @@ var trade_routes: Array[Records.Route] = []
 var wars: Array[Records.War] = []
 var events: Array[Records.Event] = []
 var layout: Layout                  # what stands on the ground; there once the land is settled
+var brooks: Brooks                  # creeks and ponds; none in worlds from before edition 4
 var hearts: Array[Vector3i] = []     # x, y and tier of every peak of danger
 var starts: Array[Vector2i] = []     # tiles a new party can begin in, the best first
 var timings := {}
@@ -72,8 +73,8 @@ func caves() -> Caves:
 
 ## 0: peoples and places as in the Python game. 1: the same places, but houses for shops and cities below the mountains (journeys from
 ## before December 2026). 2: peoples also settle where they belong, see ``History.HOMES``.
-## 3: houses stand in rows with lanes between them, see ``Layout.ROOMY``.
-const EDITION := 3
+## 3: houses stand in rows with lanes between them, see ``Layout.ROOMY``. 4: creeks, ponds, small lakes and fords, see ``Brooks``.
+const EDITION := 4
 var edition := 0
 
 
@@ -119,7 +120,8 @@ func fbm(key: String, cells: float, octaves: int) -> PackedFloat64Array:
 static var STAGES := [["The plates drift", Tectonics.run], ["Rain carves the valleys", Hydrology.erode], ["Fire mountains rise", Tectonics.place_volcanoes],
 	["The winds find their way", Climate.run], ["Rivers run to the sea", Hydrology.run], ["Forests spread", Biomes.run], ["Stone settles in layers", Geology.run],
 	["Peoples rise and fall", History.run], ["Fields are ploughed", Settlements.run],
-	["The wilds grow dangerous", Danger.run], ["Garrisons hold the edge", Strongholds.run]]
+	["The wilds grow dangerous", Danger.run], ["Garrisons hold the edge", Strongholds.run],
+	["Creeks wind through the land", Brooks.run]]
 
 
 func generate() -> void:

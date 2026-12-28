@@ -59,7 +59,8 @@ func _play() -> void:
 	var party: Party = game.party
 	var at := await _to_water()
 	check("water: %s, a %s" % [at, game._water_at(at)], game._water_at(at) != "")
-	check("without a rod the way ends there", game._deed(at) == "no")
+	var wades: bool = game.land.column(at)[0].shallow[game.land.column(at)[1]] == 1
+	check("without a rod the party %s" % ("wades in" if wades else "goes no further"), (game._deed(at) == "no") != wades)
 	game._tap(at)
 	print("      ", game._log[-1])
 	party.members[0].give(Rules.item("rod_bamboo"))

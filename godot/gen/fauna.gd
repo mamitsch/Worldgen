@@ -343,7 +343,7 @@ func _place(stream: String, gx: int, gy: int, u: float) -> int:
 	if stream == "land":
 		return -1 if g.wet[i] or g.ice[i] else s + 1
 	if stream == "water":
-		return s + 1 + int(u * depth(g, i, gx, gy)) if g.wet[i] else -1
+		return s + 1 + int(u * depth(g, i, gx, gy)) if g.wet[i] and not g.shallow[i] else -1
 	var z := s + 3 + int(u * 8)
 	return z if z > g.level[i] and z < World.Z_TOP else -1
 

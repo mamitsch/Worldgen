@@ -152,16 +152,12 @@ static func use_up(party: Party, bait: Dictionary) -> void:
 
 # ----------------------------------------------------------- the water ----
 ## What kind of water a column holds: a key of ``WATERS``, or "" for land and ice.
-static func water(world: World, g: Ground, i: int) -> String:
+static func water(_world: World, g: Ground, i: int) -> String:
 	if not g.wet[i]:
 		return ""
 	if g is Below:
 		return "cave"
-	if world.f.lake[g.tiles[i]] >= 0:
-		return "lake"
-	if g.bed[i] == 2:
-		return "river"
-	return "sea"
+	return Ground.WATERS[g.water[i]]
 
 
 static func patch(at: Vector2i, depth: int) -> String:
