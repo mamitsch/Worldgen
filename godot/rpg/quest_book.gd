@@ -25,6 +25,10 @@ const CALLERS := [0.0, 0.6, 1.0, 1.6]    # people who need help in a week, on av
 const MAX_OPEN := 8                      # quests a party can carry at once
 const LEVEL_SHARE := 0.4                 # most of a level that one quest pays a member
 const REACH := 25                        # tiles within which a board looks for work
+const NEAR := [2, 8]                     # ... but in the Godot game what is no letter lies within so many: at first, and at most ...
+const NEAR_LEVELS := 4                   # ... one more for so many levels of the party. A tile is half a day on foot
+const WAY_PAY := 0.15                    # more gold and experience for each day of travel after the first ...
+const WAY_PAY_MAX := 0.75                # ... up to this. Only in the Godot game
 const PER_LEVEL := 1.5                   # which target a board prefers: the lowest sum. Per level between target and party ...
 const PER_LEVEL_ABOVE := 3.0             # ... more for each level the target is more than one above the party ...
 const PER_TILE := 0.35                   # ... per tile of distance ...
@@ -119,6 +123,7 @@ var open: Array[Quest] = []              # taken and not paid yet, oldest first
 var finished := 0
 var boards := {}                         # "board 12" or "people 12" -> [week, notices]
 var _next := 1
+var _roads := {}                         # [from, to, level] -> hours on foot
 var _danger: Danger = null
 var _grounds := {}                       # chunk -> Ground of the surface, worked out for the boards and dens
 var _making: Ground = null               # ... the one in work
@@ -317,6 +322,39 @@ func way(a: Vector2i, b: Vector2i) -> String:
 	return "%s %s" % [Words.count(n, "tile"), COMPASS[posmod(Rules.rounded(atan2(d.y, d.x) / (PI / 4)), 8)]] if n else ""
 
 
+## Tiles within which a board looks for a target: a new party stays around the place where it began.
+func _reach(level: float) -> int:
+	return clampi(NEAR[0] + int(level) / NEAR_LEVELS, NEAR[0], NEAR[1]) if Ranks.on else REACH
+
+
+## Hours on foot between two tiles for a party of a level; -1 where no way leads.
+func hours(a: Vector2i, b: Vector2i, level: float) -> float:
+	var key := [a, b, int(level)]
+	if not _roads.has(key):
+		var road := Roads.plan(w, a, b, level)
+		_roads[key] = road.hours if road else -1.0
+	return _roads[key]
+
+
+## "about 2 days of travel", "close by"; "" where no way leads.
+func travel(a: Vector2i, b: Vector2i, level: float) -> String:
+	var much := hours(a, b, level)
+	if much < 0:
+		return ""
+	var halves := roundi(2 * much / Roads.HOURS_PER_DAY)
+	if halves == 0:
+		return "close by"
+	if halves == 1:
+		return "about half a day of travel"
+	return "about %s of travel" % ("%d and a half days" % (halves / 2) if halves % 2 and halves < 8 else Words.count(roundi(halves / 2.0), "day"))
+
+
+## The way from the place that gives a quest to its target.
+func way_there(q: Quest, party: Party) -> String:
+	var from := w.sites[q.giver]
+	return travel(Vector2i(from.x, from.y), q.tile, party.level())
+
+
 func _cost(site: Records.Site, tile: Vector2i, target: float, level: float, rng: PyRandom) -> float:
 	return PER_LEVEL * absf(target - level) + PER_LEVEL_ABOVE * maxf(0.0, target - level - 1) + PER_TILE * _far(offset(Vector2i(site.x, site.y), tile)) + rng.random() * WHIM
 
@@ -335,10 +373,11 @@ func _wilds(site: Records.Site, level: float, land: PackedByteArray, rng: PyRand
 		if q.kind in ["hunt", "cull", "stray"]:
 			taken[q.tile] = true
 	var found := []
-	for y in range(maxi(0, site.y - REACH), mini(w.h, site.y + REACH + 1)):
+	var reach := _reach(level)
+	for y in range(maxi(0, site.y - reach), mini(w.h, site.y + reach + 1)):
 		for x in range(w.w):
 			var at := Vector2i(x, y)
-			if not land[y * w.w + x] or taken.has(at) or offset(Vector2i(site.x, site.y), at).length_squared() > REACH * REACH:
+			if not land[y * w.w + x] or taken.has(at) or offset(Vector2i(site.x, site.y), at).length_squared() > reach * reach:
 				continue
 			found.append([_cost(site, at, _wild(at) + above, level, rng), x, y])
 	found.sort()
@@ -377,7 +416,10 @@ func _quest(kind: String, site: Records.Site, level: int, party: Party, rng: PyR
 	if rng.random() < URGENT[kind]:
 		q.days = days if days else URGENT_DAYS + ceili(2 * _far(offset(Vector2i(site.x, site.y), q.tile)))
 		q.text += " It cannot wait longer than %s." % Words.count(q.days, "day")
-	q.gold = Rules.rounded((GOLD[kind][0] + GOLD[kind][1] * level + gold) * rng.uniform(0.9, 1.1) * (URGENT_GOLD if q.days else 1.0) / 10) * 10
+	var far := 1.0
+	if Ranks.on:                                            # a long walk is work too
+		far += clampf(WAY_PAY * (hours(Vector2i(site.x, site.y), q.tile, party.level()) / Roads.HOURS_PER_DAY - 1), 0, WAY_PAY_MAX)
+	q.gold = Rules.rounded((GOLD[kind][0] + GOLD[kind][1] * level + gold) * far * rng.uniform(0.9, 1.1) * (URGENT_GOLD if q.days else 1.0) / 10) * 10
 	if rng.random() < ITEM_CHANCE.get(kind, 0.0):
 		for _k in range(6):                                 # better something that somebody in the party can use
 			var t := Loot.random_item(level + 1, rng, ["weapon", "armor", "shield", "accessory", "wand"], false)
@@ -386,6 +428,8 @@ func _quest(kind: String, site: Records.Site, level: int, party: Party, rng: PyR
 				break
 	q.id = _next
 	q.xp = MONSTERS[kind] * Monster.derive("quest", "quest", level, [], "medium", [2, 3]).xp
+	if far > 1:
+		q.xp = Rules.rounded(q.xp * far)
 	_next += 1
 	return q
 
@@ -423,15 +467,16 @@ func _cull(site: Records.Site, party: Party, level: float, land: PackedByteArray
 
 
 ## The places with a dungeon that can be reached and that no other quest of this kind leads to.
-func _depths(site: Records.Site, land: PackedByteArray, kind: String, notices: Array) -> Array:
+func _depths(site: Records.Site, level: float, land: PackedByteArray, kind: String, notices: Array) -> Array:
+	var reach := _reach(level)
 	var taken := _busy(notices).filter(func(q: Quest) -> bool: return q.kind == kind).map(func(q: Quest) -> int: return q.dungeon)
 	return dungeons.dungeons.sites.filter(func(s: Records.Site) -> bool:
-		return s.id not in taken and land[s.y * w.w + s.x] and offset(Vector2i(site.x, site.y), Vector2i(s.x, s.y)).length_squared() <= REACH * REACH)
+		return s.id not in taken and land[s.y * w.w + s.x] and offset(Vector2i(site.x, site.y), Vector2i(s.x, s.y)).length_squared() <= reach * reach)
 
 
 func _clear(site: Records.Site, party: Party, level: float, land: PackedByteArray, rng: PyRandom, notices: Array) -> Quest:
 	var found := []
-	for s: Records.Site in _depths(site, land, "clear", notices):
+	for s: Records.Site in _depths(site, level, land, "clear", notices):
 		var deep := dungeons.beaten(s.id) + 3
 		if deep <= dungeons.dungeons.floors(s):
 			found.append([_cost(site, Vector2i(s.x, s.y), dungeons.surface_level(s) + deep + Dungeon.BOSS_READY, level, rng), s.id, deep])
@@ -557,7 +602,7 @@ func _material(kind: String, site: Records.Site, party: Party, level: float, lan
 ## The best dungeon whose next three floors hold something for ``pick(floor, what the party knows of it)``: [site, dungeon, floor, picked], or [].
 func _below(site: Records.Site, party: Party, level: float, land: PackedByteArray, rng: PyRandom, notices: Array, kind: String, pick: Callable) -> Array:
 	var found := []
-	for s: Records.Site in _depths(site, land, kind, notices):
+	for s: Records.Site in _depths(site, level, land, kind, notices):
 		var top := dungeons.beaten(s.id) + 1
 		if top < dungeons.dungeons.floors(s):
 			found.append([_cost(site, Vector2i(s.x, s.y), dungeons.surface_level(s) + top + 1, level, rng), s.id, top])
@@ -816,6 +861,12 @@ func payer_name(q: Quest) -> String:
 	return "%s in %s" % [q.person.get_slice(",", 0), where] if q.person else "the hall of the %s in %s" % [Reputation.about(q.faction).name, where] if q.desk().begins_with("hall") else "the mission hall of " + where
 
 
+func _toward(a: Vector2i, b: Vector2i, party: Party) -> String:
+	var how := way(a, b)
+	var long := travel(a, b, party.level()) if how and Ranks.on else ""
+	return "%s, %s" % [how, long] if long else how
+
+
 ## Where a quest stands and where to go next. ``at``: the column of the party; ``below``: it is in a dungeon.
 func state(q: Quest, party: Party, at: Vector2i, below: bool) -> String:
 	var tile := Vector2i(posmod(at.x, w.voxels()), at.y) / World.TILE
@@ -824,7 +875,7 @@ func state(q: Quest, party: Party, at: Vector2i, below: bool) -> String:
 		var there := way(tile, q.tile)
 		return "%s%s" % [keeps.text(payer) if keeps else "", " Go %s." % there if there else " The party is there."]
 	if q.kind != "letter" and ready(q, party):
-		var home := way(tile, Vector2i(payer.x, payer.y))
+		var home := _toward(tile, Vector2i(payer.x, payer.y), party)
 		return "%sCollect the reward %s %s, %s." % ["Done. " if q.done() else "The party has all %d. " % q.count,
 			"from %s in" % q.person.get_slice(",", 0) if q.person else "at the hall of the %s in" % Reputation.about(q.faction).name if q.faction else "at the mission hall of", payer.name, home if home else "right here"]
 	var text := ""
@@ -835,7 +886,7 @@ func state(q: Quest, party: Party, at: Vector2i, below: bool) -> String:
 	elif q.kind == "cull":
 		text = "%d of %d slain. " % [q.progress, q.count]
 	if q.tile != tile:
-		return text + "Go %s." % way(tile, q.tile)
+		return text + "Go %s." % _toward(tile, q.tile, party)
 	if CRAFT.has(q.kind):
 		return text + ("Searching the ground (E) shows where to dig (B)." if q.kind == "ore" else "Searching the ground (E) shows what grows here, G gathers it.")
 	if q.kind in ["hunt", "stray"] and not below:

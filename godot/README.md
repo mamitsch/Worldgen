@@ -24,6 +24,9 @@ and spells of medium range, the back with bows, slings and spells of long range.
 - Up to three bonds for each soul, in any mix: one at first, a second from Golden Core, a third from Dao Union (`Bonds.OPENS`). Each has a setting; in a
   fight it takes the turn of the hero to change it (`rpg/bonds.gd`). `tests/bonds_walk.gd`. With two or three bonds each grows more slowly and its ritual
   costs more (`Bonds.SLOWER`), so at level 44 a hero with one bond is at bond 6, one with three at about 5, 5 and 2
+- Quests: targets lie within 2 tiles of the board for a new party and within 8 at most (`QuestBook.NEAR`), every quest tells its way in days of travel, and
+  a long way pays more (`WAY_PAY`). `tests/quest_ways.gd` measures it. A journey begins at the array stone of its town
+- Mythology grows slowly, and a second look in the same fight teaches only if it shows more (`Knowing.look`). `tests/knowing.gd`
 - `tests/career.gd` lets parties grow from level 1 to 50 in this game, with the bonds they can really have, for `tests/blocks.gd`
 - Every hero has a name of their own, and the one who speaks counts (`rpg/renown.gd`). Deeds are kept with the hero and fade by their size
   (`Renown.MEMORY`), some never. Heroes join sects and organizations alone. Eight sects have a home, own the places around it and teach members;
