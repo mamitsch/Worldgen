@@ -103,7 +103,7 @@ func _play() -> void:
 				caught += 1
 				if caught == 1:
 					await picture("fish_landed")
-		print("      ", v._told.text)
+		print("      ", v._told)
 		await create_timer(0.5).timeout
 	check("%d fish in %d casts" % [caught, 8], caught > 0)
 	check("time has passed", game.minutes >= clock + 8 * Fishing.MINUTES)
@@ -114,16 +114,22 @@ func _play() -> void:
 	var food := Camp.portions(party)
 	check("the catch is cleaned", await _tap("Clean", v) and Camp.portions(party) > food)
 	# it gets away
-	for _n in range(12):
-		await _tap("Cast", v)
-		while v.state == FishView.WAIT:
-			await process_frame
-		if v.state == FishView.PULL:
-			break
+	for by: String in ["Let go", "Escape"]:
+		for _n in range(12):
+			await _tap("Cast", v)
+			while v.state == FishView.WAIT:
+				await process_frame
+			if v.state == FishView.PULL:
+				break
+			await create_timer(0.5).timeout
+		var line := v.struggle.line
+		if by == "Escape":
+			await press(KEY_ESCAPE)
+		else:
+			await create_timer(0.2).timeout                  # until the page has its place
+			await touch(v._row.get_child(1).get_global_rect().get_center(), 0.05)
+		check("%s lets it go: %s" % [by, v._told], v.state == FishView.DONE and not v.struggle.won and v.struggle.line == line)
 		await create_timer(0.5).timeout
-	await press(KEY_ESCAPE)
-	check("Escape lets it go: %s" % v._told.text, v.state == FishView.DONE and not v.struggle.won)
-	await create_timer(0.5).timeout
 	await press(KEY_ESCAPE)
 	check("and then leaves", not v.visible)
 	game._heroes.open(0) if game._heroes.has_method("open") else game._open_sheet(0)

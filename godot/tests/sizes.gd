@@ -255,7 +255,7 @@ func _by_water(which: Array) -> void:
 	var fish: Dictionary = Fishing.fish("fish_pike")
 	for d: String in which:
 		await _device(d)
-		v.open(game.party, {"water": "lake", "level": 5, "warmth": 12.0, "night": false, "missed": 9})
+		v.begin(game.party, {"water": "lake", "level": 5, "warmth": 12.0, "night": false, "missed": 9})
 		await shot("fishing")
 		v.fish = fish
 		v.struggle = Fishing.Struggle.new(v.who, fish, Fishing.rod(game.party), v.bait, PyRandom.new(3))
