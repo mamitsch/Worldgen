@@ -32,6 +32,7 @@ var stairs: Array = []               # Vector3i of the ways down into dungeons
 var mouths: Array = []               # Vector2i of the mouths of natural caves
 var dens: Array = []                 # Vector2i of the monsters and lost animals the party looks for
 var signs: Array = []                # Vector2i of places where ore is known to lie
+var doubts: Array = []               # ... and where something lies that nobody in the party can tell
 var _making := {}                    # ... those in work
 var _chunks := {}                    # Vector2i -> [ground node, plant node]
 var _built := {}                     # structure -> its node, for all that touch a painted chunk
@@ -562,7 +563,7 @@ func _drawn(ink: InkMesh, pictures: bool) -> MeshInstance2D:
 
 
 static func _plant(into: InkMesh, species: Dictionary, at: Vector2, gx: int, gy: int, alpha: float) -> void:
-	var size := TREE if species.tree else 1.5
+	var size: float = TREE if species.tree else species.get("size", 1.5)
 	if species.tree and alpha == 1.0:
 		into.picture("shadow", Rect2(at.x + 0.5 - 0.7, at.y + 0.88 - 0.3, 1.4, 0.6))
 	into.picture("plant/%s/%d" % [species.picture, (gx * 7 + gy * 13) % 4], Rect2(at.x + 0.5 - size / 2, at.y + 1 - size * 0.9, size, size), Color(1, 1, 1, alpha))
@@ -668,6 +669,15 @@ func _draw_figure() -> void:
 			_figure.draw_circle(p, 0.5, Color8(150, 96, 60), false, 0.08, true)
 			_figure.draw_line(p + Vector2(-0.22, 0.3), p + Vector2(0.14, -0.14), Color8(112, 74, 52), 0.12, true)
 			_figure.draw_polyline(PackedVector2Array([p + Vector2(-0.2, -0.24), p + Vector2(0.14, -0.2), p + Vector2(0.27, 0.16)]), InkMesh.SUMI, 0.11, true)
+	for at: Vector2i in doubts:                              # a dark stone
+		var p := Vector2(at) - shown
+		p.x -= roundf(p.x / world.voxels()) * world.voxels()
+		if depth == 0 and absf(p.x) < 80:
+			_disc(p, 0.5, Color8(252, 249, 240, 220))
+			_figure.draw_circle(p, 0.5, Color8(120, 118, 128), false, 0.08, true)
+			var stone := PackedVector2Array([p + Vector2(-0.3, 0.2), p + Vector2(-0.2, -0.12), p + Vector2(0.04, -0.26), p + Vector2(0.27, -0.06), p + Vector2(0.3, 0.2)])
+			_figure.draw_colored_polygon(stone, Color8(142, 128, 126))
+			_figure.draw_polyline(stone + PackedVector2Array([stone[0]]), InkMesh.SUMI, 0.08, true)
 	for s: Array in stones:
 		var p := Vector2(s[0]) - shown
 		p.x -= roundf(p.x / world.voxels()) * world.voxels()

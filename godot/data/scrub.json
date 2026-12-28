@@ -1,0 +1,292 @@
+[
+ {
+  "key": "elder_brush",
+  "kind": "shrub",
+  "tree": false,
+  "habitats": {
+   "forest_broadleaf": 3,
+   "hills": 2,
+   "grassland": 1,
+   "shrubland": 1
+  },
+  "temp": [
+   0,
+   24
+  ],
+  "picture": "bush",
+  "size": 1.7,
+  "gives": "",
+  "food": false
+ },
+ {
+  "key": "willow_scrub",
+  "kind": "shrub",
+  "tree": false,
+  "habitats": {
+   "marsh": 3,
+   "taiga": 2,
+   "swamp": 1,
+   "tundra": 1
+  },
+  "temp": [
+   -12,
+   20
+  ],
+  "picture": "bush_grey",
+  "size": 1.7,
+  "gives": "",
+  "food": false
+ },
+ {
+  "key": "saltbush",
+  "kind": "shrub",
+  "tree": false,
+  "habitats": {
+   "desert_rock": 3,
+   "desert_sand": 2,
+   "badlands": 3
+  },
+  "temp": [
+   4,
+   60
+  ],
+  "picture": "bush_grey",
+  "size": 1.4,
+  "gives": "",
+  "food": false
+ },
+ {
+  "key": "vine_thicket",
+  "kind": "shrub",
+  "tree": false,
+  "habitats": {
+   "jungle": 3,
+   "swamp": 2,
+   "mangrove": 3
+  },
+  "temp": [
+   16,
+   60
+  ],
+  "picture": "bush",
+  "size": 1.9,
+  "gives": "",
+  "food": false
+ },
+ {
+  "key": "briar",
+  "kind": "shrub",
+  "tree": false,
+  "habitats": {
+   "forest_broadleaf": 2,
+   "forest_conifer": 2,
+   "hills": 2,
+   "shrubland": 2
+  },
+  "temp": [
+   0,
+   28
+  ],
+  "picture": "briar",
+  "size": 1.7,
+  "gives": "",
+  "food": false
+ },
+ {
+  "key": "saplings",
+  "kind": "shrub",
+  "tree": false,
+  "habitats": {
+   "forest_broadleaf": 2,
+   "hills": 1,
+   "jungle": 1,
+   "swamp": 1
+  },
+  "temp": [
+   -4,
+   30
+  ],
+  "picture": "sapling",
+  "size": 1.7,
+  "gives": "",
+  "food": false
+ },
+ {
+  "key": "bracken",
+  "kind": "shrub",
+  "tree": false,
+  "habitats": {
+   "forest_broadleaf": 3,
+   "forest_conifer": 4,
+   "taiga": 2,
+   "jungle": 3,
+   "hills": 1
+  },
+  "temp": [
+   -4,
+   60
+  ],
+  "picture": "bracken",
+  "size": 1.5,
+  "gives": "",
+  "food": false
+ },
+ {
+  "key": "tall_grass",
+  "kind": "shrub",
+  "tree": false,
+  "habitats": {
+   "grassland": 9,
+   "hills": 4,
+   "forest_broadleaf": 1,
+   "marsh": 3,
+   "swamp": 2,
+   "mangrove": 1,
+   "savanna": 2
+  },
+  "temp": [
+   -4,
+   60
+  ],
+  "picture": "tussock",
+  "size": 1.4,
+  "gives": "",
+  "food": false
+ },
+ {
+  "key": "dry_grass",
+  "kind": "shrub",
+  "tree": false,
+  "habitats": {
+   "savanna": 7,
+   "shrubland": 4,
+   "badlands": 3,
+   "desert_sand": 3,
+   "desert_rock": 2,
+   "mountain": 3,
+   "tundra": 3,
+   "grassland": 2
+  },
+  "temp": [
+   -10,
+   60
+  ],
+  "picture": "tussock_dry",
+  "size": 1.4,
+  "gives": "",
+  "food": false
+ },
+ {
+  "key": "gorse",
+  "kind": "shrub",
+  "tree": false,
+  "habitats": {
+   "shrubland": 4,
+   "hills": 3,
+   "grassland": 1,
+   "mountain": 1
+  },
+  "temp": [
+   2,
+   26
+  ],
+  "picture": "gorse",
+  "size": 1.6,
+  "gives": "",
+  "food": false
+ },
+ {
+  "key": "dwarf_pine",
+  "kind": "shrub",
+  "tree": false,
+  "habitats": {
+   "taiga": 3,
+   "forest_conifer": 3,
+   "mountain": 4,
+   "tundra": 1
+  },
+  "temp": [
+   -20,
+   14
+  ],
+  "picture": "dwarf_pine",
+  "size": 1.7,
+  "gives": "",
+  "food": false
+ },
+ {
+  "key": "moor_heath",
+  "kind": "shrub",
+  "tree": false,
+  "habitats": {
+   "tundra": 5,
+   "mountain": 2,
+   "hills": 2,
+   "taiga": 2,
+   "marsh": 1
+  },
+  "temp": [
+   -20,
+   14
+  ],
+  "picture": "heath",
+  "size": 1.5,
+  "gives": "",
+  "food": false
+ },
+ {
+  "key": "dead_brush",
+  "kind": "shrub",
+  "tree": false,
+  "habitats": {
+   "desert_rock": 3,
+   "desert_sand": 2,
+   "badlands": 3,
+   "savanna": 1,
+   "shrubland": 1
+  },
+  "temp": [
+   6,
+   60
+  ],
+  "picture": "twigs",
+  "size": 1.5,
+  "gives": "",
+  "food": false
+ },
+ {
+  "key": "camel_thorn",
+  "kind": "shrub",
+  "tree": false,
+  "habitats": {
+   "savanna": 3,
+   "shrubland": 2
+  },
+  "temp": [
+   14,
+   60
+  ],
+  "picture": "twigs",
+  "size": 1.7,
+  "gives": "",
+  "food": false
+ },
+ {
+  "key": "giant_leaf",
+  "kind": "shrub",
+  "tree": false,
+  "habitats": {
+   "jungle": 4,
+   "swamp": 2,
+   "mangrove": 2
+  },
+  "temp": [
+   16,
+   60
+  ],
+  "picture": "leaves",
+  "size": 1.8,
+  "gives": "",
+  "food": false
+ }
+]

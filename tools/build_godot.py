@@ -21,6 +21,8 @@ sys.path.insert(0, str(ROOT))
 import numpy as np  # noqa: E402
 import pygame  # noqa: E402
 
+import scrub  # noqa: E402
+
 from gameui import art, brush, crawl, folk, ink, mapview, party  # noqa: E402
 from worldgen import language as L  # noqa: E402
 from worldgen.data import behavior as B  # noqa: E402
@@ -64,6 +66,8 @@ def write(name: str, data) -> None:
 def shape_of(sp: F.Species) -> tuple[str, tuple | None]:
     """The picture of a species, as ``art._ink_plant`` picks it."""
     h = art._hash(sp.key)
+    if sp.key in scrub.EDIBLE:
+        return scrub.EDIBLE[sp.key], None
     if sp.kind == "tree":
         return ("pine" if sp.key in art._PINES else "tree_blossom" if sp.key in art._BLOSSOMS else art._TREE_OF.get(sp.key, "tree_broad")), None
     if sp.key in art._REEDS:
@@ -361,11 +365,15 @@ def main() -> None:
         name = shape if colour is None else f"{shape}_{'%02x%02x%02x' % colour}"
         if f"plant/{name}/0" not in places:
             for seed in range(4):
-                keep(f"plant/{name}/{seed}", brush.plant(shape, CELL, colour, seed))
+                keep(f"plant/{name}/{seed}", scrub.plant(shape, CELL, seed) if shape in scrub.PAINTERS else brush.plant(shape, CELL, colour, seed))
         species.append({"key": sp.key, "kind": sp.kind, "tree": sp.kind in F.TREE_KINDS, "habitats": sp.habitats, "weight": sp.weight,
                         "temp": sp.temp, "alignment": sp.alignment, "min_flux": sp.min_flux, "picture": name,
                         "gives": gather.material_of(sp.key) or "", "food": supplies.edible(sp.key)})
     write("flora.json", species)
+    write("scrub.json", scrub.rows())
+    for name in dict.fromkeys(row[1] for row in scrub.SCRUB):
+        for seed in range(4):
+            keep(f"plant/{name}/{seed}", scrub.plant(name, CELL, seed))
     for kind in MARK_KINDS:
         for k in range(6):
             keep(f"mark/{kind}/{k}", ink._mark(kind, CELL, k))
