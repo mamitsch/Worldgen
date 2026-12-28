@@ -4,7 +4,7 @@ extends Control
 ## where the party is going.
 
 const DISC := 19.0
-const SIGNS := {"walk": Color8(110, 140, 96), "attack": Color8(168, 32, 38), "look": Color8(92, 124, 160), "inspect": Color8(214, 158, 62), "gather": Color8(78, 130, 72), "mine": Color8(150, 96, 60), "take": Color8(196, 160, 110), "down": Color8(92, 96, 124), "up": Color8(214, 158, 62), "enter": Color8(150, 96, 60), "no": Color8(150, 140, 130)}
+const SIGNS := {"walk": Color8(110, 140, 96), "attack": Color8(168, 32, 38), "look": Color8(92, 124, 160), "inspect": Color8(214, 158, 62), "gather": Color8(78, 130, 72), "mine": Color8(150, 96, 60), "take": Color8(196, 160, 110), "down": Color8(92, 96, 124), "up": Color8(214, 158, 62), "enter": Color8(150, 96, 60), "fish": Color8(92, 140, 176), "no": Color8(150, 140, 130)}
 
 var sign_ := ""                      # one of ``SIGNS``, or nothing
 var at := Vector2.ZERO               # of the pointer
@@ -88,6 +88,13 @@ func _draw() -> void:
 			draw_colored_polygon(PackedVector2Array([Vector2(-6, -9), Vector2(3, -5), Vector2(3, 13), Vector2(-6, 9)]), SIGNS.enter)
 			draw_polyline(PackedVector2Array([Vector2(-6, -9), Vector2(3, -5), Vector2(3, 13), Vector2(-6, 9)]), ink, 1.8, true)
 			draw_circle(Vector2(0.5, 4), 1.4, ink, true, -1, true)
+		"fish":                                                # a fish
+			draw_set_transform(middle, 0, Vector2(1, 0.6) * big)
+			draw_circle(Vector2(-2, 0), 9, SIGNS.fish, true, -1, true)
+			draw_circle(Vector2(-2, 0), 9, ink, false, 2, true)
+			draw_set_transform(middle, 0, Vector2.ONE * big)
+			draw_colored_polygon(PackedVector2Array([Vector2(5, 0), Vector2(12, -6), Vector2(12, 6)]), ink)
+			draw_circle(Vector2(-7, -1), 1.5, ink, true, -1, true)
 		"no":
 			for s: float in [-1.0, 1.0]:
 				draw_line(Vector2(-7 * s, -7), Vector2(7 * s, 7), ink, 3, true)

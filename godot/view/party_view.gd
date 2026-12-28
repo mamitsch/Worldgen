@@ -19,7 +19,7 @@ const GROWTH := 4
 const HERO := 5                      # on a slim screen what else stands at the side has a page of its own
 const HELPS := ["heal", "cure", "stamina", "resurrect"]      # kinds of spells that are of use outside a fight
 const GROUPS := [["Pouches", ["bag"]], ["Weapons and ammunition", ["weapon", "ammo"]], ["Armour", ["armor", "shield"]], ["Jewellery", ["accessory"]],
-	["Pills, talismans and tools", ["potion", "bomb", "scroll", "wand", "instrument", "tool", "treasure"]], ["Supplies and light", ["supply", "light"]],
+	["Pills, talismans and tools", ["potion", "bomb", "scroll", "wand", "instrument", "tool", "rod", "treasure"]], ["Supplies and light", ["supply", "light"]],
 	["Trophies and materials", ["trophy", "material"]]]
 
 var scroll: ScrollView               # for the menu of a hero
@@ -373,6 +373,11 @@ func _show_gear(h: Hero) -> void:
 		_head("From the plants of the party")
 		for s: Array in simples:
 			_choice(s[1], "%s. Takes %d of %d %s." % [s[7], s[3], Crafts.held(party, s[2]), Rules.item(s[2]).name], "make", _make_simple.bind(h, s[0]))
+	var catch := Fishing.catch_of(party) if h.alive() else []
+	if catch:
+		_head("The catch of the party")
+		for t: Array in catch:
+			_choice(t[0].name + _times(t[1]), Rules.item(t[0].key).about, "clean", _clean.bind(t[0].key))
 	for group: Array in GROUPS:
 		var said := false
 		for t: Array in things.values():
@@ -581,6 +586,7 @@ func _show_skills(h: Hero) -> void:
 	_choice("Creatures", "What %s has learnt about them by inspecting and defeating." % h.name, "read", _creatures.bind(h))
 	_choice("Plants", "What %s has learnt about them by finding and gathering." % h.name, "read", _herbs.bind(h))
 	_choice("Ores", "What %s has learnt about them by finding and digging." % h.name, "read", _ores.bind(h))
+	_choice("Fish", "What %s has caught, and how heavy it was." % h.name, "read", _fish.bind(h))
 	_choice("Skills of knowledge", "What Mapping, Spirit Sense, Artifacts and others tell at their higher tiers.", "read", func() -> void: scroll.tell("Skills of knowledge", SkillList.HIGHER))
 	var groups := {}
 	for s: Dictionary in Rules.table("skills"):
@@ -634,6 +640,16 @@ func _ores(h: Hero) -> void:
 	for row: Array in Ores.book(h):
 		parts.append(["%s, %d" % [row[0], row[1]], ", ".join(row[2].map(func(k: Array) -> String: return "%s %d" % k)) + "." if row[2] else "None of them in particular."])
 	scroll.tell("%s and the ores" % h.name, parts)
+
+
+func _fish(h: Hero) -> void:
+	var parts := ["Fishing %d, %s. Tap water to fish in it, with a rod and bait in the pack." % [h.skill(Fishing.SKILL), Rules.table("tiers")[h.skill_tier(Fishing.SKILL)].name],
+		"The mark runs along a bar: a pull counts while it is in the green range. Skill, bait and knowing the fish make that range wider, Dexterity and Speed make the mark slower, and a stronger rod needs fewer pulls."]
+	for row: Array in Fishing.book(h):
+		parts.append([row[0].name, "%d caught, the heaviest %s kg. Known %d of 100. Lives in: %s. Likes %s." % [row[2], str(row[3]), row[1], ", ".join(row[0].waters.map(func(w: String) -> String: return Fishing.WATERS[w])), " and ".join(row[0].likes.map(func(k: String) -> String: return Fishing.SORTS[k]))]])
+	if parts.size() == 2:
+		parts.append("Nothing caught yet.")
+	scroll.tell("%s and the fish" % h.name, parts)
 
 
 func _show_spells(h: Hero) -> void:
@@ -724,6 +740,13 @@ func _use(h: Hero, it: Dictionary) -> void:
 
 func _make_simple(h: Hero, key: String) -> void:
 	var said := Herbs.make(party, key, h)
+	if said:
+		spent.emit([said])
+	_again(said if said else "There is no room for it.")
+
+
+func _clean(key: String) -> void:
+	var said := Fishing.clean(party, key)
 	if said:
 		spent.emit([said])
 	_again(said if said else "There is no room for it.")

@@ -62,6 +62,7 @@ static func entry(name: String, key: String) -> Dictionary:
 		if Ranks.on and name in ["items", "fated"]:
 			if name == "items":
 				Talismans.add_items(map)
+				Fishing.add_items(map)
 			SkillList.rewrite_items(map)
 	return _maps[name][key]
 
