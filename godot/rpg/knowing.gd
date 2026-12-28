@@ -17,8 +17,9 @@ const DAO_START := 10.0
 const BLOOD_PACE := 2.0                                     # ... and how much faster it learns
 const DAO_PACE := 1.5
 enum { SEEN, STUDIED, BEATEN }
-const TEACHES := [[4.0, 2.0, 0.5], [12.0, 5.0, 1.5], [3.0, 1.5, 0.5]]      # points for the kind, for the family, for the skill
-const LESSONS := 3                                          # so often one creature teaches something, each time half as much
+const TEACHES := [[2.0, 1.0, 0.1], [6.0, 2.5, 0.4], [1.5, 0.75, 0.12]]     # points for the kind, for the family, for the skill
+const HARDER := 50.0                                        # so many points of skill make the next ones take twice as long
+const LESSONS := 3                                          # so often one creature can teach something, each time half as much; again only if it shows more
 const FOES := 4                                             # so many beaten ones of a kind count in one fight
 
 static var _family_of := {}
@@ -117,13 +118,30 @@ static func teach(h: Hero, key: String, kinds: Array, how: int, share: float = 1
 	kin[f.key] = maxf(was[1], minf(top, was[1] + TEACHES[how][1] * fast))
 	if known[key] == was[0] and kin[f.key] == was[1]:
 		return []                                           # nothing left to learn from it at this tier
-	h.lore.part = h.lore.get("part", 0.0) + TEACHES[how][2] * fast
+	h.lore.part = h.lore.get("part", 0.0) + TEACHES[how][2] * pace(h, f) * minf(1, share) / (1 + h.skill(SKILL) / HARDER)      # a pack teaches no more than one
 	var up := mini(int(h.lore.part), h.skill_ceiling(SKILL) - h.skill(SKILL))
 	h.lore.part -= int(h.lore.part)
 	if up <= 0:
 		return []
 	h.skills[SKILL] = h.skill(SKILL) + up
 	return ["%s improves in Mythology." % h.name] if h.skill(SKILL) < h.skill_ceiling(SKILL) else ["%s knows all that Mythology can teach at this tier. The next one can be opened on the page Growth." % h.name]
+
+
+## A look at a creature this hero has already looked at ``times`` times, in this fight or on this meeting. The first teaches; another one only if the hero
+## then sees more in it than before. Returns lines for the log, or null when there was nothing new.
+static func look(h: Hero, key: String, kinds: Array, how: int, times: int) -> Variant:
+	if times == 0:
+		return teach(h, key, kinds, how)
+	var had := h.lore.duplicate(true)
+	var skill := h.skill(SKILL)
+	var saw := Lore.facts(h, key, kinds).size()
+	var out := teach(h, key, kinds, how, share(times))
+	if Lore.facts(h, key, kinds).size() > saw:
+		return out
+	h.lore = had
+	if h.skill(SKILL) != skill:
+		h.skills[SKILL] = skill
+	return null
 
 
 ## Heroes of a journey saved before there was this skill have seen something of the world.

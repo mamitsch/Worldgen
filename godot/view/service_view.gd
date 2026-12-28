@@ -482,7 +482,7 @@ func _show_work() -> void:
 	if rows.is_empty():
 		_tell("Nobody needs help just now." if people else "Nothing hangs here any more.")
 	for q: QuestBook.Quest in rows:
-		_choice(q.title, "%s\n%s" % ["%s: %s" % [q.person, q.text] if people else q.text, "Reward: %s." % QuestBook.reward(q, party)],
+		_choice(q.title, "%s\n%s" % ["%s: %s" % [q.person, q.text] if people else q.text, "%sReward: %s." % ["Distance: %s. " % quests.way_there(q, party) if quests.way_there(q, party) else "", QuestBook.reward(q, party)]],
 			"level %d%s" % [q.level, ", hard" if q.level > party.level() + 2 else ""], func() -> void: _done(quests.take(q.id, party)))
 	_tell("%s%s" % ["The party has %d of at most %d quests." % [quests.open.size(), QuestBook.MAX_OPEN], "" if people else " New %s in %s." % ["work" if hall else "notices", Words.count(quests.days_left(), "day")]])
 
