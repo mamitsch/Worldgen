@@ -111,6 +111,7 @@ var w: World
 var fauna: Fauna
 var dungeons: DungeonBook
 var reputation: Reputation = null        # who keeps halls where; may be missing
+var atlas: Atlas = null                  # what the party has seen; without it nothing is hidden
 var keeps: Keeps = null                  # what strongholds say of their sieges
 var minutes := 0                         # the clock; whoever owns it sets it before a call
 var news: Array = []                     # [quest, "taken", "found", "done", "paid", "failed" or "dropped"] nobody has read yet
@@ -839,13 +840,22 @@ func state(q: Quest, party: Party, at: Vector2i, below: bool) -> String:
 		return text + ("Searching the ground (E) shows where to dig (B)." if q.kind == "ore" else "Searching the ground (E) shows what grows here, G gathers it.")
 	if q.kind in ["hunt", "stray"] and not below:
 		var d := gap(q, at)
+		if atlas and not atlas.knows(den_of(q)):
+			return text + ("Its trail leads %s." if q.kind == "hunt" else "Small tracks lead %s.") % _wind(d)
 		return text + "%s is %s." % ["The den" if q.kind == "hunt" else q.name, _steps(d)]
 	if q.dungeon >= 0:
 		if below:
 			return text + ("" if q.progress else "Look on floor %d." % q.depth)
 		var e := dungeons.stair(w.sites[q.dungeon])
-		return text + "The way down is %s." % _steps(Vector2i(posmod(e.x - at.x + w.voxels() / 2, w.voxels()) - w.voxels() / 2, e.y - at.y))
+		var d := Vector2i(posmod(e.x - at.x + w.voxels() / 2, w.voxels()) - w.voxels() / 2, e.y - at.y)
+		if atlas and not atlas.knows(at + d):
+			return text + "The way down must be somewhere to the %s." % _wind(d)
+		return text + "The way down is %s." % _steps(d)
 	return text + ("Hand it in at the mission hall." if q.kind == "letter" else "The party is there.")
+
+
+static func _wind(d: Vector2i) -> String:
+	return COMPASS[posmod(roundi(Vector2(d).angle() / (PI / 4)), 8)]
 
 
 static func _steps(d: Vector2i) -> String:

@@ -50,6 +50,10 @@ var sight := 0.0                      # columns the party sees in the caves; 0: 
 var _lit_to := 40.0
 var night := 0.0                      # how thick the darkness lies on the open land
 var glow := 9.0                       # columns the party sees there
+var atlas: Atlas = null               # what was ever in sight; without it all of the land shows
+var clear := 15.0                     # columns the party sees on the open land right now
+var _fog := Node2D.new()              # over what is not, or not any more, in sight
+var _fogged := []                     # what its picture was made of
 var stones: Array = []               # [Vector2i, whether the party has touched it] of the array stones near by
 var _brush := Pictures.brush()
 var _drifts: Image = preload("res://art/drifts.png").get_image()
@@ -57,9 +61,16 @@ var _drifts: Image = preload("res://art/drifts.png").get_image()
 
 func _init() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	for part: Node2D in [_low, _town, _high, _beasts, _figure, _dark, _eyes]:
+	for part: Node2D in [_low, _town, _high, _beasts, _figure, _fog, _dark, _eyes]:
 		add_child(part)
 	_figure.draw.connect(_draw_figure)
+	_fog.z_index = 4000                                      # as the party, which stands in the clear; the night lies over both
+	_fog.material = ShaderMaterial.new()
+	_fog.material.shader = preload("res://view/fog.gdshader")
+	_fog.material.set_shader_parameter("grain", Pictures.GRAIN)
+	_fog.draw.connect(func() -> void:
+		var half := _middle() / zoom + Vector2(1, 1)
+		_fog.draw_rect(Rect2(-half, half * 2), Color.WHITE))
 	_dark.z_index = 4001
 	_dark.material = ShaderMaterial.new()
 	_dark.material.shader = preload("res://view/dark.gdshader")
@@ -253,7 +264,9 @@ func _process(delta: float) -> void:
 		at.x += roundf((shown.x - at.x) / world.voxels()) * world.voxels()
 		_built[st].position = at - shown - Vector2(0.5, 0.5)
 	_figure.queue_redraw()
+	_beasts.sight = clear if atlas and depth == 0 else INF
 	_beasts.show_near(shown, half, delta)
+	_lay_fog(from, to)
 	var outside := depth == 0 and night > 0.01
 	_dark.visible = (sight > 0 and depth > 0) or outside
 	_eyes.visible = _dark.visible
@@ -505,6 +518,28 @@ func _disc(at: Vector2, r: float, colour: Color) -> void:
 	for k in range(20):
 		rim.append(at + Vector2.from_angle(TAU * k / 20) * r)
 	_figure.draw_colored_polygon(rim, colour)
+
+
+## Blank paper over the land that was never in sight. ``from``, ``to``: the chunks on the screen.
+func _lay_fog(from: Vector2i, to: Vector2i) -> void:
+	_fog.visible = atlas != null and depth == 0
+	if not _fog.visible:
+		return
+	var chunks := Rect2i(from - Vector2i.ONE, to - from + Vector2i.ONE * 3)
+	var paint: ShaderMaterial = _fog.material
+	if _fogged != [atlas, atlas.version, chunks]:
+		_fogged = [atlas, atlas.version, chunks]
+		paint.set_shader_parameter("known", ImageTexture.create_from_image(atlas.picture(chunks)))
+	var corner := Vector2(chunks.position * S) - shown - Vector2(0.5, 0.5)
+	paint.set_shader_parameter("window", Vector4(corner.x, corner.y, chunks.size.x * S, chunks.size.y * S))
+	paint.set_shader_parameter("place", Vector2(fposmod(shown.x, 32), fposmod(shown.y, 32)))
+	paint.set_shader_parameter("sight", clear)
+	_fog.queue_redraw()
+
+
+## Has the party ever seen this column?
+func knows(at: Vector2i) -> bool:
+	return atlas == null or depth > 0 or atlas.knows(at)
 
 
 ## The party in its golden ring. Trees in front of it are drawn once more, thinly where they would hide it.
