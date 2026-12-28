@@ -70,6 +70,8 @@ var _quest_land := Vector2i(-1, -1)   # the tile whose quests were told of
 var _quest_button: Button
 var _rest := 0                       # frames until the quest book may work ahead again
 var _hunted: QuestBook.Quest = null  # whose monster the party fights
+var _tale: Story = null              # the story this journey tells, see ``Story``
+var _tale_fight := ""                # which of its fights is on: "cellar", "hunt", "master"
 var _fauna: Fauna
 var _life: Life                      # of the surface or of the caves, wherever the party is
 var _outside: Life
@@ -367,6 +369,12 @@ func _build_hud(hud: CanvasLayer) -> void:
 		button.custom_minimum_size = Vector2(100, 50)
 		button.pressed.connect(b[1])
 		line.add_child(button)
+	rows.add_child(InkTheme.label("Or a story with a party of its own:", 16, InkTheme.TEXT, true))
+	var tale := Button.new()
+	tale.text = Story.TITLE
+	tale.custom_minimum_size = Vector2(100, 50)
+	tale.pressed.connect(_begin_tale)
+	rows.add_child(tale)
 
 
 ## The screen has another size, or the text has.
@@ -453,6 +461,15 @@ func _begin(side: int, sure: bool = false) -> void:
 	_make(int(_seed.text) if _seed.text.is_valid_int() else randi_range(1, 99999), side, {"choose": true})
 
 
+## A story begins: its world, its village and its party are given.
+func _begin_tale(sure: bool = false) -> void:
+	_panel.visible = false
+	if party and not sure:
+		return _scroll.menu(null, "Give up this journey for good?", [["Begin the story", _begin_tale.bind(true)], ["Keep this journey", func() -> void: pass]])
+	_side = Story.SIDE
+	_make(Story.SEED, Story.SIDE, {"tale": true})
+
+
 func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 	_busy = true
 	_held.clear()
@@ -480,6 +497,15 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 	_towns.load_from(saved.get("towns", {}))
 	_life = null
 	_start = Vector2i(int(saved.get("start_x", -1)), int(saved.get("start_y", -1)))
+	_tale = Story.from_dict(saved.story) if saved.has("story") else null
+	_tale_fight = ""
+	if saved.has("tale"):
+		_tale = Story.new()
+		if _tale.settle(world):
+			var home := _tale.site(world, _tale.village)
+			_start = Vector2i(home.x, home.y)
+		else:
+			_tale = null
 	if saved.has("choose") and world.starts.size() > 1:
 		await _choose_start()
 	elif _start.x < 0 or _start.x >= world.w or _start.y < 0 or _start.y >= world.h:
@@ -494,6 +520,8 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 		party.waiting.assign(saved.get("waiting", []).map(Hero.from_dict))
 	elif saved.has("x"):                                    # a journey from before there were heroes
 		party = Party.ready_made(seed_value)
+	elif saved.has("tale") and _tale:
+		party = Story.party()
 	else:
 		if _outdated:
 			_outdated = false
@@ -598,6 +626,10 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 		_save()
 	else:                                                   # it sets out: even an early defeat has something to go back to
 		_save_at_stone()
+	if saved.has("tale") and _tale:
+		_scroll.tell(Story.TITLE, ["%s, %s and %s grew up in %s, and %s the cat grew up with them. This spring the three are old enough to do what every child here dreams of: to ask the %s to take them in, and to become cultivators." % [
+			party.members[0].name, party.members[1].name, party.members[2].name, _tale.site(world, _tale.village).name, Story.CAT, Story.SECT],
+			"A story gives its heroes luck: when all three are down in the open, %s leads them away, and the journey goes on." % Story.CAT, _tale.aim(world), "Q shows what to do next."], 560)
 	var tween := create_tween()
 	tween.tween_property(_curtain, "modulate:a", 0.0, 0.8)
 	tween.tween_callback(func() -> void: _curtain.visible = _busy)
@@ -966,9 +998,13 @@ func _settle() -> void:
 
 
 func _leave_fight() -> void:
-	var state := _fight.battle.state()
+	var b := _fight.battle
+	var state := b.state()
 	_fight.close()
 	party.prune_made(_piles.counts())                         # arrows shot and potions drunk
+	if _tale and _delve == null and _siege == null and _tale_heard(state):
+		_life.forget(b.survivors().map(func(s: Array) -> Life.Being: return s[0]))
+		state = Battle.FLED
 	if state == Battle.LOST:
 		return _fall()
 	if _delve:
@@ -1175,6 +1211,8 @@ func _open_town(site: Records.Site, service: String) -> void:
 	_still()
 	if not party.members.any(func(h: Hero) -> bool: return h.alive()):
 		return
+	if _tale and site.id == _tale.home and _tale_scene():
+		return
 	var town := _towns.at(site, party, minutes)
 	var why := _repute.refusal(site, town.shop(service)) if town else ""
 	var shut := why != ""
@@ -1186,6 +1224,68 @@ func _open_town(site: Records.Site, service: String) -> void:
 		_service.open(town, _towns, party, "keep" if _keeps.has(site) and shut else "board" if shut else service)
 		if not shut:
 			_look_at_board(site)
+
+
+# -------------------------------------------------------------- story ----
+## The party comes to the home of the sect. True when the story has something to say first.
+func _tale_scene() -> bool:
+	if _tale.step == Story.FREE or (_tale.step == Story.DISCIPLES and _tale.wins < Story.CHORE_FIGHTS):
+		return false
+	if _tale.step == Story.HUNTED:
+		_scroll.tell(Story.SECT, ["Every gate here knows the faces of the three. There is one way in, and it leads to the hall.", _tale.aim(world)], 560,
+			[["Face %s" % Story.MASTER_NAME, _tale_play], ["Slip away", func() -> void: pass]])
+		return true
+	_tale_play()
+	return true
+
+
+func _tale_play() -> void:
+	var scene := _tale.at_home(party, minutes, world)
+	_heroes_changed()
+	if scene.has("fight"):
+		_tale_fight = "master" if scene.has("master") else "cellar"
+		_scroll.tell(Story.TITLE, scene.text, 560, [["Go on", _begin_tale_fight.bind(scene.fight, scene.intro)]])
+		return
+	_scroll.tell(Story.TITLE, scene.text, 560)
+	_save()
+
+
+## A fight of the story. ``foes``: templates, see ``Story._templates``.
+func _begin_tale_fight(foes: Array, intro: String) -> void:
+	_still()
+	_save()
+	_fights += 1
+	var seed_ := Lattice.mix([world.seed_value, posmod(land.party.x, world.voxels()), land.party.y, _fights]) & 0x7FFFFFFF
+	_heroes.close()
+	_heroes.visible = false
+	_fight.begin(Battle.of(party, Encounter.against(party, foes, seed_, {"dark": 0 if land.depth else _darkness(), "surprised": false})), "cave" if land.depth else Biomes.KEYS[world.f.biome[_tile()]],
+		_is_night() and land.depth == 0, "%s, %s" % [_name(_tile()), _clock()], intro)
+
+
+## The story hears how a fight in the open went. True when the party was beaten and its cat has led it away.
+func _tale_heard(state: String) -> bool:
+	var kind := _tale_fight
+	_tale_fight = ""
+	var lines := []
+	var led := state == Battle.LOST
+	if led:
+		lines += _tale.rescue(party, minutes)
+		_pass(Story.RESCUED_MINUTES)
+	match kind:
+		"cellar":
+			lines += _tale.fled_cellar(minutes, state == Battle.WON, party)
+		"hunt":
+			lines += _tale.hunted(minutes, state == Battle.WON, party)
+		"master":
+			lines += _tale.met_master(minutes, state == Battle.WON, party)
+		_:
+			if state == Battle.WON:
+				_tale.won_fight()
+	for line: String in lines:
+		_say(line)
+	if lines:
+		_scroll.tell.call_deferred(Story.TITLE, lines + [_tale.aim(world)], 560)
+	return led
 
 
 # ---------------------------------------------------------- workshop ----
@@ -1421,7 +1521,12 @@ func _show_quests() -> void:
 	_still()
 	_read_news()                                             # what was bought or sold may have finished something
 	var parts := []
-	if _quests.open.is_empty():
+	if _tale:
+		parts.append(InkTheme.label("%s: %s" % [Story.TITLE, Story.STEPS[_tale.step]], 19, InkTheme.RED, true))
+		parts.append(_tale.aim(world))
+		for row: Array in _tale.log.slice(-2):
+			parts.append(InkTheme.label(row[1], 15, InkTheme.DIM, true))
+	elif _quests.open.is_empty():
 		parts.append("The party has no quest. Every village, town and city has a mission hall, next to its inn. T leads there.")
 	for q in _quests.open:
 		parts.append(HSeparator.new())
@@ -2269,7 +2374,7 @@ func _save(where: String = PAUSE) -> void:
 			"fed": _fed, "quiet": _quiet, "fights": _fights, "lost": _life.lost, "marks": _outside.marks(party.members), "cave_marks": _caves.marks(party.members), "gathered": land.gathered_places(), "towns": _towns.to_dict(),
 			"edition": world.edition, "depth": land.depth, "dug": land.dug_places(), "mined": _mined.keys(), "piles": _piles.to_list(),
 			"light": [party.lit, party.lamp, party.fuel, party.fencing], "dungeons": _book.to_dict(), "below": _below.id if _below else -1, "quests": _quests.to_dict(), "knowing": true, "places": true, "stones": _stones.to_dict(), "guards": _guards.to_dict(), "keeps": _keeps.to_dict(), "reputation": _repute.to_dict(),
-			"pouch": party.pouch.map(func(b: Hero) -> Dictionary: return b.to_dict()), "waiting": party.waiting.map(func(h: Hero) -> Dictionary: return h.to_dict())}))
+			"pouch": party.pouch.map(func(b: Hero) -> Dictionary: return b.to_dict()), "waiting": party.waiting.map(func(h: Hero) -> Dictionary: return h.to_dict())}.merged({"story": _tale.to_dict()} if _tale else {})))
 
 
 ## The player saves, or the party sets out.
@@ -3147,6 +3252,11 @@ func _step(d: Vector2i, quiet: bool = false) -> bool:
 	var den: QuestBook.Quest = _quests.near(_on_map(land.party)) if land.depth == 0 and _grace == 0 else null
 	if den:
 		_meet_den(den)
+		return true
+	if _tale and land.depth == 0 and _grace == 0 and _delve == null and _tale.hunters_due(minutes) and not _among_people():
+		var band := _tale.hunt(party)
+		_tale_fight = "hunt"
+		_begin_tale_fight(band.fight, band.intro)
 		return true
 	if _entering and _goal != null and _house != null and _house == _stands(_goal):
 		_enter(_house)
