@@ -180,6 +180,9 @@ static func all() -> Dictionary:
 	for r: Array in Talismans.recipes() if Ranks.on else []:
 		var it := Rules.item(r[0])
 		_add(Recipe.new("scribe:" + it.key, it.name, it.level, r[1], r[2], it.key, r[3]))
+	for r: Array in SmallGame.recipes() if Ranks.on else []:
+		if not SkillList.gone(r[1]):
+			_add(Recipe.new(r[0], "%s, another way" % r[1].name, r[1].level, r[2], 20 + 2 * int(r[1].level), r[1].key))
 	for key: String in SMALL_WARES:
 		var it := Rules.item(key)
 		_add(Recipe.new("%s:%s" % [SMALL_WARES[key][0], key], it.name, it.level, _needs(SMALL_WARES[key][1]), 30, key, it.bundle))

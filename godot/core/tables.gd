@@ -19,5 +19,5 @@ static func rocks() -> Dictionary:
 
 ## Reads everything once, before threads ask for it.
 static func warm() -> void:
-	for name: String in ["materials", "flora", "scrub", "ink", "peoples", "history", "ores", "houses", "fauna", "creatures", "rpg", "items", "fight", "fate", "town", "veins", "dungeon", "families"]:
+	for name: String in ["materials", "flora", "scrub", "ink", "peoples", "history", "ores", "houses", "fauna", "creatures", "rpg", "items", "fight", "fate", "town", "veins", "dungeon", "families", "small"]:
 		of(name)

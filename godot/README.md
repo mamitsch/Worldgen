@@ -121,6 +121,11 @@ far as the experience goes. Only who does both reaches the top of a realm before
 Bushes, brush and tufts of grass fill every kind of land (`gen/scrub.gd`, `data/scrub.json`, painted by `tools/scrub.py`). They are entries of `Ground.plants` like all plants, with
 `size` for their picture, and of no use. What can be eaten shows, with its fruit in the picture. `tests/scrub.gd` counts and takes the time, `tests/lands.gd` takes a picture of every land.
 
+Mice, small birds, butterflies, bees, beetles and the like (`gen/small_life.gd`, `data/small.json`, only here) stay out of the simulation of creatures: who is on a patch of 16 columns follows from
+the seed, the kind of land, the warmth, water nearby and whether it is day or night. A tap or F strikes at them, and one roll decides (`SmallLife.strike`): they are hit, or they get away and are gone; of a swarm never all are
+hit. There is no fight and no experience, but sometimes bait for fishing (items with `bait` and `bait_sort`) or a reagent for alchemy (`rpg/small_game.gd`). `view/small_view.gd` draws them from `tools/small_animals.py`;
+each group is one node, and `SmallView.place` alone knows how the land is laid out. `tests/small.gd` checks lands, strokes and finds, `tests/small_walk.gd` plays it on the screen.
+
 Healing plants, Qi roots and orchids hide (`rpg/herbs.gd`), and there are fewer of them, as of food. The best herbalist notices them from near by, more of them and from farther
 away the better the skill and the knowledge of that plant; a little luck is left for everybody. A quest for plants tells what they look like, so its plants are found more easily.
 From Herbalism 5 on the page Gear makes simple remedies from them: Healing Paste, Bitter Tonic and Root Tonic, weak ones for the first levels. `tests/herbs.gd`
