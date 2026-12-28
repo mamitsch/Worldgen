@@ -154,6 +154,7 @@ func begin(b: Battle, ground: String, night: bool, where: String, intro: String,
 	_list = ""
 	visible = true
 	tell([intro] + Battle.told(b.enc.opening))
+	Soundscape.encounter(b)
 	_after([])
 
 
@@ -176,12 +177,15 @@ func _after(lines: Array) -> void:
 			if a.hp < _before[a]:
 				_hurt[a] = SHAKE
 	tell(lines)
+	Soundscape.round_of(battle.happened)
+	battle.happened.clear()
 	if battle.state() == Battle.ONGOING and battle.current() < 0:
 		var more := battle.play()                           # nobody can take an order: the round plays itself
 		if more:
 			return _after(more)
 	if battle.state() != Battle.ONGOING and not battle.settled:
 		battle.settled = true
+		Sounds.sting(battle.state())
 		decided.emit()
 	_show()
 

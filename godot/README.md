@@ -47,6 +47,14 @@ ring. Where a journey begins, everybody knows the lie of the land and the peacef
 - Dungeons in blocks of three floors, each harder than the one before (`Delve.hardness`). `tests/blocks.gd` measures it: a party with three companions, of the level
   at which the block begins, gets through in about one of three tries.
 
+**Music and sounds** (`sound/`, only in the Godot game). The game writes its own music (`sound/composer.gd`) from a seed and plays it with recorded single
+notes: each town has a tune of its own that stays the same, by day and by night, and so have every dungeon, the caves and the fights. `sound/soundscape.gd`
+decides what is heard where: nature by land, hour and water nearby, steps, doors, and in a fight each blow by its weapon (`ARMS`), by what it meets (`BODIES`)
+and each spell by what it does (`SPELLS`). `sound/sounds.gd` plays it all. Y, the help page or More has a volume and a mute for music and another for sounds. In
+a browser nothing is heard before the first touch, and an iPad in silent mode stays silent. All recordings are CC0; `sound/SOURCES.md` names each. The files are made by `tools/build_sounds.py`
+and the recipes in `tools/fight_sounds.py`. `tests/score.gd` looks at the tunes, `tests/fight_sounds.gd` lets every weapon and spell be heard once,
+`tests/sound_walk.gd` walks from place to place; `tools/render_music.py` makes files to listen to.
+
 **Stories** (`rpg/story.gd`, only in the Godot game). A story gives a journey its world, the place where it begins, a small party of its own and a chain
 of chapters. The first, "Three friends and a cat" on the page for a new world, tells of three friends from a village who join the sect of their land,
 find out what it is, flee, are hunted rung by rung (outer, core and personal disciples, then four elders, each band made for the level the party has
