@@ -8,6 +8,8 @@ const NEW_THINGS := 0.5                 # unknown magic things a fight, one hero
 const ORES := 0.6                       # found and dug up between two fights by who looks for them
 const PLANTS := 1.5                     # found between two fights by who looks for them
 
+const CASTS := 0.6                      # fish hooked between two fights by who goes fishing, two of three are landed
+
 var bad := 0
 
 
@@ -86,6 +88,10 @@ func _play(key: String, cls: String, how: String) -> Array:
 						var p: Dictionary = rng.choice(able)
 						for what in [Herbs.NOTICED, Herbs.GATHERED]:
 							Herbs.teach(h, p.key, Herbs.sort_of(p), Rules.item(p.gives).level if p.gives else 1, what)
+				"fishing":
+					if rng.random() < (CASTS if use else 0.08):
+						var near: Array = Fishing.shoal("river", level, 10, true) + Fishing.shoal("sea", level, 10, true)
+						Fishing.teach(h, rng.weighted(near.map(func(r: Array) -> Dictionary: return r[0]), near.map(func(r: Array) -> float: return r[1])), Fishing.CAUGHT if rng.random() < 0.67 else Fishing.LOST)
 		var got := 8                                        # of a new level
 		h.skill_points += got
 		had += got

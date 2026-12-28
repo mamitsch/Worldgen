@@ -1,13 +1,13 @@
 class_name Learning
 extends RefCounted
-## How the skills of knowledge grow: Mythology, Artifacts, Cultivation Knowledge, Herbalism and Mining. Only in the Godot game.
+## How the skills of knowledge grow: Mythology, Artifacts, Cultivation Knowledge, Herbalism, Mining and Fishing. Only in the Godot game.
 ##
 ## They grow slowly by what a hero sees and does, and every 25 points of experience the next ones take twice as long. Skill points add what is written in
 ## books, but books only help who has seen something of it: the experience sets how far they lead. So a hero who just comes along stays well below the top
 ## that its realm allows, and one who does it all the time and spends points on it reaches the top about when the next realm is due. ``tests/learning.gd``
 ## plays both.
 
-const SKILLS := ["mythology", "artifacts", "cultivation", "herbalism", "mining"]
+const SKILLS := ["mythology", "artifacts", "cultivation", "herbalism", "mining", "fishing"]
 const HALF := 25.0                      # points after which the same lesson brings half as much
 const POINT := 2                        # what a skill point brings, for every profession
 const FREE := {"cultivation": 20}       # how far books lead without any experience ...
@@ -61,4 +61,4 @@ static func words(h: Hero, key: String) -> String:
 		return ""
 	return {"mythology": "Books tell no more for now: inspect and defeat creatures first.", "artifacts": "Books tell no more for now: look at unknown magic things first.",
 		"cultivation": "Books tell no more for now: be there when somebody breaks through.", "herbalism": "Books tell no more for now: find and gather plants first.",
-		"mining": "Books tell no more for now: find and dig up ore first."}[key]
+		"mining": "Books tell no more for now: find and dig up ore first.", "fishing": "Books tell no more for now: go and catch fish first."}[key]

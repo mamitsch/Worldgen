@@ -4,7 +4,7 @@ extends "res://tests/craft_walk.gd"
 
 func _play() -> void:
 	var all: Array = Rules.table("skills").map(func(s: Dictionary) -> String: return s.key)
-	check("%d skills" % all.size(), all.size() == 38)
+	check("%d skills" % all.size(), all.size() == 39)
 	print("      ", ", ".join(Rules.table("skills").map(func(s: Dictionary) -> String: return s.name)))
 	for c: Dictionary in Rules.table("classes"):
 		var lost: Array = (c.learns + c.skills + c.primary).filter(func(k: String) -> bool: return k not in all and k not in Rules.ATTRIBUTES)

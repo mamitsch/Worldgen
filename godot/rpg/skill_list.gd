@@ -1,6 +1,6 @@
 class_name SkillList
 extends RefCounted
-## The skills of the Godot game: 38, every one of them with a use. The Python game has 42; its tables are rewritten here when they are read.
+## The skills of the Godot game: 39, every one of them with a use. The Python game has 42; its tables are rewritten here when they are read.
 ##
 ## The keys of the old skills stay, only names and texts change, so all of this is easy to turn back. Axes and maces have become one skill, slings
 ## and thrown weapons another. Guns are out of the game for now: with GUNS = true they return with their skill.
@@ -28,6 +28,7 @@ const HIGHER := [
 	["Cultivation Knowledge", "Tells which medicine is best for a breakthrough. Without it the effect of the medicine at hand is still shown."],
 	["Herbalism", "Notices more plants, from farther away. From %d on it makes simple remedies from them, on the page of the pack: a healing paste, a tonic against poison and one that gives back spell points." % LEAST],
 	["Mining", "Tells what lies in the ground, digs deeper and brings up more. What nobody in the party knows is only reddish earth or dark rock: it can be dug up, but half is lost."],
+	["Fishing", "Makes the range wider in which a pull at the line succeeds, and lets fish bite more often. Fish somebody has caught before are easier to land."],
 	["Mythology", "Tells more about a creature, and so do hides, trophies and critical hits. See Creatures above."]]
 const WAITING := []          # nobody spends points on these by itself
 const FIGHTERS_ONLY := ["power_strike", "eagle_eye"]
@@ -72,9 +73,12 @@ static func rewrite(t: Dictionary) -> void:
 	var at: int = t.skills.find_custom(func(s: Dictionary) -> bool: return s.key == "artifacts")
 	t.skills.insert(at + 1, {"key": Realms.SKILL, "name": "Cultivation Knowledge", "category": "academic", "attribute": "int", "by_use": true, "by_study": true,
 		"use": "tells which medicine is best for a breakthrough"})
+	at = t.skills.find_custom(func(s: Dictionary) -> bool: return s.key == "herbalism")
+	t.skills.insert(at + 1, {"key": Fishing.SKILL, "name": "Fishing", "category": "craft", "attribute": "dex", "by_use": true, "by_study": true, "use": "catches fish with rod and bait, for food, for sale and for their Qi"})
 	for c: Dictionary in t.classes:
 		for part: String in ["skills", "primary", "learns"]:
 			c[part] = _mapped(c[part])
+		c.learns.insert(c.learns.find("herbalism") + 1, Fishing.SKILL)
 		c.learns.insert(c.learns.find("artifacts") + 1, Realms.SKILL)
 		if c.key in MAGES:
 			c.learns = c.learns.filter(func(k: String) -> bool: return k not in FIGHTERS_ONLY)
@@ -104,6 +108,7 @@ static func rewrite(t: Dictionary) -> void:
 	t.legends.legerdemain = t.legends.skulduggery
 	t.legends.scribe = ["barriers hold half as much again", "talismans work two power levels higher"]
 	t.masters[Realms.SKILL] = ["knowledge", "healing"]
+	t.masters[Fishing.SKILL] = ["sea", "harvest"]
 
 
 ## May this class hold the weapon? Not every weapon of a skill is for everybody who trains it.

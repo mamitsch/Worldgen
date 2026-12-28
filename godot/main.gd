@@ -5,7 +5,7 @@ extends Node
 ## click the right button, for a menu.
 
 const PACES := {"Slow": [0.32, 0.35], "Calm": [0.21, 0.5], "Brisk": [0.115, 1.0]}      # seconds between steps, and how much creatures move about for themselves
-const HELP := [["Walking", [["Arrows, W A S D", "walk, two keys at once go diagonally"], ["L", "look around"], ["F", "attack a creature next to you, or strike at small animals"], ["U", "catch small animals next to you, a game of skill"], ["G", "gather herbs, food or wood"], ["T", "inn, mission hall, shops and temple"], ["J", "workbench: forge, brew, enchant, take apart"], ["Q", "the quests of the party"], ["K", "bonds: treasures, spirit beasts and familiars, and how they help their heroes"], ["O", "what others think of the party"], ["Y", "music and sounds: how loud"], ["F5", "save the journey, at an array stone"], ["E", "search the ground for tracks, ore and plants that hide"], ["B", "dig for ore, or into rock"], ["P", "pick up what lies near"], ["R", "camp for the night"], [".", "wait a while, ten minutes"], ["0", "put the light out or kindle it"], ["Enter", "stairs, caves and array stones"], ["M, then T", "travel to a place on the map"],
+const HELP := [["Walking", [["Arrows, W A S D", "walk, two keys at once go diagonally"], ["L", "look around"], ["F", "attack a creature next to you, or strike at small animals"], ["U", "catch small animals next to you, a game of skill"], ["G", "gather herbs, food or wood"], ["I", "go fishing, beside water, with a rod and bait"], ["T", "inn, mission hall, shops and temple"], ["J", "workbench: forge, brew, enchant, take apart"], ["Q", "the quests of the party"], ["K", "bonds: treasures, spirit beasts and familiars, and how they help their heroes"], ["O", "what others think of the party"], ["Y", "music and sounds: how loud"], ["F5", "save the journey, at an array stone"], ["E", "search the ground for tracks, ore and plants that hide"], ["B", "dig for ore, or into rock"], ["P", "pick up what lies near"], ["R", "camp for the night"], [".", "wait a while, ten minutes"], ["0", "put the light out or kindle it"], ["Enter", "stairs, caves and array stones"], ["M, then T", "travel to a place on the map"],
 	["Fog", "what the party has never seen is blank paper, on the land and on the map; walk there, let a quest show the way, or buy a map in a settlement"],
 	["X", "menu for where you stand"], ["+  -", "closer, farther"]]],
 	["Heroes", [["C or 1 to 6", "sheet of a hero; hold or right click one to change places"], ["V", "take a new level, spend points"], ["left, right", "on a sheet: next hero"], ["Tab", "on a sheet: next page"], ["I", "making a hero: about a choice"], ["Enter", "put on, take off, use, choose"]]],
@@ -13,7 +13,7 @@ const HELP := [["Walking", [["Arrows, W A S D", "walk, two keys at once go diago
 	["In a shop or an inn", [["Tab", "next door"], ["left, right", "next hero"], ["S", "buy or sell"], ["J", "to the workshops"], ["Hold, right click", "look at a thing closely"]]],
 	["In a fight", [["Left  Right", "pick a foe or a friend"], ["Tab", "pick oneself, or the foe"], ["Enter", "everybody as before"], ["F  P  S  U", "fight, parry, spell, use a thing"], ["R", "run, with Shift: all run"], ["W  H", "switch weapon, hide"], ["B  A  X", "berserk, breath, exorcise"], ["D", "dispel a barrier, a formation or a cloud of the foes"],
 		["1 to 9", "pick a target or a power"], ["I", "study a group for a turn, to know them better"], ["C", "change places with another hero"], ["T", "tame a beast that is worn down to half its life"], ["O", "command something bound to the hero to help in another way, for a turn"], ["L", "lay a formation of array stones, which stops blows until it is used up"], ["Backspace", "take the last order back"]]],
-	["By touch or mouse", [["Drag a page", "scroll it; a small arrow shows that there is more"], ["Tap", "walk there, attack what is hostile and small animals, look at what is not, gather a herb or food nearby, dig where ore shows, take what lies there, enter a door or gate"], ["Drag", "lead the party"], ["Hold, or right click", "menu, also to catch small animals instead of striking at them; the world waits meanwhile"]]],
+	["By touch or mouse", [["Drag a page", "scroll it; a small arrow shows that there is more"], ["Tap", "walk there, attack what is hostile and small animals, look at what is not, gather a herb or food nearby, dig where ore shows, take what lies there, fish in water, enter a door or gate"], ["Drag", "lead the party"], ["Hold, or right click", "menu, also to catch small animals instead of striking at them; the world waits meanwhile"]]],
 	["In a dungeon", [["Enter", "go down where a stair or a cave is, and up again"], ["Up, down", "walk ahead or back"], ["Left, right", "turn"], ["M", "plan of the floor; tap a place on it to walk there"], ["F", "search for secret doors and traps"], ["0", "put out or kindle the light, also in a cave"],
 		["L", "what is around"], ["Tap", "the middle goes ahead, the sides turn, the lower edge goes back"]]]]
 const LOSE_SIGHT := 40               # columns at which the party gives up going after a creature
@@ -110,6 +110,9 @@ var _towns: Towns
 var _service := ServiceView.new()
 var _craft := CraftView.new()
 var _catch := CatchView.new()
+var _fish := FishView.new()
+var _fishing: Array = []              # where the line goes: [column, patch], see ``Fishing.patch``
+var _fished := {}                    # patch of water -> [fish taken there of late, minute of the last]
 var _works := 0                       # pieces of work begun so far: no two go the same
 var _mined := {}                     # ids of the seams that are dug out
 var _seams := {}                     # known signs of ore: id of the seam -> the column to dig at
@@ -320,6 +323,13 @@ func _build_hud(hud: CanvasLayer) -> void:
 	hud.add_child(_craft)
 	_catch.ended.connect(_caught)
 	hud.add_child(_catch)
+	_fish.scroll = _scroll
+	_fish.opened.connect(_still)
+	_fish.cast.connect(_cast_line)
+	_fish.landed.connect(_land_fish)
+	_fish.lost.connect(_lose_fish)
+	_fish.cleaned.connect(_clean_fish)
+	hud.add_child(_fish)
 	_fight.scroll = _scroll
 	_fight.decided.connect(_settle)
 	_fight.left.connect(_leave_fight)
@@ -393,7 +403,7 @@ func _fold() -> void:
 	_begin_row.custom_minimum_size.x = _deeds.custom_minimum_size.x
 	_words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_end.vertical = Pages.slim
-	for view: Control in [_heroes, _service, _craft, _catch, _fight, _creation, _front]:
+	for view: Control in [_heroes, _service, _craft, _catch, _fish, _fight, _creation, _front]:
 		view.fold.call_deferred()
 	_set_place.call_deferred()
 	if _scroll.visible:
@@ -488,6 +498,7 @@ func _make(seed_value: int, side: int, saved: Dictionary, into: String = "") -> 
 	_service.close()
 	_craft.close()
 	_catch.close()
+	_fish.break_off()
 	_heroes.visible = false
 	_fight.close()
 	_surface()
@@ -586,6 +597,7 @@ func _make(seed_value: int, side: int, saved: Dictionary, into: String = "") -> 
 	for id: String in saved.get("mined", []):
 		_mined[id] = true
 	_seams.clear()
+	_fished = Rules.whole(saved.get("fished", {}))
 	_piles.load_from(saved.get("piles", []))
 	land.enter(world, at, int(saved.get("depth", 0)))
 	_show_finds()
@@ -923,6 +935,7 @@ func _called(b: Life.Being) -> String:
 # ---------------------------------------------------------- fights ----
 ## Something comes at the party, or the party goes for it: with its pack, and the nearest other hostile pack close by.
 func _meet(b: Life.Being, attacked: bool = false) -> void:
+	_fish.break_off()
 	_life.party = Vector2i(posmod(land.party.x, world.voxels()), land.party.y)
 	var near := _life.near(8).filter(func(r: Array) -> bool: return r[1] != b and (r[1].group == b.group or (r[0] <= 3 and _life.attacks(r[1])))).map(
 		func(r: Array) -> Life.Being: return r[1])
@@ -2543,7 +2556,7 @@ func _save(at_stone: bool = false) -> void:
 	Journeys.write(Journeys.stone(_slot) if at_stone else Journeys.here(_slot), _head(), {"rules": Journeys.RULES, "seed": world.seed_value, "side": world.w, "x": posmod(land.party.x, world.voxels()), "y": land.party.y,
 		"start_x": _start.x, "start_y": _start.y, "minutes": minutes, "zoom": land.zoom, "heading": [_heading.x, _heading.y], "party": party.to_list(), "made": party.made, "works": _works, "raising": party.raising,
 		"fed": _fed, "quiet": _quiet, "fights": _fights, "lost": _life.lost, "marks": _outside.marks(party.members), "cave_marks": _caves.marks(party.members), "gathered": land.gathered_places(), "noticed": land.found_places(), "towns": _towns.to_dict(),
-		"edition": world.edition, "depth": land.depth, "dug": land.dug_places(), "mined": _mined.keys(), "piles": _piles.to_list(), "small": _small.gone.keys(),
+		"edition": world.edition, "depth": land.depth, "dug": land.dug_places(), "mined": _mined.keys(), "piles": _piles.to_list(), "small": _small.gone.keys(), "fished": _fished,
 		"light": [party.lit, party.lamp, party.fuel, party.fencing], "dungeons": _book.to_dict(), "below": _below.id if _below else -1, "quests": _quests.to_dict(), "knowing": true, "places": true, "stones": _stones.to_dict(), "atlas": _atlas.to_dict(), "guards": _guards.to_dict(), "keeps": _keeps.to_dict(), "reputation": _repute.to_dict(),
 		"pouch": party.pouch.map(func(b: Hero) -> Dictionary: return b.to_dict()), "waiting": party.waiting.map(func(h: Hero) -> Dictionary: return h.to_dict())}.merged({"story": _tale.to_dict()} if _tale else {}))
 
@@ -2601,7 +2614,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		elif event.keycode == KEY_ESCAPE:
 			_go_menu()
 		return
-	if _busy or _heroes.is_open() or _service.visible or _craft.visible or _catch.visible or _fight.battle or _scroll.visible:
+	if _busy or _heroes.is_open() or _service.visible or _craft.visible or _catch.visible or _fish.visible or _fight.battle or _scroll.visible:
 		if event.keycode == KEY_ESCAPE:
 			_stop = true
 		return
@@ -2647,6 +2660,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_catch_near()
 	elif event.keycode == KEY_G:
 		_gather_near()
+	elif event.keycode == KEY_I:
+		_fish_near()
 	elif event.keycode == KEY_E:
 		_search()
 	elif event.keycode == KEY_B:
@@ -2688,7 +2703,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _busy or map.visible or _heroes.is_open() or _service.visible or _craft.visible or _catch.visible or _fight.battle or _scroll.visible or _delve:
+	if _busy or map.visible or _heroes.is_open() or _service.visible or _craft.visible or _catch.visible or _fish.visible or _fight.battle or _scroll.visible or _delve:
 		return
 	if event is InputEventMouseButton:                      # touches arrive as mouse events too
 		if event.button_index == MOUSE_BUTTON_LEFT:
@@ -2759,6 +2774,8 @@ func _deed(to: Vector2i) -> String:
 	var st := _stands(to)
 	if not col.is_empty() and land.is_solid(to):
 		return "mine"
+	if not col.is_empty() and col[0].wet[col[1]] and Fishing.rod(party):
+		return "fish"
 	if col.is_empty() or col[0].wet[col[1]] or (st and st.kind == Layout.WALL and not st.ruined):
 		return "no"
 	if _serves(st) or _leads(st):
@@ -2952,6 +2969,108 @@ func _note_finds(items: Array, kind: int) -> void:
 ## Where the party is on the map, in tiles.
 func _map_spot() -> Vector2:
 	return Vector2(_on_map(land.party)) / World.TILE
+
+
+# ---------------------------------------------------------------- fishing ----
+## What kind of water a column holds, see ``Fishing.water``; "" for what cannot be fished in.
+func _water_at(at: Vector2i) -> String:
+	var col := land.column(at)
+	return "" if col.is_empty() else Fishing.water(world, col[0], col[1])
+
+
+## Goes to the bank and casts from there.
+func _go_fish(to: Vector2i) -> void:
+	_goal = to
+	_entering = false
+	_work_reach = Fishing.REACH
+	_work = _open_fishing.bind(to)
+	_deed_sign = "fish"
+
+
+## Fishes in the nearest water within some steps.
+func _fish_near() -> void:
+	if _busy or map.visible:
+		return
+	_still()
+	for r in range(1, 9):
+		for y in range(-r, r + 1):
+			for x in range(-r, r + 1):
+				if maxi(absi(x), absi(y)) == r and _water_at(land.party + Vector2i(x, y)):
+					return _go_fish(land.party + Vector2i(x, y))
+	_say("There is no water near by to fish in.")
+
+
+func _open_fishing(to: Vector2i) -> void:
+	if _busy or Fishing.anglers(party).is_empty():
+		return
+	_fishing = [to, Fishing.patch(_on_map(to), land.depth)]
+	if to != land.party:
+		_heading = (to - land.party).sign()
+		land.facing = signi(to.x - land.party.x) if to.x != land.party.x else land.facing
+	_fish.open(party, _waters())
+
+
+## What ``FishView`` has to know of the place.
+func _waters() -> Dictionary:
+	var tile := _tile()
+	return {"water": _water_at(_fishing[0]), "level": world.f.wild_level[tile], "warmth": world.f.temperature[tile], "night": _is_night(), "missed": Fishing.missed(_fished.get(_fishing[1], []), minutes)}
+
+
+func _cast_line(who: Hero, bait: Dictionary) -> void:
+	if _hunters():
+		_fish.break_off()
+		return _say("Not now: the party is being hunted.")
+	_works += 1
+	var rng := world.rng(["fish", _fishing[1], minutes, _works])
+	_fish.place = _waters()
+	var p := _fish.place
+	var f := Fishing.cast(who, bait, Fishing.shoal(p.water, p.level, p.warmth, p.night, bait), p.missed, rng)
+	var rod := Fishing.rod(party)
+	if f and not bait.get("lasts", false):
+		Fishing.use_up(party, bait)
+	_pass(Fishing.MINUTES)
+	_arrive()                                                # the clock
+	if f:
+		_fish.bites(f, Fishing.Struggle.new(who, f, rod, bait, rng))
+	else:
+		_fish.nothing("Twenty minutes go by, and nothing touches the hook. The bait is still there.")
+	_save()
+
+
+func _land_fish(who: Hero, f: Dictionary) -> void:
+	_works += 1
+	var take := Fishing.land(who, party, f, world.rng(["land", minutes, _works]))
+	_fished[_fishing[1]] = [Fishing.missed(_fished.get(_fishing[1], []), minutes) + 1, minutes]
+	_quests.gathered(take.items)
+	_lay_down(take.items)
+	Sounds.play("take")
+	Sounds.play("secret", 0.6)
+	_end_fishing(take.text)
+
+
+func _lose_fish(who: Hero, f: Dictionary, bait: Dictionary) -> void:
+	_works += 1
+	_end_fishing(Fishing.lose(who, party, f, bait, world.rng(["lose", minutes, _works])))
+
+
+func _end_fishing(text: String) -> void:
+	_heroes.refresh()
+	_save()
+	_say(text)
+	_fish._finish(text)
+
+
+func _clean_fish(key: String) -> void:
+	var text := Fishing.clean(party, key)
+	if text:
+		Sounds.play("cut", 0.5)
+		_pass(5)
+		_arrive()
+		_heroes.refresh()
+		_save()
+		_say(text)
+	_fish.say(text if text else "The packs are full.")
+	_fish.show_page()
 
 
 # ---------------------------------------------- ore, and what lies about ----
@@ -3182,7 +3301,10 @@ func _tap(to: Vector2i) -> void:
 				_go_in(_stands(to))
 		"mine": _go_mine(to)
 		"take": _go_take(to)
-		"no": _say("The party cannot go there.")
+		"fish": _go_fish(to)
+		"no":
+			var there := land.column(to)
+			_say("The party cannot go there. With a fishing rod from a general store it could fish." if there and there[0].wet[there[1]] else "The party cannot go there.")
 		_:
 			if to == land.party:
 				_look()
@@ -3315,12 +3437,14 @@ func _menu(at: Vector2) -> void:
 		entries.push_front(["Take what lies here", _go_take.bind(to)])
 	if not b and (land.is_solid(to) or _seam_at(to)):
 		entries.push_front(["Dig here", _go_mine.bind(to)])
+	if not b and not here and _water_at(to):
+		entries.push_front(["Fish here", _go_fish.bind(to)])
 	if not b:
 		entries.append(["Inspect" if close else "Look", func() -> void: _scroll.tell(_name(_tile()) if here else title, _tell_ground(to, close))])
 	if st:
 		entries.append(["About %s" % st.site.name, func() -> void: _scroll.tell(st.site.name, [_about(st), _story(st.site)])])
 	if here:
-		entries += [["Gather nearby", _gather_near], ["Search the ground", _search], ["Dig for ore", _mine_here], ["Look around", _look], ["Go to the inn and shops", _visit], ["Workbench", _open_bench], ["Quests", _show_quests], ["Reputation", _show_reputation], ["Bonds", _show_beasts], ["Camp for the night", _camp], ["Wait a while", _bide], ["Heroes", func() -> void: _open_sheet(_heroes.at)]]
+		entries += [["Gather nearby", _gather_near], ["Go fishing", _fish_near], ["Search the ground", _search], ["Dig for ore", _mine_here], ["Look around", _look], ["Go to the inn and shops", _visit], ["Workbench", _open_bench], ["Quests", _show_quests], ["Reputation", _show_reputation], ["Bonds", _show_beasts], ["Camp for the night", _camp], ["Wait a while", _bide], ["Heroes", func() -> void: _open_sheet(_heroes.at)]]
 	entries += [["Map", _toggle_map], ["Help", _help]]
 	_scroll.menu(at, title, entries)
 
@@ -3368,7 +3492,7 @@ func _tell_ground(at: Vector2i, close: bool) -> Array:
 	if little:
 		out.push_front("%s. %s" % [Words.upper(SmallLife.words(little)), little.kind.about])
 	if g.wet[col[1]]:
-		out = ["Deep water. The party cannot cross it."]
+		out = ["Deep water. The party cannot cross it, but with a rod and bait it can fish here."]
 	if land.depth:
 		return out
 	var tile := at.y / World.TILE * world.w + posmod(at.x, world.voxels()) / World.TILE
@@ -3546,10 +3670,12 @@ func _process(delta: float) -> void:
 			_show_marks()
 		if Time.get_ticks_usec() - began > 6000:             # a long frame now and then, but never two in a row
 			_rest = 10
-	_hint.visible = not (_delve or _busy or _heroes.is_open() or _service.visible or _craft.visible or _catch.visible or _fight.battle or _scroll.visible or map.visible)
+	_hint.visible = not (_delve or _busy or _heroes.is_open() or _service.visible or _craft.visible or _catch.visible or _fish.visible or _fight.battle or _scroll.visible or map.visible)
 	if _hint.visible:
 		_point()
-	if _busy or _heroes.is_open() or _service.visible or _craft.visible or _catch.visible or _fight.battle or _scroll.visible:
+	if _fish.visible and _fish.state != FishView.PULL and not _busy and not _scroll.visible:      # the world goes on while somebody waits for a bite
+		_live()
+	if _busy or _heroes.is_open() or _service.visible or _craft.visible or _catch.visible or _fish.visible or _fight.battle or _scroll.visible:
 		return
 	if _delve:
 		if not _crawl.whole_plan().visible:
