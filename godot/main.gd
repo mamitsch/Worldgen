@@ -6,6 +6,7 @@ extends Node
 
 const PACES := {"Slow": [0.32, 0.35], "Calm": [0.21, 0.5], "Brisk": [0.115, 1.0]}      # seconds between steps, and how much creatures move about for themselves
 const HELP := [["Walking", [["Arrows, W A S D", "walk, two keys at once go diagonally"], ["L", "look around"], ["F", "attack a creature next to you"], ["G", "gather herbs, food or wood"], ["T", "inn, mission hall, shops and temple"], ["J", "workbench: forge, brew, enchant, take apart"], ["Q", "the quests of the party"], ["K", "bonds: treasures, spirit beasts and familiars, and how they help their heroes"], ["O", "what others think of the party"], ["Y", "music and sounds: how loud"], ["F5", "save the journey, at an array stone"], ["E", "search the ground for tracks, ore and plants that hide"], ["B", "dig for ore, or into rock"], ["P", "pick up what lies near"], ["R", "camp for the night"], [".", "wait a while, ten minutes"], ["0", "put the light out or kindle it"], ["Enter", "stairs, caves and array stones"], ["M, then T", "travel to a place on the map"],
+	["Fog", "what the party has never seen is blank paper, on the land and on the map; walk there, or let a quest show the way"],
 	["X", "menu for where you stand"], ["+  -", "closer, farther"]]],
 	["Heroes", [["C or 1 to 6", "sheet of a hero; hold or right click one to change places"], ["V", "take a new level, spend points"], ["left, right", "on a sheet: next hero"], ["Tab", "on a sheet: next page"], ["I", "making a hero: about a choice"], ["Enter", "put on, take off, use, choose"]]],
 	["World", [["M", "map of the world"], ["Z", "danger zones on the map"], ["N", "a new world"], ["H", "this page, and the size of the text"], ["Page up, Page down", "scroll a long page"], ["Escape", "close what is open"]]],
@@ -121,6 +122,8 @@ var _deeds := HFlowContainer.new()   # what can be done in a dungeon, in place o
 var _stair_site: Records.Site = null # the place whose stair the party stands on
 var _descend: Button
 var _stones: Waystones
+var _atlas: Atlas                     # what the party knows of the world: all else is blank paper
+var _looked := []                     # from where, how far and at what depth the party saw last
 var _paused := 0.0
 var _guards: Guards
 var _keeps: Keeps
@@ -494,6 +497,9 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 		stage[1].call(made)
 	world = made
 	_sects = Sects.new(world) if Ranks.on else null
+	_atlas = Atlas.new(world)
+	_looked = []
+	map.atlas = null
 	_quests = null
 	_quest_land = Vector2i(-1, -1)
 	map.show_world(world)
@@ -609,6 +615,13 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 	_quests.minutes = minutes
 	_service.quests = _quests
 	_service.reputation = _repute
+	_quests.atlas = _atlas
+	map.atlas = _atlas
+	land.atlas = _atlas
+	if saved.has("atlas"):
+		_atlas.load_from(saved.atlas)
+	else:
+		_remember_ways()
 	_hunted = null
 	for uid: String in saved.get("lost", {}):
 		_life.lost[int(uid)] = float(saved.lost[uid])
@@ -644,6 +657,12 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 
 ## The map with a star on every place where a journey may begin, until one of them is chosen.
 func _choose_start() -> void:
+	var hearsay := Atlas.new(world)                         # what everybody knows: the lie of the land, and the peaceful places
+	hearsay.tiles.fill(Atlas.SKETCH)
+	for s: Vector2i in world.starts:
+		for t in hearsay.around(Vector2(s) + Vector2(0.5, 0.5), 1.5):
+			hearsay.raise(t, Atlas.CHART)
+	map.atlas = hearsay
 	map.choosing = true
 	map.visible = true
 	land.visible = false
@@ -1454,8 +1473,11 @@ func _read_news() -> Array:
 		match n[1]:
 			"done" when q.kind != "defend": lines.append("%s: done. %s pays for it." % [q.title, Words.upper(_quests.payer_name(q))])
 			"found": lines.append("The party finds %s and three friends, starved but alive. Now lead them out." % q.name)
+			"taken": _atlas.hint(q, party.level())
 			"failed": lines.append("%s: too late. The quest is lost." % q.title)
 			"dropped": lines.append("The party gives up a quest: %s." % q.title)
+		if n[1] in ["paid", "failed", "dropped"]:
+			_atlas.ways.erase(q.id)
 		if n[1] == "paid" and q.kind != "defend":               # what a defence is worth the garrison has said itself
 			_repute.paid(q)
 		elif n[1] in ["failed", "dropped"]:
@@ -1514,9 +1536,18 @@ func _show_reputation() -> void:
 
 
 func _show_marks() -> void:
-	map.marks = _quests.open.map(func(q: QuestBook.Quest) -> Array:
-		var back := q.kind != "letter" and _quests.ready(q, party)
-		return [Vector2i(world.sites[q.payer].x, world.sites[q.payer].y) if back else q.tile, back])
+	map.marks = []
+	map.rings = []
+	map.ways = []
+	for q: QuestBook.Quest in _quests.open:
+		if q.kind != "letter" and _quests.ready(q, party):
+			map.marks.append([Vector2i(world.sites[q.payer].x, world.sites[q.payer].y), true])
+		elif _atlas.pinned(q):
+			map.marks.append([q.tile, false])
+		else:
+			map.rings.append(Atlas.ring(q) + [q.title])
+		if _atlas.ways.has(q.id):
+			map.ways.append(_atlas.ways[q.id])
 	land.dens = _quests.dens(_tile_at()).filter(func(q: QuestBook.Quest) -> bool: return q.den != null).map(func(q: QuestBook.Quest) -> Vector2i: return q.den) if land.depth == 0 and _delve == null else []
 
 
@@ -1588,7 +1619,7 @@ func _feel_stones() -> void:
 	var hum := _stones.hum(at) if s == null else null
 	if hum:
 		var d := _stones.gap(hum, at)
-		_say("A low hum hangs in the air. It comes from the %s, about %d steps away." % [_direction(d), Waystones.steps(d)])
+		_say("A low hum hangs in the air. It comes from the %s." % _direction(d))
 	var near := []
 	var seen := {}
 	for d: Vector2i in [Vector2i(-40, -30), Vector2i(40, -30), Vector2i(-40, 30), Vector2i(40, 30)]:
@@ -1711,7 +1742,7 @@ func _plan_to(tile: Vector2i) -> void:
 	if _journey and _journey.path[-1] == tile and _journey.tile() == _tile_at():
 		_plan = _journey
 	else:
-		_plan = Journey.plan(world, _tile_at(), tile, party.level())
+		_plan = Journey.plan(world, _tile_at(), tile, party.level(), _atlas.known())
 	if _plan == null:
 		return _say(Journey.why)
 	map.route = _plan.path
@@ -1779,6 +1810,7 @@ func _travel() -> void:
 		if met:
 			foes = Camp.within(_life.wanderers(tile.y * world.w + tile.x, danger, _darkness() > 0, j.rng), danger, party.members.filter(func(h: Hero) -> bool: return h.alive()).size())
 			j.quiet = Journey.QUIET if foes else 0.0
+		_come_to(j.tile())
 		map.look_at_party(j.place())
 		_place.text = "On the road\n%s, %s to go" % [_clock(), Words.count(ceili(j.left()), "hour")]
 		await get_tree().create_timer(0.12).timeout
@@ -1883,6 +1915,81 @@ func _see() -> void:
 	land.sight = 0.0 if land.depth == 0 or _in_city() else 2.5 + 2.0 * Light.reach(party) if party.lit else 9.0 if party.sees_in(2) else 3.5
 	land.night = (1.0 - _daylight()) * 0.78 if land.depth == 0 else 0.0
 	land.glow = 9.0 if _among_people() else 3.0 + 2.2 * Light.reach(party) if party.lit else 9.0 if party.sees_in(_darkness()) else 3.5
+	_chart()
+
+
+# ------------------------------------------------------ fog of war ----
+## Columns the party sees around it on the open land: by day as far as the woods let it, at night by its light.
+func _sight() -> float:
+	var far := float(Atlas.sight(world.f.biome[_tile()]))
+	return minf(far, land.glow) if _darkness() else far
+
+
+## What comes into sight here goes onto the map of the party.
+func _chart() -> void:
+	if land.depth or _delve or _journey_runs() or _book == null:
+		return
+	land.clear = _sight()
+	var now := [_on_map(land.party), land.clear]
+	if now == _looked:
+		return
+	_looked = now
+	_atlas.see(land.party, land.clear)
+	_come_to(_tile_at())
+	for s: Records.Site in _book.dungeons.around(now[0], int(land.clear)):
+		var e := _book.stair(s)
+		if not _atlas.places.has(s.id) and e.z == 0 and _atlas.knows(Vector2i(e.x, e.y)):
+			_atlas.places[s.id] = true
+	var site := world.layout.site_in(_tile())
+	if site and not _atlas.places.has(site.id):
+		var way: Variant = world.layout.way_to(site, now[0])
+		if way != null and maxi(absi(way.x), absi(way.y)) <= land.clear:
+			_atlas.places[site.id] = true
+
+
+## The party is in a tile, on foot or on the road. New land teaches whoever draws its map.
+func _come_to(tile: Vector2i) -> void:
+	if not _atlas.visit(tile, SkillList.party_step(party, "mapping")):
+		return
+	var by := SkillList.best(party, "mapping")
+	if by:
+		by.use_skill("mapping", world.rng(["map", tile.x, tile.y]), Rules.rule("lessons_exploring"))
+
+
+## Where the party must have been: at home, which it knows well, and where a journey from before there was a fog has left its marks.
+func _remember_ways() -> void:
+	_atlas.visit(_start)
+	var home := world.layout.site_in(_start.y * world.w + _start.x)
+	if home:
+		_atlas.places[home.id] = true
+		for st: Layout.Structure in world.layout.of(home):
+			if st.level == 0 and st.kind != Layout.FIELD:
+				_atlas.uncover(st.box.grow(5))
+	for s: Waystones.Stone in _stones.known():
+		_atlas.visit(s.tile)
+		_atlas.see(s.at, 2.0 * Atlas.SIGHT)
+	for c: Vector2i in land.gone[0]:
+		for spot: Vector2i in land.gone[0][c]:
+			_atlas.see(c * Ground.S + spot, Atlas.SIGHT)
+			_atlas.visit(c / 16)
+	for s: Records.Site in _book.dungeons.sites:
+		if _book.beaten(s.id):
+			_atlas.places[s.id] = true
+			_atlas.visit(Vector2i(s.x, s.y))
+	for q: QuestBook.Quest in _quests.open:
+		_atlas.hint(q, party.level())
+	if _tale:                                               # the friends have grown up with tales of the sect
+		_atlas.lead(_tale.site(world, _tale.village), _tale.site(world, _tale.home), party.level())
+
+
+## Is the land there blank for the party? Then nobody can say what is there.
+func _blank(at: Vector2i) -> bool:
+	return not land.knows(at)
+
+
+## Can the party see a creature on the open land?
+func _in_sight(b: Life.Being) -> bool:
+	return land.depth > 0 or _gap(b).length() <= land.clear
 
 
 ## Is the party by the houses of a village, town or city, where lanterns burn at night?
@@ -1945,7 +2052,7 @@ func _show_stairs() -> void:
 func _tell_stairs() -> void:
 	if land.depth:
 		return
-	var mouths := world.caves().around(land.party, World.TILE * 3 / 2)
+	var mouths := world.caves().around(land.party, World.TILE * 3 / 2).filter(func(p: Vector2i) -> bool: return land.knows(p))
 	if mouths:
 		var m: Vector2i = Records.smallest(mouths, func(p: Vector2i) -> int: return (p - land.party).length_squared())
 		_say("The mouth of a cave lies %s." % _where(m - land.party))
@@ -1954,6 +2061,8 @@ func _tell_stairs() -> void:
 		return
 	var e := _book.stair(site)
 	var gap := Vector2i(posmod(e.x - land.party.x + world.voxels() / 2, world.voxels()) - world.voxels() / 2, e.y - land.party.y)
+	if not land.knows(land.party + gap):
+		return
 	if e.z == 0 and maxi(absi(gap.x), absi(gap.y)) <= DungeonBook.NEAR:
 		_say("A stair into the depths lies %s: %s" % [_where(gap), _book.sign_of(site, party).text])
 	elif e.z == 1 and maxi(absi(gap.x), absi(gap.y)) <= DungeonBook.NEAR:
@@ -2392,7 +2501,7 @@ func _save(where: String = PAUSE) -> void:
 			"start_x": _start.x, "start_y": _start.y, "minutes": minutes, "zoom": land.zoom, "party": party.to_list(), "made": party.made, "works": _works, "raising": party.raising,
 			"fed": _fed, "quiet": _quiet, "fights": _fights, "lost": _life.lost, "marks": _outside.marks(party.members), "cave_marks": _caves.marks(party.members), "gathered": land.gathered_places(), "noticed": land.found_places(), "towns": _towns.to_dict(),
 			"edition": world.edition, "depth": land.depth, "dug": land.dug_places(), "mined": _mined.keys(), "piles": _piles.to_list(),
-			"light": [party.lit, party.lamp, party.fuel, party.fencing], "dungeons": _book.to_dict(), "below": _below.id if _below else -1, "quests": _quests.to_dict(), "knowing": true, "places": true, "stones": _stones.to_dict(), "guards": _guards.to_dict(), "keeps": _keeps.to_dict(), "reputation": _repute.to_dict(),
+			"light": [party.lit, party.lamp, party.fuel, party.fencing], "dungeons": _book.to_dict(), "below": _below.id if _below else -1, "quests": _quests.to_dict(), "knowing": true, "places": true, "stones": _stones.to_dict(), "atlas": _atlas.to_dict(), "guards": _guards.to_dict(), "keeps": _keeps.to_dict(), "reputation": _repute.to_dict(),
 			"pouch": party.pouch.map(func(b: Hero) -> Dictionary: return b.to_dict()), "waiting": party.waiting.map(func(h: Hero) -> Dictionary: return h.to_dict())}.merged({"story": _tale.to_dict()} if _tale else {})))
 
 
@@ -2604,6 +2713,8 @@ func _deed(to: Vector2i) -> String:
 		if _stone:
 			return "enter"
 		return _way_sign(here) if _serves(here) or _leads(here) else "take" if _piles.here(_spot(to)) else "mine" if _seam_at(to) else "inspect"
+	if _blank(to):
+		return "walk"
 	var b := _being_near(to)
 	if b:
 		return "attack" if b.species.temper == "hostile" or _life.attacks(b) else "inspect" if _close(_gap(b), b) else "look"
@@ -2660,7 +2771,7 @@ func _look_for_plants(search: bool = false) -> void:
 	if h == null or _quests == null:
 		return
 	var wanted := _quests.open.map(func(q: QuestBook.Quest) -> String: return q.goods if q.kind == "plants" else "")
-	var seen := land.hidden_near(Herbs.reach(h, search or not wanted.all(func(k: String) -> bool: return k == ""))).filter(func(t: Array) -> bool:
+	var seen := land.hidden_near(mini(int(_sight()), Herbs.reach(h, search or not wanted.all(func(k: String) -> bool: return k == "")))).filter(func(t: Array) -> bool:
 		return Herbs.notices(h, t[1], _on_map(t[0]), _far(t[0]), world.seed_value, search, t[1].gives != "" and t[1].gives in wanted))
 	if seen.is_empty():
 		return
@@ -2873,6 +2984,7 @@ func _search() -> void:
 	if land.depth == 0:
 		for q: Veins.Seam in world.veins().seams(_on_map(land.party), Gather.reach(party), 2, _mined, land.ground_of):
 			_seams[q.id()] = land.party + q.way
+			_atlas.see(land.party + q.way, 3)                   # who follows the signs has been there
 			if not ores.has(q.mineral):
 				ores[q.mineral] = q
 		for q: Veins.Seam in ores.values().slice(0, 5):
@@ -2978,6 +3090,8 @@ func _menu(at: Vector2) -> void:
 	_hint.show_sign("", at, false)
 	var to := _column_at(at)
 	var here := to == land.party
+	if _blank(to):
+		return _scroll.menu(at, "Unknown land", [["Walk here", _walk_to.bind(to)], ["Map", _toggle_map], ["Help", _help]])
 	var b: Life.Being = null if here else _being_near(to)
 	var st := _stands(to)
 	var close := _close(to - land.party)
@@ -3026,7 +3140,7 @@ func _menu(at: Vector2) -> void:
 func _being_near(at: Vector2i) -> Life.Being:
 	for d: Vector2i in [Vector2i(0, 0), Vector2i(0, 1), Vector2i(1, 0), Vector2i(-1, 0), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(0, -1)]:
 		var b := _being_at(at + d)
-		if b:
+		if b and _in_sight(b):
 			return b
 	return null
 
@@ -3491,9 +3605,12 @@ func _toggle_map() -> void:
 	_finger = null
 	_clear_plan()
 	map.sects = null
+	if map.danger:
+		map._colour()                                        # there may be more of it now
 	map.stones = _stones.known().map(func(s: Waystones.Stone) -> Vector2i: return s.tile)
 	if map.visible:
 		map.look_at_party(Vector2(posmod(land.party.x, world.voxels()), land.party.y) / World.TILE)
+		map.fit()
 		_say("World %d. Drag to move, + and - to zoom, tap a place to read its name and to travel there." % world.seed_value)
 
 
@@ -3507,6 +3624,8 @@ func _show_lands(sect: String) -> void:
 		return
 	map.sects = _sects
 	map.sect = sect
+	if sect and not _atlas.shows(_sects.homes[sect]):
+		return _say("The home of the %s is not on the map of the party." % Reputation.about(sect).name)
 	if sect:
 		map.point_at(Vector2i(_sects.homes[sect].x, _sects.homes[sect].y))
 	map.refresh()
@@ -3575,7 +3694,7 @@ func _look() -> void:
 func _tracks() -> String:
 	var found := {}
 	for b in _life.beings:
-		if land.sight and _gap(b).length() > land.sight:
+		if land.sight and _gap(b).length() > land.sight or not _in_sight(b):
 			continue
 		var gap := _gap(b)
 		var name := Lore.called(b)
@@ -3599,8 +3718,13 @@ func _describe_tile(t: Vector2i) -> String:
 	var i := t.y * world.w + t.x
 	var text := ""
 	for q: QuestBook.Quest in _quests.open if _quests else []:
-		if q.tile == t:
+		if q.tile == t and _atlas.pinned(q) or not _atlas.pinned(q) and t in _atlas.around(Atlas.ring(q)[0], Atlas.ROUGH):
 			text += "Quest: %s. " % q.title
+	var known := map.atlas.level(t) if map.atlas else Atlas.SEEN
+	if known == Atlas.BLANK:
+		return text + "Blank paper. The party knows nothing of this land."
+	if known == Atlas.SKETCH and not map.choosing:
+		return text + ("The sea, as far as anybody knows." if world.f.ocean[i] else "Land the party has only heard of or seen from afar: %s, it seems." % _biome(i))
 	text += "%s: %s, %d degrees" % [world.region_name(i), _biome(i), roundi(world.f.temperature[i])]
 	if world.f.ocean[i]:
 		return text + ", %d m deep." % -world.f.elevation[i]
@@ -3614,10 +3738,10 @@ func _describe_tile(t: Vector2i) -> String:
 			text += ", at the foot of " + v.name
 	text += ". Danger %d of %d, %s: monsters around level %d" % [world.f.danger[i], Danger.TIERS, Danger.WORDS[world.f.danger[i] - 1], roundi(world.f.wild_level[i])]
 	var site := world.layout.site_in(i)
-	if site:
+	if site and (map.atlas == null or map.atlas.shows(site)):
 		return text + ". " + _story(site) + (" " + _keeps.text(site) if _keeps.holds.has(site.id) else "")
 	for s in world.sites:
-		if s.kind == "lair" and s.x == t.x and s.y == t.y:
+		if s.kind == "lair" and s.x == t.x and s.y == t.y and (map.atlas == null or map.atlas.shows(s)):
 			return text + ". " + _story(s)
 	if world.f.territory[i] >= 0:
 		text += ", land of " + _in_words(world.civilizations[world.f.territory[i]].name)

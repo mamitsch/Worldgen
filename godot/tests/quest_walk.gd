@@ -93,7 +93,7 @@ func _play() -> void:
 	await picture("open")
 	await press(KEY_ESCAPE)
 	await press(KEY_M)
-	check("the map shows them", game.map.marks.size() == book.open.size())
+	check("the map shows them", game.map.marks.size() + game.map.rings.size() == book.open.size())
 	await picture("map")
 	await press(KEY_M)
 	game._save()

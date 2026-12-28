@@ -8,6 +8,7 @@ const QUIET := Color8(222, 204, 134)
 const RINGS := [[4, Color8(222, 204, 134)], [8, Color8(214, 158, 104)], [99, Color8(118, 74, 112)]]      # up to this level
 
 var life: Life
+var sight := INF                     # columns from the party beyond which nobody is seen
 var _rows := {}                      # row of chunks -> the node that draws who stands there
 var _seen := {}                      # being -> [where it is drawn, whether it looks to the right]
 var _places := {}
@@ -70,7 +71,7 @@ func show_near(shown: Vector2, half: Vector2, delta: float) -> void:
 		if absf(at.y - shown.y) > half.y:
 			continue
 		at.x += roundf((shown.x - at.x) / around) * around
-		if absf(at.x - shown.x) > half.x:
+		if absf(at.x - shown.x) > half.x or at.distance_squared_to(shown) > sight * sight:
 			continue
 		var old: Array = _seen.get(b, [at, bool(b.x & 1)])
 		var from: Vector2 = old[0]
