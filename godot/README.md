@@ -129,6 +129,14 @@ parties with two of each fighting profession, grown up by `tests/career.gd` with
 fewer, and goes on learning from weaker foes for longer, so it is soon some levels above the land around it. There are single monsters in the open (`Fauna.strays`), two levels
 weaker than the land, that start no fight. `tests/few.gd` checks this, and `tests/career.gd` with `size=3 wild=9` measures how fast a party of any size rises.
 
+**Sky and moons** (`gen/heavens.gd`, only here). The seed gives every world one to three moons and a tint of its air. The silver moon is always there, takes 28 days from full
+to full and appears the largest; others have other colours, take up to 84 days (`Heavens.CYCLES`) and keep farther out, on orbits that never meet. Sun and moons stand where hour, day and
+latitude put them. A night without a moon is, as before, one in which the silver moon is new; the others have no effect on the rules. `tests/heavens.gd`
+
+**What lies behind a fight.** `view/scenery.gd` looks around from where the party stands, the way it faces (`_heading` in `main.gd`; it turns to who attacks): the ground with its real plants, water, houses
+and walls, the mountains and fire mountains of the next seven tiles, and the sky at that hour. `view/vista.gd` paints that once for each fight, `view/sky.gdshader` the sky and `view/lea.gdshader` the ground. Below the
+ground there is the room or the cave instead. `tests/skies.gd` saves sheets of it by way, hour, moons and land, and takes the time.
+
 **Different from the Python game on purpose** (`World.EDITION`): every shop, inn and temple is a house, no stairs lead to them. Dwarves settle in mountains only,
 elves in forests and jungles, each kind of Yao in its own land, humans everywhere (`History.HOMES`). The cities of dwarves and dokkaebi lie below the
 ground (`gen/halls.gd`, `gen/below.gd`): a gate leads to a cave with streets, houses, a lake, great halls and wild tunnels, and rock can be dug away.

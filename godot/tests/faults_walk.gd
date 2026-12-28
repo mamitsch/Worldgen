@@ -67,7 +67,7 @@ func _play() -> void:
 		gone += int(b.enc.monsters.groups.any(func(g: Array) -> bool: return g.any(func(m: Actor) -> bool: return not m.alive())))
 	check("the undead are banished in %d of 20 fights" % gone, gone > 12)
 	# two who study their foes in the same round
-	game._fight.begin(Battle.new(game.party, [foes[0], foes[1], Battle.Shape.new({"key": "orc", "level": 1, "aspect": ""})], 1, 0, false), "hills", false, "A test", "Here they are.")
+	game._fight.begin(Battle.new(game.party, [foes[0], foes[1], Battle.Shape.new({"key": "orc", "level": 1, "aspect": ""})], 1, 0, false), game._scenery(), "A test", "Here they are.")
 	await create_timer(0.3).timeout
 	var at: Battle = game._fight.battle
 	game._scroll.close()

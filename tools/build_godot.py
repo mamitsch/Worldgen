@@ -286,19 +286,9 @@ def dungeons() -> None:
         "nodes": gather.NODE_KINDS, "skills": delve.SKILL_OF})
 
 
-def battle_grounds() -> None:
-    """Where fights take place: a picture for every kind of land, by day and by night."""
-    (OUT / "art/grounds").mkdir(exist_ok=True)
-    for biome, colour in mapview._BIOME_COLOUR.items():
-        if biome.name.startswith(("OCEAN", "LAKE")):
-            continue
-        for night in (False, True):
-            ground = ink.battle_ground((1280, 500), 180, colour, biome, night, 7 * int(biome) + 3)
-            pygame.image.save(ground, str(OUT / "art/grounds" / f"{biome.name.lower()}{'_night' * night}.jpg"))
-
-
 def cave_ground() -> None:
     """A cave as a place to fight in: washes of rock one behind the other, with stone hanging from the roof and growing from the floor."""
+    (OUT / "art/grounds").mkdir(exist_ok=True)
     w, h, horizon = 1280, 500, 180
     rng = np.random.default_rng(24)
     grain = brush.over(4, w, h) * 0.6 + brush.over(16, w, h, 50, 9) * 0.4                # columns, rows
@@ -400,7 +390,6 @@ def main() -> None:
     towns()
     veins()
     dungeons()
-    battle_grounds()
     cave_ground()
 
     # four grains of the paper in one repeating picture: fine, wide, blotches, and the evenly spread patches of snow and pools
