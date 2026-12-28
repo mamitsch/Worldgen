@@ -46,6 +46,7 @@ static func table(name: String) -> Variant:
 				Knowing.rewrite(s)
 		if Ranks.on:
 			SkillList.rewrite(_maps["="])
+			Treasure.add_tools(_maps["="])
 	return _maps["="][name]
 
 

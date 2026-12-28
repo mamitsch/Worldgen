@@ -993,7 +993,7 @@ func use_skill(key: String, rng: PyRandom, lessons: int = 1) -> bool:
 	if not s.by_use or key not in cls().learns:
 		return false
 	var cap: int = Rules.rule("skill_cap")
-	var pace := (PATH_PRACTICE if on_path(key) else 1.0) * (WEAK_ROOT_PRACTICE if element and element in roots.slice(1) else 1.0) * (SkillList.pace(self, key) if Ranks.on else 1.0)
+	var pace := (PATH_PRACTICE if on_path(key) else 1.0) * (WEAK_ROOT_PRACTICE if element and element in roots.slice(1) else 1.0) * (SkillList.pace(self, key) * Treasure.pace(self, key) if Ranks.on else 1.0)
 	var talent: int = maxi(attributes.int, attributes.pie) if Rules.is_family(key) else attributes[s.attribute]
 	var improved := false
 	for _k in range(lessons):

@@ -343,6 +343,9 @@ static func outlook(party: Party, who: Hero, r: Recipe, forge: bool = true) -> D
 	var able := Gather.ability(who, r.craft)
 	var hard := r.difficulty()
 	var chance := Gather.chance_of(able, hard)
+	var bond := Treasure.helps(who, r.craft)
+	if chance:                                              # a treasure makes the work surer, not possible
+		chance = mini(100, chance + Treasure.SURE * bond)
 	var needs := r.needs.map(func(n: Array) -> Dictionary: return {"key": n[0], "name": ingredient(n[0]), "need": n[1], "have": held(party, n[0])})
 	var lacks := needs.filter(func(n: Dictionary) -> bool: return n.have < n.need)
 	var why := ""
@@ -356,7 +359,7 @@ static func outlook(party: Party, who: Hero, r: Recipe, forge: bool = true) -> D
 		why = "needs %s %d" % [Rules.entry("skills", r.craft).name, hard - Gather.ATTEMPT_BELOW - (able - who.skill(r.craft))]
 	elif lacks:
 		why = "lacks " + ", ".join(lacks.map(func(n: Dictionary) -> String: return "%d %s" % [n.need - n.have, n.name]))
-	return {"chance": chance, "needs": needs, "lacks": lacks, "obstacle": why, "minutes": r.minutes, "difficulty": hard, "skill": who.skill(r.craft)}
+	return {"chance": chance, "needs": needs, "lacks": lacks, "obstacle": why, "minutes": r.minutes, "difficulty": hard, "skill": who.skill(r.craft), "bond": bond}
 
 
 static func _learned(who: Hero, craft: String) -> String:
@@ -398,7 +401,7 @@ static func craft(party: Party, who: Hero, r: Recipe, rng: PyRandom, target: Tar
 		out.text = "%s turns the %s into: %s.%s" % [name, target.item.name, result.name, note]
 		return out
 	if r.gear and not hired:
-		var luck := Gather.ability(who, r.craft) - r.difficulty() + rng.randint(-QUALITY_LUCK, QUALITY_LUCK)
+		var luck := Gather.ability(who, r.craft) - r.difficulty() + rng.randint(-QUALITY_LUCK, QUALITY_LUCK) + Treasure.FINE * Treasure.helps(who, r.craft)
 		result = remake(result, {"quality": QUALITY_AT.filter(func(q: int) -> bool: return luck >= q).size()})
 	var shares := Loot.hand_out(members(party) if to == null else [to], result, r.count)
 	if result.kind != "material":

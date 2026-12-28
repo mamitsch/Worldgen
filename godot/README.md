@@ -18,6 +18,8 @@ and spells of medium range, the back with bows, slings and spells of long range.
 - Weapon qi (`rpg/qi.gd`): from Expert on a blow reaches further than the weapon, for stamina. The minor Dao and the second Dao of pure humans (`rpg/minor.gd`). `tests/qi_walk.gd`
 - Talismans in four ranks, the barrier and formations (`rpg/talisman.gd`). `tests/talisman_walk.gd`
 - Treasures bound to a soul, fed and raised, independent from bond 5 on (`rpg/treasure.gd`). `tests/treasure_walk.gd`
+  Each craft has one that makes the work surer and finer, weapons catch up with the best smiths from bond 5 on, and the weapon of the own Dao teaches
+  faster (`Treasure.TOOLS`, `LATE`, `TEACHES`). `tests/tool_walk.gd`
 - Spirit beasts and familiars at the side of a hero (`rpg/companion.gd`, `rpg/familiar.gd`). `tests/beast_walk.gd`
 - Up to three bonds for each soul, in any mix: one at first, a second from Golden Core, a third from Dao Union (`Bonds.OPENS`). Each has a setting; in a
   fight it takes the turn of the hero to change it (`rpg/bonds.gd`). `tests/bonds_walk.gd`

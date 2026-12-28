@@ -27,6 +27,50 @@ const FREE := 5                         # the bond at which it does, and the rea
 const DEFLECTS := 30                    # percent of one blow a round that an independent pearl takes
 const RECOVERS := 10                    # days until it has all its energy again
 
+## The treasures of the crafts: craft -> [name, what it does]. Each helps the hero who works and is bound to it, more with every level of the bond.
+const TOOLS := {"smithing": ["Hammer of a Thousand Blows", "knows where the metal is weak"], "leatherworking": ["Needle of the Heavenly Weaver", "finds its own way through any hide"],
+	"brewing": ["Cloud and Vapour Cauldron", "keeps the fire steady by itself"], "enchanting": ["Lamp of the Unmoving Flame", "shows how qi flows in a thing"],
+	"scribe": ["Brush of the River Ink", "never lets a stroke break"]}
+const SURE := 5                         # percent more to succeed, for each level of the bond ...
+const FINE := 3                         # ... and points towards better quality; never less material, and nothing that was out of reach before
+const TOOL_FOUND := 0.25                # of the treasures that are found, when somebody in the party has such a craft
+const LATE := [0, 0, 0, 0, 0, 2, 3, 5]  # damage a weapon gains by the bond: from bond 5 on it is like the best that smiths make, at last better
+const TEACHES := 0.1                    # faster progress in the own Dao of a hero who fights with the weapon of that Dao, for each level of the bond
+
+
+## Adds the tools to the table of treasures.
+static func add_tools(tables: Dictionary) -> void:
+	var like: Dictionary = tables.fated.filter(func(it: Dictionary) -> bool: return it.key == "fate_ring_1")[0]
+	for of: String in TOOLS:
+		for s in range(1, TOP + 1):
+			var it := like.duplicate(true)
+			var grows := "grows with its bearer, next at level %d" % tables.growth[s] if s < TOP else "fully grown"
+			var text := "%s: %d %% more to succeed%s for whoever is bound to it and does the work; %s" % [TOOLS[of][1], SURE * s, ", and better quality," if of in ["smithing", "leatherworking"] else "", grows]
+			it.merge({"key": "fate_tool_%s_%d" % [of, s], "name": TOOLS[of][0], "kind": "tool", "weight": 1.0, "level": tables.growth[s - 1], "slots": 0, "base": "", "description": text,
+				"about": Words.upper(text) + "."}, true)
+			tables.fated.append(it)
+
+
+## The bond of a hero with the tool of a craft, 0 without.
+static func helps(h: Hero, of: String) -> int:
+	if not Ranks.on or h == null:
+		return 0
+	var it := held(h, "fate_tool_" + of)
+	return shape(it) if it and is_bound(h, it) and not beyond(h, it) else 0
+
+
+## How much faster a hero gets on with a weapon: only in the own Dao, by the path or by the minor Dao, and only with a treasure of that kind in hand or
+## striking along. It gives no tier and no realm.
+static func pace(h: Hero, skill: String) -> float:
+	if not h.on_path(skill) and Minor.of(h, skill).is_empty():
+		return 1.0
+	var best := 0
+	for slot: String in ["weapon", "offhand"] + SIDES:
+		var it: Variant = h.equipment.get(slot)
+		if it and it.kind == "weapon" and it.skill == skill and is_bound(h, it) and not beyond(h, it) and (slot not in SIDES or task(h, it) == Bonds.STRIKE):
+			best = maxi(best, shape(it))
+	return 1 + TEACHES * best
+
 
 ## "fate_sword_fire_3" -> 3; 0 for what is no treasure or has no shapes.
 static func shape(it: Dictionary) -> int:
@@ -211,6 +255,8 @@ static func unsuited(h: Hero, it: Dictionary) -> String:
 	if it.kind == "bag":
 		return ""
 	var of: String = it.key.get_slice("_", 2)
+	if it.kind == "tool":
+		return "" if h.skill(of) > 0 else "%s knows nothing of %s" % [h.name, Rules.entry("skills", of).name.to_lower()]
 	var named: String = Rules.entry("elements", of).name
 	if it.kind == "weapon":
 		return "%s is the weak root of %s" % [named, h.name] if of in h.roots.slice(1) else ""
@@ -234,6 +280,11 @@ static func found(party: Party, rng: PyRandom) -> Dictionary:
 	var fits: Array = Rules.table("fated").filter(func(it: Dictionary) -> bool: return shape(it) == 1 and not held.has(stem(it)) and up.any(func(h: Hero) -> bool: return unsuited(h, it) == ""))
 	if fits.is_empty():
 		return {}
+	var tools := fits.filter(func(it: Dictionary) -> bool: return it.kind == "tool")
+	if tools and (tools.size() == fits.size() or rng.random() < TOOL_FOUND):
+		fits = tools
+	else:
+		fits = fits.filter(func(it: Dictionary) -> bool: return it.kind != "tool")
 	var reached: int = Rules.table("growth").filter(func(need: int) -> bool: return party.level() >= need).size()
 	return Rules.item("%s_%d" % [stem(rng.choice(fits)), maxi(1, reached - 1)])
 
@@ -390,3 +441,8 @@ static func reword(it: Dictionary) -> void:
 	var new := "soul bond %d of %d, can be raised at level %d" % [s, TOP, Rules.table("growth")[s]] if s < TOP else "fully grown"
 	it.description = it.description.replace(old, new)
 	it.about = it.about.replace(old, new)
+	if it.kind == "weapon" and LATE[s]:
+		var d := Rules.dice(it.damage)
+		var now := Rules.dice_text([d[0], d[1], d[2] + LATE[s]])
+		it.about = it.about.replace("Damage %s" % it.damage, "Damage %s" % now)
+		it.damage = now
