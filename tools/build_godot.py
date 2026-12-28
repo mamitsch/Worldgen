@@ -22,6 +22,7 @@ import numpy as np  # noqa: E402
 import pygame  # noqa: E402
 
 import scrub  # noqa: E402
+import water_plants  # noqa: E402
 
 from gameui import art, brush, crawl, folk, ink, mapview, party  # noqa: E402
 from worldgen import language as L  # noqa: E402
@@ -376,6 +377,10 @@ def main() -> None:
     for name in dict.fromkeys(row[1] for row in scrub.SCRUB):
         for seed in range(4):
             keep(f"plant/{name}/{seed}", scrub.plant(name, CELL, seed))
+    write("water_plants.json", water_plants.rows())
+    for name in water_plants.PAINTERS:
+        for seed in range(4):
+            keep(f"plant/{name}/{seed}", water_plants.plant(name, CELL, seed))
     for kind in MARK_KINDS:
         for k in range(6):
             keep(f"mark/{kind}/{k}", ink._mark(kind, CELL, k))

@@ -127,6 +127,10 @@ far as the experience goes. Only who does both reaches the top of a realm before
 Bushes, brush and tufts of grass fill every kind of land (`gen/scrub.gd`, `data/scrub.json`, painted by `tools/scrub.py`). They are entries of `Ground.plants` like all plants, with
 `size` for their picture, and of no use. What can be eaten shows, with its fruit in the picture. `tests/scrub.gd` counts and takes the time, `tests/lands.gd` takes a picture of every land.
 
+Lilies, reeds, cress and 20 more grow on still water, in shallows and on banks (`gen/waterside.gd`, `data/water_plants.json`, painted by `tools/water_plants.py`), each where the climate and
+the kind of water suit it and in stands of one kind. Watercress, lotus and arrowhead can be eaten; water mint and sweet flag heal and the jade lotus holds Qi, so these hide. A plant on the water is
+an entry of `Ground.plants` on a `wet` column. `tests/water_plants.gd` counts them.
+
 Mice, small birds, butterflies, bees, beetles and the like (`gen/small_life.gd`, `data/small.json`, only here) stay out of the simulation of creatures: who is on a patch of 16 columns follows from
 the seed, the kind of land, the warmth, water nearby and whether it is day or night. A tap or F strikes at them, and one roll decides (`SmallLife.strike`): they are hit, or they get away and are gone; of a swarm never all are
 hit. There is no fight and no experience, but sometimes bait for fishing (items with `bait` and `bait_sort`) or a reagent for alchemy (`rpg/small_game.gd`). `view/small_view.gd` draws them from `tools/small_animals.py`;

@@ -50,7 +50,7 @@ func _init() -> void:
 			for i in range(Ground.S ** 2):
 				dry += int(not grown[1].wet[i])
 			for p: Dictionary in grown[1].plants.values():
-				n["scrub" if p.has("size") else "hidden" if Herbs.hides(p) else "shown"] += 1
+				n["scrub" if p.kind != "water" and p.has("size") else "hidden" if Herbs.hides(p) else "shown"] += 1
 		Ranks.on = true
 		if tiles.get(biome, []).is_empty():
 			print("      %-18s is not in this world" % biome)

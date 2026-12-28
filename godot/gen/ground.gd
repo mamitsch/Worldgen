@@ -41,6 +41,8 @@ var _clear := PackedByteArray()         # columns that people keep free of wild 
 var _columns := {}
 var _flora := {}
 var _scrub := {}
+var _waterside := {}
+var _lakes := false                      # whether a lake of the world map is near
 var _near: Variant = null               # deposits at the surface
 static var _bends := []                 # [world, scale, seeds] of ``bend``
 
@@ -72,6 +74,9 @@ func _init(world: World, chunk_x: int, chunk_y: int) -> void:
 		var more := world.brooks.near(Vector2i(cx, cy) * S)
 		_segs.append_array(more[0])
 		_ponds = more[1]
+	for y in range(maxi(0, cy * S / World.TILE - 1), mini(world.h, (cy + 1) * S / World.TILE + 2)):
+		for x in range(floori(float(cx * S) / World.TILE) - 1, (cx + 1) * S / World.TILE + 2):
+			_lakes = _lakes or world.f.lake[y * world.w + posmod(x, world.w)] >= 0
 	_clear.resize(n)
 	if world.layout:
 		var own := Rect2i(cx * S, cy * S, S, S)
@@ -160,9 +165,12 @@ func work(budget: int = 1 << 60) -> bool:
 					shallow[i] = 0
 				else:
 					wet[i] = 1
+					if Ranks.on and water[i] != SEA and not (water[i] == RIVER and shallow[i]):
+						_border(i, gx, gy, tile, river.get("edge", 0.0), WATERS[water[i]])
 			elif not _clear[i] and not is_lake and not (river and river.channel):
 				_sprout(world, i, gx, gy, tile, c)
 				if Ranks.on:
+					_border(i, gx, gy, tile, river.get("edge", INF), river.get("by", ""))
 					_fill(world, i, gx, gy, tile)
 	return _row == S
 
@@ -236,10 +244,11 @@ func _river(world: World, segs: Array, gx: int, gy: int, surf: int) -> Dictionar
 		var e: float = sqrt((mx - p[0]) ** 2 + (my - p[1]) ** 2) - p[2]
 		if e < 10 and (e <= 0 or edge > 0) and e < edge + 3:
 			var top_ := World.Z_SEA + floori(p[3] / World.METERS_PER_Z)
+			var kind := LAKE if p[2] > Brooks.LAKE_FROM else POND
 			if e <= 0:
-				return {"channel": true, "water": top_, "ground": top_ - 1 - mini(5, int(-e / 3)), "steep": false, "shallow": e > -3, "still": true, "kind": LAKE if p[2] > Brooks.LAKE_FROM else POND}
+				return {"channel": true, "edge": e, "water": top_, "ground": top_ - 1 - mini(5, int(-e / 3)), "steep": false, "shallow": e > -3, "still": true, "kind": kind}
 			var up: float = clampf(e / 10, 0, 1)
-			return {"channel": false, "ground": int(Grid.rint(top_ + 1 + (surf - (top_ + 1)) * up * up * (3 - 2 * up))), "steep": false}
+			return {"channel": false, "ground": int(Grid.rint(top_ + 1 + (surf - (top_ + 1)) * up * up * (3 - 2 * up))), "steep": false, "edge": e, "by": WATERS[kind]}
 	if near.is_empty():
 		return {}
 	var metres: float = near.from + along * (near.to - near.from)
@@ -250,13 +259,13 @@ func _river(world: World, segs: Array, gx: int, gy: int, surf: int) -> Dictionar
 	var steep: bool = near.from - near.to > 60
 	if edge <= 0:
 		if near.has("levels"):
-			return {"channel": true, "water": water, "ground": water - 1, "steep": steep, "x": mx, "y": my, "shallow": true, "kind": CREEK}
+			return {"channel": true, "edge": edge, "water": water, "ground": water - 1, "steep": steep, "x": mx, "y": my, "shallow": true, "kind": CREEK}
 		if near.ford >= 0 and absf(along - near.ford) * sqrt((near.bx - near.ax) ** 2 + (near.by - near.ay) ** 2) < Brooks.FORD:
-			return {"channel": true, "water": water, "ground": water - 1, "steep": true, "x": mx, "y": my, "shallow": true}
-		return {"channel": true, "water": water, "ground": water - (2 if near.width < 10 else 3), "steep": steep, "x": mx, "y": my}
+			return {"channel": true, "edge": edge, "water": water, "ground": water - 1, "steep": true, "x": mx, "y": my, "shallow": true}
+		return {"channel": true, "edge": edge, "water": water, "ground": water - (2 if near.width < 10 else 3), "steep": steep, "x": mx, "y": my}
 	var k := clampf(edge / (minf(Brooks.BANK, 5 + 3 * maxi(0, surf - water - 1)) if near.has("levels") else near.width + 6), 0, 1)
 	k = k * k * (3 - 2 * k)
-	return {"channel": false, "ground": int(Grid.rint(water + 1 + (surf - (water + 1)) * k)), "steep": steep}
+	return {"channel": false, "ground": int(Grid.rint(water + 1 + (surf - (water + 1)) * k)), "steep": steep, "edge": edge, "by": "creek" if near.has("levels") else "river"}
 
 
 func _sprout(world: World, i: int, gx: int, gy: int, tile: int, c: Array) -> void:
@@ -291,6 +300,30 @@ func _sprout(world: World, i: int, gx: int, gy: int, tile: int, c: Array) -> voi
 			break
 	if not Herbs.missing(chosen, gx, gy, _species_seed):
 		plants[Vector2i(i % S, i / S)] = chosen
+
+
+## Water plants, on the water and beside it. ``edge``: columns to the shore of a river, creek or pond, below 0 in the water.
+func _border(i: int, gx: int, gy: int, tile: int, edge: float, by: String) -> void:
+	if not Waterside.may(gx, gy, _plant_seed) or plants.has(Vector2i(i % S, i / S)):
+		return
+	if _lakes and (edge == INF or by == "lake" and edge == 0.0):
+		edge = _to_lake(gx, gy, wet[i] == 1)
+		by = "lake"
+	if edge > Waterside.BANK or edge > 0 and not Tables.of("materials").grounds[top[i]].soil and bed[i] == 0:
+		return
+	var found: Variant = Waterside.on(gx, gy, edge, by, tile, _world.f.temperature[tile], _waterside, _plant_seed)
+	if found != null:
+		plants[Vector2i(i % S, i / S)] = found
+
+
+## Columns to the shore of a lake of the world map: below 0 on the lake, INF where none is near.
+func _to_lake(gx: int, gy: int, inside: bool) -> float:
+	var out := -INF if inside else INF
+	for r: int in [7, 4, 2, 1] if inside else [2, 1]:       # from far to near: in the middle of a lake it ends at once
+		if not [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN].any(func(d: Vector2i) -> bool: return (_world.f.lake[_lie.owner(gx + d.x * r, gy + d.y * r)] >= 0) != inside):
+			break
+		out = 0.5 - r if inside else r - 0.5
+	return out
 
 
 ## Scrub where nothing else grows.

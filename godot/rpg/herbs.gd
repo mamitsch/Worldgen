@@ -105,7 +105,7 @@ static func teach(h: Hero, key: String, sort: String, level: int, how: int) -> b
 static func book(h: Hero) -> Array:
 	var out := []
 	var sorts := {}
-	for p: Dictionary in Tables.of("flora"):
+	for p: Dictionary in Tables.of("flora") + Tables.of("water_plants"):
 		sorts[p.key] = sort_of(p)
 	for sort: String in h.lore.get("herbs", {}):
 		var of: Array = h.lore.get("plants", {}).keys().filter(func(k: String) -> bool: return sorts.get(k, k) == sort and of_plant(h, k) >= 1)
