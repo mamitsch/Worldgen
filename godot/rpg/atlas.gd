@@ -132,18 +132,24 @@ static func ring(q: QuestBook.Quest) -> Array:
 ## Whoever gives a quest shows on the map where it leads: the way of a letter, or roughly the land of all else.
 func hint(q: QuestBook.Quest, level_: float) -> void:
 	if q.kind == "letter":
-		var from := w.sites[q.giver]
-		var road := Roads.plan(w, Vector2i(from.x, from.y), q.tile, level_)
+		var road := lead(w.sites[q.giver], w.sites[q.payer], level_)
 		if road:
-			ways[q.id] = road.path
-			for t: Vector2i in road.path:
-				raise(t, CHART)
-		places[q.payer] = true
-		raise(q.tile, CHART)
+			ways[q.id] = road
 		return
 	var r := ring(q)
 	for t in around(r[0], r[1]):
 		raise(t, SKETCH)
+
+
+## Somebody has told the party the way from one settlement to another: it knows the land along it. Returns the tiles of the way.
+func lead(from: Records.Site, to: Records.Site, level_: float) -> Array:
+	var road := Roads.plan(w, Vector2i(from.x, from.y), Vector2i(to.x, to.y), level_)
+	var path: Array = road.path if road else []
+	for t: Vector2i in path:
+		raise(t, CHART)
+	places[to.id] = true
+	raise(Vector2i(to.x, to.y), CHART)
+	return path
 
 
 ## The exact place is no secret any more.
