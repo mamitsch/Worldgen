@@ -121,6 +121,11 @@ far as the experience goes. Only who does both reaches the top of a realm before
 Bushes, brush and tufts of grass fill every kind of land (`gen/scrub.gd`, `data/scrub.json`, painted by `tools/scrub.py`). They are entries of `Ground.plants` like all plants, with
 `size` for their picture, and of no use. What can be eaten shows, with its fruit in the picture. `tests/scrub.gd` counts and takes the time, `tests/lands.gd` takes a picture of every land.
 
+Mice, small birds, butterflies, bees, beetles and the like (`gen/small_life.gd`, `data/small.json`, only here) stay out of the simulation of creatures: who is on a patch of 16 columns follows from
+the seed, the kind of land, the warmth, water nearby and whether it is day or night. A tap or F strikes at them, and one roll decides (`SmallLife.strike`): they are hit, or they get away and are gone; of a swarm never all are
+hit. There is no fight and no experience, but sometimes bait for fishing (items with `bait` and `bait_sort`) or a reagent for alchemy (`rpg/small_game.gd`). `view/small_view.gd` draws them from `tools/small_animals.py`;
+each group is one node, and `SmallView.place` alone knows how the land is laid out. `tests/small.gd` checks lands, strokes and finds, `tests/small_walk.gd` plays it on the screen.
+
 Healing plants, Qi roots and orchids hide (`rpg/herbs.gd`), and there are fewer of them, as of food. The best herbalist notices them from near by, more of them and from farther
 away the better the skill and the knowledge of that plant; a little luck is left for everybody. A quest for plants tells what they look like, so its plants are found more easily.
 From Herbalism 5 on the page Gear makes simple remedies from them: Healing Paste, Bitter Tonic and Root Tonic, weak ones for the first levels. `tests/herbs.gd`
@@ -182,7 +187,19 @@ creature (`view/signs.gd`, `edges()` in `tools/build_godot.py`). The web version
 Fallen cities below the mountains are open: dark, half buried, and lived in by what lives
 in caves, with the stair to their dungeon inside. A save keeps the wounds and trails of creatures. `tests/signs.gd` and `tests/last_walk.gd` try this out.
 
-**Left out on purpose:** the pixel look, the slanted view of the land, and the plan in place of the view inside a dungeon.
+**The land is seen from the south-east and from above** (`LandView.slant`, `view/slant_town.gd`), with houses, walls and towers as bodies the party walks
+around and behind. The ground, fields and ponds are flat meshes, laid slanted; plants, creatures and the party stand upright on them. The arrow keys follow
+the screen. A house that hides the party, a stair or an array stone grows thin. Stairs, stones, flags, bundles and creatures are things of their own among
+houses and plants (`LandView._marks`, `_behind`, `_cover`): what stands before them covers them. Nothing grows around an array stone or a stair
+(`LandView.FREE`), and in worlds of edition 3 no house stands before one (`Waystones._free`, `Dungeons.entrance_of`). Fights and dungeons look as before.
+The view from above is still in the code for comparing (`godot --path godot -- above`); `tests/slant.gd` saves pictures of the same places in both.
+
+**Houses are solid.** The base of a standing house bars the way like a wall, in both views and below the mountains (`Layout.solid`). Every house has a door, in the
+south where nothing stands before it (`Layout._doors`, `Structure.door` is the column before it). A step from there into the house opens the inn, shop or temple; a tap on
+a house walks around it to the door. In worlds of edition 3 houses stand in rows of two that touch, with lanes of four columns between the rows (`Layout._rows`, `ROOMY`);
+where two houses still stand closer than three columns without touching, as burrows do, the larger gives way or the two grow into a row (`Layout._apart`), and below the mountains every second house of a row stands against its neighbour. Journeys from before keep their towns. `tests/doors.gd` checks whole worlds, `tests/slant.gd` walks to a door.
+
+**Left out on purpose:** the pixel look, heights of the land in the view, and the plan in place of the view inside a dungeon.
 
 ## Running it
 

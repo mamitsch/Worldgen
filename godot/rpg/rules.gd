@@ -63,6 +63,7 @@ static func entry(name: String, key: String) -> Dictionary:
 			if name == "items":
 				Talismans.add_items(map)
 				Fishing.add_items(map)
+				SmallGame.add_items(map)
 			SkillList.rewrite_items(map)
 	return _maps[name][key]
 
