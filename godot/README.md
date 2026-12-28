@@ -42,6 +42,14 @@ and spells of medium range, the back with bows, slings and spells of long range.
 - Dungeons in blocks of three floors, each harder than the one before (`Delve.hardness`). `tests/blocks.gd` measures it: a party with three companions, of the level
   at which the block begins, gets through in about one of three tries.
 
+**Music and sounds** (`sound/`, only in the Godot game). The game writes its own music (`sound/composer.gd`) from a seed and plays it with recorded single
+notes: each town has a tune of its own that stays the same, by day and by night, and so have every dungeon, the caves and the fights. `sound/soundscape.gd`
+decides what is heard where: nature by land, hour and water nearby, steps, doors, and in a fight each blow by its weapon (`ARMS`), by what it meets (`BODIES`)
+and each spell by what it does (`SPELLS`). `sound/sounds.gd` plays it all. Y, the help page or More has a volume and a mute for music and another for sounds. In
+a browser nothing is heard before the first touch, and an iPad in silent mode stays silent. All recordings are CC0; `sound/SOURCES.md` names each. The files are made by `tools/build_sounds.py`
+and the recipes in `tools/fight_sounds.py`. `tests/score.gd` looks at the tunes, `tests/fight_sounds.gd` lets every weapon and spell be heard once,
+`tests/sound_walk.gd` walks from place to place; `tools/render_music.py` makes files to listen to.
+
 Saves of older rules (`RULES` in `main.gd`) are not converted: the game says so and keeps the file.
 
 Villages, towns and cities have a mission hall with quests, and now and then somebody there needs help (`rpg/quest_book.gd`, the rules of `worldgen/quests.py`; `gen/roads.gd` finds the

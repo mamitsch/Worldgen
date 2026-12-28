@@ -806,6 +806,7 @@ func _show_beast(b: Beast) -> void:
 
 func _level(h: Hero) -> void:
 	var up := h.level_up(null, false)
+	Sounds.sting("level")
 	var line := "%s reaches %s." % [h.name, Hero.gains_text(up)]
 	told.emit(line)
 	changed.emit()
