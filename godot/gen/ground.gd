@@ -7,6 +7,9 @@ extends RefCounted
 
 const S := World.CHUNK
 
+enum { DRY, SEA, LAKE, POND, RIVER, CREEK }
+const WATERS := ["", "sea", "lake", "pond", "river", "creek"]
+
 var cx := 0
 var cy := 0
 var top: Array[String] = []             # material of the ground, in rows
@@ -14,6 +17,8 @@ var surface := PackedInt32Array()       # its height
 var level := PackedInt32Array()         # height of the water on it, or of the ground
 var wet := PackedByteArray()
 var ice := PackedByteArray()
+var shallow := PackedByteArray()      # 1 where the water is so low that one can wade through: creeks, fords and the rims of ponds
+var water := PackedByteArray()          # what kind of water it is, open or frozen: SEA to CREEK, or DRY; ``WATERS`` has the words
 var raw := PackedInt32Array()           # its height before rivers and lakes shaped it
 var tiles := PackedInt32Array()         # the tile whose rock it has
 var bed := PackedByteArray()            # 1 where a river laid down the ground of the column, 2 in its channel
@@ -31,11 +36,13 @@ var _grove_seed: int
 var _plant_seed: int
 var _species_seed: int
 var _segs: Array
+var _ponds := []
 var _clear := PackedByteArray()         # columns that people keep free of wild plants, or have built on
 var _columns := {}
 var _flora := {}
 var _scrub := {}
 var _near: Variant = null               # deposits at the surface
+static var _bends := []                 # [world, scale, seeds] of ``bend``
 
 
 func _init(world: World, chunk_x: int, chunk_y: int) -> void:
@@ -46,6 +53,8 @@ func _init(world: World, chunk_x: int, chunk_y: int) -> void:
 	level.resize(n)
 	wet.resize(n)
 	ice.resize(n)
+	shallow.resize(n)
+	water.resize(n)
 	top.resize(n)
 	raw.resize(n)
 	tiles.resize(n)
@@ -59,6 +68,10 @@ func _init(world: World, chunk_x: int, chunk_y: int) -> void:
 	_plant_seed = world.seeded(["plant"])
 	_species_seed = world.seeded(["plant_species"])
 	_segs = _segments(world, cx * S, cy * S)
+	if world.brooks:
+		var more := world.brooks.near(Vector2i(cx, cy) * S)
+		_segs.append_array(more[0])
+		_ponds = more[1]
 	_clear.resize(n)
 	if world.layout:
 		var own := Rect2i(cx * S, cy * S, S, S)
@@ -68,6 +81,11 @@ func _init(world: World, chunk_x: int, chunk_y: int) -> void:
 				for y in range(part.position.y - own.position.y, part.end.y - own.position.y):
 					for x in range(part.position.x - own.position.x, part.end.x - own.position.x):
 						_clear[y * S + x] = 1
+
+
+## Whether water bars the way of those who walk.
+func bars(i: int) -> bool:
+	return wet[i] == 1 and shallow[i] == 0
 
 
 ## Works out the next rows, until all are done or ``budget`` microseconds have passed. Returns whether the chunk is finished.
@@ -101,7 +119,7 @@ func work(budget: int = 1 << 60) -> bool:
 			var is_lake: bool = f.lake[tile] >= 0
 			var ocean := Relief.between(f.ocean, c) > 0.0
 			var river := {}
-			if _segs.size() and not is_lake and not (ocean and surf < World.Z_SEA):
+			if (_segs or _ponds) and not is_lake and not (ocean and surf < World.Z_SEA):
 				river = _river(world, _segs, gx, gy, surf)
 			raw[i] = surf
 			tiles[i] = tile
@@ -114,7 +132,8 @@ func work(budget: int = 1 << 60) -> bool:
 					water_z = river.water
 					stuff = "gravel" if river.steep else "sand"
 					bed[i] = 2
-					var gold := _washed(river.x, river.y)
+					shallow[i] = int(river.get("shallow", false))
+					var gold := "" if river.get("still", false) else _washed(river.x, river.y)
 					if gold:
 						stuff = gold
 						washed[Vector2i(lx, ly)] = gold
@@ -135,8 +154,10 @@ func work(budget: int = 1 << 60) -> bool:
 			top[i] = stuff
 			level[i] = maxi(now, water_z)
 			if water_z > now:
+				water[i] = LAKE if is_lake else river.get("kind", RIVER) if river and river.channel else SEA
 				if Relief.between(f.temperature, c) < -4 and water_z == now + 1:
 					ice[i] = 1
+					shallow[i] = 0
 				else:
 					wet[i] = 1
 			elif not _clear[i] and not is_lake and not (river and river.channel):
@@ -172,7 +193,8 @@ func _segments(world: World, ox: int, oy: int) -> Array:
 	for s: Array in rows:
 		var shift := Grid.rint((ox - s[0] * t) / world.voxels()) * world.voxels()
 		out.append({"ax": s[0] * t + shift, "ay": s[1] * t, "bx": s[2] * t + shift, "by": s[3] * t,
-			"width": clampf(1.6 * sqrt(s[4]), 3, 40), "from": s[5], "to": s[6], "placers": world.veins().placers(s)})
+			"width": clampf(1.6 * sqrt(s[4]), 3, 40), "from": s[5], "to": s[6], "placers": world.veins().placers(s),
+			"ford": Brooks.ford_at(world, PackedFloat64Array(s)) if world.brooks else -1.0})
 	return out
 
 
@@ -185,10 +207,19 @@ func _washed(mx: float, my: float) -> String:
 	return ""
 
 
+## How far the beds of rivers are moved at a place, so that they wind.
+static func bend(world: World, gx: float, gy: float) -> Vector2:
+	if _bends.is_empty() or _bends[0] != world:
+		_bends = [world, Relief.scaled(world, 70.0), world.seeded(["meander_x"]), world.seeded(["meander_y"])]
+	var x: float = gx / _bends[1][0]
+	var y: float = gy / _bends[1][0]
+	return Vector2(Lattice.noise3(x, y, 2.2, _bends[2], _bends[1][1]) - 0.5, Lattice.noise3(x, y, 8.8, _bends[3], _bends[1][1]) - 0.5) * 60
+
+
 func _river(world: World, segs: Array, gx: int, gy: int, surf: int) -> Dictionary:
-	var bend := Relief.scaled(world, 70.0)
-	var mx := gx + (Lattice.noise3(gx / bend[0], gy / bend[0], 2.2, world.seeded(["meander_x"]), bend[1]) - 0.5) * 60
-	var my := gy + (Lattice.noise3(gx / bend[0], gy / bend[0], 8.8, world.seeded(["meander_y"]), bend[1]) - 0.5) * 60
+	var off := bend(world, gx, gy)
+	var mx := gx + off.x
+	var my := gy + off.y
 	var edge := INF
 	var near := {}
 	var along := 0.0
@@ -197,17 +228,33 @@ func _river(world: World, segs: Array, gx: int, gy: int, surf: int) -> Dictionar
 		var dy: float = s.by - s.ay
 		var t := clampf(((mx - s.ax) * dx + (my - s.ay) * dy) / (dx * dx + dy * dy), 0, 1)
 		var e: float = sqrt((mx - s.ax - t * dx) ** 2 + (my - s.ay - t * dy) ** 2) - s.width / 2
-		if e < edge and e < s.width + 6:
+		if e < edge and e < (Brooks.BANK if s.has("levels") else s.width + 6):
 			edge = e
 			near = s
 			along = t
+	for p: Array in _ponds:
+		var e: float = sqrt((mx - p[0]) ** 2 + (my - p[1]) ** 2) - p[2]
+		if e < 10 and (e <= 0 or edge > 0) and e < edge + 3:
+			var top_ := World.Z_SEA + floori(p[3] / World.METERS_PER_Z)
+			if e <= 0:
+				return {"channel": true, "water": top_, "ground": top_ - 1 - mini(5, int(-e / 3)), "steep": false, "shallow": e > -3, "still": true, "kind": LAKE if p[2] > Brooks.LAKE_FROM else POND}
+			var up: float = clampf(e / 10, 0, 1)
+			return {"channel": false, "ground": int(Grid.rint(top_ + 1 + (surf - (top_ + 1)) * up * up * (3 - 2 * up))), "steep": false}
 	if near.is_empty():
 		return {}
-	var water := World.Z_SEA + floori((near.from + along * (near.to - near.from)) / World.METERS_PER_Z)
+	var metres: float = near.from + along * (near.to - near.from)
+	if near.has("levels"):
+		var k := mini(int(along * Brooks.PARTS), Brooks.PARTS - 1)
+		metres = lerpf(near.levels[k], near.levels[k + 1], along * Brooks.PARTS - k)
+	var water := World.Z_SEA + floori(metres / World.METERS_PER_Z)
 	var steep: bool = near.from - near.to > 60
 	if edge <= 0:
+		if near.has("levels"):
+			return {"channel": true, "water": water, "ground": water - 1, "steep": steep, "x": mx, "y": my, "shallow": true, "kind": CREEK}
+		if near.ford >= 0 and absf(along - near.ford) * sqrt((near.bx - near.ax) ** 2 + (near.by - near.ay) ** 2) < Brooks.FORD:
+			return {"channel": true, "water": water, "ground": water - 1, "steep": true, "x": mx, "y": my, "shallow": true}
 		return {"channel": true, "water": water, "ground": water - (2 if near.width < 10 else 3), "steep": steep, "x": mx, "y": my}
-	var k := clampf(edge / (near.width + 6), 0, 1)
+	var k := clampf(edge / (minf(Brooks.BANK, 5 + 3 * maxi(0, surf - water - 1)) if near.has("levels") else near.width + 6), 0, 1)
 	k = k * k * (3 - 2 * k)
 	return {"channel": false, "ground": int(Grid.rint(water + 1 + (surf - (water + 1)) * k)), "steep": steep}
 
