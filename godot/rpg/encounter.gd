@@ -506,12 +506,13 @@ func _along(a: Actor, wanted: Variant) -> void:
 	if not ranks or not a is Hero or not a.in_fight() or a.has("charmed"):
 		return
 	for prof: Dictionary in Treasure.blows(a):
-		var t := _pick_target(a, wanted, Rules.LONG)
-		if t == null:
-			t = _pick_target(a, null, Rules.LONG)
-		if t == null:
-			return
-		_extra_blow(a, t, prof, "along", "The %s of %s strikes along." % [prof.name, a.name])
+		for _k in range(prof.attacks):
+			var t := _pick_target(a, wanted, Rules.LONG)
+			if t == null:
+				t = _pick_target(a, null, Rules.LONG)
+			if t == null:
+				return
+			_extra_blow(a, t, prof, "along", "The %s of %s strikes along." % [prof.name, a.name])
 
 
 ## A hero tells one of its bonds how to help from now on.

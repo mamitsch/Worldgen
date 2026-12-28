@@ -55,7 +55,8 @@ func _play() -> void:
 	wolf.soul = 4
 	wolf.taken = 0
 	h.gain_xp(1000, false)
-	check("at the limit of the realm it takes nothing: %s" % Companion.obstacle(wolf, h, party), wolf.taken == 0 and tortoise.taken == 100)
+	check("at the limit of the realm it takes nothing: %s" % Companion.obstacle(wolf, h, party), wolf.taken == 0 and tortoise.taken == 67)
+	check("two bonds: %s" % Bonds.slower_text(h), Bonds.ritual(h, 4) == Bonds.RITUAL[3] * 3 / 2)
 	wolf.soul = 5
 	party.unbind(h, wolf)
 	check("too deep for the realm: " + Bonds.against(h, wolf), not party.bind(wolf, h))

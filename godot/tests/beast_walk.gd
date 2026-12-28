@@ -74,11 +74,17 @@ func _play() -> void:
 	h.gain_xp(1000000, false)
 	h.rise_to(8)
 	h.give(Rules.item(Companion.essence(wolf).key), 8)
+	var purses := party.members.map(func(m: Hero) -> int: return m.gold)
+	for m: Hero in party.members:
+		m.gold = 0
+	check("without gold no ritual: %s" % Companion.obstacle(wolf, h, party), "gold" in Companion.obstacle(wolf, h, party))
+	for i in range(purses.size()):
+		party.members[i].gold = purses[i] + 100
 	check("fed: %s" % Companion.obstacle(wolf, h, party), Companion.obstacle(wolf, h, party) == "")
 	game._show_beasts(h)
 	await _tap(wolf.name, game._scroll)
 	await picture("raise")
-	check("the bond rises", await _tap("Raise the bond", game._scroll) and wolf.soul == 2 and wolf.taken == 0)
+	check("the bond rises", await _tap("Raise the bond", game._scroll) and wolf.soul == 2 and wolf.taken == 0 and Purse.total(party) == purses.reduce(func(a: int, b: int) -> int: return a + b, 0) + 600 - Bonds.RITUAL[0])
 	game._scroll.close()
 	var ev := []
 	Companion.hurt(wolf, h, 1000, ev)
