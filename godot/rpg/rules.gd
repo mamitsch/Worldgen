@@ -164,7 +164,7 @@ static func xp_share(level: int, foe: int, members: int = Party.SIZE) -> float:
 
 ## Who fights beside few others has to do more, and learns more by it, beside having to share with fewer. So a small party is soon stronger than the land
 ## around it, and that is how it beats a dungeon made for six. By the number of heroes in the party, also the dead; measured by ``tests/career.gd``.
-static var FEW := [1.0, 4.0, 3.0, 2.0, 1.5, 1.2, 1.0]
+static var FEW := [1.0, 6.0, 4.0, 3.0, 2.0, 1.4, 1.0]
 
 
 static func few(members: int) -> float:
