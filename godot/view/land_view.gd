@@ -523,9 +523,9 @@ func _process(delta: float) -> void:
 		var foot := _foot(st) * STEP if slant and depth == 0 else 0.0
 		if slant and SlantTown.stands(st):
 			_built[st].position = lay(_built[st].position) - Vector2(0, foot)
+			_built[st].z_index = 2000 + 2 * clampi(roundi(at.x + at.y + st.box.size.x + st.box.size.y - shown.x - shown.y), -400, 400)
 		else:
 			_built[st].position -= Vector2.ONE * foot / (2 * LAY.y)
-			_built[st].z_index = 2000 + 2 * clampi(roundi(at.x + at.y + st.box.size.x + st.box.size.y - shown.x - shown.y), -400, 400)
 	_show_marks()
 	if slant:
 		_stand_between(delta)
