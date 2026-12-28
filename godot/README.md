@@ -115,12 +115,18 @@ Knowledge of creatures is earned (`rpg/knowing.gd`, `rpg/lore.gd`, only in the G
 by inspecting and defeating them, up to the tier of the skill Mythology. In a fight the hero whose turn it is inspects, elsewhere the one who knows the creature best, and only that one
 learns from it; a victory teaches everybody. Without it there are only words, with it levels, ranges and what is special.
 
-The skills of knowledge (`rpg/learning.gd`: Mythology, Artifacts, Cultivation Knowledge, Herbalism) grow slowly by use, and skill points add to that only as
+The skills of knowledge (`rpg/learning.gd`: Mythology, Artifacts, Cultivation Knowledge, Herbalism, Mining) grow slowly by use, and skill points add to that only as
 far as the experience goes. Only who does both reaches the top of a realm before the next is due; `tests/learning.gd` plays it through.
 
-Healing plants, Qi roots, orchids and food hide (`rpg/herbs.gd`), and there are fewer of them. The best herbalist notices them from near by, more of them and from farther
+Bushes, brush and tufts of grass fill every kind of land (`gen/scrub.gd`, `data/scrub.json`, painted by `tools/scrub.py`). They are entries of `Ground.plants` like all plants, with
+`size` for their picture, and of no use. What can be eaten shows, with its fruit in the picture. `tests/scrub.gd` counts and takes the time, `tests/lands.gd` takes a picture of every land.
+
+Healing plants, Qi roots and orchids hide (`rpg/herbs.gd`), and there are fewer of them, as of food. The best herbalist notices them from near by, more of them and from farther
 away the better the skill and the knowledge of that plant; a little luck is left for everybody. A quest for plants tells what they look like, so its plants are found more easily.
 From Herbalism 5 on the page Gear makes simple remedies from them: Healing Paste, Bitter Tonic and Root Tonic, weak ones for the first levels. `tests/herbs.gd`
+
+Ore has to be known (`rpg/ores.gd`): without the skill Mining a search shows only reddish earth or dark rock. That can be dug up, half of it is lost, and it teaches what it was. A quest for ore
+comes with a piece to know it by. `tests/ores.gd`
 
 The Monk (`rpg/monk.gd`) takes only staves, throwing stars and darts, and steps out of 5 % of the blows that hit it, and 0.8 % more with each level. `tests/fighters.gd` lets
 parties with two of each fighting profession, grown up by `tests/career.gd` with `swap=`, go through the same dungeons; a dodge helped more than a self heal where the Monk was weak, from level 14 on.

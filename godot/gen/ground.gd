@@ -34,6 +34,7 @@ var _segs: Array
 var _clear := PackedByteArray()         # columns that people keep free of wild plants, or have built on
 var _columns := {}
 var _flora := {}
+var _scrub := {}
 var _near: Variant = null               # deposits at the surface
 
 
@@ -140,6 +141,8 @@ func work(budget: int = 1 << 60) -> bool:
 					wet[i] = 1
 			elif not _clear[i] and not is_lake and not (river and river.channel):
 				_sprout(world, i, gx, gy, tile, c)
+				if Ranks.on:
+					_fill(world, i, gx, gy, tile)
 	return _row == S
 
 
@@ -241,6 +244,23 @@ func _sprout(world: World, i: int, gx: int, gy: int, tile: int, c: Array) -> voi
 			break
 	if not Herbs.missing(chosen, gx, gy, _species_seed):
 		plants[Vector2i(i % S, i / S)] = chosen
+
+
+## Scrub where nothing else grows.
+func _fill(world: World, i: int, gx: int, gy: int, tile: int) -> void:
+	var u := Lattice.point(gx, gy, 4, _plant_seed)
+	if u > Scrub.MOST or plants.has(Vector2i(i % S, i / S)):
+		return
+	if not _scrub.has(tile):
+		_scrub[tile] = Scrub.of_tile(world, tile)
+	var here: Array = _scrub[tile]
+	var ground: Dictionary = Tables.of("materials").grounds[top[i]]
+	if u >= here[0] * 1.6 or not (ground.soil or ground.rock):
+		return
+	var thick := 0.4 + 1.2 * Lattice.noise3(gx / _grove[0], gy / _grove[0], 4.4, _grove_seed, _grove[1])
+	var found: Variant = Scrub.on(here, thick, ground.soil, u, Lattice.point(gx, gy, 5, _species_seed))
+	if found != null:
+		plants[Vector2i(i % S, i / S)] = found
 
 
 ## [trees, undergrowth] of a tile, each a list of [share, species], the most common first.
