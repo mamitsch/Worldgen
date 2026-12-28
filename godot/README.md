@@ -126,6 +126,11 @@ the seed, the kind of land, the warmth, water nearby and whether it is day or ni
 hit. There is no fight and no experience, but sometimes bait for fishing (items with `bait` and `bait_sort`) or a reagent for alchemy (`rpg/small_game.gd`). `view/small_view.gd` draws them from `tools/small_animals.py`;
 each group is one node, and `SmallView.place` alone knows how the land is laid out. `tests/small.gd` checks lands, strokes and finds, `tests/small_walk.gd` plays it on the screen.
 
+The menu and U also offer to **catch** them, a game of skill that brings three to five times as much (`gen/catching.gd` has the rules and all numbers, `view/catch_view.gd` shows it). For what flies a net wanders
+among them, and a tap or Space closes it; mice and what crawls or hops look out of nine holes, which are tapped or have the numbers 1 to 9. Dexterity widens the net, keeps them out of their holes longer and gives more
+tries; the pace of the game counts too. `view/game_sheet.gd` (`GameSheet`) is the page for such games: a scroll over the dimmed land with a field, the time, the tries and buttons, for all sizes of screens.
+`tests/small.gd` lets an imagined player with human reactions play all kinds, `tests/catch_walk.gd` plays it by finger and by keys.
+
 Healing plants, Qi roots and orchids hide (`rpg/herbs.gd`), and there are fewer of them, as of food. The best herbalist notices them from near by, more of them and from farther
 away the better the skill and the knowledge of that plant; a little luck is left for everybody. A quest for plants tells what they look like, so its plants are found more easily.
 From Herbalism 5 on the page Gear makes simple remedies from them: Healing Paste, Bitter Tonic and Root Tonic, weak ones for the first levels. `tests/herbs.gd`
