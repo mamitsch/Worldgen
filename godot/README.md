@@ -207,7 +207,7 @@ The view from above is still in the code for comparing (`godot --path godot -- a
 
 **The land lies in terraces.** Every level of the ground (`Ground.level`) is drawn 0.7 columns further up the sheet (`LandView.STEP`, `rise`), with the
 faces of higher ground that look south and east in a darker wash (`_terraces`); plants, houses, creatures, marks and taps follow. All that a place has built stands
-on one level, that of the middle of its streets (`_foot`, `_tops_of`), so a town on a slope has its own terrace. Nothing of the rules changes: a step up or down costs
+on one level, the highest ground under its streets (`_foot`, `_tops_of`), so a town on a slope has its own terrace and no hill rises among its houses. A plant behind higher ground loses the part of its foot that the ground hides (`AHEAD`, `plant_on`). Nothing of the rules changes: a step up or down costs
 nothing. Streets, fields and ponds are covered by higher ground before them: its columns are painted once more over them (`_hills_before`). Below the ground all is flat. `tests/heights.gd` saves pictures of hills and mountains and checks that a tap finds its column.
 
 **Houses are solid.** The base of a standing house bars the way like a wall, in both views and below the mountains (`Layout.solid`). Every house has a door, in the

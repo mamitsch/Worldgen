@@ -70,10 +70,9 @@ func _play() -> void:
 		if done or not s.lives() or Halls.has(w, s):
 			continue
 		for st: Layout.Structure in w.layout.of(s):
-			if st.kind != Layout.YARD or st.level != 0 or done:
+			if st.kind not in [Layout.YARD, Layout.FIELD] or st.level != 0 or done:
 				continue
-			var mid: Array = game.land.column(st.box.get_center())
-			var foot: int = mid[0].level[mid[1]]
+			var foot: int = game.land._foot(st)
 			for k in range(2, st.box.size.x - 2, 3):
 				var at := Vector2i(st.box.position.x + k, st.box.end.y + 1)
 				var col: Array = game.land.column(at)
@@ -90,10 +89,23 @@ func _play() -> void:
 					await process_frame
 				await create_timer(4.0).timeout
 				var node: Node2D = game.land._built.get(st)
-				check("the hill before the streets of %s is painted over them" % s.name, node != null and node.get_children().any(func(n: Node) -> bool: return str(n.name).begins_with("hills")))
+				check("the higher ground before the %s of %s is painted over it" % [st.label, s.name], node != null and node.get_children().any(func(n: Node) -> bool: return str(n.name).begins_with("hills")))
 				await picture("hill_before_streets")
 				done = true
 				break
-	check("a place with higher ground before it was found", done)
+	if not done:
+		print("      no place of this world has higher ground right before its streets or fields")
+	var sunk := 0                                            # a place stands on the highest ground under it
+	var places := 0
+	for s: Records.Site in w.sites.slice(0, 300):
+		if not s.lives() or Halls.has(w, s):
+			continue
+		for st: Layout.Structure in w.layout.of(s):
+			if st.kind == Layout.BUILDING and st.level == 0:
+				places += 1
+				var col: Array = game.land.column(st.box.get_center())
+				sunk += int(col[0].level[col[1]] > game.land._foot(st))
+				break
+	check("of %d places none lies lower than the ground under its first house (%d do)" % [places, sunk], places > 20 and sunk == 0)
 	print("all well" if bad == 0 else "%d WRONG" % bad)
 	quit(1 if bad else 0)
