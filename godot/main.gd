@@ -3007,7 +3007,7 @@ func _open_fishing(to: Vector2i) -> void:
 	if to != land.party:
 		_heading = (to - land.party).sign()
 		land.facing = signi(to.x - land.party.x) if to.x != land.party.x else land.facing
-	_fish.open(party, _waters())
+	_fish.begin(party, _waters())
 
 
 ## What ``FishView`` has to know of the place.

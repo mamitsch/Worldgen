@@ -1,8 +1,8 @@
 class_name FishView
-extends Control
+extends GameSheet
 ## Fishing: who holds the rod and what is on the hook, the wait, and the struggle at the bar. See ``Fishing`` for the rules.
 ##
-## In the struggle a tap anywhere on the page, the button, Space or Enter pulls. Escape lets the fish go, or leaves.
+## In the struggle a tap anywhere but on "Let go", Space or Enter pulls. Escape lets the fish go, or leaves.
 
 signal opened
 signal cast(who: Hero, bait: Dictionary)            # the line goes out: the game answers with ``bites`` or ``nothing``
@@ -25,40 +25,40 @@ var struggle: Fishing.Struggle
 var fish := {}
 var scroll: ScrollView
 
-var _sheet := PanelContainer.new()
-var _rows := VBoxContainer.new()
+var _rows := VBoxContainer.new()     # the page on which rod and bait are chosen; the others are those of ``GameSheet``
 var _roll: ScrollContainer
-var _middle := CenterContainer.new()
 var _bar := Bar.new()
-var _told := InkTheme.label("", 17, InkTheme.TEXT, true)
+var _look := CenterContainer.new()   # the fish: small beside the bar, large when it is landed
+var _about := InkTheme.label("", 15, InkTheme.DIM, true)
+var _told := ""
+var _left := VBoxContainer.new()      # on a low screen: the field, and the buttons below it
 var _wait := 0.0
 var _then := Callable()
-var _calm := 0.0                     # seconds after the end in which a pull that comes late chooses nothing
 
 
 func _init() -> void:
-	theme = InkTheme.choices()
-	visible = false
-	mouse_filter = Control.MOUSE_FILTER_STOP
-	set_anchors_preset(Control.PRESET_FULL_RECT)
-	_middle.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_middle.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_middle)
-	_middle.add_child(_sheet)
+	super()
 	_rows.add_theme_constant_override("separation", 8)
 	_roll = InkTheme.roll(_rows)
 	_sheet.add_child(_roll)
 	_bar.view = self
-	_rows.minimum_size_changed.connect(_fit)
+	field.add_child(_bar)
+	field.add_child(_look)
+	_bar.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_look.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_head.add_child(_about)
+	_left.alignment = BoxContainer.ALIGNMENT_CENTER
+	_state.visible = false               # the bar itself shows what the line holds
+	_rows.minimum_size_changed.connect(fold)
 
 
-func open(party_: Party, place_: Dictionary) -> void:
+func begin(party_: Party, place_: Dictionary) -> void:
 	party = party_
 	place = place_
 	if who == null or who not in Fishing.anglers(party):
 		who = Fishing.best(party)
 	state = CHOOSE
-	_told.text = ""
+	_told = ""
 	visible = true
 	opened.emit()
 	show_page()
@@ -72,34 +72,46 @@ func close() -> void:
 	struggle = null
 
 
+## The page of choices is as large as what is on it, the others have a field as wide as the screen allows, for the bar does not shrink.
 func fold() -> void:
-	if visible:
-		_fit()
-
-
-## As large as what is on it, and no larger than the screen.
-func _fit() -> void:
-	if not is_inside_tree():
+	if not visible or not is_inside_tree():
 		return
-	var small := Pages.slim or Pages.low
-	_sheet.add_theme_stylebox_override("panel", InkTheme.box(Color.WHITE, 10 if small else 22))
-	var room := get_viewport_rect().size - Vector2(26, 26) - Vector2.ONE * (20 if small else 44)
-	_roll.custom_minimum_size = Vector2(minf(620, room.x), minf(_rows.get_combined_minimum_size().y + 12, room.y))
-	_bar.custom_minimum_size.y = 118 if Pages.low else 150
+	_split.visible = state != CHOOSE
+	_roll.visible = state == CHOOSE
+	var room := size - Vector2(84, 74)
+	if state == CHOOSE:
+		_roll.custom_minimum_size = Vector2(minf(620, room.x), minf(_rows.get_combined_minimum_size().y + 12, room.y))
+		_middle()
+		return
+	if Pages.low:
+		room.x -= clampf(room.x * 0.32, 170, 280) + 12
+	_want = Vector2(minf(620, room.x), 190 if _won() and not Pages.low else 150)
+	if _left.get_parent():
+		_split.remove_child(_left)
+		_row.reparent(_foot, false)
+	super()
+	if Pages.low:
+		_split.add_child(_left)
+		_split.move_child(_left, 0)
+		field.reparent(_left, false)
+		_row.reparent(_left, false)
+
+
+func _won() -> bool:
+	return state == DONE and struggle != null and struggle.won
 
 
 # ------------------------------------------------------------------ pages ----
 func show_page() -> void:
-	if _bar.get_parent():
-		_bar.get_parent().remove_child(_bar)
-	if _told.get_parent():
-		_told.get_parent().remove_child(_told)
 	InkTheme.clear(_rows)
+	InkTheme.clear(_look)
+	_about.visible = false
+	buttons([])
 	match state:
 		CHOOSE: _choose()
 		WAIT, PULL: _struggle()
 		DONE: _done()
-	_fit()
+	fold()
 
 
 func _button(text: String, does: Callable, in_: Control = _rows) -> Button:
@@ -114,8 +126,8 @@ func _choose() -> void:
 	if not have.any(func(t: Array) -> bool: return t[0].key == bait.get("key", "")):
 		bait = have[0][0] if have else {}
 	_rows.add_child(InkTheme.label("Fishing in the %s" % Fishing.WATERS[place.water], 23))
-	_rows.add_child(_told)
-	_told.visible = _told.text != ""
+	if _told:
+		_rows.add_child(InkTheme.label(_told, 17, InkTheme.TEXT, true))
 	if rod.is_empty() or bait.is_empty():
 		_rows.add_child(InkTheme.label("The party has no fishing rod. General stores sell them." if rod.is_empty() else "The party has no bait. General stores sell worms and dough, and small animals leave better things behind.", 17, InkTheme.TEXT, true))
 	var known := _known()
@@ -165,24 +177,16 @@ func _known() -> Array:
 
 
 func _struggle() -> void:
-	var top := HBoxContainer.new()
-	top.add_theme_constant_override("separation", 12)
-	_rows.add_child(top)
-	if state == PULL and Fishing.senses(who, fish.key):
-		top.add_child(InkTheme.picture(fish.look, 74))
-	var words := VBoxContainer.new()
-	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top.add_child(words)
-	words.add_child(InkTheme.label("The line is out" if state == WAIT else fish.name if Fishing.senses(who, fish.key) else _heft(), 23, InkTheme.TEXT, true))
-	words.add_child(_told)
-	_told.visible = true
-	_rows.add_child(_bar)
-	_bar.queue_redraw()
+	var known := state == PULL and Fishing.senses(who, fish.key)
+	open("The line is out" if state == WAIT else fish.name if known else _heft(), _told if _told else "Pull while the mark is in the green range: tap, or press Space.", _want)
+	if known:
+		_look.add_child(InkTheme.picture(fish.look, 48))
+		_look.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE)
 	if state == PULL:
-		var b := _button("Pull!", func() -> void: pass)      # the press itself pulls, see ``_input``: to wait until the finger is lifted would be too late
-		b.custom_minimum_size.y = 64
-		b.focus_mode = Control.FOCUS_NONE
-		_rows.add_child(InkTheme.label("Pull while the mark is in the green range: tap, or press Space. Escape lets it go.", 14, InkTheme.DIM, true))
+		buttons([["Pull!", func() -> void: pass], ["Let go", _leave]])      # the press itself pulls, see ``_input``: to wait until the finger is lifted would be too late
+		for b: Button in _row.get_children():
+			b.focus_mode = Control.FOCUS_NONE
+		_row.get_child(0).custom_minimum_size = Vector2(150 if Pages.slim else 300, 48 if Pages.low else 60)
 
 
 ## What a hand on the line can tell of a fish nobody knows.
@@ -192,39 +196,32 @@ func _heft() -> String:
 
 
 func _done() -> void:
-	if struggle and struggle.won:
-		var pic := InkTheme.picture(fish.look, 190 if not Pages.low else 80)
-		pic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		_rows.add_child(pic)
-		_rows.add_child(InkTheme.label(fish.name, 23))
-	else:
-		_rows.add_child(InkTheme.label("Gone" if struggle else "Nothing bites", 23))
-	_rows.add_child(_told)
-	_told.visible = true
-	if struggle and struggle.won:
-		_rows.add_child(InkTheme.label(Rules.item(fish.key).about, 15, InkTheme.DIM, true))
-	var does := InkTheme.flow(10)
-	_rows.add_child(does)
+	open(fish.name if _won() else "Gone" if struggle else "Nothing bites", _told, _want)
+	if _won():
+		_look.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_look.add_child(InkTheme.picture(fish.look, 190 if not Pages.low else 150))
+		_about.text = Rules.item(fish.key).about
+		_about.visible = not Pages.low
+	var does := [["Rod, bait and catch", _back], ["Leave", close]]
 	if Fishing.rod(party) and Fishing.baits(party).any(func(t: Array) -> bool: return t[0].key == bait.key):
-		_button("Cast again", throw_line, does).grab_focus.call_deferred()
-	_button("Rod, bait and catch", func() -> void:
-		if _calm <= 0:
-			state = CHOOSE
-			_told.text = ""
-			show_page(), does)
-	_button("Leave", func() -> void:
-		if _calm <= 0:
-			close(), does)
+		does.push_front(["Cast again", throw_line])
+	buttons(does, true)
+
+
+func _back() -> void:
+	state = CHOOSE
+	_told = ""
+	show_page()
 
 
 # --------------------------------------------------------------- the course ----
 func throw_line() -> void:
-	if state in [WAIT, PULL] or _calm > 0:
+	if state in [WAIT, PULL] or _deaf > 0:
 		return
 	state = WAIT
 	struggle = null
 	fish = {}
-	_told.text = "%s waits." % who.name
+	_told = "%s waits." % who.name
 	_wait = randf_range(BITES_AFTER.x, BITES_AFTER.y)
 	_then = Callable()
 	Sounds.play("swing_lash", 0.4, 1.3)
@@ -243,7 +240,7 @@ func bites(f: Dictionary, s: Fishing.Struggle) -> void:
 		fish = f
 		struggle = s
 		state = PULL
-		_told.text = ""
+		_told = ""
 		_bar.flash = 0.0
 		Sounds.play("water", 1.0, 0.9)
 		show_page()
@@ -257,21 +254,21 @@ func break_off() -> void:
 
 
 func say(line: String) -> void:
-	_told.text = line
-	_told.visible = line != ""
+	_told = line
+	super(line)
 
 
 func _finish(line: String) -> void:
 	state = DONE
-	_calm = 0.4
-	_told.text = line
+	pause()
+	_told = line
 	show_page()
 
 
 func _process(delta: float) -> void:
+	super(delta)
 	if not visible:
 		return
-	_calm = maxf(0.0, _calm - delta)
 	if state == WAIT:
 		_wait -= delta
 		if _wait <= 0 and _then.is_valid():
@@ -312,25 +309,29 @@ func _missed(line: String) -> void:
 func _input(event: InputEvent) -> void:
 	if not visible or scroll.visible:
 		return
-	if event is InputEventMouseButton and state == PULL and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		pull()
-		get_viewport().set_input_as_handled()
-		return
-	if not event is InputEventKey or not event.pressed:
-		return
-	if state in [WAIT, PULL]:
-		if not event.echo and state == PULL:
-			if event.keycode in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER]:
-				pull()
-			elif event.keycode == KEY_ESCAPE:
-				struggle.over = true
-				lost.emit(who, fish, bait)
-		get_viewport().set_input_as_handled()
-	elif event.keycode == KEY_ESCAPE:
+	if event is InputEventMouseButton and event.pressed:
+		if _deaf > 0:
+			accept_event()
+		elif state == PULL and event.button_index == MOUSE_BUTTON_LEFT and not _row.get_child(1).get_global_rect().has_point(event.position):
+			pull()
+			accept_event()
+	elif event is InputEventKey and event.pressed:
+		var goes: bool = event.keycode in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER]
+		if event.keycode == KEY_ESCAPE and not event.echo and _deaf <= 0:
+			_leave()
+		elif state == PULL and goes and not event.echo:
+			pull()
+		elif state not in [WAIT, PULL] and _deaf <= 0 and not (event.echo and goes):
+			return
+		accept_event()
+
+
+func _leave() -> void:
+	if state == PULL:
+		struggle.over = true
+		lost.emit(who, fish, bait)
+	else:
 		close()
-		get_viewport().set_input_as_handled()
-	elif event.echo and event.keycode in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER] or _calm > 0:
-		get_viewport().set_input_as_handled()
 
 
 ## The bar, the range on it, how near the fish is and what the line still holds.
@@ -342,7 +343,6 @@ class Bar extends Control:
 
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 	func tick(delta: float) -> void:
 		_time += delta
@@ -353,7 +353,8 @@ class Bar extends Control:
 	func _draw() -> void:
 		var s := view.struggle
 		if view.state != FishView.PULL or s == null:
-			_float()
+			if not view._won():
+				_float()
 			return
 		var ink := InkMesh.SUMI
 		var tall := 46.0
@@ -390,6 +391,8 @@ class Bar extends Control:
 			draw_set_transform(Vector2(size.x / 2, size.y / 2 + 22), 0, Vector2(1, 0.3))
 			draw_circle(Vector2.ZERO, 14 + 100 * r, Color(FishView.WATER, 0.8 * (1 - r)), false, 3, true)
 		draw_set_transform(Vector2.ZERO)
+		if view.state != FishView.WAIT:
+			return
 		draw_line(middle + Vector2(0, -20), Vector2(size.x * 0.86, 0), Color(InkMesh.SUMI, 0.6), 1.5, true)
 		draw_line(middle + Vector2(0, -20), middle + Vector2(0, 14), InkMesh.SUMI, 3, true)
 		draw_circle(middle, 9, InkTheme.RED, true, -1, true)
