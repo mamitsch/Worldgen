@@ -4,7 +4,7 @@ extends SceneTree
 ## Again and again a party goes down three floors that begin a level below its own, to their packs, chests and boss, and home when it has to run. Experience, gold and things are what the game gives. It sells what
 ## nobody needs, buys better gear in a city, pays for rituals, medicines and for the dead, and feeds and raises its bonds as soon as it can and has the
 ## gold. BONDS: "none", "one" (a beast or familiar each), "beasts", "treasures" or "mix" (a beast, a treasure, a beast), bound as soon as there is a
-## place. The party of every level is written down. Each time a quest is paid as well. Not played: sects, crafts and lessons, so a real party has a little more.
+## place. With swap=monk two monks stand where a warrior and a thief stood. The party of every level is written down. Each time a quest is paid as well. Not played: sects, crafts and lessons, so a real party has a little more.
 
 const GEAR := ["weapon", "armor", "shield", "accessory"]
 const SPEND := 0.5                      # of its gold for one piece of gear, at most
@@ -31,6 +31,13 @@ func _init() -> void:
 	var until := int(args[3]) if args.size() > 3 else 50
 	rng = Lattice.rng(["career", seed_])
 	p = Party.ready_made(seed_)
+	for a: String in args:                                  # "swap=monk": two of this profession instead of the warrior and the thief, for ``fighters.gd``
+		if a.begins_with("swap="):
+			for i: int in [0, 2]:
+				var cls := a.get_slice("=", 1)
+				p.members[i] = Hero.create("%s %d" % [cls.capitalize(), i / 2 + 1], "human", cls, {"sex": "female" if cls == "valkyrie" else "male", "seed": seed_ * 10 + i})
+			p.settle()
+			Ranks.arrange(p)
 	for h: Hero in p.members:
 		h.companions = []
 		h.bounds = {}
@@ -219,6 +226,8 @@ func _sort_out() -> void:
 					if it.kind == "ammo" and it.ammo == held.ammo and it.level <= 5 and h.ammo.get(it.key, 0) < 40:
 						h.give(it, 40)
 						break
+		if h.equipment.weapon and _fists(h) > worth(h, h.equipment.weapon) and not Treasure.is_bound(h, h.equipment.weapon):
+			h.unequip("weapon")
 		h.tally()
 
 
@@ -229,7 +238,14 @@ func _gain(h: Hero, it: Dictionary) -> float:
 	var had: Variant = h.equipment[it.slot]
 	if had and had.kind == "weapon" and had.ammo and not it.ammo and Ranks.of(h.place) > 1:
 		return 0
-	return good - (worth(h, had) if had else 0.0)
+	return good - (worth(h, had) if had else _fists(h) if it.kind == "weapon" and it.slot == "weapon" else 0.0)
+
+
+## Monks and assassins fight as well with bare hands.
+static func _fists(h: Hero) -> float:
+	if "unarmed" not in h.abilities:
+		return 0.0
+	return (Rules.mean(h._unarmed_profile().dice) - h.damage_bonus()) * (0.5 + h.skill("hands_feet") / float(maxi(10, h.skills.values().max())))
 
 
 func _shop() -> void:

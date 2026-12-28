@@ -62,7 +62,7 @@ func _initialize() -> void:
 	_scene("fight", "round 1", fight)
 	_scene("fight", "round 2", [_event("hit", monk, foes.outlaw, "punch"), _event("hit", monk, foes.outlaw, "kick"), _event("glance", foes.outlaw, h, "swing"), _event("cast", archer, null, "heal_wounds"),
 		_event("hit", h, foes.outlaw, "swing"), _event("critical", h, foes.outlaw, ""), _event("death", h, foes.outlaw, "")])
-	print("%d faults" % bad)
+	print("all well" if bad == 0 else "%d faults" % bad)
 	if OS.get_cmdline_user_args():
 		FileAccess.open(OS.get_cmdline_user_args()[0], FileAccess.WRITE).store_string(JSON.stringify(out))
 	quit(1 if bad else 0)

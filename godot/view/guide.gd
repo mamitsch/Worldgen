@@ -37,7 +37,7 @@ const CLASSES := {
 	"bishop": "Knows both talismans and temple rites, more than anyone else, but learns them slowly.",
 	"lord": "A wandering knight with sword and shield, who later heals as well. Asks for much, and is hard to roll.",
 	"samurai": "One stroke, one death. Lightning runs along the blade. Learns talismans later.",
-	"monk": "Needs neither weapon nor armour. Fists and feet that can kill with one blow.",
+	"monk": "Needs neither weapon nor armour. Fists and feet that can kill with one blow, and a light step that lets many blows meet nothing. Of all weapons it takes only a staff, throwing stars and darts.",
 	"ninja": "The deadliest of all: bare hands, shadows and vital strikes. Asks for the most and rises the slowest."}
 const ABILITIES := {
 	"berserk": "can go berserk: hits harder and guards less", "dispel": "drives out the undead", "hide": "hides and strikes from the shadows", "songs": "plays instruments",
