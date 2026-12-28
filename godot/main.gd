@@ -351,7 +351,13 @@ func _build_hud(hud: CanvasLayer) -> void:
 	hud.add_child(_scroll)
 	var rows := VBoxContainer.new()
 	rows.add_theme_constant_override("separation", 14)
-	_panel.add_child(rows)
+	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var roll := InkTheme.roll(rows)                         # a phone that lies on its side is lower than all this
+	var fit := func() -> void: roll.custom_minimum_size.y = minf(rows.get_combined_minimum_size().y, _frame.get_viewport_rect().size.y - 40)
+	rows.minimum_size_changed.connect(fit)
+	_panel.visibility_changed.connect(fit)
+	_frame.resized.connect(fit)
+	_panel.add_child(roll)
 	var title := Label.new()
 	title.text = "A new world. The same number always gives the same world."
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

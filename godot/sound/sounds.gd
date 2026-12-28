@@ -70,6 +70,8 @@ func _open() -> void:
 			AudioServer.add_bus()
 			AudioServer.set_bus_name(AudioServer.bus_count - 1, name)
 			AudioServer.set_bus_send(AudioServer.bus_count - 1, "Master")
+	if Engine.get_main_loop().get_script() != null:          # a test (godot -s ...): nobody wants to hear it
+		AudioServer.set_bus_mute(0, true)
 	level()
 	for _k in range(VOICES):
 		_voices.append(_player("Music"))
@@ -91,7 +93,7 @@ func _player(bus: String) -> AudioStreamPlayer:
 
 func _ready() -> void:
 	get_tree().node_added.connect(func(n: Node) -> void:
-		if n is BaseButton:
+		if n is BaseButton and not n.pressed.is_connected(play):       # one that is taken out and put in again
 			n.pressed.connect(play.bind("tap")))
 
 

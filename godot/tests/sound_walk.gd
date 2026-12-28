@@ -39,6 +39,7 @@ func _play() -> void:
 	Sounds.muted["Music"] = true
 	Sounds.level()
 	await wait(2.5)
+	check("a test cannot be heard", AudioServer.is_bus_mute(0))
 	check("no music when it is muted, but sounds", s.piece == "" and not Sounds.silent("Effects") and AudioServer.is_bus_mute(AudioServer.get_bus_index("Music")) and not AudioServer.is_bus_mute(AudioServer.get_bus_index("Effects")))
 	Sounds.muted["Music"] = false
 	Sounds.level()
