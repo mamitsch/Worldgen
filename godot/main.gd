@@ -40,6 +40,7 @@ var world: World
 var land := LandView.new()
 var map := WorldView.new()
 var minutes := 8 * 60
+var _heading := Vector2i(0, 1)        # which way the party faces
 var party: Party
 var _held := {}                      # physical key -> true
 var _taps: Array[Vector2i] = []      # keys that went down: each is a step, however short it was
@@ -582,6 +583,8 @@ func _make(seed_value: int, side: int, saved: Dictionary, into: String = "") -> 
 	_piles.load_from(saved.get("piles", []))
 	land.enter(world, at, int(saved.get("depth", 0)))
 	_show_finds()
+	var way: Array = saved.get("heading", [0, 1])
+	_heading = Vector2i(int(way[0]), int(way[1]))
 	if saved.has("zoom") and int(saved.zoom) in LandView.ZOOMS:
 		land.zoom = int(saved.zoom)
 	_bring_to_life()
@@ -733,6 +736,7 @@ func _tell_start() -> void:
 		if called not in offers:                            # a city may have two of a kind
 			offers.append(called)
 	offers += ["a temple"] if town.temple else []
+	parts.append(["Sky", world.heavens.about()])
 	parts.append(["In the place", Words.upper(Words.listing(offers)) + "."])
 	if town.masters:
 		parts.append(["Masters", Words.upper(Words.listing(town.masters.map(func(k: String) -> String: return Rules.entry("skills", k).name))) + "."])
@@ -912,6 +916,8 @@ func _meet(b: Life.Being, attacked: bool = false) -> void:
 	_life.party = Vector2i(posmod(land.party.x, world.voxels()), land.party.y)
 	var near := _life.near(8).filter(func(r: Array) -> bool: return r[1] != b and (r[1].group == b.group or (r[0] <= 3 and _life.attacks(r[1])))).map(
 		func(r: Array) -> Life.Being: return r[1])
+	if _gap(b):
+		_heading = _gap(b)                                   # the party turns to who comes
 	var packs := [b.group]
 	for o: Life.Being in near:
 		if o.group not in packs and packs.size() < JOIN_PACKS:
@@ -960,8 +966,13 @@ func _meet_den(q: QuestBook.Quest) -> void:
 	var seed_ := Lattice.mix([world.seed_value, posmod(land.party.x, world.voxels()), land.party.y, _fights]) & 0x7FFFFFFF
 	_heroes.close()
 	_heroes.visible = false
-	_fight.begin(Battle.of(party, _quests.encounter(q, party, seed_, _darkness())), Biomes.KEYS[world.f.biome[_tile()]], _is_night(), "%s, %s" % [_name(_tile()), _clock()],
+	_fight.begin(Battle.of(party, _quests.encounter(q, party, seed_, _darkness())), _scenery(), "%s, %s" % [_name(_tile()), _clock()],
 		"%s comes out of its den!" % q.name if q.kind == "hunt" else "%s is there, and something has cornered it!" % q.name)
+
+
+## What the party sees where it stands, the way it faces; null below the ground.
+func _scenery() -> Scenery:
+	return null if land.depth or _delve else Scenery.new(world, land.party, _heading, minutes, _daylight(), func(at: Vector2i) -> Array: return land.column(at) if land.has_ground(LandView.chunk_of(at)) else [])
 
 
 func _begin_fight(foes: Array, intro: String, surprised: bool = false, barrier: int = 0) -> void:
@@ -979,7 +990,7 @@ func _begin_fight(foes: Array, intro: String, surprised: bool = false, barrier: 
 			_atlas.note(_map_spot(), Atlas.OWN, "%s seen" % Words.plural(o.species.name), Atlas.CREATURE)
 	_heroes.close()
 	_heroes.visible = false
-	_fight.begin(b, "cave" if land.depth else Biomes.KEYS[world.f.biome[_tile()]], _is_night() and land.depth == 0, "%s, %s" % ["A cave" if caved else _name(_tile()), _clock()], "%s %s." % [intro, ", ".join(who)])
+	_fight.begin(b, _scenery(), "%s, %s" % ["A cave" if caved else _name(_tile()), _clock()], "%s %s." % [intro, ", ".join(who)])
 
 
 ## The fight is over: time has passed, the dead are gone, and the living remember.
@@ -1303,8 +1314,8 @@ func _begin_tale_fight(foes: Array, intro: String) -> void:
 	var seed_ := Lattice.mix([world.seed_value, posmod(land.party.x, world.voxels()), land.party.y, _fights]) & 0x7FFFFFFF
 	_heroes.close()
 	_heroes.visible = false
-	_fight.begin(Battle.of(party, Encounter.against(party, foes, seed_, {"dark": 0 if land.depth else _darkness(), "surprised": false})), "cave" if land.depth else Biomes.KEYS[world.f.biome[_tile()]],
-		_is_night() and land.depth == 0, "%s, %s" % [_name(_tile()), _clock()], intro)
+	_fight.begin(Battle.of(party, Encounter.against(party, foes, seed_, {"dark": 0 if land.depth else _darkness(), "surprised": false})), _scenery(),
+		"%s, %s" % [_name(_tile()), _clock()], intro)
 
 
 ## The story hears how a fight in the open went. True when the party was beaten and its cat has led it away.
@@ -1474,7 +1485,7 @@ func _defend() -> void:
 	_heroes.visible = false
 	var said := " ".join(_keeps.read_news())
 	_say(said)
-	_fight.begin(Battle.of(party, enc), Biomes.KEYS[world.f.biome[_tile()]], _is_night(), "%s, %s" % [site.name, _clock()], said)
+	_fight.begin(Battle.of(party, enc), _scenery(), "%s, %s" % [site.name, _clock()], said)
 
 
 ## Tells what became of quests, and moves their marks. Returns the lines.
@@ -1819,6 +1830,8 @@ func _travel() -> void:
 		var danger := j.danger()
 		var met := j.hour(minutes < _quiet)
 		_road_time(j.took)
+		var along := Vector2i(j.path[mini(j.leg + 1, j.path.size() - 1)]) - Vector2i(j.path[mini(j.leg, j.path.size() - 2)])
+		_heading = Vector2i(-signi(along.x) if absi(along.x) > 1 else along.x, along.y)      # the map is round
 		if met:
 			foes = Camp.within(_life.wanderers(tile.y * world.w + tile.x, danger, _darkness() > 0, j.rng), danger, party.members.filter(func(h: Hero) -> bool: return h.alive()).size())
 			j.quiet = Journey.QUIET if foes else 0.0
@@ -2208,7 +2221,7 @@ func _below_fight(notes: Array) -> void:
 	_heroes.close()
 	_heroes.visible = false
 	var said := notes.filter(func(n: Dictionary) -> bool: return n.kind in ["encounter", "hunted", "alarm"]).map(func(n: Dictionary) -> String: return n.text)
-	_fight.begin(Battle.of(party, _delve.fight), "", false, "%s, floor %d" % [_delve.dungeon.name, _delve.depth], " ".join(said) if said else "An encounter!", ground)
+	_fight.begin(Battle.of(party, _delve.fight), null, "%s, floor %d" % [_delve.dungeon.name, _delve.depth], " ".join(said) if said else "An encounter!", ground)
 
 
 func _below_shown() -> void:
@@ -2512,7 +2525,7 @@ func _save(at_stone: bool = false) -> void:
 	if _slot == "":
 		return
 	Journeys.write(Journeys.stone(_slot) if at_stone else Journeys.here(_slot), _head(), {"rules": Journeys.RULES, "seed": world.seed_value, "side": world.w, "x": posmod(land.party.x, world.voxels()), "y": land.party.y,
-		"start_x": _start.x, "start_y": _start.y, "minutes": minutes, "zoom": land.zoom, "party": party.to_list(), "made": party.made, "works": _works, "raising": party.raising,
+		"start_x": _start.x, "start_y": _start.y, "minutes": minutes, "zoom": land.zoom, "heading": [_heading.x, _heading.y], "party": party.to_list(), "made": party.made, "works": _works, "raising": party.raising,
 		"fed": _fed, "quiet": _quiet, "fights": _fights, "lost": _life.lost, "marks": _outside.marks(party.members), "cave_marks": _caves.marks(party.members), "gathered": land.gathered_places(), "noticed": land.found_places(), "towns": _towns.to_dict(),
 		"edition": world.edition, "depth": land.depth, "dug": land.dug_places(), "mined": _mined.keys(), "piles": _piles.to_list(),
 		"light": [party.lit, party.lamp, party.fuel, party.fencing], "dungeons": _book.to_dict(), "below": _below.id if _below else -1, "quests": _quests.to_dict(), "knowing": true, "places": true, "stones": _stones.to_dict(), "atlas": _atlas.to_dict(), "guards": _guards.to_dict(), "keeps": _keeps.to_dict(), "reputation": _repute.to_dict(),
@@ -3464,6 +3477,7 @@ func _step(d: Vector2i, quiet: bool = false) -> bool:
 	while _life.busy():                                      # the last minute has to be over before the next one
 		_live(1 << 40)
 	land.party = to
+	_heading = d
 	if d.x:
 		land.facing = signi(d.x)
 	_pass(1)
@@ -3727,6 +3741,8 @@ func _look() -> void:
 	var here := _stands(land.party)
 	if here:
 		_say(_about(here) + " " + _story(here.site))
+		if land.depth == 0:
+			_tell_sky()
 		if tracks:
 			_say(tracks)
 		_tell_stairs()
@@ -3737,9 +3753,15 @@ func _look() -> void:
 	var height := (g.surface[col[1]] - World.Z_SEA) * int(World.METERS_PER_Z)
 	_say("The ground is %s, about %d m above the sea. %s" % [_rock(g.top[col[1]]), maxi(height, 0),
 		"Around here grow " + ", ".join(names.slice(0, 4)) + "." if names else "Nothing grows here."])
+	_tell_sky()
 	if tracks:
 		_say(tracks)
 	_tell_stairs()
+
+
+func _tell_sky() -> void:
+	if _daylight() < 1:
+		_say(world.heavens.words(minutes, Heavens.latitude(float(land.party.y) / World.TILE - 0.5, world.h)))
 
 
 ## Who is near: the nearest of each kind as far as the party knows it, and what a creature of legend is.

@@ -227,7 +227,7 @@ func _play() -> void:
 		b.level = 2
 		foes.append(b)
 	var battle := Battle.new(game.party, foes, 5)
-	game._fight.begin(battle, "grassland", false, "Grassland, morning", "Something comes out of the grass, and it is hungry.")
+	game._fight.begin(battle, game._scenery(), "Grassland, morning", "Something comes out of the grass, and it is hungry.")
 	for d: String in which:
 		await _device(d)
 		await shot("fight")

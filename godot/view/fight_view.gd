@@ -21,12 +21,13 @@ const TITLES := {"won": "Victory", "lost": "Defeat", "fled": "Escaped"}
 const BLOOD := Color8(168, 32, 38)
 const PIXELS := {"tiny": 90.0, "small": 112.0, "medium": 136.0, "large": 184.0, "huge": 250.0}      # height of a picture in the front row
 const RANKS := [1.0, 0.84, 0.7, 0.6]
-const HORIZON := 0.36
+const HORIZON := Vista.HORIZON
 const SHAKE := 0.45                 # seconds a wounded figure shows it
 
 var scroll: ScrollView
 var battle: Battle = null
-var _ground: Texture2D = null
+var _ground: Texture2D = null        # the room of a dungeon or a cave; in the open the land lies behind the fight
+var _vista := Vista.new()
 var _list := ""                     # what is picked from a list now: "spell", "use", "switch" or "command"
 var _spots := {}                    # a foe -> where it stands
 var _aimed: Actor = null            # who is picked
@@ -79,6 +80,7 @@ func _init() -> void:
 	Studio.me().painted.connect(func(_what: String) -> void: _stage.queue_redraw())
 	_stage.gui_input.connect(_touched)
 	_over.add_child(_stage)
+	add_child(_vista)
 	for l: Array in [[_title, Control.PRESET_TOP_LEFT, 58, 14], [_where, Control.PRESET_TOP_RIGHT, -18, 18]]:
 		l[0].set_anchors_and_offsets_preset(l[1])
 		l[0].position = Vector2(l[2], l[3])
@@ -139,11 +141,11 @@ func fold() -> void:
 		_show()
 
 
-## Opens the screen. ``ground``: the kind of land, "grassland"; ``where``: words for the corner.
-func begin(b: Battle, ground: String, night: bool, where: String, intro: String, picture: Texture2D = null) -> void:
+## Opens the screen. ``land``: what the party sees there, null below the ground, where ``picture`` is the room or none for a cave; ``where``: words for the corner.
+func begin(b: Battle, land: Scenery, where: String, intro: String, picture: Texture2D = null) -> void:
 	battle = b
-	var file := "res://art/grounds/%s%s.jpg" % [ground, "_night" if night else ""]
-	_ground = load(file if ResourceLoader.exists(file) else "res://art/grounds/grassland%s.jpg" % ("_night" if night else "")) if picture == null else picture
+	_ground = null if land else picture if picture else preload("res://art/grounds/cave.jpg")
+	_vista.show_scenery(land)
 	_where.text = where
 	_tale.clear()
 	_hurt.clear()
@@ -161,6 +163,7 @@ func begin(b: Battle, ground: String, night: bool, where: String, intro: String,
 func close() -> void:
 	visible = false
 	battle = null
+	_vista.show_scenery(null)
 
 
 func tell(lines: Array) -> void:
@@ -763,10 +766,14 @@ func _draw_stage() -> void:
 	if battle == null:
 		return
 	var size_ := _stage.size
-	var much := maxf(size_.x / _ground.get_width(), size_.y / _ground.get_height())
-	var whole := Vector2(_ground.get_size()) * much
-	_stage.draw_texture_rect(_ground, Rect2(Vector2((size_.x - whole.x) / 2, 0), whole), false)
-	var horizon := whole.y * HORIZON
+	var horizon := size_.y * HORIZON
+	if _ground:
+		var much := maxf(size_.x / _ground.get_width(), size_.y / _ground.get_height())
+		var whole := Vector2(_ground.get_size()) * much
+		_stage.draw_texture_rect(_ground, Rect2(Vector2((size_.x - whole.x) / 2, 0), whole), false)
+		horizon = whole.y * HORIZON
+	else:
+		_stage.draw_texture_rect(_vista.fit(size_, Studio.pixels(_stage, 1)), Rect2(Vector2.ZERO, size_), false)
 	var there := battle.groups()
 	var floor_ := size_.y - 34.0
 	_spots.clear()
