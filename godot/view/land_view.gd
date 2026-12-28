@@ -761,8 +761,8 @@ func _draw_mouth(p: Vector2) -> void:
 
 ## An array stone with a rope of straw around it, and a sign that shines blue once the party has touched it.
 func _draw_stone(p: Vector2, awake: bool) -> void:
-	var at := func(x: float, y: float) -> Vector2: return p + Vector2(x - 0.5, y - 0.8) * 2.6
-	_disc(p + Vector2(0, 0.35), 0.95, Color(InkMesh.SUMI, 0.22))
+	var at := func(x: float, y: float) -> Vector2: return p + Vector2(x - 0.5, y - 0.8) * 1.9
+	_disc(p + Vector2(0, 0.28), 0.7, Color(InkMesh.SUMI, 0.22))
 	var shape := PackedVector2Array([at.call(0.22, 0.96), at.call(0.28, 0.4), at.call(0.42, 0.08), at.call(0.6, 0.06), at.call(0.74, 0.36), at.call(0.8, 0.96)])
 	_figure.draw_colored_polygon(shape, Color8(238, 238, 243))
 	_figure.draw_colored_polygon(PackedVector2Array([shape[3], shape[4], shape[5], at.call(0.6, 0.96)]), Color8(170, 174, 190, 150))
@@ -772,10 +772,10 @@ func _draw_stone(p: Vector2, awake: bool) -> void:
 		_figure.draw_polyline(PackedVector2Array([at.call(x, 0.57), at.call(x - 0.03, 0.64), at.call(x + 0.02, 0.71)]), InkMesh.SUMI, 0.12, true)
 		_figure.draw_polyline(PackedVector2Array([at.call(x, 0.57), at.call(x - 0.03, 0.64), at.call(x + 0.02, 0.71)]), Color.WHITE, 0.07, true)
 	if awake:
-		_disc(at.call(0.5, 0.29), 0.5, Color8(150, 200, 240, 200))
+		_disc(at.call(0.5, 0.29), 0.37, Color8(150, 200, 240, 200))
 	var blue := Color8(52, 118, 186) if awake else Color8(150, 150, 160)
-	_figure.draw_line(at.call(0.5, 0.15), at.call(0.5, 0.42), blue, 0.12, true)
-	_figure.draw_line(at.call(0.41, 0.27), at.call(0.6, 0.24), blue, 0.12, true)
+	_figure.draw_line(at.call(0.5, 0.15), at.call(0.5, 0.42), blue, 0.1, true)
+	_figure.draw_line(at.call(0.41, 0.27), at.call(0.6, 0.24), blue, 0.1, true)
 
 
 func _draw_eyes() -> void:
@@ -819,8 +819,8 @@ func _draw_figure() -> void:
 		p.x -= roundf(p.x / world.voxels()) * world.voxels()
 		p = _put(p)
 		if at.z == depth and absf(p.x) < 80:
-			_disc(p + Vector2(0, 0.3), 1.1, Color(InkMesh.SUMI, 0.25))
-			Sheet.draw(_figure, "stair", Rect2(p.x - 1.0, p.y - 1.0, 2.0, 2.0))
+			_disc(p + Vector2(0, 0.2), 0.85, Color(InkMesh.SUMI, 0.25))
+			Sheet.draw(_figure, "stair", Rect2(p.x - 0.75, p.y - 0.75, 1.5, 1.5))
 	for at: Vector2i in mouths:
 		var p := Vector2(at) - shown
 		p.x -= roundf(p.x / world.voxels()) * world.voxels()
