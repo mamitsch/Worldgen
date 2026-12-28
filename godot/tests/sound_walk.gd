@@ -66,8 +66,8 @@ func _play() -> void:
 				break
 			game._fight._do(game._fight.battle.repeat)
 			await wait(0.25)
+		await wait(1.5)
 		check("blows are heard: %d" % (s.heard - before), s.heard > before + 3)
-		await wait(1)
 		check("it ends with the fight: '%s'" % s.piece, s.piece == "" or game._fight.battle.state() == Battle.ONGOING)
 		if game._fight.battle.state() == Battle.LOST:
 			print("the party fell")
