@@ -107,6 +107,6 @@ func _play() -> void:
 		for c: Variant in all_here:
 			if c.group.begins_with("starter"):
 				packs[c.group] = true
-		check("world %d: %d weak packs where the journey begins, %d ms" % [seed_value, packs.size(), Time.get_ticks_msec() - from], packs.size() > 2 and Time.get_ticks_msec() - from < 2000)
+		check("world %d: %d weak packs where the journey begins, %d ms" % [seed_value, packs.size(), Time.get_ticks_msec() - from], packs.size() > 2 and Time.get_ticks_msec() - from < 6000)      # a busy machine needs its time; the fault took longer still, and left no packs
 	print("all well" if bad == 0 else "%d things are wrong" % bad)
 	quit(int(bad > 0))

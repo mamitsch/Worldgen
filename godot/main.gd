@@ -661,7 +661,12 @@ func _tell_start() -> void:
 			land_ += ", on the " + r.name
 			break
 	parts.append(["Land", Words.upper(land_) + "."])
-	var offers := ["an inn"] + town.shops.map(func(s: Shop) -> String: return Words.a(Rules.entry("shop_kinds", s.kind).name.to_lower())) + (["a temple"] if town.temple else [])
+	var offers := ["an inn"]
+	for s: Shop in town.shops:
+		var called := Words.a(Rules.entry("shop_kinds", s.kind).name.to_lower())
+		if called not in offers:                            # a city may have two of a kind
+			offers.append(called)
+	offers += ["a temple"] if town.temple else []
 	parts.append(["In the place", Words.upper(Words.listing(offers)) + "."])
 	if town.masters:
 		parts.append(["Masters", Words.upper(Words.listing(town.masters.map(func(k: String) -> String: return Rules.entry("skills", k).name))) + "."])
@@ -726,6 +731,7 @@ func _bring_to_life() -> void:
 		l.leisure = PACES[_pace][1]
 		l.party_there = true
 	_life = _caves if land.depth else _outside
+	_life.party = _on_map(land.party)
 	_measure()
 	_lived = 0
 	_tier = 0
@@ -1051,6 +1057,7 @@ func _journey_runs() -> bool:
 func _attack() -> void:
 	if _busy or map.visible:
 		return
+	_life.party = _on_map(land.party)
 	for r: Array in _life.near(1.5):
 		if r[0] > 0:
 			return _meet(r[1], true)
