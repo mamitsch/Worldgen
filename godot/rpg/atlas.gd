@@ -11,6 +11,11 @@ const N := World.CHUNK / CELL            # cells per side of a chunk
 const SIGHT := 15                        # columns the party sees by day ...
 const SIGHTS := {Biomes.JUNGLE: 10, Biomes.MANGROVE: 11, Biomes.SWAMP: 11, Biomes.FOREST_CONIFER: 12, Biomes.FOREST_BROADLEAF: 12, Biomes.TAIGA: 13,
 	Biomes.HILLS: 17, Biomes.MOUNTAIN: 18, Biomes.GRASSLAND: 17, Biomes.TUNDRA: 17, Biomes.DESERT_SAND: 18, Biomes.DESERT_ROCK: 18}      # ... and in these lands
+enum {CREATURE, PLANT, ORE, PLACE}       # what a note is about
+const NOTES := 90                        # the oldest fall off the map
+const OWN := 0.4                         # tiles around a place where the party has seen or gathered something
+const JOIN := 0.9                        # notes of the same thing with rims that come so close are one ...
+const WIDEST := 1.2                      # ... as long as it does not grow beyond this
 const ROUGH := 1.5                       # tiles from the middle to the rim of a ring that says where a quest leads
 const OFF := 0.7                         # ... and how far its middle may lie from the truth
 
@@ -18,6 +23,8 @@ var w: World
 var tiles := PackedByteArray()
 var places := {}                         # ids of the sites that were found
 var ways := {}                           # id of a quest -> tiles of the way that somebody has drawn for it
+var notes: Array = []                    # [middle, rim, words, kind] in tiles: rings around what somebody has seen, or a point with a rim of 0
+var bought := {}                         # keys of the maps the party has paid for, see ``Charts``
 var version := 0                         # goes up with every change of the land
 var _land := {}                          # chunk of the map -> picture of its cells, white where they are known
 
@@ -122,6 +129,42 @@ func known() -> PackedByteArray:
 	return tiles
 
 
+# -------------------------------------------------------------- notes ----
+## Writes on the map what was seen somewhere. What was seen close by before becomes one ring with it. True if that is new on the map.
+func note(at: Vector2, rim: float, words: String, kind: int) -> bool:
+	at.x = fposmod(at.x, w.w)
+	for n: Array in notes:
+		if n[2] != words or n[3] != kind:
+			continue
+		var d := Vector2(Grid.wrap_delta(at.x - n[0].x, w.w, w.wrap), at.y - n[0].y)
+		var both: float = (d.length() + rim + n[1]) / 2         # half of the ring around both rings
+		if d.length() + rim <= n[1] + 0.01 or (d.length() < n[1] and both > WIDEST):
+			return false
+		if rim > 0 and n[1] > 0 and d.length() <= rim + n[1] + JOIN and both <= WIDEST:
+			if both > rim:
+				n[0] += d.normalized() * (both - n[1])
+			else:                                               # the new one holds the old one
+				n[0] = at
+			n[0].x = fposmod(n[0].x, w.w)
+			n[1] = maxf(both, rim)
+			return false
+	notes.append([at, rim, words, kind])
+	if notes.size() > NOTES:
+		notes.pop_front()
+	return true
+
+
+## What is noted about a tile: ["badgers seen", ...].
+func noted(t: Vector2i) -> Array:
+	var middle := Vector2(t) + Vector2(0.5, 0.5)
+	var out := []
+	for n: Array in notes:
+		var d := Vector2(Grid.wrap_delta(middle.x - n[0].x, w.w, w.wrap), middle.y - n[0].y)
+		if (d.length() < maxf(n[1], 0.5) if n[1] else Vector2i(n[0]) == t) and n[2] not in out:
+			out.append(n[2])
+	return out
+
+
 # ------------------------------------------------------------- quests ----
 ## [middle, rim] of the ring that says roughly where a quest leads, in tiles.
 static func ring(q: QuestBook.Quest) -> Array:
@@ -171,7 +214,8 @@ func to_dict() -> Dictionary:
 	var drawn := {}
 	for id: int in ways:
 		drawn[id] = ways[id].map(func(t: Vector2i) -> Array: return [t.x, t.y])
-	return {"tiles": Marshalls.raw_to_base64(tiles.compress(FileAccess.COMPRESSION_DEFLATE)), "places": places.keys(), "ways": drawn, "land": land}
+	return {"tiles": Marshalls.raw_to_base64(tiles.compress(FileAccess.COMPRESSION_DEFLATE)), "places": places.keys(), "ways": drawn, "land": land, "bought": bought.keys(),
+		"notes": notes.map(func(n: Array) -> Array: return [snappedf(n[0].x, 0.01), snappedf(n[0].y, 0.01), snappedf(n[1], 0.01), n[2], n[3]])}
 
 
 func load_from(d: Dictionary) -> void:
@@ -180,6 +224,10 @@ func load_from(d: Dictionary) -> void:
 		tiles = kept
 	for id: Variant in d.get("places", []):
 		places[int(id)] = true
+	for key: String in d.get("bought", []):
+		bought[key] = true
+	for n: Array in d.get("notes", []):
+		notes.append([Vector2(n[0], n[1]), float(n[2]), n[3], int(n[4])])
 	for id: String in d.get("ways", {}):
 		ways[int(id)] = d.ways[id].map(func(t: Array) -> Vector2i: return Vector2i(int(t[0]), int(t[1])))
 	for key: String in d.get("land", {}):

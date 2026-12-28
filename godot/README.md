@@ -18,6 +18,11 @@ as far as the light at night; creatures out of sight are not shown), on the map 
 over land that is on the map. Settlements show where the land is charted; ruins, lairs, caves and stairs have to be found. A letter comes with its way drawn on the map, other quests with a rough
 ring. Where a journey begins, everybody knows the lie of the land and the peaceful places, no more. `tests/fog_walk.gd`
 
+**Maps for sale** (`rpg/charts.gd`, `view/chart_sample.gd`, only here). Every settlement with an inn sells maps, new ones each week. Four grades show more and more and cover less and less: a rough sketch of the
+land around (about 20 gold), a traveller's map, a surveyor's map with ruins, lairs, caves and what creatures were seen, and a master's chart with the ways in, herbs and ore. The price grows with the danger of the land
+on it, from about 200, 700 and 2,300 gold in peaceful land to many thousands. An outline beside each says what it covers before the party pays. The party notes on its own map what it meets, gathers and digs up;
+notes of the same thing nearby become one ring. `tests/map_walk.gd`
+
 **Rules of fighting and growing that only the Godot game has** (all behind `Ranks.on`; the comparisons turn them off):
 - Realms (`rpg/realms.gd`): a breakthrough takes a level, a ritual and a medicine; a foundation can be broken, for a price. `tests/realm_walk.gd`
 - Weapon qi (`rpg/qi.gd`): from Expert on a blow reaches further than the weapon, for stamina. The minor Dao and the second Dao of pure humans (`rpg/minor.gd`). `tests/qi_walk.gd`
