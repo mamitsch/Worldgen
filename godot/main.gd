@@ -558,7 +558,7 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 	if at.x < 0:
 		at = Vector2i(-1, -1)
 		land.enter(world, Vector2i.ZERO)
-		at = _street(_start)
+		at = _first_stone()
 	land.gone = [{}, {}]
 	land.dug = {}
 	for p: Array in saved.get("dug", []):
@@ -744,6 +744,12 @@ func _around(site: Records.Site) -> String:
 		var s: Records.Site = Records.smallest(big, func(o: Records.Site) -> int: return off.call(tile.call(o)).length_squared())
 		out.append("The nearest %scity is %s, %s." % ["other " if site.rank == "city" else "", s.name, way.call(tile.call(s))])
 	return " ".join(out)
+
+
+## A journey begins at the array stone of its town, see ``_feel_stones``: the party knows it from the first moment.
+func _first_stone() -> Vector2i:
+	var s := Waystones.new(world, DungeonBook.new(world, land.ground_of, _start).dungeons).in_tile(_start)
+	return s.at if s and s.site else _street(_start)
 
 
 ## The creatures of this world, tamest around the place where the journey began.
@@ -3039,8 +3045,12 @@ func _tell_being(b: Life.Being) -> void:
 	var close := _close(gap, b)
 	var before: int = b.lessons.get(h, 0)
 	if close and before < Knowing.LESSONS:
-		for line: String in Knowing.teach(h, b.species.key, [b.species.kind], Knowing.SEEN, Knowing.share(before)):
+		var lines: Variant = Knowing.look(h, b.species.key, [b.species.kind], Knowing.SEEN, before)
+		for line: String in lines if lines else []:
 			_say(line)
+		for o: Life.Being in _life.beings:                  # one of a pack is like the other
+			if o.group == b.group and o.species.key == b.species.key:
+				o.lessons[h] = before + 1
 		b.lessons[h] = before + 1
 		_heroes_changed()
 	var parts := Lore.tells(b, _facts(b), party, h, b.mood)

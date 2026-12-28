@@ -210,16 +210,19 @@ func fallen() -> Array:
 	return enc.monsters.actors().filter(func(m: Actor) -> bool: return not m.alive() or enc.was_tamed(m)).map(func(m: Actor) -> Dictionary: return m.template)
 
 
+var _looked := {}                        # hero -> {kind: how often it has studied it in this fight}
+
+
 ## Who studied a group in this round learns from it.
 func _learn(events: Array) -> Array:
 	var out := []
 	for e: FightEvent in events:
 		if e.kind == "inspect" and e.actor is Hero:
 			var t: Dictionary = enc.monsters.groups[e.amount][0].template
-			var more := Knowing.share(times(e.amount, e.actor) - 1)
-			out += Knowing.teach(e.actor, t.key, t.kinds, Knowing.STUDIED, more)
-			if more == 0:
-				out.append("%s sees nothing new in them." % e.actor.name)
+			var seen: Dictionary = _looked.get_or_add(e.actor, {})       # by kind: a second pack of the same shows nothing new either
+			var lines: Variant = Knowing.look(e.actor, t.key, t.kinds, Knowing.STUDIED, seen.get(t.key, 0))
+			seen[t.key] = seen.get(t.key, 0) + 1
+			out += ["%s sees nothing new in them." % e.actor.name] if lines == null else lines
 	return out
 
 
