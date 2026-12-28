@@ -263,6 +263,16 @@ func _group(a: Actor, index: int) -> Array:
 	return groups[clampi(index, 0, groups.size() - 1)] if groups else []
 
 
+## The group a player has aimed at: by one of its creatures, or by its number.
+func _group_of(a: Actor, target: Variant) -> Array:
+	if not target is Actor:
+		return _group(a, target if target != null else 0)
+	for g: Array in foes_of(a).groups:
+		if target in g:
+			return g
+	return []
+
+
 static func _fighting(group: Array) -> Array:
 	return group.filter(func(t: Actor) -> bool: return t.in_fight())
 
@@ -284,7 +294,7 @@ func options(h: Hero) -> Dictionary:
 		if usable(it):
 			(items if Talismans.handles(h, it) else barred)[it.key] = it
 	return {"attack_groups": range(groups.size()).filter(func(i: int) -> bool: return _fighting(groups[i]).any(func(t: Actor) -> bool: return distance(h, t) <= reach)),
-		"spells": spells, "far": far, "items": items.values(), "barred": barred.values(), "lay": Talismans.can_lay(h, home) and laying.is_empty() and barrier.get("left", 0) < Talismans.strength(h), "equip": _spare_weapons(h), "hide": h.stealth() >= (HIDE_AND_STRIKE if h.has("hidden") else IN_COMBAT),
+		"spells": spells, "far": far, "items": items.values(), "barred": barred.values(), "lay": Talismans.can_lay(h, home) and laying.is_empty() and barrier.get("left", 0) < Talismans.strength(h), "equip": _spare_weapons(h) + _spare_shots(h), "hide": h.stealth() >= (HIDE_AND_STRIKE if h.has("hidden") else IN_COMBAT),
 		"breathe": _can_breathe(h), "dispel": "dispel" in h.abilities, "berserk": "berserk" in h.abilities,
 		"tame": range(groups.size()).filter(func(i: int) -> bool: return not tameable(h, groups[i]).is_empty()),
 		"swap": heroes.actors().filter(func(m: Actor) -> bool: return ranks and m is Hero and m.in_fight() and rank_of(m) != rank_of(h)), "step": free_ranks(h), "command": Bonds.commands(h) if ranks else []}
@@ -1199,6 +1209,16 @@ func _spare_weapons(h: Hero) -> Array:
 	return Records.ordered(pool.values(), func(it: Dictionary) -> Array: return [int(it.reach < near), -(Rules.mean(Rules.dice(it.damage)) + it.bonus)])
 
 
+## Other arrows, bolts or stones for the weapon in hand. Only in the Godot game: in the other one they are loaded before the fight.
+func _spare_shots(h: Hero) -> Array:
+	var w: Variant = h.equipment.weapon
+	if not ranks or not w or not w.ammo:
+		return []
+	var now: Variant = h.ammo_for(w)
+	return h.ammo.keys().filter(func(k: String) -> bool: return h.ammo[k] > 0 and now and k != now.key).map(func(k: String) -> Dictionary: return Rules.item(k)).filter(
+		func(it: Dictionary) -> bool: return it.kind == "ammo" and it.ammo == w.ammo)
+
+
 func _equip(a: Hero, order: Order) -> void:
 	var it := order.item
 	var why := "%s fumbles with the pack." % a.name if not it or not a.count(it.key) else ""
@@ -1307,8 +1327,8 @@ func _breathe(a: Actor, order: Order) -> void:
 func _dispel(a: Actor, order: Order) -> void:
 	if "dispel" not in a.abilities:
 		return _say("lost", a, null, "%s has no power over the undead." % a.name)
-	_say("dispel", a, null, "%s calls on the divine to dispel the undead." % a.name)
-	for t: Actor in _fighting(_group(a, order.target)):
+	_say("dispel", a, null, "%s calls on the divine to %s the undead." % [a.name, "banish" if ranks else "dispel"])
+	for t: Actor in _fighting(_group_of(a, order.target)):
 		if "undead" not in t.kinds:
 			continue
 		if rng.randint(1, 100) <= clampi(50 + 5 * (a.level - t.level) + a.attr("pie"), 5, 95):
@@ -1326,14 +1346,7 @@ func tameable(a: Actor, group: Array) -> Array:
 
 
 func _tame(a: Actor, order: Order) -> void:
-	var group := []
-	if order.target is Actor:
-		for g: Array in monsters.groups:
-			if order.target in g:
-				group = g
-	else:
-		group = _group(a, order.target)
-	var willing := tameable(a, group)
+	var willing := tameable(a, _group_of(a, order.target))
 	if willing.is_empty():
 		return _say("lost", a, null, "%s finds no beast that would listen." % a.name)
 	var foe: Actor = willing[0]
