@@ -440,6 +440,7 @@ func _ask() -> void:
 
 func _begin(side: int, sure: bool = false) -> void:
 	if party and not sure:
+		_panel.visible = false
 		return _scroll.menu(null, "Give up this journey for good?", [["Make the new world", _begin.bind(side, true)], ["Keep this journey", func() -> void: pass]])
 	_panel.visible = false
 	_side = side

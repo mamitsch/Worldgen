@@ -182,10 +182,19 @@ func _do(call: Callable) -> void:
 		_tale.pop()
 	_after(lines)
 	if battle.state() == Battle.ONGOING:
+		var seen := []
 		for i: int in battle.enc.studied:
 			for h: Hero in battle.enc.studied[i]:
 				if battle.times(i, h) != studied.get(i, {}).get(h, 0) and battle.group(i):
-					_tell(i, h)
+					seen.append([i, h])
+		if seen.size() == 1:
+			_tell(seen[0][0], seen[0][1])
+		elif seen:                                          # what each of them has found out, one below the other
+			var parts := []
+			for s: Array in seen:
+				parts.append(InkTheme.label("%s: %s" % [s[1].name, battle.group(s[0]).name], 20, BLOOD, true))
+				parts += battle.tells(s[0], s[1])
+			scroll.tell("What %s see" % Words.listing(seen.map(func(s: Array) -> String: return s[1].name)), parts)
 
 
 func _tell(i: int, h: Hero = battle.eyes()) -> void:

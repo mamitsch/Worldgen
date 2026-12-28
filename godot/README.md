@@ -130,6 +130,10 @@ godot --path godot -s tests/walk.gd -- /tmp                           # plays by
 zsh godot/publish_web.sh                                              # builds the web version and puts it online (branch gh-pages)
 ```
 
+One world hides what shows in another: `tests/worlds.sh` runs all comparisons on several. `tests/orders.gd` gives every kind of order the way the
+fight screen does, `tests/monkey.gd` plays with random keys and taps, `tests/chase.gd` runs after shy animals, `tests/faults_walk.gd` plays through
+the faults of the first code review. The play tests throw away the saved journey, so give them a `HOME` of their own.
+
 `tests/sizes.gd` opens every screen at the sizes of phones, tablets and desks, with all sizes of text, and reports what sticks out or cannot be
 reached: `godot --path godot -s tests/sizes.gd -- OUTPUT_DIRECTORY [phone phone_wide ...]`. How large text is and how pages fold and scroll is in
 `view/pages.gd`.

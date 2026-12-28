@@ -76,6 +76,24 @@ func _play() -> void:
 					b.target(b.pending.groups[0])
 		gone += int(b.enc.monsters.groups.any(func(g: Array) -> bool: return g.any(func(m: Actor) -> bool: return not m.alive())))
 	check("the undead are banished in %d of 20 fights" % gone, gone > 12)
+	# two who study their foes in the same round
+	game._fight.begin(Battle.new(game.party, [foes[0], foes[1], Battle.Shape.new({"key": "orc", "level": 1, "aspect": ""})], 1, 0, false), "hills", false, "A test", "Here they are.")
+	await create_timer(0.3).timeout
+	var at: Battle = game._fight.battle
+	game._scroll.close()
+	for k in range(6):
+		if at.current() < 0 or at.enc.round_no > 1:
+			break
+		if k < 3:
+			game._fight._do(at.choose.bind("inspect"))
+			if at.pending:
+				game._fight._do(at.target.bind(at.pending.groups[k % at.pending.groups.size()]))
+		else:
+			game._fight._do(at.choose.bind("parry"))
+	var told: String = " ".join(game._scroll.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text))
+	check("everybody's findings are shown", at.enc.studied.is_empty() or game.party.members.slice(0, 3).all(func(m: Hero) -> bool: return at.enc.studied.values().all(func(by: Dictionary) -> bool: return not by.has(m)) or m.name + ":" in told))
+	await picture("studied")
+	game._scroll.close()
 	# where a journey begins in other worlds
 	for seed_value: int in [9, 11]:
 		game._make(seed_value, 33, {})

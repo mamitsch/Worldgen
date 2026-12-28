@@ -6,16 +6,15 @@ extends RefCounted
 ## higher one needs the skill, or somebody who is at home in that kind of magic: who has learnt fire magic or has the root of Fire handles every fire
 ## talisman. Whoever can handle a talisman never misreads it.
 ##
-## A formation is laid down with array stones. That takes the rest of the round, and then it lasts. From Foundation on there is the barrier: it stops the
+## A formation is laid down with array stones. That takes the rest of the round, and then it lasts. It takes nothing but the skill: from 15 on there is the barrier: it stops the
 ## blows, shots and breath meant for the party, whoever stands where, and is used up by what it stops. Magic goes through. While it stands no foe is at
-## arm's length. From Golden Core on one can be laid around a camp: few find it, nobody is taken asleep, and the barrier already stands.
+## arm's length. From 40 on one can be laid around a camp: few find it, nobody is taken asleep, and the barrier already stands.
 
 const SKILL := "scribe"
 const NEEDS := [0, 15, 40, 65]          # of the skill, for each rank
 const STONES := "array_stones"
-const BARRIER := 3                      # the realm for it
-const CAMP := 4
-const CAMP_SKILL := 40
+const BARRIER_SKILL := 15               # for a barrier in a fight ...
+const CAMP_SKILL := 40                  # ... and for a formation around a camp
 const FOUND := 0.25                     # of the usual danger, for a camp in a formation
 const LEGEND := 1.5
 const FAMILY_OF_BARRIER := "divine_magic"
@@ -92,7 +91,7 @@ static func stones(party: Party) -> int:
 
 
 static func can_lay(h: Hero, party: Party) -> bool:
-	return Ranks.on and h.realm >= BARRIER and SkillList.step(h, SKILL) > 0 and stones(party) > 0
+	return Ranks.on and h.skill(SKILL) >= BARRIER_SKILL and stones(party) > 0
 
 
 ## What a barrier laid by somebody stops.
@@ -106,5 +105,5 @@ static func price(h: Hero) -> int:
 
 ## Who can lay a formation around a camp, or null.
 static func warden(party: Party) -> Hero:
-	var able := party.members.filter(func(h: Hero) -> bool: return h.can_act() and h.realm >= CAMP and h.skill(SKILL) >= CAMP_SKILL)
+	var able := party.members.filter(func(h: Hero) -> bool: return h.can_act() and h.skill(SKILL) >= CAMP_SKILL)
 	return Records.largest(able, func(h: Hero) -> int: return strength(h)) if able and stones(party) else null
