@@ -13,6 +13,11 @@ with growing treasures and spirit beasts, a scroll that explains every choice (`
 The party fights in three ranks of two (`rpg/ranks.gd`, unlike the Python game with its two rows of three): the front with everything, the middle with long weapons
 and spells of medium range, the back with bows, slings and spells of long range. Bows and bursting spells are bad at arm's length. `tests/ranks.gd` tries it out.
 
+**Fog of war** (`rpg/atlas.gd`, only here). All that the party has not seen is blank paper: on the land what was never within its sight (10 to 18 columns by day,
+as far as the light at night; creatures out of sight are not shown), on the map of the world the tiles nobody has been to. The eight tiles around are sketched, more with Mapping, and a way can be planned only
+over land that is on the map. Settlements show where the land is charted; ruins, lairs, caves and stairs have to be found. A letter comes with its way drawn on the map, other quests with a rough
+ring. Where a journey begins, everybody knows the lie of the land and the peaceful places, no more. `tests/fog_walk.gd`
+
 **Rules of fighting and growing that only the Godot game has** (all behind `Ranks.on`; the comparisons turn them off):
 - Realms (`rpg/realms.gd`): a breakthrough takes a level, a ritual and a medicine; a foundation can be broken, for a price. `tests/realm_walk.gd`
 - Weapon qi (`rpg/qi.gd`): from Expert on a blow reaches further than the weapon, for stamina. The minor Dao and the second Dao of pure humans (`rpg/minor.gd`). `tests/qi_walk.gd`

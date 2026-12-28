@@ -543,6 +543,7 @@ func _gathering() -> void:
 	game.land.zoom = 28
 	while not game.land.ready_here():
 		await process_frame
+	game._arrive()
 	await create_timer(1.0).timeout
 	var on_screen := Vector2(640 - 56, 400)
 	var move := InputEventMouseMotion.new()
