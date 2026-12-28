@@ -224,8 +224,51 @@ func _build(site: Records.Site) -> Array:
 			_dress(_put(out, site, ENTRANCE, e[0].kind, ox + e[1], oy + e[2], DOORSTEP, DOORSTEP), e[0], roles, apart)
 	if site.kind == "farm" and site.extent >= 3:
 		_fields(out, site, plan.corner)
+	if w.edition >= ROOMY and site.lives():
+		_apart(out)
 	_doors(out)
 	return out
+
+
+## Makes room between the houses on the ground that stand closer than a lane and do not touch: the larger of two gives way, and
+## where both are small already and stand side by side, one grows up to the other and they become a row.
+func _apart(out: Array) -> void:
+	var houses := out.filter(func(st: Structure) -> bool: return st.kind == BUILDING and st.level == 0)
+	for turn in range(8):
+		var changed := false
+		for a: Structure in houses:
+			for b: Structure in houses:
+				if a == b:
+					continue
+				var d := Vector2i(b.box.position.x - a.box.end.x, b.box.position.y - a.box.end.y)      # b lies east or south of a
+				var axis := 0 if d.x >= d.y else 1
+				var other := 1 - axis
+				var gap := d[axis]
+				if gap <= 0 or gap >= LANE - 1 or b.box.position[other] - a.box.end[other] >= LANE - 1 or a.box.position[other] - b.box.end[other] >= LANE - 1:
+					continue
+				var least := 3 if a.label == "burrow" or b.label == "burrow" else 4
+				var done := false
+				for way: int in ([axis, other] if d[other] > 0 else [axis]):
+					var need: int = LANE - 1 - d[way]
+					var first := a if a.box.size[way] >= b.box.size[way] else b
+					for st: Structure in [first, b if first == a else a]:
+						var edge: int = st.box.end[way] if st == a else st.box.position[way]
+						var leans := houses.any(func(o: Structure) -> bool:      # a neighbour in its row holds this side
+							return o != st and (o.box.position[way] if st == a else o.box.end[way]) == edge \
+									and o.box.position[1 - way] < st.box.end[1 - way] and st.box.position[1 - way] < o.box.end[1 - way])
+						if done or leans or st.box.size[way] - need < least:
+							continue
+						st.box.size[way] -= need
+						if st == b:
+							st.box.position[way] += need
+						done = true
+				var shared := mini(a.box.end[other], b.box.end[other]) - maxi(a.box.position[other], b.box.position[other])
+				if not done and shared >= 2:
+					a.box.size[axis] += gap                      # a row of two
+					done = true
+				changed = changed or done
+		if not changed:
+			break
 
 
 ## Houses on the ground in rows of two that touch, with a lane between the rows: room -> its box in the plan. Only where houses stand
@@ -309,9 +352,19 @@ func _below(site: Records.Site) -> Array:
 	var free := h.plots(Vector2i(6, 5))
 	var rooms := Records.ordered(plan.rooms.filter(func(r: SitePlan.Room) -> bool: return roles.has(r.id) or r.kind not in KEEP), func(r: SitePlan.Room) -> Array:
 		return [int(not roles.has(r.id)), r.id])
+	var stood := {}                                         # plot -> its house, for rows of two
 	for r: SitePlan.Room in rooms.slice(0, free.size()):
-		var at: Vector2i = h.corner + free.pop_front()
-		_dress(_put(out, site, BUILDING, r.kind, at.x, at.y, 6, 5, -1), r, roles, apart)
+		var plot: Vector2i = free.pop_front()
+		stood[plot] = _put(out, site, BUILDING, r.kind, h.corner.x + plot.x, h.corner.y + plot.y, 6, 5, -1)
+		_dress(stood[plot], r, roles, apart)
+	if w.edition >= ROOMY:
+		for plot: Vector2i in stood:
+			var run := 0                                        # how many houses stand in an unbroken row to its west
+			while stood.has(plot - Vector2i(8 * (run + 1), 0)):
+				run += 1
+			var at: Vector2i = h.corner + plot
+			if run % 2 == 1 and h.cell(at - Vector2i(1, 0)) == Halls.FLOOR and h.cell(at - Vector2i(2, 0)) == Halls.FLOOR:
+				stood[plot].box.position.x -= 2                 # every second house stands against its neighbour, the lane grows
 	_halls[site.id] = h
 	_boxes[site.id] = out.filter(func(st: Structure) -> bool: return st.level < 0 and st.kind != YARD).map(func(st: Structure) -> Rect2i: return st.box)
 	if not site.stands():

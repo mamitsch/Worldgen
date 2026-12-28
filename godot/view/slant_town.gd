@@ -193,8 +193,8 @@ static func _house(ink: InkMesh, pictures: InkMesh, st: Layout.Structure) -> voi
 	ink.stroke([far[1], far[2]] if long else [far[1], far[2]], LINE * 1.2, LINE * 0.9, 0.04)
 	if st.role:                                             # the sign of the house on its roof
 		var c: Vector2 = (near[0] + near[1] + near[2] + near[3]) / 4
-		var right: Vector2 = (near[1] - near[0]).normalized() * 0.82
-		var down: Vector2 = (near[3] - near[0]).normalized() * minf(0.82, near[0].distance_to(near[3]) * 0.42)
+		var right: Vector2 = (near[1] - near[0]).normalized() * 0.6
+		var down: Vector2 = (near[3] - near[0]).normalized() * minf(0.6, near[0].distance_to(near[3]) * 0.42)
 		if not long:
 			right = -right
 		pictures.hung("sign/" + st.role, [c - right - down, c + right - down, c + right + down, c - right + down] if long else [c - down - right, c - down + right, c + down + right, c + down - right])

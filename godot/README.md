@@ -166,7 +166,7 @@ the same places in both views and takes the time of a frame.
 **Houses are solid.** The base of a standing house bars the way like a wall, in both views and below the mountains (`Layout.solid`). Every house has a door, in the
 south where nothing stands before it (`Layout._doors`, `Structure.door` is the column before it). A step from there into the house opens the inn, shop or temple; a tap on
 a house walks around it to the door. In worlds of edition 3 houses stand in rows of two that touch, with lanes of four columns between the rows (`Layout._rows`, `ROOMY`);
-journeys from before keep their towns. `tests/doors.gd` checks whole worlds, `tests/slant.gd` walks to a door.
+where two houses still stand closer than three columns without touching, as burrows do, the larger gives way or the two grow into a row (`Layout._apart`), and below the mountains every second house of a row stands against its neighbour. Journeys from before keep their towns. `tests/doors.gd` checks whole worlds, `tests/slant.gd` walks to a door.
 
 **Left out on purpose:** the pixel look, the slanted view of the land, the plan in place of the view inside a dungeon, and a list of saves to load from.
 
