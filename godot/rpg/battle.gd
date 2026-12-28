@@ -251,7 +251,7 @@ func bars(verb: String, who: Actor) -> Variant:
 		"exorcise":
 			return null if not o.dispel else "" if "undead" in who.kinds else "not one of the undead"
 		"tame":
-			if at in o.tame:
+			if at in o.tame and Beast.chance(h, who) > 0:        # another one of its pack may be worn down already
 				return ""
 			return null if Beast.tame_kind(who).is_empty() else "no room for one more beast" if enc.home.beast_room() <= enc.tamed.size() else "too wild, wear it down first"
 		"swap":
