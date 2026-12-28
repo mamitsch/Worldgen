@@ -404,6 +404,7 @@ func _stand_between(delta: float) -> void:
 		hidden = hidden and node.get_meta("hides")
 		node.modulate.a = move_toward(node.modulate.a, 0.3 if hidden else 1.0, delta * 3.5)
 	_walker.z_index = z
+	_figure.z_index = z - 1                                  # the markers on the ground lie just behind the party
 
 
 ## The plants that stand before a house or wall, near enough to reach over it: they are painted with it once more, on top.
@@ -683,7 +684,8 @@ func _draw_eyes() -> void:
 func _draw_figure() -> void:
 	if figure == "" or not ready_here():
 		return
-	_figure.z_index = 3985 if slant else 4000                # in the slanted view the party stands before the markers
+	if not slant:
+		_figure.z_index = 4000
 	var loop := PackedVector2Array()
 	for k in range(26):
 		var a := -1.9 + 5.9 * k / 25
