@@ -501,6 +501,8 @@ func _show_aim(h: Hero) -> void:
 	for p: Variant in Lore.tells(Battle.Shape.new(_aimed.template), battle.facts(i, by), battle.party, by, -1, [_aimed]):
 		if p is Array and (not small or p[0] in ["Life", "Magic"]):
 			known.append("%s: %s" % p)
+		elif p is Node:                                     # a line for the scroll, which is not needed here
+			p.free()
 	_orders.add_child(InkTheme.label("%s%s" % ["" if g.members.size() < 2 else "One of %d. " % g.members.size(), "  ".join(known)], 13 if small else 14, InkTheme.DIM, true))
 
 

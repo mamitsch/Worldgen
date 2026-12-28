@@ -1,5 +1,5 @@
 extends "res://tests/craft_walk.gd"
-## The page of a place where a journey may begin, and every kind of luck: godot --path godot -s tests/start_walk.gd -- OUTPUT_DIRECTORY
+## The page of a place where a journey may begin, and what a fight teaches: godot --path godot -s tests/start_walk.gd -- OUTPUT_DIRECTORY
 
 
 func _play() -> void:
@@ -9,7 +9,6 @@ func _play() -> void:
 	game._creation.fill()
 	game._creation._set_out()
 	await calm()
-	check("a journey that nobody chose a place for has no luck", game.party.fortune.is_empty())
 	game._make(3, 65, {"choose": true})
 	while not game.map.choosing:
 		await process_frame
@@ -26,43 +25,47 @@ func _play() -> void:
 	game._creation.fill()
 	game._creation._set_out()
 	await calm()
-	check("its luck is told", game._scroll.visible and not game.party.fortune.is_empty())
-	await picture("luck")
-	game._scroll.close()
+	check("nothing is rolled: no scroll at the beginning", not game._scroll.visible)
 	var w: World = game.world
-	var site: Records.Site = w.layout.site_in(game._tile())
-	game._save()
-	check("and kept", Rules.whole(game._load().fortune) == game.party.fortune)
-	var drawn := {}
-	for s: Records.Site in w.sites:
-		drawn[Fortune._roll(w, s)] = drawn.get(Fortune._roll(w, s), 0) + 1
-	check("all kinds are there: %s" % [drawn], drawn.size() == Fortune.ALL.size())
-	for key: String in Fortune.ALL:
-		var p := Party.ready_made(5)
-		Camp.outfit(p)
-		var gold := Purse.total(p)
-		var things := p.members.map(func(h: Hero) -> int: return h.inventory.size())
-		var told := Fortune.befall(p, w, site, key)
-		print("      ", key, ": ", told)
-		check("%s: gold %d to %d, learns %.1f, pays %.2f, prices %.2f, %d more notices" % [key, gold, Purse.total(p), Fortune.learns(p), Fortune.pays(p, site), Fortune.prices(p, site), Fortune.work(p, site)],
-			(Fortune.ALL[key][0] < 0) == (Fortune.learns(p) > 1) and Fortune.prices(p, w.sites[(site.id + 1) % w.sites.size()]) == 1)
-		if key == "find":
-			check("something was found", p.members.map(func(h: Hero) -> int: return h.inventory.size()) != things)
-		var towns := Towns.new(w)
-		var plain := Party.ready_made(5)
-		var t := towns.at(site, plain, 480).terms.inn[0] as float
-		check("the inn", is_equal_approx(towns.at(site, p, 480).terms.inn[0], t * Fortune.prices(p, site)))
-		var book := QuestBook.new(w, game._fauna, game._book)
-		var a := book.board(site, p).size()
-		var b := QuestBook.new(w, game._fauna, game._book).board(site, plain).size()
-		check("%d notices instead of %d" % [a, b], a - b == Fortune.work(p, site))
-		game._fauna.unrest = Fortune.unrest(p)
-		var level: float = game._fauna.danger_at(game.land.party + Vector2i(150, 0))
-		game._fauna.unrest = 0.0
-		var before: float = game._fauna.danger_at(game.land.party + Vector2i(150, 0))
-		check("creatures of level %.1f instead of %.1f" % [level, before], (level > before) == (key == "restless"))
+	var told := {}
+	for t: Vector2i in w.starts:
+		var site := w.layout.site_in(t.y * w.w + t.x)
+		if site:
+			told[Rumour.of(w, game._fauna, site)] = true
+	print("      ", "\n      ".join(told.keys().slice(0, 6)))
+	check("%d rumours for %d places" % [told.size(), w.starts.size()], told.size() > w.starts.size() / 2)
+	# what a fight teaches
+	for level: int in [1, 3, 6, 9, 12, 20, 35]:
+		var last := 0.0
+		var row := []
+		for foe: int in range(maxi(1, level - 6), level + 9):
+			var xp: float = Monster.derive("x", "x", foe, [], "medium", [2, 3]).xp * Rules.xp_share(level, foe)
+			row.append("%d: %d" % [foe - level, xp])
+			if xp < last - 1 and foe > 2:
+				check("a stronger one is worth more", false)
+			last = xp
+		print("      level %d: %s" % [level, ", ".join(row)])
+	var p := Party.ready_made(5)
+	for h: Hero in p.members:
+		h.rise_to(5)
+	var won := func(heads: int, foe: int, down: int) -> int:
+		var e := Encounter.against(p, range(heads).map(func(_k: int) -> Array: return [Tables.of("fauna").species.filter(func(c: Dictionary) -> bool: return c.key == "wolf")[0], foe, ""]), 3)
+		e.award_xp = false
+		for m: Actor in e.monsters.actors():
+			m.hp = 0
+			m.add_condition("dead", 1)
+		for h: Hero in p.members.slice(6 - down):
+			h.hp = 0
+			h.add_condition("dead", 1)
+		e._share_out()
 		for h: Hero in p.members:
-			h.rise_to(Fortune.UNTIL)
-		check("used up at level %d" % Fortune.UNTIL, Fortune.learns(p) == 1 and Fortune.prices(p, site) == 1 and Fortune.unrest(p) == 0)
+			h.conditions.clear()
+			h.hp = h.max_hp
+		return e.shares[p.members[0]]
+	check("who falls does not make the others learn more", won.call(3, 5, 0) == won.call(3, 5, 3))
+	check("two are worth more than one", won.call(2, 5, 0) > won.call(1, 5, 0))
+	check("a stronger pack is worth clearly more: %d, %d, %d" % [won.call(3, 5, 0), won.call(3, 6, 0), won.call(3, 7, 0)], won.call(3, 6, 0) > 1.3 * won.call(3, 5, 0))
+	var h: Hero = p.members[0]
+	check("one fight never teaches more than one level", won.call(9, 20, 0) <= h.xp_for(6) - h.xp_for(5))
 	print("all well" if bad == 0 else "%d WRONG" % bad)
 	quit(int(bad > 0))

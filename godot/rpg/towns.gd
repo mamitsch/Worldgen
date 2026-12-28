@@ -93,12 +93,6 @@ func at(site: Records.Site, party: Party, minutes: int) -> Town:
 	for s in t.shops:
 		s.open(today)
 		s.terms = reputation.terms(site, s.kind, s) if reputation else plain if s.quarter == "" or people_of(site.race) == HALF else factors(clampf(born(HALF, party), -100, 100))
-	var luck := Fortune.prices(party, site)
-	if luck != 1.0:
-		for kind: String in t.terms:
-			t.terms[kind] = [t.terms[kind][0] * luck, t.terms[kind][1]]
-		for s in t.shops:
-			s.terms = [s.terms[0] * luck, s.terms[1]]
 	return t
 
 
