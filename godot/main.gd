@@ -218,7 +218,7 @@ func _build_hud(hud: CanvasLayer) -> void:
 		elif b[0] == "Quests":
 			_quest_button = button
 	_more = InkTheme.button("More", func() -> void:
-		_scroll.menu(null, "More", [["Quests", _show_quests], ["Workbench", _open_bench], ["Reputation", _show_reputation], ["Bonds", _show_beasts], ["Danger zones on the map", _toggle_danger], ["A new world", _ask], ["Size of the text", _choose_size], ["Help", _help]]))
+		_scroll.menu(null, "More", [["Quests", _show_quests], ["Workbench", _open_bench], ["Reputation", _show_reputation], ["Bonds", _show_beasts], ["Danger zones on the map", _toggle_danger], ["Slanted view, a trial", _toggle_slant], ["A new world", _ask], ["Size of the text", _choose_size], ["Help", _help]]))
 	_buttons.add_child(_more)
 	_descend = InkTheme.button("Go down", func() -> void:
 		if _stair_site:
@@ -2403,6 +2403,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_show_quests()
 	elif event.keycode == KEY_F5:
 		_save_here()
+	elif event.keycode == KEY_F7:
+		_toggle_slant()
 	elif event.keycode == KEY_O:
 		_show_reputation()
 	elif event.keycode == KEY_K:
@@ -2458,6 +2460,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## The column of the world under a place on the screen.
 func _column_at(at: Vector2) -> Vector2i:
+	if land.slant:
+		return land.column_at(at)
 	return Vector2i(((at - land.get_viewport_rect().size / 2) / land.zoom + Vector2(land.party)).round())
 
 
@@ -3036,11 +3040,12 @@ func _way() -> Vector2i:
 		d = _taps.pop_front()
 	elif d != Vector2i.ZERO:
 		_taps.clear()
+	if land.slant:                                           # up is up on the screen
+		d = land.way_of(Vector2(d))
 	if d == Vector2i.ZERO and _finger != null and not map.visible:
 		var to: Vector2 = _finger - land.get_viewport_rect().size / 2
 		if to.length() > land.zoom * 0.8:
-			var a := roundi(to.angle() / (PI / 4))
-			d = Vector2i(roundi(cos(a * PI / 4)), roundi(sin(a * PI / 4)))
+			d = land.way_of(to)
 	if d == Vector2i.ZERO and _prey and not map.visible:
 		var gap := _gap(_prey)
 		if _prey.dead or _prey not in _life.beings or gap.length() > LOSE_SIGHT:
@@ -3067,7 +3072,7 @@ func _way() -> Vector2i:
 func _point() -> void:
 	var middle := land.get_viewport_rect().size / 2
 	var to: Variant = Vector2(land.party + _gap(_prey)) if _prey else Vector2(_goal) if _goal != null else null
-	_hint.goal = null if to == null else middle + (to - land.shown) * land.zoom
+	_hint.goal = null if to == null else middle + land.on_screen(to)
 	_hint.goal_sign = "attack" if _prey else "walk" if not _work.is_valid() else "enter" if _entering else _deed_sign
 	_hint.zoom = land.zoom
 	if get_viewport().gui_get_hovered_control() != null and not _down:
@@ -3148,7 +3153,9 @@ func _step(d: Vector2i, quiet: bool = false) -> bool:
 	while _life.busy():                                      # the last minute has to be over before the next one
 		_live(1 << 40)
 	land.party = to
-	if d.x:
+	if land.slant and d.x != d.y:
+		land.facing = signi(d.x - d.y)
+	elif d.x and not land.slant:
 		land.facing = signi(d.x)
 	_pass(1)
 	_grace = maxi(0, _grace - 1)
@@ -3368,6 +3375,12 @@ func _toggle_danger() -> void:
 		map.show_danger(not map.danger)
 	if map.danger:
 		_say("The paler and greener, the safer; the darkest land is apocalyptic. Each diamond is the heart of a zone with its danger from 1 to 9.")
+
+
+## The land from above, or from the south-east with houses as bodies. A trial: nothing is kept of the choice.
+func _toggle_slant() -> void:
+	land.slant = not land.slant
+	_say("The land is seen from the south-east now: the arrow keys follow the screen. F7 or More goes back." if land.slant else "The land is seen from above again.")
 
 
 func _zoom(step: int) -> void:

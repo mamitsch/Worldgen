@@ -119,6 +119,11 @@ creature (`view/signs.gd`, `edges()` in `tools/build_godot.py`). The web version
 Fallen cities below the mountains are open: dark, half buried, and lived in by what lives
 in caves, with the stair to their dungeon inside. A save keeps the wounds and trails of creatures. `tests/signs.gd` and `tests/last_walk.gd` try this out.
 
+**The slanted view, a trial.** F7 or "Slanted view" under More shows the land from the south-east and from above, with houses, walls and towers as
+bodies the party walks around and behind (`LandView.slant`, `view/slant_town.gd`). The ground, fields and ponds are the same meshes, laid slanted; plants, creatures and
+the party stand upright on it. The arrow keys follow the screen there. Nothing of the rules changes, and the choice is not saved. `tests/slant.gd` saves pictures of
+the same places in both views and takes the time of a frame.
+
 **Left out on purpose:** the pixel look, the slanted view of the land, the plan in place of the view inside a dungeon, and a list of saves to load from.
 
 ## Running it

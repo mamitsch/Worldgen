@@ -74,6 +74,18 @@ func wash(box: Rect2, colour: Color, place: Vector2 = Vector2.ZERO) -> void:
 	indices.append_array([first, first + 1, first + 2, first, first + 2, first + 3])
 
 
+## A wash over any four corners, given as those of ``box`` would be: north-west, north-east, south-east, south-west.
+func spread(corners: Array, colour: Color, box: Rect2, shades: Array = []) -> void:
+	var first := points.size()
+	var k := 0
+	for c: Vector2 in [Vector2.ZERO, Vector2.RIGHT, Vector2.ONE, Vector2.DOWN]:
+		points.append(corners[k])
+		uvs.append(box.position + c * box.size + Vector2(0, WASH))
+		colours.append(shades[k] if shades else colour)
+		k += 1
+	indices.append_array([first, first + 1, first + 2, first, first + 2, first + 3])
+
+
 func dot(at: Vector2, r: float, colour: Color) -> void:
 	var first := points.size()
 	for c: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
@@ -88,6 +100,16 @@ func picture(name: String, box: Rect2, colour: Color = Color.WHITE) -> void:
 	var part := Pictures.part(name)
 	var first := points.size()
 	points.append_array([box.position, Vector2(box.end.x, box.position.y), box.end, Vector2(box.position.x, box.end.y)])
+	uvs.append_array([part.position, Vector2(part.end.x, part.position.y), part.end, Vector2(part.position.x, part.end.y)])
+	colours.append_array([colour, colour, colour, colour])
+	indices.append_array([first, first + 1, first + 2, first, first + 2, first + 3])
+
+
+## A picture of the atlas on any four corners: top left, top right, bottom right, bottom left.
+func hung(name: String, corners: Array, colour: Color = Color.WHITE) -> void:
+	var part := Pictures.part(name)
+	var first := points.size()
+	points.append_array(corners)
 	uvs.append_array([part.position, Vector2(part.end.x, part.position.y), part.end, Vector2(part.position.x, part.end.y)])
 	colours.append_array([colour, colour, colour, colour])
 	indices.append_array([first, first + 1, first + 2, first, first + 2, first + 3])

@@ -35,7 +35,29 @@ var _making := {}                    # ... those in work
 var _chunks := {}                    # Vector2i -> [ground node, plant node]
 var _built := {}                     # structure -> its node, for all that touch a painted chunk
 var _to_build: Array[Layout.Structure] = []
+const LAY := Vector2(0.72, 0.36)      # the slanted view: what a step east is on the sheet; a step south goes as far to the left
+const RISE := 0.88                    # ... and a column of height
+var slant := false:                   # the land seen from the south-east and above, with houses as bodies; a trial, see ``SlantTown``
+	set(v):
+		if v == slant:
+			return
+		slant = v
+		_beasts.slant = v
+		var flat := Transform2D(Vector2(LAY.x, LAY.y), Vector2(-LAY.x, LAY.y), Vector2.ZERO) if v else Transform2D.IDENTITY
+		_low.transform = flat
+		_flat.transform = flat
+		_beasts.z_index = 3980 if v else 0
+		_walker.visible = v
+		if world:
+			for key: Vector2i in _chunks.keys():
+				_drop(key)
+			for st: Layout.Structure in _built:
+				_built[st].queue_free()
+			_built.clear()
+			_survey()
 var _low := Node2D.new()
+var _flat := Node2D.new()             # what lies on the ground of a town, in the slanted view
+var _walker := Node2D.new()           # the party, where it has to stand behind houses
 var _town := Node2D.new()
 var _high := Node2D.new()
 var _beasts := BeastView.new()
@@ -57,9 +79,11 @@ var _drifts: Image = preload("res://art/drifts.png").get_image()
 
 func _init() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	for part: Node2D in [_low, _town, _high, _beasts, _figure, _dark, _eyes]:
+	for part: Node2D in [_low, _flat, _town, _high, _beasts, _figure, _walker, _dark, _eyes]:
 		add_child(part)
 	_figure.draw.connect(_draw_figure)
+	_walker.draw.connect(func() -> void: _draw_party(_walker))
+	_walker.visible = false
 	_dark.z_index = 4001
 	_dark.material = ShaderMaterial.new()
 	_dark.material.shader = preload("res://view/dark.gdshader")
@@ -201,7 +225,35 @@ func change_zoom(step: int) -> void:
 	zoom = ZOOMS[clampi(ZOOMS.find(zoom) + step, 0, ZOOMS.size() - 1)]
 
 
+## A place in columns, counted from the middle of the view, on the sheet.
+static func lay(v: Vector2) -> Vector2:
+	return Vector2((v.x - v.y) * LAY.x, (v.x + v.y) * LAY.y)
+
+
+static func unlay(v: Vector2) -> Vector2:
+	return Vector2(v.x / LAY.x + v.y / LAY.y, v.y / LAY.y - v.x / LAY.x) / 2
+
+
+func _put(v: Vector2) -> Vector2:
+	return lay(v) if slant else v
+
+
+## Where a column is on the screen, in pixels from its middle.
+func on_screen(column: Vector2) -> Vector2:
+	return _put(column - shown) * zoom
+
+
+## The step on the ground that goes the way of an arrow key or a finger on the screen.
+func way_of(d: Vector2) -> Vector2i:
+	if d == Vector2.ZERO:
+		return Vector2i.ZERO
+	var a := roundi((unlay(d) if slant else d).angle() / (PI / 4))
+	return Vector2i(roundi(cos(a * PI / 4)), roundi(sin(a * PI / 4)))
+
+
 func column_at(screen: Vector2) -> Vector2i:
+	if slant:
+		return Vector2i((unlay((screen - _middle()) / zoom) + shown + Vector2(0.5, 0.5)).floor())
 	return Vector2i(((screen - _middle()) / zoom + shown + Vector2(0.5, 0.5)).floor())
 
 
@@ -230,12 +282,17 @@ func _process(delta: float) -> void:
 	scale = Vector2(zoom, zoom)
 	Sheet.need(Studio.pixels(self, TREE))
 	var half := _middle() / zoom + Vector2(3, 3)
+	var sheet := half
+	if slant:                                                # the screen is a diamond on the ground
+		half = Vector2.ONE * (half.x / LAY.x + (half.y + 2) / LAY.y) / 2
 	var from := chunk_of(Vector2i((shown - half).floor()))
 	var to := chunk_of(Vector2i((shown + half).ceil()))
 	var wanted: Array[Vector2i] = []
 	for y in range(maxi(from.y, 0), mini(to.y, world.h * 16 - 1) + 1):
 		for x in range(from.x, to.x + 1):
-			wanted.append(Vector2i(x, y))
+			var off := lay(Vector2(x + 0.5, y + 0.5) * S - shown).abs() if slant else Vector2.ZERO
+			if off.x < sheet.x + S * LAY.x and off.y < sheet.y + 3 + S * LAY.y:
+				wanted.append(Vector2i(x, y))
 	_work(wanted)
 	var dropped := false
 	for key: Vector2i in _chunks.keys():
@@ -244,14 +301,22 @@ func _process(delta: float) -> void:
 			dropped = true
 			continue
 		var at := Vector2(key * S) - shown - Vector2(0.5, 0.5)
-		for part: Node2D in _chunks[key]:
-			part.position = at
+		_chunks[key][0].position = at
+		_chunks[key][1].position = _put(at)
+		if slant:
+			_chunks[key][1].z_index = 400 + clampi(key.x + key.y - from.x - from.y, -300, 300)
 	if dropped:
 		_survey()
 	for st: Layout.Structure in _built:                      # the copy of it that is nearest on the round planet
 		var at := Vector2(st.box.position)
 		at.x += roundf((shown.x - at.x) / world.voxels()) * world.voxels()
 		_built[st].position = at - shown - Vector2(0.5, 0.5)
+		if slant and SlantTown.stands(st):
+			_built[st].position = lay(_built[st].position)
+			_built[st].z_index = 2000 + 2 * clampi(roundi(at.x + at.y + st.box.size.x + st.box.size.y - shown.x - shown.y), -400, 400)
+	if slant:
+		_stand_between(delta)
+		_walker.queue_redraw()
 	_figure.queue_redraw()
 	_beasts.show_near(shown, half, delta)
 	var outside := depth == 0 and night > 0.01
@@ -319,10 +384,54 @@ func _survey() -> void:
 	_to_build.assign(near.keys().filter(func(st: Layout.Structure) -> bool: return not _built.has(st)))
 
 
+## In the slanted view: puts the party behind the houses and walls that stand before it, and lets a house that hides it grow thin.
+func _stand_between(delta: float) -> void:
+	var z := 3990
+	var body := Rect2(-0.6, -1.5, 1.2, 1.7)
+	for st: Layout.Structure in _built:
+		if not SlantTown.stands(st):
+			continue
+		var node: Node2D = _built[st]
+		var here := unlay(-node.position)                    # the party, in columns from the corner of the structure
+		var hidden := false
+		for piece: Array in node.get_meta("pieces"):
+			var box: Rect2 = piece[1]
+			var covers: Rect2 = piece[2]
+			covers.position += node.position
+			if here.x < box.end.x and here.y < box.end.y and covers.intersects(body):
+				z = mini(z, node.z_index + piece[0].z_index - 1)
+				hidden = hidden or box.has_point(here) or covers.grow(-0.3).intersects(body.grow(-0.3))
+		hidden = hidden and node.get_meta("hides")
+		node.modulate.a = move_toward(node.modulate.a, 0.3 if hidden else 1.0, delta * 3.5)
+	_walker.z_index = z
+
+
+## The plants that stand before a house or wall, near enough to reach over it: they are painted with it once more, on top.
+func _before(st: Layout.Structure) -> Array:
+	var out := []
+	var reach := Rect2i(st.box.position - Vector2i.ONE, st.box.size + Vector2i(5, 5))
+	for cy in range(floori(float(reach.position.y) / S), floori(float(reach.end.y - 1) / S) + 1):
+		for cx in range(floori(float(reach.position.x) / S), floori(float(reach.end.x - 1) / S) + 1):
+			var g: Ground = _grounds.get(nearest(Vector2i(posmod(cx, world.w * 16), cy)))
+			if g == null:
+				continue
+			for spot: Vector2i in g.plants:
+				var at := Vector2i(cx, cy) * S + spot
+				if reach.has_point(at) and (at.x >= st.box.end.x or at.y >= st.box.end.y):
+					out.append([g.plants[spot], Vector2(at - st.box.position), at])
+	out.sort_custom(func(a: Array, b: Array) -> bool: return a[2].x + a[2].y < b[2].x + b[2].y or (a[2].x + a[2].y == b[2].x + b[2].y and a[2].x < b[2].x))
+	return out
+
+
 func _build(st: Layout.Structure) -> void:
+	if slant and SlantTown.stands(st):
+		var body := SlantTown.paint(st, _brush, _before(st) if depth == 0 else [])
+		_town.add_child(body)
+		_built[st] = body
+		return
 	var node := TownView.paint(st, _brush)
 	node.z_index = st.kind
-	_town.add_child(node)
+	(_flat if slant else _town).add_child(node)
 	_built[st] = node
 	node.modulate.a = 0.0
 	create_tween().tween_property(node, "modulate:a", 1.0, 0.35)
@@ -472,11 +581,17 @@ func _standing(key: Vector2i) -> Node2D:
 	var roofs := world.layout.in_chunk(key, depth).filter(func(st: Layout.Structure) -> bool: return st.kind in [Layout.BUILDING, Layout.WALL]).map(
 		func(st: Layout.Structure) -> Rect2i: return st.box)
 	var spots := g.plants.keys()
-	spots.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.y < b.y or (a.y == b.y and a.x < b.x))
+	if slant:
+		spots.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.x + a.y < b.x + b.y or (a.x + a.y == b.x + b.y and a.x < b.x))
+	else:
+		spots.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.y < b.y or (a.y == b.y and a.x < b.x))
 	for spot: Vector2i in spots:
 		if roofs.any(func(b: Rect2i) -> bool: return b.has_point(Vector2i(wx, wy) + spot)):
 			continue                                        # none grows through the roof of a ruin
-		_plant(stand, g.plants[spot], spot, wx + spot.x, wy + spot.y, 1.0)
+		if slant:
+			plant_at(stand, g.plants[spot], lay(Vector2(spot) + Vector2(0.5, 0.5)), wx + spot.x, wy + spot.y, 1.0)
+		else:
+			_plant(stand, g.plants[spot], spot, wx + spot.x, wy + spot.y, 1.0)
 	var high := _drawn(stand, true)
 	high.z_index = 10 + key.y                                # those in the south stand before those in the north
 	_high.add_child(high)
@@ -494,10 +609,15 @@ func _drawn(ink: InkMesh, pictures: bool) -> MeshInstance2D:
 
 
 static func _plant(into: InkMesh, species: Dictionary, at: Vector2, gx: int, gy: int, alpha: float) -> void:
+	plant_at(into, species, at + Vector2(0.5, 1), gx, gy, alpha)
+
+
+## A plant with its foot at a place of the sheet.
+static func plant_at(into: InkMesh, species: Dictionary, foot: Vector2, gx: int, gy: int, alpha: float) -> void:
 	var size := TREE if species.tree else 1.5
 	if species.tree and alpha == 1.0:
-		into.picture("shadow", Rect2(at.x + 0.5 - 0.7, at.y + 0.88 - 0.3, 1.4, 0.6))
-	into.picture("plant/%s/%d" % [species.picture, (gx * 7 + gy * 13) % 4], Rect2(at.x + 0.5 - size / 2, at.y + 1 - size * 0.9, size, size), Color(1, 1, 1, alpha))
+		into.picture("shadow", Rect2(foot.x - 0.7, foot.y - 0.12 - 0.3, 1.4, 0.6))
+	into.picture("plant/%s/%d" % [species.picture, (gx * 7 + gy * 13) % 4], Rect2(foot.x - size / 2, foot.y - size * 0.9, size, size), Color(1, 1, 1, alpha))
 
 
 func _disc(at: Vector2, r: float, colour: Color) -> void:
@@ -568,11 +688,13 @@ func _draw_figure() -> void:
 	for k in range(26):
 		var a := -1.9 + 5.9 * k / 25
 		loop.append(Vector2(cos(a) * 0.84, 0.36 + sin(a) * 0.32))
-	_figure.draw_polyline(loop, Color(InkMesh.SUMI, 0.66), 0.2, true)
-	_figure.draw_polyline(loop, Color8(228, 184, 96), 0.11, true)
+	if not slant:
+		_figure.draw_polyline(loop, Color(InkMesh.SUMI, 0.66), 0.2, true)
+		_figure.draw_polyline(loop, Color8(228, 184, 96), 0.11, true)
 	for at: Vector2i in signs:                               # a little pick where ore is known to lie
 		var p := Vector2(at) - shown
 		p.x -= roundf(p.x / world.voxels()) * world.voxels()
+		p = _put(p)
 		if depth == 0 and absf(p.x) < 80:
 			_disc(p, 0.5, Color8(252, 249, 240, 220))
 			_figure.draw_circle(p, 0.5, Color8(150, 96, 60), false, 0.08, true)
@@ -581,22 +703,26 @@ func _draw_figure() -> void:
 	for s: Array in stones:
 		var p := Vector2(s[0]) - shown
 		p.x -= roundf(p.x / world.voxels()) * world.voxels()
+		p = _put(p)
 		if depth == 0 and absf(p.x) < 80:
 			_draw_stone(p, s[1])
 	for at: Vector3i in stairs:                              # a stair into a dungeon
 		var p := Vector2(at.x, at.y) - shown
 		p.x -= roundf(p.x / world.voxels()) * world.voxels()
+		p = _put(p)
 		if at.z == depth and absf(p.x) < 80:
 			_disc(p + Vector2(0, 0.3), 1.1, Color(InkMesh.SUMI, 0.25))
 			Sheet.draw(_figure, "stair", Rect2(p.x - 1.0, p.y - 1.0, 2.0, 2.0))
 	for at: Vector2i in mouths:
 		var p := Vector2(at) - shown
 		p.x -= roundf(p.x / world.voxels()) * world.voxels()
+		p = _put(p)
 		if absf(p.x) < 80:
 			_draw_mouth(p)
 	for at: Vector2i in dens:                                # a red flag
 		var p := Vector2(at) - shown
 		p.x -= roundf(p.x / world.voxels()) * world.voxels()
+		p = _put(p)
 		if depth == 0 and absf(p.x) < 80:
 			_disc(p + Vector2(0, 0.4), 0.7, Color(InkMesh.SUMI, 0.4))
 			var cloth := PackedVector2Array([p + Vector2(0, -1.7), p + Vector2(1.1, -1.3), p + Vector2(0, -0.85)])
@@ -606,12 +732,27 @@ func _draw_figure() -> void:
 	for at: Vector3i in piles:                               # a bundle on the ground
 		var p := Vector2(at.x, at.y) - shown
 		p.x -= roundf(p.x / world.voxels()) * world.voxels()
+		p = _put(p)
 		if at.z == depth and absf(p.x) < 80:
 			_disc(p + Vector2(0, 0.12), 0.46, Color8(204, 164, 108))
 			_figure.draw_circle(p + Vector2(0, 0.12), 0.46, InkMesh.SUMI, false, 0.09, true)
 			_figure.draw_line(p + Vector2(-0.18, -0.32), p + Vector2(0.18, -0.32), Color8(168, 32, 38), 0.15, true)
 			_figure.draw_line(p + Vector2(-0.14, -0.34), p + Vector2(-0.28, -0.6), InkMesh.SUMI, 0.07, true)
 			_figure.draw_line(p + Vector2(0.14, -0.34), p + Vector2(0.28, -0.6), InkMesh.SUMI, 0.07, true)
+	if not slant:
+		_draw_party(_figure)
+
+
+func _draw_party(_figure: Node2D) -> void:
+	if figure == "" or not ready_here():
+		return
+	if slant:
+		var ring := PackedVector2Array()
+		for k in range(26):
+			var a := -1.9 + 5.9 * k / 25
+			ring.append(Vector2(cos(a) * 0.84, 0.36 + sin(a) * 0.32))
+		_figure.draw_polyline(ring, Color(InkMesh.SUMI, 0.66), 0.2, true)
+		_figure.draw_polyline(ring, Color8(228, 184, 96), 0.11, true)
 	var bob := -absf(sin((shown.x + shown.y) * PI)) * 0.10
 	_figure.draw_set_transform(Vector2.ZERO, 0, Vector2(facing, 1))
 	var painted := Studio.picture(Pictures.strokes(figure), Studio.pixels(_figure, 2.1))
@@ -622,8 +763,12 @@ func _draw_figure() -> void:
 	else:
 		Signs.blot(_figure, Rect2(-1.05, -1.55 + bob, 2.1, 2.1))
 	_figure.draw_set_transform(Vector2.ZERO)
-	for dy in range(1, 4):
-		for dx in range(-2, 3):
+	for step in range(49 if slant else 15):
+		var dx := step / 7 - 2 if slant else step % 5 - 2
+		var dy := step % 7 - 2 if slant else step / 5 + 1
+		if true:
+			if slant and dx + dy < 1:
+				continue
 			var at := party + Vector2i(dx, dy)
 			var g: Ground = _grounds.get(chunk_of(at))
 			if g == null:
@@ -632,5 +777,11 @@ func _draw_figure() -> void:
 			if species == null or not species.tree:
 				continue
 			var foot := Vector2(at) - shown
+			var thin := absi(dx) <= 1 and dy <= 2
+			if slant:
+				foot = lay(foot) - Vector2(0, 0.5)
+				if absf(foot.x) > 2.0:
+					continue
+				thin = absf(foot.x) < 1.2 and foot.y < 2.2
 			Sheet.draw(_figure, "plant/%s/%d" % [species.picture, (posmod(at.x, world.voxels()) * 7 + at.y * 13) % 4], Rect2(foot.x - 1.25, foot.y + 0.5 - 2.25, 2.5, 2.5),
-				Color(1, 1, 1, 0.35 if absi(dx) <= 1 and dy <= 2 else 1.0))
+				Color(1, 1, 1, 0.35 if thin else 1.0))
