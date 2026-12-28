@@ -17,7 +17,7 @@ func _play() -> void:
 	var e := all.entrance_of(site)
 	print("stair of ", site.name, " ", e)
 	if e.z == 0:
-		game.land.party = Vector2i(e.x - 4, e.y)
+		game.land.party = Vector2i(e.x + 1, e.y + 3)             # before the stair no house stands
 		game.land.hurry = true
 		while not game.land.ready_here():
 			await process_frame

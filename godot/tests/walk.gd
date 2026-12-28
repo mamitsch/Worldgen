@@ -57,6 +57,11 @@ func touch(at: Vector2, seconds: float) -> void:
 		await create_timer(seconds).timeout
 
 
+## Where a column of the land is on the screen.
+func place_of(column: Vector2) -> Vector2:
+	return Vector2(640, 400) + game.land.on_screen(column)
+
+
 func picture(name: String) -> void:
 	await create_timer(1.2).timeout
 	await RenderingServer.frame_post_draw
@@ -119,20 +124,20 @@ func _play() -> void:
 	var at: Vector2i = game.land.party
 	await press(KEY_RIGHT)
 	await create_timer(0.3).timeout
-	check("a tap is one step east", game.land.party == at + Vector2i(1, 0) or game._log[-1].begins_with("Deep"))
+	check("a tap is one step east", game.land.party == at + game.land.way_of(Vector2.RIGHT) or game._log[-1].begins_with("Deep"))
 	at = game.land.party
 	for k in range(3):
 		await press(KEY_LEFT)
 	await create_timer(1.0).timeout
-	if game.land.party != at + Vector2i(-3, 0):
+	if game.land.party != at + 3 * game.land.way_of(Vector2.LEFT):
 		print("      ", game.land.party - at, " ", game._log[-1], " ", game._fight.battle)
-	check("three quick taps are three steps", game.land.party == at + Vector2i(-3, 0))
+	check("three quick taps are three steps", game.land.party == at + 3 * game.land.way_of(Vector2.LEFT))
 	at = game.land.party
-	await touch(Vector2(640 + game.land.zoom * 4, 400), 0.1)
+	await touch(place_of(Vector2(at) + Vector2(4, 0)), 0.1)
 	await create_timer(1.6).timeout
 	check("a tap on the ground walks there", game.land.party == at + Vector2i(4, 0))
 	at = game.land.party
-	await touch(Vector2(640 + game.land.zoom * 3, 400), 0.8)
+	await touch(place_of(Vector2(at) + Vector2(3, 0)), 0.8)
 	check("a long touch opens a menu, and nobody walked", game._scroll.visible and game.land.party == at)
 	await picture("menu")
 	await press(KEY_ESCAPE)
@@ -330,7 +335,7 @@ func _town() -> void:
 			game._life.remove(game._life.beings.duplicate())
 			game._arrive()
 			await create_timer(1.0).timeout
-			var on_screen: Vector2 = Vector2(640, 400) + Vector2(st.box.get_center() - door) * game.land.zoom
+			var on_screen: Vector2 = place_of(Vector2(st.box.get_center()))
 			var move := InputEventMouseMotion.new()
 			move.position = root.get_final_transform() * on_screen
 			Input.parse_input_event(move)
@@ -563,7 +568,7 @@ func _gathering() -> void:
 	print("      ", game._log.slice(-4))
 	game.land.reveal([spot])
 	check("once noticed it does", game._plant_at(spot) != null and game.land.found_places().size() > 0)
-	var on_screen := Vector2(640 - 56, 400)
+	var on_screen := place_of(Vector2(game.land.party) + Vector2(-2, 0))
 	var move := InputEventMouseMotion.new()
 	move.position = root.get_final_transform() * on_screen
 	Input.parse_input_event(move)
@@ -604,7 +609,7 @@ func _gathering() -> void:
 		if Gather.use(t[1]) == "wood" and tree == null:
 			tree = t[0]
 	if tree != null:
-		game._menu(Vector2(640, 400) + Vector2(tree - game.land.party) * 28.0)
+		game._menu(place_of(Vector2(tree)))
 		await picture("menu_tree")
 		await press(KEY_ESCAPE)
 		game._go_gather(tree)
@@ -639,12 +644,12 @@ func _knowing() -> void:
 	var elk: Life.Being = made.call("elk", 8, Vector2i(6, 0))
 	check("a stranger at first sight", game._facts(elk).is_empty() and Lore.called(elk) == "flame elk")
 	var move := InputEventMouseMotion.new()
-	move.position = root.get_final_transform() * Vector2(640 + 28 * 6, 400)
+	move.position = root.get_final_transform() * place_of(Vector2(game.land.party) + Vector2(6, 0))
 	Input.parse_input_event(move)
 	await create_timer(0.2).timeout
 	check("the pointer shows an eye", game._hint.sign_ == "look")
 	await picture("hint_look")
-	await touch(Vector2(640 + 28 * 6, 400), 0.1)
+	await touch(place_of(Vector2(game.land.party) + Vector2(6, 0)), 0.1)
 	check("a tap looks", game._scroll.visible)
 	await picture("look")
 	await press(KEY_ESCAPE)
@@ -673,12 +678,12 @@ func _knowing() -> void:
 		game.party.members[k].skills.mythology = 0
 	game._life.remove([elk])
 	var wolf: Life.Being = made.call("orc", 1, Vector2i(-4, 0))
-	move.position = root.get_final_transform() * Vector2(640 - 28 * 4, 400)
+	move.position = root.get_final_transform() * place_of(Vector2(game.land.party) + Vector2(-4, 0))
 	Input.parse_input_event(move)
 	await create_timer(0.2).timeout
 	check("the pointer shows swords", game._hint.sign_ == "attack")
 	await picture("hint_attack")
-	await touch(Vector2(640 - 28 * 4, 400), 0.1)
+	await touch(place_of(Vector2(game.land.party) + Vector2(-4, 0)), 0.1)
 	for k in range(30):
 		await create_timer(0.1).timeout
 		if game._fight.battle:

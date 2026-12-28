@@ -139,7 +139,7 @@ var _sounds := Soundscape.new(self)
 
 func _ready() -> void:
 	Tables.warm()
-	land.slant = "slant" in OS.get_cmdline_user_args()      # a build that shows the trial at once: godot --path godot -- slant
+	land.slant = "above" not in OS.get_cmdline_user_args()  # the land is seen from the south-east; from above only for comparing: godot --path godot -- above
 	var kept: Variant = JSON.parse_string(FileAccess.get_file_as_string(SETTINGS)) if FileAccess.file_exists(SETTINGS) else null
 	_pace = kept.pace if kept is Dictionary and kept.get("pace") in PACES else "Calm"
 	LandView.step_time = PACES[_pace][0]
@@ -231,7 +231,7 @@ func _build_hud(hud: CanvasLayer) -> void:
 		elif b[0] == "Quests":
 			_quest_button = button
 	_more = InkTheme.button("More", func() -> void:
-		_scroll.menu(null, "More", [["Quests", _show_quests], ["Workbench", _open_bench], ["Reputation", _show_reputation], ["Bonds", _show_beasts], ["Danger zones on the map", _toggle_danger], ["Slanted view, a trial", _toggle_slant], ["Music and sounds", _sounds.page], ["Size of the text", _choose_size], ["Help", _help], ["Main menu", _go_menu]]))
+		_scroll.menu(null, "More", [["Quests", _show_quests], ["Workbench", _open_bench], ["Reputation", _show_reputation], ["Bonds", _show_beasts], ["Danger zones on the map", _toggle_danger], ["Music and sounds", _sounds.page], ["Size of the text", _choose_size], ["Help", _help], ["Main menu", _go_menu]]))
 	_buttons.add_child(_more)
 	_descend = InkTheme.button("Go down", func() -> void:
 		if _stair_site:
@@ -2635,8 +2635,6 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_show_quests()
 	elif event.keycode == KEY_F5:
 		_save_here()
-	elif event.keycode == KEY_F7:
-		_toggle_slant()
 	elif event.keycode == KEY_O:
 		_show_reputation()
 	elif event.keycode == KEY_Y:
@@ -3705,10 +3703,9 @@ func _toggle_danger() -> void:
 		_say("The paler and greener, the safer; the darkest land is apocalyptic. Each diamond is the heart of a zone with its danger from 1 to 9.")
 
 
-## The land from above, or from the south-east with houses as bodies. A trial: nothing is kept of the choice.
+## The land from the south-east with houses as bodies, as the game shows it, or from above as it once did: only tests still ask for this.
 func _toggle_slant() -> void:
 	land.slant = not land.slant
-	_say("The land is seen from the south-east now: the arrow keys follow the screen. F7 or More goes back." if land.slant else "The land is seen from above again.")
 
 
 func _zoom(step: int) -> void:
