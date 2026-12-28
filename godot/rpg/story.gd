@@ -66,7 +66,7 @@ const RESCUED_GOLD := 0.25              # of their gold that is lost on the way
 const RESCUED_MINUTES := 180
 const REWARD := 3000                    # gold found in the hall of the master
 ## What a turn of the tale teaches, in parts of the way to the next level: a report, the flight, a band beaten, an elder beaten
-const LEARNT := {"chore": 0.25, "flight": 0.5, "band": 0.25, "elder": 0.5}
+const LEARNT := {"chore": 0.05, "flight": 0.1, "band": 0.05, "elder": 0.15}
 
 var step := HOME
 var chores := 0                         # reports made
