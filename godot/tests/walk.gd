@@ -543,6 +543,7 @@ func _gathering() -> void:
 	game.land.zoom = 28
 	while not game.land.ready_here():
 		await process_frame
+	game._arrive()
 	await create_timer(1.0).timeout
 	game.land.found = [{}, {}]
 	check("a healing plant or root does not show by itself", not Herbs.hides(game.land.column(spot)[0].plants[Vector2i(posmod(spot.x, 48), posmod(spot.y, 48))]) or (game._plant_at(spot) == null and game._short_name(spot, null) != "Rock"))
