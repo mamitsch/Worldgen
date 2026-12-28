@@ -166,7 +166,7 @@ const TIER := 0.2                       # more for each realm by which it stands
 
 ## What the stronger foe is worth, beside its own experience, which has ``doubled`` so many times on the way from the party's level to its own.
 static func _worth(doubled: int, above: int, realms: int) -> float:
-	var more := mini(maxi(0, above - doubled), maxi(0, DARES_MAX - doubled))
+	var more := mini(maxi(0, above - doubled), DARES_MAX - mini(doubled, DOUBLES_MAX))
 	return pow(0.5, maxi(0, doubled - DOUBLES_MAX)) * pow(DARES, more) * (1 + TIER * mini(2, realms))
 
 
