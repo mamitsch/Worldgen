@@ -6,7 +6,7 @@ extends Node
 
 const PACES := {"Slow": [0.32, 0.35], "Calm": [0.21, 0.5], "Brisk": [0.115, 1.0]}      # seconds between steps, and how much creatures move about for themselves
 const HELP := [["Walking", [["Arrows, W A S D", "walk, two keys at once go diagonally"], ["L", "look around"], ["F", "attack a creature next to you"], ["G", "gather herbs, food or wood"], ["T", "inn, mission hall, shops and temple"], ["J", "workbench: forge, brew, enchant, take apart"], ["Q", "the quests of the party"], ["K", "bonds: treasures, spirit beasts and familiars, and how they help their heroes"], ["O", "what others think of the party"], ["Y", "music and sounds: how loud"], ["F5", "save the journey, at an array stone"], ["E", "search the ground for tracks, ore and plants that hide"], ["B", "dig for ore, or into rock"], ["P", "pick up what lies near"], ["R", "camp for the night"], [".", "wait a while, ten minutes"], ["0", "put the light out or kindle it"], ["Enter", "stairs, caves and array stones"], ["M, then T", "travel to a place on the map"],
-	["Fog", "what the party has never seen is blank paper, on the land and on the map; walk there, or let a quest show the way"],
+	["Fog", "what the party has never seen is blank paper, on the land and on the map; walk there, let a quest show the way, or buy a map in a settlement"],
 	["X", "menu for where you stand"], ["+  -", "closer, farther"]]],
 	["Heroes", [["C or 1 to 6", "sheet of a hero; hold or right click one to change places"], ["V", "take a new level, spend points"], ["left, right", "on a sheet: next hero"], ["Tab", "on a sheet: next page"], ["I", "making a hero: about a choice"], ["Enter", "put on, take off, use, choose"]]],
 	["World", [["M", "map of the world"], ["Z", "danger zones on the map"], ["N", "a new world"], ["H", "this page, and the size of the text"], ["Page up, Page down", "scroll a long page"], ["Escape", "close what is open"]]],
@@ -86,6 +86,7 @@ var _words := Label.new()
 var _curtain := ColorRect.new()
 var _curtain_text := Label.new()
 var _panel := PanelContainer.new()
+var _panel_roll := ScrollContainer.new()
 var _replaces := Label.new()          # what becomes of the journey when a new world is made
 var _seed := LineEdit.new()
 var _buttons := HFlowContainer.new()
@@ -354,13 +355,8 @@ func _build_hud(hud: CanvasLayer) -> void:
 	hud.add_child(_scroll)
 	var rows := VBoxContainer.new()
 	rows.add_theme_constant_override("separation", 14)
-	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var roll := InkTheme.roll(rows)                         # a phone that lies on its side is lower than all this
-	var fit := func() -> void: roll.custom_minimum_size.y = minf(rows.get_combined_minimum_size().y, _frame.get_viewport_rect().size.y - 40)
-	rows.minimum_size_changed.connect(fit)
-	_panel.visibility_changed.connect(fit)
-	_frame.resized.connect(fit)
-	_panel.add_child(roll)
+	_panel.add_child(InkTheme.roll(rows, _panel_roll))
+	rows.minimum_size_changed.connect(_fold_panel)
 	var title := Label.new()
 	title.text = "A new world. The same number always gives the same world."
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -390,6 +386,11 @@ func _build_hud(hud: CanvasLayer) -> void:
 	rows.add_child(tale)
 
 
+## The page about a new world is as tall as what is on it, and scrolls where that is taller than the screen.
+func _fold_panel() -> void:
+	_panel_roll.custom_minimum_size.y = minf(_panel_roll.get_child(0).get_combined_minimum_size().y, _frame.get_viewport_rect().size.y - 50)
+
+
 ## The screen has another size, or the text has.
 func _fold() -> void:
 	var small := Pages.slim or Pages.low
@@ -397,6 +398,7 @@ func _fold() -> void:
 	for side: String in ["left", "right", "top", "bottom"]:
 		_frame.add_theme_constant_override("margin_" + side, 8 if small else 22)
 	_panel.custom_minimum_size.x = minf(560, room.x - 30)
+	_fold_panel()
 	var few := room.x < 1400
 	_quest_button.visible = not small
 	for b in _extra:
@@ -620,6 +622,7 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 	_keeps.load_from(saved.get("keeps", {}))
 	_quests.minutes = minutes
 	_service.quests = _quests
+	_service.charts = Charts.new(_atlas, _book, _stones, _quests)
 	_service.reputation = _repute
 	_quests.atlas = _atlas
 	map.atlas = _atlas
@@ -972,6 +975,9 @@ func _begin_fight(foes: Array, intro: String, surprised: bool = false, barrier: 
 	if barrier:                                             # of the formation around the camp
 		b.enc.raise(barrier)
 	var who := b.groups().map(func(g: Dictionary) -> String: return g.name)
+	for o: Variant in foes:
+		if o is Life.Being and land.depth == 0:
+			_atlas.note(_map_spot(), Atlas.OWN, "%s seen" % Words.plural(o.species.name), Atlas.CREATURE)
 	_heroes.close()
 	_heroes.visible = false
 	_fight.begin(b, "cave" if land.depth else Biomes.KEYS[world.f.biome[_tile()]], _is_night() and land.depth == 0, "%s, %s" % ["A cave" if caved else _name(_tile()), _clock()], "%s %s." % [intro, ", ".join(who)])
@@ -1260,6 +1266,7 @@ func _open_town(site: Records.Site, service: String) -> void:
 		if not QuestBook.has_board(site):
 			return
 	if shut or service in town.services() or service == "keep":
+		_service.standing_at = _map_spot()
 		_service.open(town, _towns, party, "keep" if _keeps.has(site) and shut else "board" if shut else service)
 		if not shut:
 			_look_at_board(site)
@@ -2823,6 +2830,7 @@ func _gather(to: Vector2i) -> void:
 	land.gather(take.used)
 	Sounds.play("gather")
 	_quests.gathered(take.items)
+	_note_finds(take.items, Atlas.PLANT)
 	_lay_down(take.items)
 	if take.minutes:
 		_pass(take.minutes)
@@ -2830,6 +2838,18 @@ func _gather(to: Vector2i) -> void:
 		_heroes.refresh()
 		_save()
 	_say(take.text)
+
+
+## The party writes on its map where it has gathered or dug up something of value.
+func _note_finds(items: Array, kind: int) -> void:
+	for t: Array in items:
+		if t[0].kind == "material" and t[0].family in ["herb", "ore", "gem"]:
+			_atlas.note(_map_spot(), Atlas.OWN, "%s %s" % [t[0].name.to_lower(), "gathered" if kind == Atlas.PLANT else "found"], kind)
+
+
+## Where the party is on the map, in tiles.
+func _map_spot() -> Vector2:
+	return Vector2(_on_map(land.party)) / World.TILE
 
 
 # ---------------------------------------------- ore, and what lies about ----
@@ -2897,6 +2917,7 @@ func _mine(to: Vector2i) -> void:
 	if land.depth == 0:
 		Sounds.play("dig")
 	_quests.gathered(take.items)
+	_note_finds(take.items, Atlas.ORE)
 	_lay_down(take.items)
 	_pass(take.minutes if take.minutes else 5)
 	_arrive()
@@ -3743,6 +3764,9 @@ func _describe_tile(t: Vector2i) -> String:
 		if v.x == t.x and v.y == t.y:
 			text += ", at the foot of " + v.name
 	text += ". Danger %d of %d, %s: monsters around level %d" % [world.f.danger[i], Danger.TIERS, Danger.WORDS[world.f.danger[i] - 1], roundi(world.f.wild_level[i])]
+	var noted := map.atlas.noted(t) if map.atlas else []
+	if noted:
+		text += ". On the map: %s" % Words.listing(noted)
 	var site := world.layout.site_in(i)
 	if site and (map.atlas == null or map.atlas.shows(site)):
 		return text + ". " + _story(site) + (" " + _keeps.text(site) if _keeps.holds.has(site.id) else "")

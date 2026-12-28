@@ -13,6 +13,7 @@ const TIERS := [[190, 212, 176], [216, 222, 170], [240, 224, 162], [242, 202, 14
 const FEW := Vector2(9, 6)            # tiles around the party that the map shows at least
 const ROAD := Color8(150, 112, 84)
 const SEA := Color8(96, 128, 168)
+const NOTED := [Color8(126, 74, 52), Color8(58, 112, 70), Color8(92, 92, 116), InkMesh.SUMI]      # creatures, plants, ore, places
 
 var world: World
 var party := Vector2.ZERO            # in tiles
@@ -37,6 +38,7 @@ var _ink := Node2D.new()
 var _signs := Node2D.new()
 var _fog := Control.new()
 var _veil := ShaderMaterial.new()
+var _full: Array[Rect2] = []         # where words stand on the map
 var _fogged: Variant = null          # the tiles its picture was made of
 var _dragged := 0.0
 
@@ -210,16 +212,24 @@ func _draw_signs() -> void:
 		var r := maxf(5, minf(s * (0.38 if small else 0.48), 30))
 		Sheet.draw(_signs, "site/" + _mark(site), Rect2(at - Vector2(r, r), Vector2(r, r) * 2))
 		if site.stands() and (s > 110 or (s > 45 and not small) or (s > 20 and site.rank == "city") or (s > 12 and site.kind == "capital")):
-			names.append([at + Vector2(r + 3, 5), site.name])
-	for n: Array in names:                                  # above all the signs
-		_signs.draw_string_outline(font, n[0], n[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 6, Color.WHITE)
-		_signs.draw_string(font, n[0], n[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, InkMesh.SUMI)
+			names.append([at, r, site.name])
+	if atlas and not choosing and s >= 14:
+		for n: Array in atlas.notes:
+			if n[1] > 0:
+				_ring(n[0] * s, n[1] * s, "", NOTED[n[3]], font, 0.05)
+	names.reverse()
+	_full.clear()
+	if not choosing:
+		_full.append(Rect2(party * s - Vector2(8, 8), Vector2(16, 16)))
+	for n: Array in names:                                  # above all the signs, and the largest place has the first choice
+		var r: float = n[1]
+		_write(font, n[2], 15, InkMesh.SUMI, n[0], [Vector2(r + 3, 5), Vector2(r + 3, 21), Vector2(r + 3, -11), Vector2(-INF, 5), Vector2(NAN, r + 14), Vector2(NAN, -r - 4)])
 	for v in world.volcanoes:
 		if not world.f.ocean[v.y * world.w + v.x] and _known(v.x, v.y) > Atlas.BLANK:
 			var at := Vector2(v.x + 0.5, v.y + 0.5) * s
 			_signs.draw_colored_polygon([at + Vector2(-6, 5), at + Vector2(0, -6), at + Vector2(6, 5)], Color8(150, 88, 40))
 			if _closer > 1.4:
-				_signs.draw_string(font, at + Vector2(9, 5), v.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color8(98, 95, 102))
+				_write(font, v.name, 15, Color8(98, 95, 102), at, [Vector2(9, 5), Vector2(NAN, 20), Vector2(NAN, -9)])
 	if danger:
 		_draw_hearts(s, font)
 	if sects and not choosing:
@@ -229,6 +239,8 @@ func _draw_signs() -> void:
 		var r := clampf(s * 0.24, 4, 9)
 		_signs.draw_colored_polygon([at + Vector2(-r * 0.6, r), at + Vector2(-r * 0.4, -r), at + Vector2(r * 0.4, -r), at + Vector2(r * 0.6, r)], Color8(72, 138, 196))
 		_signs.draw_polyline([at + Vector2(-r * 0.6, r), at + Vector2(-r * 0.4, -r), at + Vector2(r * 0.4, -r), at + Vector2(r * 0.6, r), at + Vector2(-r * 0.6, r)], InkMesh.SUMI, 1.5, true)
+	if atlas and not choosing:
+		_draw_notes(s, font)
 	for way: Array in ways if not choosing else []:          # what somebody has drawn: a dashed line of ink
 		for k in range(1, way.size()):
 			var a := Vector2(way[k - 1]) + Vector2(0.5, 0.5)
@@ -313,12 +325,41 @@ func _draw_hearts(s: float, font: Font) -> void:
 		_signs.draw_string(font, at + Vector2(-r, r * 0.42), str(h.z), HORIZONTAL_ALIGNMENT_CENTER, r * 2, int(r * 1.25), Color8(250, 240, 214))
 
 
+## Writes words beside a place where nothing is written yet, or not at all. ``where``: from the place to the start of the line, the best first;
+## with -INF for x they end to the left of it, with NAN they stand in the middle.
+func _write(font: Font, words: String, tall: int, colour: Color, at: Vector2, where: Array) -> void:
+	var wide := font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, tall).x
+	for way: Vector2 in where:
+		var left: float = -wide / 2 if is_nan(way.x) else -wide - where[0].x if is_inf(way.x) else way.x
+		var room := Rect2(at + Vector2(left, way.y - tall + 2), Vector2(wide, tall + 1))
+		if _full.any(func(o: Rect2) -> bool: return o.intersects(room)):
+			continue
+		_full.append(room)
+		_signs.draw_string_outline(font, at + Vector2(left, way.y), words, HORIZONTAL_ALIGNMENT_LEFT, -1, tall, 6, Color.WHITE)
+		_signs.draw_string(font, at + Vector2(left, way.y), words, HORIZONTAL_ALIGNMENT_LEFT, -1, tall, colour)
+		return
+
+
+## What stands beside the rings of what somebody has seen, and places. The words of a note have to find room between those of the others.
+func _draw_notes(s: float, font: Font) -> void:
+	if s < 14:
+		return
+	for n: Array in Records.ordered(atlas.notes, func(n: Array) -> int: return -n[3]):      # places first
+		var at: Vector2 = n[0] * s
+		var c: Color = NOTED[n[3]]
+		if n[1] == 0:
+			_signs.draw_colored_polygon(PackedVector2Array([at + Vector2(-6, 4), at + Vector2(0, -7), at + Vector2(6, 4)]), Color.WHITE)
+			_signs.draw_polyline(PackedVector2Array([at + Vector2(-6, 4), at + Vector2(0, -7), at + Vector2(6, 4), at + Vector2(-6, 4)]), c, 2, true)
+		if s >= 28:
+			_write(font, n[2], 13, c, at, [Vector2(NAN, n[1] * s + 14), Vector2(NAN, -n[1] * s - 6), Vector2(NAN, 4)] if n[1] else [Vector2(NAN, 18), Vector2(NAN, -11)])
+
+
 ## A ring drawn with one pull of the brush, and words below it.
-func _ring(at: Vector2, r: float, words: String, colour: Color, font: Font) -> void:
+func _ring(at: Vector2, r: float, words: String, colour: Color, font: Font, fill: float = 0.09) -> void:
 	var line := PackedVector2Array()
 	for k in range(41):
 		line.append(at + Vector2.from_angle(-2.0 + (TAU + 0.35) * k / 40) * r * (1 + 0.035 * sin(k * 0.55 + at.x)))
-	_signs.draw_circle(at, r, Color(colour, 0.09))
+	_signs.draw_circle(at, r, Color(colour, fill))
 	for part in range(4):                                    # it runs out of ink
 		_signs.draw_polyline(line.slice(part * 10, part * 10 + 11), Color(colour, 0.9 - 0.14 * part), 3.6 - 0.6 * part, true)
 	if words:
