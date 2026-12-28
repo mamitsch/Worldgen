@@ -74,6 +74,8 @@ func _shots(zoom: int, walled: bool) -> void:
 			game._say("")
 			await create_timer(3.0).timeout
 			await picture("%s_%s" % [name, "slant" if slant else "above"])
+			if slant:
+				_order(name)
 			var from := Time.get_ticks_usec()
 			var frames := 0
 			var steps := 0
@@ -84,6 +86,19 @@ func _shots(zoom: int, walled: bool) -> void:
 				await process_frame
 				frames += 1
 			print("%-8s %-6s %5.1f ms a frame while walking, %d nodes" % [name, "slant" if slant else "above", 3000.0 / frames, game.land.get_child_count() + game.land._town.get_child_count() + game.land._high.get_child_count()])
+
+
+## Houses are drawn over the streets, fields and ponds they stand on, and the party too. Once a street covered a whole town.
+func _order(name: String) -> void:
+	var under := -4096
+	var houses := []
+	for st: Layout.Structure in game.land._built:
+		if SlantTown.stands(st):
+			houses.append(game.land._built[st].z_index)
+		else:
+			under = maxi(under, game.land._built[st].z_index)
+	check("%s: %d houses and walls are drawn over the streets" % [name, houses.size()], houses.is_empty() or houses.min() > under)
+	check("%s: the party is drawn over the streets" % name, game.land._walker.z_index > under)
 
 
 ## A house bars the way, and its door lets the party in.
