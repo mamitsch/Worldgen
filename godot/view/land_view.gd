@@ -638,7 +638,7 @@ func _before(st: Layout.Structure) -> Array:
 
 func _build(st: Layout.Structure) -> void:
 	if slant and SlantTown.stands(st):
-		var body := SlantTown.paint(st, _brush, _before(st) if depth == 0 else [])
+		var body := SlantTown.paint(st, _brush, _before(st))
 		_town.add_child(body)
 		_built[st] = body
 		return

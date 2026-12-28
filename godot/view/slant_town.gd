@@ -23,7 +23,7 @@ static func at(x: float, y: float, z: float = 0.0) -> Vector2:
 
 ## Whether a structure stands up and has to be put in order with the party; fields, ponds and pavement lie flat on the ground.
 static func stands(st: Layout.Structure) -> bool:
-	return st.kind in [Layout.BUILDING, Layout.WALL, Layout.ENTRANCE] and st.level >= 0
+	return st.kind in [Layout.BUILDING, Layout.WALL, Layout.ENTRANCE] and (st.level >= 0 or st.kind == Layout.BUILDING)      # below the mountains houses stand too
 
 
 ## A node for a structure. ``plants``: [species, column from the corner of the structure, column of the world] of what grows before it.

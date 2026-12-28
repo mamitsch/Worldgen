@@ -159,8 +159,10 @@ func _marks() -> void:
 			game._toggle_slant()
 		game.land.enter(w, home.at + Vector2i(0, 3))
 		game._arrive()
-		await create_timer(2.5).timeout
 		var land: LandView = game.land
+		while not land.ready_here():
+			await process_frame
+		await create_timer(2.5).timeout
 		var nodes := land._marks.get_children().filter(func(n: Node2D) -> bool: return n.visible and n.get_meta("what", [""])[0] == "stone")
 		check("the stone is a thing of its own among houses and trees" + (", slanted" if way else ""), nodes.size() >= 1 and nodes.all(func(n: Node2D) -> bool: return n.z_index < 4000))
 		var grown := false
