@@ -14,6 +14,7 @@ func check(what: String, ok: bool, more: String = "") -> void:
 func _init() -> void:
 	var ref: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(OS.get_cmdline_user_args()[0]))
 	Tables.warm()
+	Ranks.on = false
 	print("seed ", ref.seed, ", ", ref.side, " tiles")
 	check("mix", str(Lattice.mix([int(ref.seed), "a", -3])) == str(_signed(ref.mix)))
 	check("fbm", absf(Lattice.fbm(1.3, -2.7, 0.4, Lattice.octave_seeds(99, 4)) - ref.fbm) < 1e-15)

@@ -239,7 +239,8 @@ func _sprout(world: World, i: int, gx: int, gy: int, tile: int, c: Array) -> voi
 		if pick < 0:
 			chosen = s[1]
 			break
-	plants[Vector2i(i % S, i / S)] = chosen
+	if not Herbs.missing(chosen, gx, gy, _species_seed):
+		plants[Vector2i(i % S, i / S)] = chosen
 
 
 ## [trees, undergrowth] of a tile, each a list of [share, species], the most common first.
