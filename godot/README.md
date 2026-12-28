@@ -90,12 +90,16 @@ Every people has crafts of its own: dwarves smith best, elves brew and enchant b
 found with a boss when a hero it suits first puts it on. It takes a tenth of its hero's experience until it is sated; then a master, or a hero of that
 skill, raises it for materials and 1 to 5 days in the workshop. `tests/treasure_walk.gd` tries it out.
 
-**Pictures from strokes.** Creatures and heroes are not kept as pictures but as what the brush does (`data/strokes/*.gz`, written by `python tools/build_strokes.py`
-from the painters in `gameui/`). `view/strokes.gd` lays a recipe out, `view/strokes.gdshader` paints it, and `view/studio.gd` does so for the size the screen needs,
-once for each device: what is painted is kept in `user://paintings`. Ask with `Studio.picture("creature/tiger", pixels)`; other books of recipes work the same way.
-An element is a picture of its own that lies between the paper and the creature (`tools/element_layers.py`). How to add a brush is said at the top of `view/strokes.gd`.
-`art/creatures.png` and `art/heroes` are the fallback, shown until a picture is painted, where a device cannot paint, or when chosen on the help page;
-there the signs of the elements follow the back of the creature (`view/signs.gd`, `edges()` in `tools/build_godot.py`). `tests/strokes.gd` paints creatures beside their fixed pictures and takes the time.
+**Pictures from strokes.** Creatures, heroes, plants, marks on the ground, signs, things and places on the map are not kept as pictures but as what the brush does
+(`data/strokes/*.gz`, written by `python tools/build_strokes.py` from the painters in `gameui/` and from `tools/drawings.py`: signs, ore, crystal, fungus, portal).
+`view/strokes.gd` lays a recipe out, `view/strokes.gdshader` paints it, and `view/studio.gd` does so for the size the screen needs, once for each device: what is painted
+is kept in `user://paintings`. Ask with `Studio.picture("creature/tiger", pixels)`; other books of recipes work the same way. How to add a brush is said at the top of `view/strokes.gd`.
+An element is a picture of its own that lies between the paper and the creature (`tools/element_layers.py`).
+Plants and all else that `art/ink.png` holds hang on one sheet (`view/sheet.gd`), since whole stretches of land draw with it. It starts as `art/ink.png`, is painted while
+the world is made and again finer when the screen needs it: `Sheet.draw(on, "thing/chest", box)`, and `Sheet.hang(mesh)` for meshes made with `InkMesh.picture`.
+`art/creatures.png` and `art/heroes` are for devices that cannot paint, or for who chooses them on the help page; there the signs of the elements follow the back of the
+creature (`view/signs.gd`, `edges()` in `tools/build_godot.py`). The web version leaves them out, see `export_presets.cfg`, and shows a blot of ink instead.
+`tests/strokes.gd` paints pictures beside the fixed ones and takes the time, `tests/forest.gd` does so for the first look at a dense forest and for zooming.
 
 Fallen cities below the mountains are open: dark, half buried, and lived in by what lives
 in caves, with the stair to their dungeon inside. A save keeps the wounds and trails of creatures. `tests/signs.gd` and `tests/last_walk.gd` try this out.

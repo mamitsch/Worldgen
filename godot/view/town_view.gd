@@ -41,12 +41,13 @@ static func paint(st: Layout.Structure, brush: ShaderMaterial) -> Node2D:
 					var v := LandView.steady(st.box.position.x + x, st.box.position.y + y)
 					if v < PEBBLES * 10000:
 						pictures.picture("mark/paving/%d" % (v % 6), Rect2(x - 0.35, y - 0.35, 1.7, 1.7))
-	for part: Array in [[ink, null], [pictures, Pictures.ATLAS]]:
+	for part: Array in [[ink, false], [pictures, true]]:
 		if part[0].points.size():
 			var mesh := MeshInstance2D.new()
 			mesh.mesh = part[0].mesh()
-			mesh.texture = part[1]
-			if part[1] == null:
+			if part[1]:
+				Sheet.hang(mesh)
+			else:
 				mesh.material = brush
 			node.add_child(mesh)
 	return node

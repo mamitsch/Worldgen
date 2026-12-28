@@ -6,12 +6,13 @@ extends RefCounted
 ## A picture is called BOOK/NAME. Its recipe has ``frame`` (scale and offset that bring it to a square of side 1), ``seed``, ``parts`` and the strokes
 ## ``under`` and ``over`` them. A part is one body: ``limbs`` [points, thicknesses] that flow into each other, washed in the colours ``back`` and
 ## ``belly``, with ``marks`` on it and a contour around it. Points are x, y, x, y ... A stroke is [points, wide, thin, r, g, b, alpha] and may name
-## its brush after that, one of ``BRUSHES``. ``wash`` and ``rim`` of a part say how thick its wash and how strong its contour is.
+## its brush after that, one of ``BRUSHES``, and how dry that is. Instead of a brush it may be a "dab", a drop of thinned colour, or a "mist" without
+## a rim, both with how flat they are, or a "patch" with these corners. ``wash`` and ``rim`` of a part say how thick its wash and how strong its contour is.
 ##
 ## A new brush: add its name to BRUSHES and its case to ``covered`` in the shader, then name it in strokes of recipes.
 
-enum {WASH, CONTOUR, STROKE, DROP}
-const BRUSHES := ["round"]
+enum {WASH, CONTOUR, STROKE, DROP, PATCH, MIST}
+const BRUSHES := ["round", "dry"]
 const ACROSS := 256                     # numbers in a row of the table
 
 static var _books := {}                 # book -> {name: its recipe as text}
@@ -24,6 +25,7 @@ var _points := PackedVector2Array()
 var _starts := PackedVector2Array()
 var _indices := PackedInt32Array()
 var _chance := RandomNumberGenerator.new()
+var _straight := false                  # its lines keep their corners
 var _scale := 1.0
 var _offset := Vector2.ZERO
 var _paper := 256.0
@@ -60,6 +62,7 @@ func _init(what: Dictionary, size: int, paper: int) -> void:
 	_scale = what.frame[0]
 	_offset = Vector2(what.frame[1], what.frame[2])
 	_seed = int(what.seed)
+	_straight = what.has("straight")
 	_paper = paper
 	_chance.seed = _seed
 	_least = maxf(1.4 / paper, 0.95 / size)
@@ -116,13 +119,25 @@ func _stroke(mark: Array, on: int = -1, within: Rect2 = Rect2(0, 0, 1, 1)) -> vo
 	var line := _placed(mark[0])
 	var colour := Color8(int(mark[3]), int(mark[4]), int(mark[5]), mini(251, int(mark[6])))
 	var start := _numbers.size() / 4
-	var brush := maxi(0, BRUSHES.find(mark[7])) if mark.size() > 7 else 0
+	var how: String = mark[7] if mark.size() > 7 else "round"
+	var much: float = mark[8] if mark.size() > 8 else 1.0
+	if how == "patch":
+		_head(PATCH, 0, line.size(), on, colour)
+		for i in range(line.size()):
+			var next := line[(i + 1) % line.size()]
+			_numbers.append_array([line[i].x, line[i].y, next.x, next.y, 0, 0, 0, 0])
+		var none := PackedFloat32Array()
+		none.resize(line.size())
+		_lay(start, _box(line, none).grow(1.0 / _paper).intersection(within))
+		return
+	if how in ["dab", "mist"]:
+		_drop(MIST if how == "mist" else DROP, line[0], mark[1] * _scale, much, on, colour, within)
+		return
+	var brush := maxi(0, BRUSHES.find(how))
 	if line.size() == 1:
 		var r := maxf(_least * 0.55, mark[1] * _scale)
 		if r > 0.016 and mark[6] < 255:
-			_head(DROP, brush, 1, on, colour)
-			_numbers.append_array([line[0].x, line[0].y, r, _chance.randi() % 99])
-			_lay(start, Rect2(line[0], Vector2.ZERO).grow(r * 1.5).intersection(within))
+			_drop(DROP, line[0], r, 1.0, on, colour, within)
 		else:
 			_head(STROKE, brush, 1, on, colour)
 			_prints(line, PackedFloat32Array([r]))
@@ -142,9 +157,16 @@ func _stroke(mark: Array, on: int = -1, within: Rect2 = Rect2(0, 0, 1, 1)) -> vo
 			done += soft[i].distance_to(soft[i - 1])
 		var share := done / maxf(whole, 1e-6)
 		thick.append(lerpf(from, to, share) / 2 * (1 + 0.16 * sin(wave + share * 9)))
-	_head(STROKE, brush, soft.size() - 1, on, colour)
+	_head(STROKE, brush, soft.size() - 1, on, colour, Color(0, 0, 0, much if brush else 0.0))
 	_prints(soft, thick)
 	_lay(start, _box(soft, thick).grow(1.0 / _paper).intersection(within))
+
+
+func _drop(kind: int, at: Vector2, r: float, flat: float, on: int, colour: Color, within: Rect2) -> void:
+	var start := _numbers.size() / 4
+	_head(kind, 0, 1, on, colour)
+	_numbers.append_array([at.x, at.y, r, _chance.randi() % 99, flat, 0, 0, 0])
+	_lay(start, Rect2(at - Vector2(r, r * flat) * 1.4, Vector2(r, r * flat) * 2.8).intersection(within))
 
 
 static func _colour(of: Array, much: float) -> Color:
@@ -161,7 +183,7 @@ func _placed(line: Array) -> PackedVector2Array:
 ## A soft curve through the points, and the thickness on its way: [points, thicknesses].
 func _smooth(p: PackedVector2Array, r: PackedFloat32Array) -> Array:
 	var last := p.size() - 1
-	if last < 2:
+	if last < 2 or _straight:
 		return [p, r]
 	var out := PackedVector2Array()
 	var thick := PackedFloat32Array()
@@ -192,9 +214,12 @@ func _head(kind: int, brush: int, many: int, on: int, colour: Color, second: Col
 
 
 func _prints(line: PackedVector2Array, thick: PackedFloat32Array) -> void:
+	var done := 0.0
 	for i in range(maxi(1, line.size() - 1)):
 		var k := mini(i + 1, line.size() - 1)
-		_numbers.append_array([line[i].x, line[i].y, line[k].x, line[k].y, thick[i], thick[k], 0, 0])
+		var far := done + line[i].distance_to(line[k])
+		_numbers.append_array([line[i].x, line[i].y, line[k].x, line[k].y, thick[i], thick[k], done, far])
+		done = far
 
 
 ## The box on the sheet in which the piece that begins at ``start`` is painted.

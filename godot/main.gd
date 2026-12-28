@@ -135,7 +135,7 @@ func _ready() -> void:
 	_pace = kept.pace if kept is Dictionary and kept.get("pace") in PACES else "Calm"
 	LandView.step_time = PACES[_pace][0]
 	_pages.text_size = kept.text if kept is Dictionary and kept.get("text") in Pages.SIZES else "Normal"
-	Studio.off = kept is Dictionary and kept.get("fixed", false)
+	Studio.off = Studio.fixed() and kept is Dictionary and kept.get("fixed", false)
 	Studio.me().warm()
 	add_child(land)
 	var hud := CanvasLayer.new()
@@ -149,6 +149,7 @@ func _ready() -> void:
 	_build_hud(hud)
 	_pages.folded.connect(_fold)
 	_fold()
+	Sheet.need(Studio.pixels(map, LandView.TREE * land.zoom))      # while the world is made
 	var top := CanvasLayer.new()
 	top.layer = 50
 	add_child(top)
@@ -2962,10 +2963,12 @@ func _help() -> void:
 		buttons[name].set_pressed_no_signal(name == _pace)
 		pace.add_child(buttons[name])
 	var brush := InkTheme.flow(8)
-	brush.add_child(InkTheme.label("Creatures and heroes", 17))
-	for way: Array in [["Painted here", false], ["Fixed pictures", true]]:
+	brush.add_child(InkTheme.label("Pictures", 17))
+	for way: Array in [["Painted here", false], ["Fixed pictures", true]] if Studio.fixed() else []:
 		var b := InkTheme.button(way[0], func() -> void:
 			Studio.off = way[1]
+			if Studio.off:
+				Sheet.plain()
 			_keep_settings()
 			_help(), true)
 		b.toggle_mode = true
