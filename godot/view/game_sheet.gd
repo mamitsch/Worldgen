@@ -4,7 +4,7 @@ extends Control
 ##
 ## A game extends it, draws on ``field`` and has its own ``_act``, ``_key`` and ``_leave``:
 ##
-##     open("Catch butterflies", "Tap when they are in the net.", Vector2(640, 384))
+##     open("Fishing", "Pull when the bar is in the red.", Vector2(640, 384))
 ##     clock(0.7); tries(2, 5); buttons([["Let go", _leave]])
 ##
 ## On a low screen the field stands on the left and everything else beside it.
