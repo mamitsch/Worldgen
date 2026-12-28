@@ -291,7 +291,7 @@ func _bond() -> void:
 			var reached: int = Rules.table("growth").filter(func(need: int) -> bool: return h.level >= need).size()
 			if bonds == "treasures" or (bonds == "mix" and n == 1):
 				var fits: Array = Rules.table("fated").filter(func(it: Dictionary) -> bool:
-					return Treasure.shape(it) == maxi(1, reached - 1) and it.kind in ["weapon", "treasure"] and not h.bounds.has(Treasure.stem(it)) and Treasure.unsuited(h, it) == "" and (it.kind != "weapon" or h.skill(it.skill) > 0))
+					return Treasure.shape(it) == maxi(1, reached - 1) and it.kind in ["weapon", "treasure"] and not h.bounds.has(Treasure.stem(it)) and Treasure.unsuited(h, it) == "" and (it.kind != "weapon" or _suits(h, it)))
 				if fits.is_empty():
 					break
 				var it: Dictionary = rng.choice(fits)
@@ -305,7 +305,7 @@ func _bond() -> void:
 		for it: Dictionary in h.inventory.duplicate():      # worn where it is at least as good as what was there
 			if Treasure.is_bound(h, it) and it.slot:
 				var had: Variant = h.equipment[it.slot]
-				if had == null or it.kind != "weapon" or Rules.mean(Treasure._dice(it)) >= Rules.mean(Treasure._dice(had)):
+				if had == null or it.kind != "weapon" or (_suits(h, it) and it.hands <= had.hands and Rules.mean(Treasure._dice(it)) + it.to_hit * 0.15 >= Rules.mean(Treasure._dice(had)) + had.to_hit * 0.15):
 					h.equip(it)
 		Treasure.release(h)
 		for c: Beast in h.companions:
@@ -326,6 +326,12 @@ func _bond() -> void:
 				Treasure.leave(p, t, 0, "", 0, null)
 				paid.bonds += cost
 				break
+
+
+## Is it the kind of weapon this hero fights with?
+func _suits(h: Hero, it: Dictionary) -> bool:
+	var had: Variant = h.equipment.weapon
+	return had == null or (it.skill == had.skill and it.reach >= had.reach)
 
 
 ## The familiar whose magic this mage knows best.
