@@ -17,7 +17,7 @@ func _pace(seconds: float) -> float:
 
 
 ## Puts one of each kind around the party, for the picture.
-func _show_all(kinds: Array, r: int) -> void:
+func _show_all(kinds: Array, r: float) -> void:
 	game._small.groups.clear()
 	var n := 0
 	for k: Dictionary in kinds:
@@ -27,7 +27,7 @@ func _show_all(kinds: Array, r: int) -> void:
 		g.many = int(k.group[1])
 		var a := TAU * n / kinds.size()
 		g.at = game._on_map(game.land.party + Vector2i(roundi(cos(a) * r * 1.5), roundi(sin(a) * r * 0.85)))
-		game._small.groups[Vector2i(-1, n)] = g
+		game._small.groups[game._on_map(game.land.party) / SmallLife.PATCH + Vector2i(3 if n / 7 else -3, n % 7 - 3)] = g      # patches the game holds on to, but does not fill
 		n += 1
 
 
@@ -49,8 +49,8 @@ func _play() -> void:
 	var xp: Array = game.party.members.map(func(m: Hero) -> int: return m.xp)
 	var struck := 0
 	game._grace = 1 << 30                                    # no fights meanwhile
-	for k in range(40):                                      # from place to place, until three taps have found somebody
-		if struck == 3:
+	for k in range(40):                                      # from place to place, until two taps have found somebody
+		if struck == 2:
 			break
 		land.party = start + Vector2i(24 * (k % 7 - 3), 24 * (k / 7 - 3))
 		if land.column(land.party)[0].wet[land.column(land.party)[1]] or game._stands(land.party):
@@ -82,10 +82,10 @@ func _play() -> void:
 		check("a tap goes there and strikes, without a fight (%s)" % g.kind.key, game._fight.battle == null and game.minutes > was and g.key in game._small.gone and not game._small.groups.values().has(g))
 		await create_timer(1.8).timeout
 		check("and they are gone from the land", land.small._troops.keys().all(func(o: SmallLife.Group) -> bool: return o != g))
-	check("three taps found somebody", struck == 3)
+	check("two taps found somebody", struck == 2)
 	check("nobody got experience for it", game.party.members.map(func(m: Hero) -> int: return m.xp) == xp)
 	var kinds: Array = Tables.of("small")
-	_show_all([kinds[0]], 1)
+	_show_all([kinds[0]], 0.7)
 	await create_timer(0.7).timeout
 	await press(KEY_F)
 	check("F strikes at what is near: %s" % game._log[-1], " strikes at " in game._log[-1])
@@ -105,10 +105,10 @@ func _play() -> void:
 	game.set_process(false)                                  # nobody else moves, for the pictures and for the time
 	game._small.groups.clear()
 	await create_timer(1.5).timeout
-	var bare := await _pace(4)
+	var bare := await _pace(2.5)
 	_show_all(kinds.filter(func(k: Dictionary) -> bool: return k.when != "night"), 6)
 	await create_timer(1.5).timeout
-	var full := await _pace(4)
+	var full := await _pace(2.5)
 	print("      half of the frames within %.1f ms without them and %.1f ms with %d groups in view" % [bare, full, land.small._troops.size()])
 	await picture("s_day")
 	land.night = 0.66

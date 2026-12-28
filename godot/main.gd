@@ -3224,7 +3224,7 @@ func _menu(at: Vector2) -> void:
 	if little:
 		if not here:
 			title = Words.upper(SmallLife.words(little))
-		entries.append(["Strike at the %s" % (little.kind.one if little.many == 1 else little.kind.many), _go_strike.bind(little)])
+		entries.append(["Attack", _go_strike.bind(little)])
 	if (_serves(st) or _leads(st)) and not b:
 		entries.push_front(["%s %s" % ["Take" if _leads(st) and land.depth else "Enter", _door_name(st)], _go_in.bind(st)])
 	var under: Records.Site = null if b else _stair_near(to)
