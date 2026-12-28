@@ -5,7 +5,7 @@ extends Node
 ## click the right button, for a menu.
 
 const PACES := {"Slow": [0.32, 0.35], "Calm": [0.21, 0.5], "Brisk": [0.115, 1.0]}      # seconds between steps, and how much creatures move about for themselves
-const HELP := [["Walking", [["Arrows, W A S D", "walk, two keys at once go diagonally"], ["L", "look around"], ["F", "attack a creature next to you"], ["G", "gather herbs, food or wood"], ["T", "inn, mission hall, shops and temple"], ["J", "workbench: forge, brew, enchant, take apart"], ["Q", "the quests of the party"], ["K", "bonds: treasures, spirit beasts and familiars, and how they help their heroes"], ["O", "what others think of the party"], ["F5", "save the journey, at an array stone"], ["E", "search the ground for tracks, ore and plants that hide"], ["B", "dig for ore, or into rock"], ["P", "pick up what lies near"], ["R", "camp for the night"], [".", "wait a while, ten minutes"], ["0", "put the light out or kindle it"], ["Enter", "stairs, caves and array stones"], ["M, then T", "travel to a place on the map"],
+const HELP := [["Walking", [["Arrows, W A S D", "walk, two keys at once go diagonally"], ["L", "look around"], ["F", "attack a creature next to you"], ["G", "gather herbs, food or wood"], ["T", "inn, mission hall, shops and temple"], ["J", "workbench: forge, brew, enchant, take apart"], ["Q", "the quests of the party"], ["K", "bonds: treasures, spirit beasts and familiars, and how they help their heroes"], ["O", "what others think of the party"], ["Y", "music and sounds: how loud"], ["F5", "save the journey, at an array stone"], ["E", "search the ground for tracks, ore and plants that hide"], ["B", "dig for ore, or into rock"], ["P", "pick up what lies near"], ["R", "camp for the night"], [".", "wait a while, ten minutes"], ["0", "put the light out or kindle it"], ["Enter", "stairs, caves and array stones"], ["M, then T", "travel to a place on the map"],
 	["X", "menu for where you stand"], ["+  -", "closer, farther"]]],
 	["Heroes", [["C or 1 to 6", "sheet of a hero; hold or right click one to change places"], ["V", "take a new level, spend points"], ["left, right", "on a sheet: next hero"], ["Tab", "on a sheet: next page"], ["I", "making a hero: about a choice"], ["Enter", "put on, take off, use, choose"]]],
 	["World", [["M", "map of the world"], ["Z", "danger zones on the map"], ["N", "a new world"], ["H", "this page, and the size of the text"], ["Page up, Page down", "scroll a long page"], ["Escape", "close what is open"]]],
@@ -115,6 +115,7 @@ var _piles := Piles.new()
 var _book: DungeonBook               # the dungeons, and what the party did in them
 var _delve: Delve = null             # the one it is in
 var _below: Records.Site = null      # ... and the place it lies under
+var _trod := Vector2i.ZERO           # where it stood there last
 var _crawl := CrawlView.new()
 var _deeds := HFlowContainer.new()   # what can be done in a dungeon, in place of the buttons of the land
 var _stair_site: Records.Site = null # the place whose stair the party stands on
@@ -132,6 +133,7 @@ var _plan: Journey = null             # the way to the place picked on the map
 var _journey: Journey = null          # the one the party is on, also while it halts
 var _set_out: Button
 var _stop := false                    # the journey is to end where the party is
+var _sounds := Soundscape.new(self)
 
 
 func _ready() -> void:
@@ -141,7 +143,9 @@ func _ready() -> void:
 	LandView.step_time = PACES[_pace][0]
 	_pages.text_size = kept.text if kept is Dictionary and kept.get("text") in Pages.SIZES else "Normal"
 	Studio.off = Studio.fixed() and kept is Dictionary and kept.get("fixed", false)
+	Sounds.recall(kept.get("sound") if kept is Dictionary else null)
 	Studio.me().warm()
+	Sounds.me()
 	add_child(land)
 	var hud := CanvasLayer.new()
 	hud.layer = 5
@@ -220,7 +224,7 @@ func _build_hud(hud: CanvasLayer) -> void:
 		elif b[0] == "Quests":
 			_quest_button = button
 	_more = InkTheme.button("More", func() -> void:
-		_scroll.menu(null, "More", [["Quests", _show_quests], ["Workbench", _open_bench], ["Reputation", _show_reputation], ["Bonds", _show_beasts], ["Danger zones on the map", _toggle_danger], ["A new world", _ask], ["Size of the text", _choose_size], ["Help", _help]]))
+		_scroll.menu(null, "More", [["Quests", _show_quests], ["Workbench", _open_bench], ["Reputation", _show_reputation], ["Bonds", _show_beasts], ["Danger zones on the map", _toggle_danger], ["A new world", _ask], ["Music and sounds", _sounds.page], ["Size of the text", _choose_size], ["Help", _help]]))
 	_buttons.add_child(_more)
 	_descend = InkTheme.button("Go down", func() -> void:
 		if _stair_site:
@@ -1135,6 +1139,7 @@ func _use_stair(st: Layout.Structure) -> void:
 ## Between the surface and what lies below it, in the same column.
 func _pass_through(gate: Vector2i, text: String, then: String) -> void:
 	_still()
+	Sounds.play("gate")
 	while _life.busy():
 		_live(1 << 40)
 	_busy = true
@@ -1342,6 +1347,8 @@ func _make_piece(r: Crafts.Recipe, who: Hero, target: Crafts.Target, hired: bool
 	if done.over:
 		_lay_down([[Rules.item(done.over[0]), done.over[1], null]])
 	_busy = true
+	for i in range(4):
+		Sounds.play(Soundscape.CRAFTS.get(r.craft if r else "", "hammer"), 0.7, 1.0, 0.1 + 0.4 * i)
 	_craft.busy = true
 	_curtain.visible = true
 	_curtain.modulate.a = 0.0
@@ -1641,6 +1648,7 @@ func _leap(from: Waystones.Stone, to: Waystones.Stone) -> void:
 	if _busy or cost > Purse.total(party):
 		return
 	Purse.pay(party, cost)
+	Sounds.sting("stone")
 	await _go_far(to.at, "The world turns ...", Waystones.MINUTES)
 	_say("The party leaves %d gold at the stone, and the world turns. It stands at %s." % [cost, to.called()])
 	_busy = false
@@ -2042,6 +2050,8 @@ func _below_notes(notes: Array) -> void:
 		return
 	var was := minutes
 	minutes = _delve.minutes
+	_sounds.below(notes, _delve.pos != _trod)
+	_trod = _delve.pos
 	_on_time()
 	_fed = _delve.fed
 	_quiet = _delve.quiet
@@ -2513,6 +2523,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_save_here()
 	elif event.keycode == KEY_O:
 		_show_reputation()
+	elif event.keycode == KEY_Y:
+		_sounds.page()
 	elif event.keycode == KEY_K:
 		_show_beasts()
 	elif event.keycode in [KEY_ENTER, KEY_KP_ENTER] and _stair_site and not map.visible:
@@ -2692,6 +2704,7 @@ func _gather(to: Vector2i) -> void:
 					plants.append([_on_map(t[0]), t[1]])
 			take = Gather.pick(party, plants, world.f.wild_level[_tile()], world.seed_value, minutes)
 	land.gather(take.used)
+	Sounds.play("gather")
 	_quests.gathered(take.items)
 	_lay_down(take.items)
 	if take.minutes:
@@ -2755,6 +2768,7 @@ func _mine(to: Vector2i) -> void:
 		take = Gather.dig_wall(party, col[0].top[col[1]], _on_map(to), world.seed_value, minutes)
 		if take.minutes:
 			land.dig(to)
+			Sounds.play("dig")
 	else:
 		var st := _stands(land.party)
 		if st and st.kind != Layout.FIELD:
@@ -2763,6 +2777,8 @@ func _mine(to: Vector2i) -> void:
 		for id: String in take.used:
 			_mined[id] = true
 			_seams.erase(id)
+	if land.depth == 0:
+		Sounds.play("dig")
 	_quests.gathered(take.items)
 	_lay_down(take.items)
 	_pass(take.minutes if take.minutes else 5)
@@ -2794,6 +2810,7 @@ func _go_take(to: Vector2i) -> void:
 
 
 func _take(to: Vector2i) -> void:
+	Sounds.play("take")
 	_say(_piles.take(party, _spot(to), minutes))
 	_show_finds()
 	_pass(1)
@@ -3115,6 +3132,7 @@ func _help() -> void:
 	letters.add_child(InkTheme.label("Size of the text", 17))
 	for k: String in Pages.SIZES:
 		letters.add_child(_size_button(k, _help))
+	letters.add_child(InkTheme.button("Music and sounds", _sounds.page))
 	pace.add_child(InkTheme.label("Pace of the world", 17))
 	var buttons := {}
 	for name: String in PACES:
@@ -3155,7 +3173,7 @@ func _set_pace(name: String) -> void:
 func _keep_settings() -> void:
 	var file := FileAccess.open(SETTINGS, FileAccess.WRITE)
 	if file:
-		file.store_string(JSON.stringify({"pace": _pace, "text": _pages.text_size, "fixed": Studio.off}))
+		file.store_string(JSON.stringify({"pace": _pace, "text": _pages.text_size, "fixed": Studio.off, "sound": Sounds.keep()}))
 
 
 func _way() -> Vector2i:
@@ -3207,6 +3225,7 @@ func _point() -> void:
 
 
 func _process(delta: float) -> void:
+	_sounds.tick(delta)
 	_paused += delta
 	if _paused > PAUSES and world and not _busy and _fight.battle == null and party and not _creation.visible:
 		_save()
@@ -3283,6 +3302,7 @@ func _step(d: Vector2i, quiet: bool = false) -> bool:
 		land.facing = signi(d.x)
 	_pass(1)
 	_grace = maxi(0, _grace - 1)
+	_sounds.step()
 	var was := _house
 	_arrive()
 	var den: QuestBook.Quest = _quests.near(_on_map(land.party)) if land.depth == 0 and _grace == 0 else null
