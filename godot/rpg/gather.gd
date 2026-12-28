@@ -87,7 +87,7 @@ static func pick(party: Party, plants: Array, danger: float, seed_: int, minutes
 		return _nothing("%s grows here, but %s does not know how to gather it. It takes more Herbalism." % [Rules.item(want).name, who.name])
 	var rng := Lattice.rng(["pick", seed_, plants[0][0].x, plants[0][0].y, minutes])
 	var spots := plants.filter(func(p: Array) -> bool: return p[1].gives == want).slice(0, 1 + who.skill("herbalism") / 20)
-	var chance := chance_of(ability(who, "herbalism"), difficulty(level))
+	var chance := chance_of(ability(who, "herbalism"), difficulty(level)) + Herbs.to_pick(who, plants[0][1])
 	var found := {}
 	for _s: Array in spots:
 		var key := want
@@ -96,7 +96,16 @@ static func pick(party: Party, plants: Array, danger: float, seed_: int, minutes
 			var rare: String = Rules.table("grades")[(top if rng.random() < 0.7 else top - 1) - 1].herb
 			key = want if too_hard(who, "herbalism", Rules.item(rare).level) else rare
 		found[key] = found.get(key, 0) + int(rng.randint(1, 100) <= chance)
-	var learned := practise(who, "herbalism", found.keys().map(func(k: String) -> int: return Rules.item(k).level).max(), rng)
+	var top_level: int = found.keys().map(func(k: String) -> int: return Rules.item(k).level).max()
+	var learned := false
+	if Ranks.on:
+		var kinds := {}
+		for p: Array in spots:
+			kinds[p[1].key] = true
+		for k: String in kinds:
+			learned = Herbs.teach(who, k, want, top_level, Herbs.GATHERED) or learned
+	else:
+		learned = practise(who, "herbalism", top_level, rng)
 	var items := _share(party, found.keys().map(func(k: String) -> Array: return [k, found[k]]))
 	var text := "%s gathers %s%s" % [who.name, _called(plants[0][1]), ": %s." % _names(items) if items else ", but spoils it."]
 	return {"text": text + (" %s improves in Herbalism." % who.name if learned else ""), "minutes": PICK_MINUTES * spots.size(), "items": items,
@@ -234,7 +243,7 @@ static func work_node(party: Party, node: Dictionary, rng: PyRandom) -> Dictiona
 		return _nothing("%s. It is beyond the skill of %s: it takes %s %d and level %d." % [it.name, who.name, craft, maxi(0, difficulty(it.level) - ATTEMPT_BELOW), it.level - MASTERY])
 	var well := rng.randint(1, 100) <= chance_of(ability(who, node.skill), difficulty(it.level))
 	var n: int = node.count + who.skill(node.skill) / 50 if well else maxi(1, node.count / 2)
-	var learned := practise(who, node.skill, it.level, rng)
+	var learned := Herbs.teach(who, it.key, it.key, it.level, Herbs.GATHERED) if Ranks.on and node.skill == Herbs.SKILL else practise(who, node.skill, it.level, rng)
 	var items := _share(living, [[it.key, n]])
 	return {"text": "%s gathers %s.%s%s" % [who.name, _names(items), "" if well else " Much of it is spoiled.", " %s improves in %s." % [who.name, craft] if learned else ""],
 		"minutes": NODE_MINUTES, "items": items, "used": [node.id]}

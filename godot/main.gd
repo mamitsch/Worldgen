@@ -5,7 +5,7 @@ extends Node
 ## click the right button, for a menu.
 
 const PACES := {"Slow": [0.32, 0.35], "Calm": [0.21, 0.5], "Brisk": [0.115, 1.0]}      # seconds between steps, and how much creatures move about for themselves
-const HELP := [["Walking", [["Arrows, W A S D", "walk, two keys at once go diagonally"], ["L", "look around"], ["F", "attack a creature next to you"], ["G", "gather herbs, food or wood"], ["T", "inn, mission hall, shops and temple"], ["J", "workbench: forge, brew, enchant, take apart"], ["Q", "the quests of the party"], ["K", "bonds: treasures, spirit beasts and familiars, and how they help their heroes"], ["O", "what others think of the party"], ["F5", "save the journey, at an array stone"], ["E", "search the ground"], ["B", "dig for ore, or into rock"], ["P", "pick up what lies near"], ["R", "camp for the night"], [".", "wait a while, ten minutes"], ["0", "put the light out or kindle it"], ["Enter", "stairs, caves and array stones"], ["M, then T", "travel to a place on the map"],
+const HELP := [["Walking", [["Arrows, W A S D", "walk, two keys at once go diagonally"], ["L", "look around"], ["F", "attack a creature next to you"], ["G", "gather herbs, food or wood"], ["T", "inn, mission hall, shops and temple"], ["J", "workbench: forge, brew, enchant, take apart"], ["Q", "the quests of the party"], ["K", "bonds: treasures, spirit beasts and familiars, and how they help their heroes"], ["O", "what others think of the party"], ["F5", "save the journey, at an array stone"], ["E", "search the ground for tracks, ore and plants that hide"], ["B", "dig for ore, or into rock"], ["P", "pick up what lies near"], ["R", "camp for the night"], [".", "wait a while, ten minutes"], ["0", "put the light out or kindle it"], ["Enter", "stairs, caves and array stones"], ["M, then T", "travel to a place on the map"],
 	["X", "menu for where you stand"], ["+  -", "closer, farther"]]],
 	["Heroes", [["C or 1 to 6", "sheet of a hero; hold or right click one to change places"], ["V", "take a new level, spend points"], ["left, right", "on a sheet: next hero"], ["Tab", "on a sheet: next page"], ["I", "making a hero: about a choice"], ["Enter", "put on, take off, use, choose"]]],
 	["World", [["M", "map of the world"], ["Z", "danger zones on the map"], ["N", "a new world"], ["H", "this page, and the size of the text"], ["Page up, Page down", "scroll a long page"], ["Escape", "close what is open"]]],
@@ -532,6 +532,9 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 		land.enter(world, Vector2i.ZERO)
 		at = _first_stone()
 	land.gone = [{}, {}]
+	land.found = [{}, {}]
+	for p: Array in saved.get("noticed", []):
+		land.found[1 if p.size() > 2 else 0].get_or_add(Vector2i(int(p[0]), int(p[1])) / Ground.S, {})[Vector2i(int(p[0]), int(p[1])) % Ground.S] = true
 	land.dug = {}
 	for p: Array in saved.get("dug", []):
 		land.dug.get_or_add(Vector2i(int(p[0]), int(p[1])) / Ground.S, {})[Vector2i(int(p[0]), int(p[1])) % Ground.S] = true
@@ -2272,7 +2275,7 @@ func _save(where: String = PAUSE) -> void:
 	if file:
 		file.store_string(JSON.stringify({"rules": RULES, "seed": world.seed_value, "side": world.w, "x": posmod(land.party.x, world.voxels()), "y": land.party.y,
 			"start_x": _start.x, "start_y": _start.y, "minutes": minutes, "zoom": land.zoom, "party": party.to_list(), "made": party.made, "works": _works, "raising": party.raising,
-			"fed": _fed, "quiet": _quiet, "fights": _fights, "lost": _life.lost, "marks": _outside.marks(party.members), "cave_marks": _caves.marks(party.members), "gathered": land.gathered_places(), "towns": _towns.to_dict(),
+			"fed": _fed, "quiet": _quiet, "fights": _fights, "lost": _life.lost, "marks": _outside.marks(party.members), "cave_marks": _caves.marks(party.members), "gathered": land.gathered_places(), "noticed": land.found_places(), "towns": _towns.to_dict(),
 			"edition": world.edition, "depth": land.depth, "dug": land.dug_places(), "mined": _mined.keys(), "piles": _piles.to_list(),
 			"light": [party.lit, party.lamp, party.fuel, party.fencing], "dungeons": _book.to_dict(), "below": _below.id if _below else -1, "quests": _quests.to_dict(), "knowing": true, "places": true, "stones": _stones.to_dict(), "guards": _guards.to_dict(), "keeps": _keeps.to_dict(), "reputation": _repute.to_dict(),
 			"pouch": party.pouch.map(func(b: Hero) -> Dictionary: return b.to_dict()), "waiting": party.waiting.map(func(h: Hero) -> Dictionary: return h.to_dict())}))
@@ -2514,8 +2517,7 @@ func _way_sign(st: Layout.Structure) -> String:
 
 
 func _plant_at(at: Vector2i) -> Variant:
-	var col := land.column(at)
-	return null if col.is_empty() or col[0].wet[col[1]] else col[0].plants.get(Vector2i(posmod(at.x, 48), posmod(at.y, 48)))
+	return land.plant_at(at)
 
 
 func _far(to: Vector2i) -> int:
@@ -2533,6 +2535,29 @@ func _go_gather(to: Vector2i) -> void:
 	_entering = false
 	_work_reach = Gather.RADIUS if Gather.use(p) == "herb" else 1
 	_work = _gather.bind(to)
+
+
+## The best herbalist of the party looks around for plants that do not show by themselves. ``search``: on hands and knees.
+func _look_for_plants(search: bool = false) -> void:
+	var h := Herbs.eye(party)
+	if h == null or _quests == null:
+		return
+	var wanted := _quests.open.map(func(q: QuestBook.Quest) -> String: return q.goods if q.kind == "plants" else "")
+	var seen := land.hidden_near(Herbs.reach(h, search or not wanted.all(func(k: String) -> bool: return k == ""))).filter(func(t: Array) -> bool:
+		return Herbs.notices(h, t[1], _on_map(t[0]), _far(t[0]), world.seed_value, search, t[1].gives != "" and t[1].gives in wanted))
+	if seen.is_empty():
+		return
+	land.reveal(seen.map(func(t: Array) -> Vector2i: return t[0]))
+	var kinds := {}
+	for t: Array in Records.ordered(seen, func(t: Array) -> int: return _far(t[0])):
+		if not kinds.has(t[1].key):
+			kinds[t[1].key] = t
+	for t: Array in kinds.values():
+		var improved := Herbs.teach(h, t[1].key, Herbs.sort_of(t[1]), Rules.item(t[1].gives).level if t[1].gives else 1, Herbs.NOTICED)
+		if t[1].gives and not search:
+			_say("%s notices %s %s." % [h.name, Words.a(t[1].key.replace("_", " ")), _where(t[0] - land.party)])
+		if improved:
+			_say("%s improves in Herbalism." % h.name)
 
 
 ## [place, plant] with a use within some columns of the party, the nearest first.
@@ -2700,7 +2725,7 @@ func _gather_near() -> void:
 		for t: Array in near:
 			if Gather.use(t[1]) == want[0] and _far(t[0]) <= want[1]:
 				return _go_gather(t[0])
-	_say("Nothing grows here that could be gathered. E searches farther around.")
+	_say("The party sees nothing here that could be gathered. E searches the ground, and Herbalism finds more.")
 
 
 ## Ten minutes on hands and knees: what grows around that is of use, and who has passed.
@@ -2710,6 +2735,7 @@ func _search() -> void:
 	_still()
 	_pass(SEARCH_MINUTES)
 	_arrive()
+	_look_for_plants(true)
 	var found := {}
 	for t: Array in _plants_near(SEARCH_RADIUS):
 		var gives: String = t[1].gives if t[1].gives else "supplies"
@@ -2891,7 +2917,7 @@ func _short_name(at: Vector2i, st: Layout.Structure) -> String:
 		return "Rock: " + col[0].top[col[1]].replace("_", " ")
 	if col.is_empty():
 		return "The edge of the world"
-	var p: Variant = col[0].plants.get(Vector2i(posmod(at.x, 48), posmod(at.y, 48)))
+	var p: Variant = _plant_at(at)
 	return "Water" if col[0].wet[col[1]] else CreationView._upper((p.key if p != null else col[0].top[col[1]]).replace("_", " "))
 
 
@@ -2902,7 +2928,7 @@ func _tell_ground(at: Vector2i, close: bool) -> Array:
 		return ["Nobody has ever come back from there."]
 	var g: Ground = col[0]
 	var out := ["The ground is %s, about %d m above the sea." % [g.top[col[1]].replace("_", " "), maxi((g.surface[col[1]] - World.Z_SEA) * int(World.METERS_PER_Z), 0)]]
-	var p: Variant = g.plants.get(Vector2i(posmod(at.x, 48), posmod(at.y, 48)))
+	var p: Variant = _plant_at(at)
 	if land.depth:
 		var what: String = g.top[col[1]]
 		if land.is_solid(at):
@@ -3214,6 +3240,7 @@ func _arrive() -> void:
 		if land.depth == 0:
 			_feel_stones()
 	_see()
+	_look_for_plants()
 	if _quests:
 		_show_marks()
 		for q: QuestBook.Quest in _quests.open:              # who comes into the land of a quest is told so once

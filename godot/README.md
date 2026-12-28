@@ -85,6 +85,13 @@ Knowledge of creatures is earned (`rpg/knowing.gd`, `rpg/lore.gd`, only in the G
 by inspecting and defeating them, up to the tier of the skill Mythology. In a fight the hero whose turn it is inspects, elsewhere the one who knows the creature best, and only that one
 learns from it; a victory teaches everybody. Without it there are only words, with it levels, ranges and what is special.
 
+The skills of knowledge (`rpg/learning.gd`: Mythology, Artifacts, Cultivation Knowledge, Herbalism) grow slowly by use, and skill points add to that only as
+far as the experience goes. Only who does both reaches the top of a realm before the next is due; `tests/learning.gd` plays it through.
+
+Healing plants, Qi roots, orchids and food hide (`rpg/herbs.gd`), and there are fewer of them. The best herbalist notices them from near by, more of them and from farther
+away the better the skill and the knowledge of that plant; a little luck is left for everybody. A quest for plants tells what they look like, so its plants are found more easily.
+From Herbalism 5 on the page Gear makes simple remedies from them: Healing Paste, Bitter Tonic and Root Tonic, weak ones for the first levels. `tests/herbs.gd`
+
 **Different from the Python game on purpose** (`World.EDITION`): every shop, inn and temple is a house, no stairs lead to them. Dwarves settle in mountains only,
 elves in forests and jungles, each kind of Yao in its own land, humans everywhere (`History.HOMES`). The cities of dwarves and dokkaebi lie below the
 ground (`gen/halls.gd`, `gen/below.gd`): a gate leads to a cave with streets, houses, a lake, great halls and wild tunnels, and rock can be dug away.

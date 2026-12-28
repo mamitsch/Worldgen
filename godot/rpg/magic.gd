@@ -285,9 +285,21 @@ static func wear_out(user: Hero, it: Dictionary, rng: PyRandom, ev: Array) -> vo
 		_note(ev, "item_broke", user, null, "The %s crumbles to dust." % it.name, 0, it.key)
 
 
-## The one use that is not a spell: spell points, four in every realm for each power.
+## The uses that are no spells: spell points, four in every realm for each power, and what simple remedies do.
 static func item_effect(user: Hero, it: Dictionary, t: Actor, ev: Array) -> void:
-	var n: int = t.restore_spell_points(4 * it.power) if t.alive() and t is Hero else 0
+	if it.effect == "paste":
+		var healed := t.heal(it.power)
+		return _note(ev, "heal", user, t, "%s recovers %d hit points." % [t.name, healed] if healed else "%s does nothing for %s." % [it.name, t.name], healed, it.key)
+	if it.effect == "antidote":
+		var left := t.strength("poisoned") - int(it.power)
+		if not t.has("poisoned"):
+			return _note(ev, "cure_failed", user, t, "%s does nothing for %s." % [it.name, t.name], 0, it.key)
+		if left > 0:
+			t.conditions.poisoned[1] = left
+			return _note(ev, "cure_failed", user, t, "The poison in %s grows weaker." % t.name, 0, "poisoned")
+		t.cure("poisoned")
+		return _note(ev, "cure", user, t, "%s is no longer poisoned." % t.name, 0, "poisoned")
+	var n: int = t.restore_spell_points((1 if Herbs.is_simple(it.key) else 4) * it.power) if t.alive() and t is Hero else 0
 	_note(ev, "mana", user, t, "%s recovers %d spell points." % [t.name, n] if n else "%s does nothing for %s." % [it.name, t.name], n, it.key)
 
 
