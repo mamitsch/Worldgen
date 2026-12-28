@@ -110,7 +110,7 @@ func _play() -> void:
 	party.unbind(h, wolf)
 	check("in the pouch", party.pouch == [wolf] and h.companions.is_empty())
 	party.bind(wolf, h)
-	var mage: Hero = party.members.filter(func(m: Hero) -> bool: return Familiar.is_mage(m))[0]
+	var mage: Hero = party.members.filter(func(m: Hero) -> bool: return Familiar.is_mage(m) and m != h)[0]      # the wolf stays with its hero
 	for c: Beast in mage.companions.duplicate():
 		party.set_free(c)
 	mage.bounds = {}
