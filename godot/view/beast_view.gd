@@ -11,6 +11,7 @@ var life: Life
 var slant := false                   # see ``LandView.slant``
 var rank := func(_col: Vector2) -> int: return 0      # slanted: the depth at which somebody on a column stands among the houses
 var cover := func(_pen: CanvasItem, _col: Vector2, _origin: Vector2) -> void: pass      # paints the plants before a column once more
+var rise := func(_col: Vector2) -> float: return 0.0   # slanted: how far up the sheet the land of a column lies
 var sight := INF                     # columns from the party beyond which nobody is seen
 var _rows := {}                      # row of chunks -> the node that draws who stands there
 var _seen := {}                      # being -> [where it is drawn, whether it looks to the right]
@@ -117,7 +118,7 @@ static func size_of(species: Dictionary) -> float:
 ## Where the eyes of those shine who see in the dark: [place from the middle, how large it is].
 func eyes(shown: Vector2) -> Array:
 	return _seen.keys().filter(func(b: Life.Being) -> bool: return b.species.has("sight")).map(func(b: Life.Being) -> Array:
-		return [(LandView.lay(_seen[b][0] - shown) if slant else _seen[b][0] - shown) + Vector2(0.42 if _seen[b][1] else -0.42, -0.22) * size_of(b.species), size_of(b.species) * 0.75])
+		return [(LandView.lay(_seen[b][0] - shown) - Vector2(0, rise.call(_seen[b][0])) if slant else _seen[b][0] - shown) + Vector2(0.42 if _seen[b][1] else -0.42, -0.22) * size_of(b.species), size_of(b.species) * 0.75])
 
 
 static func ring_of(level: int) -> Color:
@@ -134,7 +135,7 @@ func _draw_row(node: Node2D) -> void:
 		if not _seen.has(b):
 			continue
 		var at: Vector2 = _seen[b][0] - middle
-		var foot := LandView.lay(at) if slant else at
+		var foot := LandView.lay(at) - Vector2(0, rise.call(_seen[b][0])) if slant else at
 		if slant:
 			at = foot + Vector2(0, -0.2)
 		var up := 0.0

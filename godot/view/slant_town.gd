@@ -71,7 +71,7 @@ static func paint(st: Layout.Structure, brush: ShaderMaterial, plants: Array = [
 					pictures.picture("sign/" + st.role, Rect2(c.x - 0.9, c.y - 2.6, 1.8, 1.8))
 		if i == boxes.size() - 1:
 			for p: Array in plants:
-				LandView.plant_on(pictures, p[0], at(p[1].x + 0.5, p[1].y + 0.5), p[2].x, p[2].y, 1.0)
+				LandView.plant_on(pictures, p[0], at(p[1].x + 0.5, p[1].y + 0.5) - Vector2(0, p[3] if p.size() > 3 else 0.0), p[2].x, p[2].y, 1.0)
 		var piece := Node2D.new()
 		piece.z_index = 2 * int(box.end.x + box.end.y - front)
 		var covers := Rect2()
