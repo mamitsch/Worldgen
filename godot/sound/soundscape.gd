@@ -192,8 +192,7 @@ func _near_water() -> Array:
 		for k in range(8):
 			var col: Array = game.land.column(here + Vector2i((Vector2.from_angle(k * TAU / 8) * r).round()))
 			if col and col[0].wet[col[1]]:
-				var tile: int = col[0].tiles[col[1]]
-				var sea: bool = game.world.f.ocean[tile]
+				var sea: bool = col[0].water[col[1]] == Ground.SEA
 				_water = [here, "sea" if sea else "river", (1.1 if sea else 0.8) * (1.0 - r / 18.0)]
 				return _water
 	return []

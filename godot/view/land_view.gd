@@ -441,8 +441,8 @@ func _paint(key: Vector2i, at_once: bool = false) -> void:
 			if g.ice[i]:
 				name = "ice"
 			elif g.wet[i]:
-				var depth := World.Z_SEA - g.surface[i] + 2.4 * (drift - 0.5)
-				name = "deep" if depth > 5.5 else "mid" if depth > 3 else "water"
+				var deep := g.level[i] - g.surface[i] + (2.4 if g.level[i] == World.Z_SEA else 0.8) * (drift - 0.5)
+				name = "shoal" if g.shallow[i] else "deep" if deep > 5.5 else "mid" if deep > 3 else "water"
 			else:
 				for l: Array in laid:
 					if drift < l[1]:

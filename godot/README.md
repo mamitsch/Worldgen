@@ -1,7 +1,7 @@
 # Worldgen in Godot
 
 The game rewritten for iPad, web and desktop, in Godot 4.8 and GDScript. The Python game stays playable and is the reference
-for the rules. A seed gives the same world in both in `World.edition` 0, which the comparisons use. New journeys use edition 2.
+for the rules. A seed gives the same world in both in `World.edition` 0, which the comparisons use. New journeys use edition 4.
 
 **Done:** plates, erosion, climate, rivers, biomes, spirit veins, rock provinces, names, the ground with rivers, lakes, coasts
 and plants, 250 years of history (realms, rulers, faiths, trade, wars, works, books, ruins), towns, villages, farms and mines with
@@ -12,6 +12,12 @@ the party stands. The rules of the heroes: seven peoples with their bloodlines, 
 with growing treasures and spirit beasts, a scroll that explains every choice (`view/guide.gd`), and a sheet for each with gear to put on and off.
 The party fights in three ranks of two (`rpg/ranks.gd`, unlike the Python game with its two rows of three): the front with everything, the middle with long weapons
 and spells of medium range, the back with bows, slings and spells of long range. Bows and bursting spells are bad at arm's length. `tests/ranks.gd` tries it out.
+
+**Water** (`gen/brooks.gd`, only here, worlds from edition 4 on). `Hydrology` knows large rivers only; most land has none for hundreds of columns.
+`Brooks` drains the land once more on a net of one node for each 192 columns: creeks that run around all places into the rivers, lakes and the sea,
+with ponds and small lakes on their way. Creeks, the rims of ponds and one ford on each stretch of river are shallow, and the party and the beasts wade
+through; all other water bars the way. `Ground.water` says what kind of water a column has (`SEA`, `LAKE`, `POND`, `RIVER`, `CREEK`, or `DRY`),
+`Ground.shallow` whether one can wade, `Ground.bars(i)` whether it stops the party. `tests/waters.gd` tries it out.
 
 **Fog of war** (`rpg/atlas.gd`, only here). All that the party has not seen is blank paper: on the land what was never within its sight (10 to 18 columns by day,
 as far as the light at night; creatures out of sight are not shown), on the map of the world the tiles nobody has been to. The eight tiles around are sketched, more with Mapping, and a way can be planned only

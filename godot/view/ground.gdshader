@@ -8,6 +8,7 @@ void fragment() {
 	vec3 c = texture(tints, UV).rgb;
 	vec2 at = (origin + UV * 48.0) / 64.0;
 	float v = texture(grain, at).r + 0.25 * texture(grain, at).g;
-	c += (1.0 - c) * smoothstep(0.50, 0.85, v) * 0.75 * mix(0.12, 1.0, smoothstep(0.55, 0.80, c.g));       // where the brush has left the paper white
+	c += (1.0 - c) * smoothstep(0.50, 0.85, v) * 0.75 * mix(0.12, 1.0, smoothstep(0.55, 0.80, c.g))
+		* (1.0 - 0.8 * smoothstep(0.08, 0.16, c.b - c.r));       // where the brush has left the paper white
 	COLOR = vec4(c, COLOR.a);
 }

@@ -2739,7 +2739,7 @@ func _deed(to: Vector2i) -> String:
 	var st := _stands(to)
 	if not col.is_empty() and land.is_solid(to):
 		return "mine"
-	if col.is_empty() or col[0].wet[col[1]] or (st and st.kind == Layout.WALL and not st.ruined):
+	if col.is_empty() or col[0].bars(col[1]) or (st and st.kind == Layout.WALL and not st.ruined):
 		return "no"
 	if _serves(st) or _leads(st):
 		return _way_sign(st)
@@ -3140,7 +3140,7 @@ func _open(at: Vector2i) -> bool:
 	if not land.has_ground(LandView.chunk_of(at)):
 		return false
 	var col := land.column(at)
-	if col[0].wet[col[1]] or land.is_solid(at):
+	if col[0].bars(col[1]) or land.is_solid(at):
 		return false
 	var st := _stands(at) if land.depth == 0 and world.layout.sites_on(_on_map(at) / Ground.S) else null
 	return st == null or st.kind != Layout.WALL or st.ruined
@@ -3218,7 +3218,13 @@ func _short_name(at: Vector2i, st: Layout.Structure) -> String:
 	if col.is_empty():
 		return "The edge of the world"
 	var p: Variant = _plant_at(at)
-	return "Water" if col[0].wet[col[1]] else CreationView._upper(p.key.replace("_", " ") if p != null else _rock(col[0].top[col[1]]))
+	return _water_name(col[0], col[1]) if col[0].wet[col[1]] else CreationView._upper(p.key.replace("_", " ") if p != null else _rock(col[0].top[col[1]]))
+
+
+static func _water_name(g: Ground, i: int) -> String:
+	if g.water[i] == Ground.RIVER and g.shallow[i]:
+		return "A ford"
+	return {Ground.SEA: "The sea", Ground.LAKE: "A lake", Ground.POND: "A pond", Ground.RIVER: "A river", Ground.CREEK: "A creek"}.get(g.water[i], "Water")
 
 
 ## From afar only what the land is like.
@@ -3240,7 +3246,7 @@ func _tell_ground(at: Vector2i, close: bool) -> Array:
 		var use := Gather.use(p)
 		out.append("Here grows %s. %s" % [Words.a(p.key.replace("_", " ")), {"": "It is of no use to the party.", "food": "It can be eaten."}.get(use, "It gives %s." % Rules.item(p.gives).name if use != "" and use != "food" else "")])
 	if g.wet[col[1]]:
-		out = ["Deep water. The party cannot cross it."]
+		out = ["%s. %s" % [_water_name(g, col[1]), "It is shallow here: the party can wade through." if g.shallow[col[1]] else "The water is deep, the party cannot cross it."]]
 	if land.depth:
 		return out
 	var tile := at.y / World.TILE * world.w + posmod(at.x, world.voxels()) / World.TILE
@@ -3456,9 +3462,10 @@ func _step(d: Vector2i, quiet: bool = false) -> bool:
 		if not quiet:
 			_say("Solid rock. Tap it or press B to dig.")
 		return false
-	if col[0].wet[col[1]]:
+	if col[0].bars(col[1]):
 		if not quiet:
-			_say("Deep water blocks the way.")
+			var ford: Variant = world.brooks.to_ford(to) if world.brooks and land.depth == 0 and col[0].bed[col[1]] == 2 else null
+			_say("Deep water blocks the way." + ("" if ford == null else " The nearest ford is about %d steps %s." % [maxi(absi(ford.x), absi(ford.y)), _direction(Vector2i(ford))]))
 		return false
 	var st := _stands(to)
 	if st and st.kind == Layout.WALL and not st.ruined:     # houses and the rubble of ruins let the party through
