@@ -442,6 +442,8 @@ func _act(a: Actor, order: Order) -> void:
 			var mates := side_of(a).standing().filter(func(o: Actor) -> bool: return o != a and distance(a, o) == 0)
 			if mates:
 				return _attack(a, Order.of(Order.ATTACK, rng.choice(mates)), true)
+	if ranks and a is Hero and order.target is Monster and not order.target.in_fight():
+		_turn_to(a, order)
 	match order.kind:
 		Order.ATTACK:
 			_attack(a, order)
@@ -464,6 +466,30 @@ func _act(a: Actor, order: Order) -> void:
 		Order.STEP: _step(a, order.target)
 		Order.LAY: _lay(a)
 		Order.COMMAND: _command(a, order)
+
+
+## The foe an order was meant for is gone: it goes to the nearest one that it can reach, first to those of the same kind.
+func _turn_to(a: Actor, order: Order) -> void:
+	if order.kind not in [Order.ATTACK, Order.CAST, Order.USE, Order.BREATHE, Order.DISPEL, Order.INSPECT, Order.TAME]:
+		return
+	var s: Dictionary = order.spell if order.spell else Rules.entry("spells", order.item.spell) if order.item.get("spell") else {}
+	if s and not Magic.hostile(s):
+		return
+	var reach := Rules.LONG
+	if order.kind == Order.ATTACK:
+		reach = Qi.profiles(a).map(func(p: Dictionary) -> int: return p.reach).max() if Qi.profiles(a) else 0
+	elif order.kind == Order.CAST and s.target in Ranks.AIMED:
+		reach = Ranks.reach(s)
+	var was: Actor = order.target
+	var open := reachable(a, reach)
+	if order.kind == Order.DISPEL:
+		open = open.filter(func(t: Actor) -> bool: return "undead" in t.kinds)
+	if open.is_empty():
+		return
+	var kin := monsters.group_of(was)
+	order.target = Records.smallest(open, func(t: Actor) -> Array: return [int(t not in kin), distance(a, t), monsters.actors().find(t)])
+	if s.is_empty() or s.target == "one" or order.target not in kin:
+		_say("turn", a, order.target, "%s is gone: %s turns to %s." % [was.name, a.name, order.target.name])
 
 
 ## An independent weapon strikes along with its hero.
@@ -1349,7 +1375,7 @@ func _tame(a: Actor, order: Order) -> void:
 	var willing := tameable(a, _group_of(a, order.target))
 	if willing.is_empty():
 		return _say("lost", a, null, "%s finds no beast that would listen." % a.name)
-	var foe: Actor = willing[0]
+	var foe: Actor = order.target if ranks and order.target in willing else willing[0]
 	if rng.randint(1, 100) > Beast.chance(a, foe):
 		return _say("lost", a, foe, "%s speaks to %s, but it bares its teeth." % [a.name, foe.name], 0, "tame")
 	foe.fled = true
