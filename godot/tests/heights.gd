@@ -65,6 +65,37 @@ func _play() -> void:
 				await process_frame
 			await create_timer(4.0).timeout
 			await picture("hilltown_%d" % shots)
+	var hidden := false                                      # a stair behind higher ground is covered by it
+	for need: int in [2, 1]:
+		for t in range(0, w.w * w.h, 3):
+			if hidden or w.f.biome[t] not in [Biomes.MOUNTAIN, Biomes.HILLS, Biomes.JUNGLE]:
+				continue
+			var corner := Vector2i(t % w.w, t / w.w) * World.TILE + Vector2i(288, 288)
+			var g: Ground = game.land.ground(LandView.chunk_of(corner))
+			for i in range(48 * 40):
+				var x := i % 48
+				var y := i / 48
+				if x > 40 or hidden or g.wet[i] or g.level[(y + 1) * 48 + x + 1] - g.level[i] < need:
+					continue
+				var at := LandView.chunk_of(corner) * 48 + Vector2i(x, y)
+				game.land.enter(w, at + Vector2i(-3, 3))
+				if game._atlas:
+					game._atlas.uncover(Rect2i(at - Vector2i(90, 90), Vector2i(180, 180)))
+				game._arrive()
+				game.land.zoom = 40
+				game.land.stairs = [Vector3i(at.x, at.y, 0)]
+				game._log.clear()
+				game._say("")
+				while not game.land.ready_here():
+					await process_frame
+				await create_timer(4.0).timeout
+				var marks: Array = game.land._marks.get_children().filter(func(n: Node2D) -> bool: return n.visible and n.get_meta("what", [""])[0] == "stair")
+				check("the ground before a stair in the hills is painted over it", marks.size() == 1 and marks[0].get_children().any(func(n: Node) -> bool: return n is MeshInstance2D))
+				check("and over a creature that stands there", game.land._beasts.hills.call(at).size() > 0)
+				await picture("stair_behind_hill")
+				hidden = true
+	if not hidden:
+		print("      no column of the mountains of this world lies two levels below the one before it")
 	var done := false
 	for s: Records.Site in w.sites:                          # higher ground before a place covers its streets
 		if done or not s.lives() or Halls.has(w, s):
