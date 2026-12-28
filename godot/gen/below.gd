@@ -72,7 +72,9 @@ func work(budget: int = 1 << 60) -> bool:
 				var u := Lattice.point(gx, gy, 0, _plant_seed)
 				if u < 0.035 and not built and _mushrooms:
 					var kinds := _mushrooms.filter(func(s: Dictionary) -> bool: return s.tree == (u < 0.008))
-					plants[Vector2i(lx, ly)] = kinds[int(Lattice.point(gx, gy, 1, _species_seed) * kinds.size())]
+					var grows: Dictionary = kinds[int(Lattice.point(gx, gy, 1, _species_seed) * kinds.size())]
+					if not Herbs.missing(grows, gx, gy, _species_seed):
+						plants[Vector2i(lx, ly)] = grows
 			elif not dug.has(Vector2i(lx, ly)):
 				solid[i] = 1
 				surface[i] = HIGH

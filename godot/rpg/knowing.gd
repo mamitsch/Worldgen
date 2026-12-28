@@ -11,23 +11,22 @@ extends RefCounted
 const SKILL := "mythology"                                  # to inspect is what one does, Mythology what one learns by it
 const QUICK := ["ranger", "alchemist", "bard", "bishop"]
 const SLOW := ["fighter", "valkyrie", "lord", "samurai"]
-const PACES := [1.0, 0.6, 0.35]                             # the quick, the others, the slow
+const PACES := [1.0, 0.65, 0.45]                            # the quick, the others, the slow
 const BLOOD_START := 15.0                                   # points of a family the blood knows from birth ...
 const DAO_START := 10.0
 const BLOOD_PACE := 2.0                                     # ... and how much faster it learns
 const DAO_PACE := 1.5
 enum { SEEN, STUDIED, BEATEN }
-const TEACHES := [[2.0, 1.0, 0.1], [6.0, 2.5, 0.4], [1.5, 0.75, 0.12]]     # points for the kind, for the family, for the skill
-const HARDER := 50.0                                        # so many points of skill make the next ones take twice as long
+const TEACHES := [[2.0, 1.0, 0.1], [6.0, 2.0, 0.4], [1.0, 0.5, 0.12]]     # points for the kind, for the family, for the skill; the more is known, the less, see ``Learning``
 const LESSONS := 3                                          # so often one creature can teach something, each time half as much; again only if it shows more
 const FOES := 4                                             # so many beaten ones of a kind count in one fight
 
 static var _family_of := {}
 
 
-## Mythology grows by meeting creatures here, not by study as in the Python game.
+## Mythology grows by meeting creatures here, and by study only as far as that has led.
 static func rewrite(skill: Dictionary) -> void:
-	skill.merge({"use": "knowing creatures; grows by inspecting and defeating them", "by_use": true, "by_study": false}, true)
+	skill.merge({"use": "knowing creatures; grows by inspecting and defeating them", "by_use": true}, true)
 
 
 static func families() -> Array:
@@ -114,16 +113,11 @@ static func teach(h: Hero, key: String, kinds: Array, how: int, share: float = 1
 	var kin: Dictionary = h.lore.get_or_add("families", {})
 	var was := [of_kind(h, key), of_family(h, f)]
 	var fast := pace(h, f) * share
-	known[key] = maxf(was[0], minf(top, was[0] + TEACHES[how][0] * fast))
-	kin[f.key] = maxf(was[1], minf(top, was[1] + TEACHES[how][1] * fast))
-	if known[key] == was[0] and kin[f.key] == was[1]:
+	var more := Learning.deepen(known, key, was[0], TEACHES[how][0] * fast, top)
+	if not Learning.deepen(kin, f.key, was[1], TEACHES[how][1] * fast, top) and not more:
 		return []                                           # nothing left to learn from it at this tier
-	h.lore.part = h.lore.get("part", 0.0) + TEACHES[how][2] * pace(h, f) * minf(1, share) / (1 + h.skill(SKILL) / HARDER)      # a pack teaches no more than one
-	var up := mini(int(h.lore.part), h.skill_ceiling(SKILL) - h.skill(SKILL))
-	h.lore.part -= int(h.lore.part)
-	if up <= 0:
+	if not Learning.grow(h, SKILL, TEACHES[how][2] * pace(h, f) * minf(1, share)):      # a pack teaches no more than one
 		return []
-	h.skills[SKILL] = h.skill(SKILL) + up
 	return ["%s improves in Mythology." % h.name] if h.skill(SKILL) < h.skill_ceiling(SKILL) else ["%s knows all that Mythology can teach at this tier. The next one can be opened on the page Growth." % h.name]
 
 
@@ -150,7 +144,7 @@ static func catch_up(h: Hero) -> void:
 		return
 	var p: float = (h.level - 1) * PACES[0 if h.cls_key in QUICK else 2 if h.cls_key in SLOW else 1]
 	h.skills[SKILL] = mini(ceiling(h), roundi(p * 3))
-	h.lore = {"families": {}, "kinds": {}, "part": 0.0}
+	h.lore = {"families": {}, "kinds": {}}
 	for f: Dictionary in families():
 		h.lore.families[f.key] = minf(ceiling(h), p * 2)
 

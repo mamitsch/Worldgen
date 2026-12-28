@@ -9,7 +9,7 @@ extends RefCounted
 const VEIL := "veiled_"
 const SHOP := 15                        # gold for each level of the thing
 const TEMPLE := 25                      # they know everything, and it costs more
-const LESSON := 3.0                     # points of Artifacts for looking at something new
+const LESSON := 1.5                     # points of Artifacts for looking at something new
 
 static var _made := {}
 
@@ -81,9 +81,7 @@ static func study(party: Party, it: Dictionary) -> Array:
 	var text := ""
 	if not seen.has(of.key):
 		seen[of.key] = 1
-		var up := mini(h.skill_ceiling("artifacts") - h.skill("artifacts"), ceili(LESSON * SkillList.pace(h, "artifacts")))
-		if up > 0:
-			h.skills.artifacts = h.skill("artifacts") + up
+		if Learning.grow(h, "artifacts", LESSON * SkillList.pace(h, "artifacts")):
 			text = " %s learns from it." % h.name
 	var step := SkillList.step(h, "artifacts")
 	if step >= (3 if Treasure.shape(of) else 2):

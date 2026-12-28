@@ -544,6 +544,16 @@ func _gathering() -> void:
 	while not game.land.ready_here():
 		await process_frame
 	await create_timer(1.0).timeout
+	game.land.found = [{}, {}]
+	check("a healing plant or root does not show by itself", not Herbs.hides(game.land.column(spot)[0].plants[Vector2i(posmod(spot.x, 48), posmod(spot.y, 48))]) or (game._plant_at(spot) == null and game._short_name(spot, null) != "Rock"))
+	who.skills.herbalism = 75
+	who.lore = {"plants": {}, "herbs": {}}
+	for p: Dictionary in Tables.of("flora"):
+		who.lore.plants[p.key] = 75.0
+	game._look_for_plants(true)
+	print("      ", game._log.slice(-4))
+	game.land.reveal([spot])
+	check("once noticed it does", game._plant_at(spot) != null and game.land.found_places().size() > 0)
 	var on_screen := Vector2(640 - 56, 400)
 	var move := InputEventMouseMotion.new()
 	move.position = root.get_final_transform() * on_screen
@@ -557,6 +567,22 @@ func _gathering() -> void:
 	check("a tap gathers it", game._plant_at(spot) == null and game.minutes > before and "gathers" in game._log[-1])
 	print("      ", game._log[-1])
 	await picture("gathered")
+	for need: Array in [["healing_herb", 5], ["mana_root", 2]]:
+		game.party.members[0].give(Rules.item(need[0]), need[1])
+	game._heroes.page = 0
+	game._heroes.open(0)
+	for k in range(6):
+		await process_frame
+	await picture("remedies")
+	game._heroes._make_simple(game.party.members[0], "simple_paste")
+	check("a healing paste from the pack page", game.party.members[0].count("simple_paste") == 1 and "Healing Paste" in game._log[-1])
+	game._heroes._herbs(who)
+	for k in range(6):
+		await process_frame
+	await picture("plants_page")
+	game._heroes.scroll.close()
+	game._heroes.close()
+	await create_timer(0.3).timeout
 	await touch(on_screen + Vector2(0, 28), 0.7)
 	check("a long touch opens a menu there", game._scroll.visible)
 	await press(KEY_ESCAPE)

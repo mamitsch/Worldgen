@@ -30,7 +30,7 @@ const BODY := "body"
 const MAGIC := {"fire": "fire_magic", "water": "water_magic", "wind": "air_magic", "lightning": "air_magic", "earth": "earth_magic", "metal": "earth_magic",
 	"shadow": "mental_magic", "light": "divine_magic"}
 const SKILL := "cultivation"
-const SEES := [5.0, 2.0]                 # what a breakthrough teaches of it: whoever breaks through, and everybody present
+const SEES := [6.0, 3.0]                 # what a breakthrough teaches of it: whoever breaks through, and everybody present
 const KNOWS := [0, 10, 15, 25, 40, 55, 75]      # of it to know the best medicine for a realm
 const BOSS_PILL := 0.35                 # chance that a boss slain for the first time leaves a medicine for somebody
 
@@ -229,7 +229,7 @@ static func ritual(h: Hero, realm: int, it: Dictionary, party: Party, member: bo
 	enter(h, realm, does[0], does[1])
 	for m: Hero in party.members:
 		if m.alive() and m.may_learn(SKILL):
-			m.skills[SKILL] = mini(m.skill_ceiling(SKILL), m.skill(SKILL) + int(SEES[int(m != h)] * SkillList.pace(m, SKILL)))
+			Learning.grow(m, SKILL, SEES[int(m != h)] * SkillList.pace(m, SKILL))
 	return "%s breaks through to %s: %s." % [h.name, called(realm), effect_text(does[0], does[1])]
 
 

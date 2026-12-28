@@ -797,7 +797,7 @@ func train(key: String, points: int = 1) -> int:
 	if not may_learn(key) or not Rules.entry("skills", key).by_study:
 		return 0
 	var each := per_point(key)
-	var room := skill_ceiling(key) - skill(key)
+	var room := study_room(key)
 	points = mini(mini(points, skill_points), (room + each - 1) / each)
 	if points > 0:
 		skills[key] = skill(key) + mini(room, points * each)
@@ -805,8 +805,15 @@ func train(key: String, points: int = 1) -> int:
 	return maxi(0, points)
 
 
+## How many points study can still bring: up to the tier, and for knowledge only as far as experience goes, see ``Learning``.
+func study_room(key: String) -> int:
+	return maxi(0, (Learning.by_books(self, key) if Ranks.on and key in Learning.SKILLS else skill_ceiling(key)) - skill(key))
+
+
 ## What a point of study brings: less where the profession is slow.
 func per_point(key: String) -> int:
+	if Ranks.on and key in Learning.SKILLS:
+		return Learning.POINT
 	var n: int = Rules.rule("study_per_point")
 	return maxi(1, int(n * SkillList.pace(self, key))) if Ranks.on else n
 
@@ -1065,7 +1072,7 @@ func auto_train(rng: PyRandom, trainer: bool = false) -> void:
 		if skill_points <= (soon.min() if soon else 0):
 			return
 		var pools := [mine, others].map(func(p: Array) -> Array:
-			return p.filter(func(s: String) -> bool: return Rules.entry("skills", s).by_study and skill(s) < skill_ceiling(s)))
+			return p.filter(func(s: String) -> bool: return Rules.entry("skills", s).by_study and study_room(s) > 0))
 		var pool: Array = pools[0] if pools[0] and (rng.random() < 0.7 or not pools[1]) else pools[1]
 		if not pool:
 			return
