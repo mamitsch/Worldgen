@@ -46,6 +46,7 @@ const STEP := 0.7                     # ... and a level of the land, which lies 
 const SINK := STEP / (2 * 0.36)       # the same on the slanted ground: so far a column moves to the north-west for each level
 var _tops := {}                       # chunk -> the level of every column as it is shown: water, and one level under all a place has built
 var _feet := {}                       # structure -> the level it stands on
+var _washes := {}                     # chunk -> the material that washes its ground
 var _base := 0.0                      # how high the middle of the screen lies
 var slant := false:                   # the land seen from the south-east and above, with houses as bodies; a trial, see ``SlantTown``
 	set(v):
@@ -582,6 +583,7 @@ func _work(wanted: Array[Vector2i]) -> void:
 
 
 func _drop(key: Vector2i) -> void:
+	_washes.erase(key)
 	for part: Node2D in _chunks[key]:
 		part.queue_free()
 	_chunks.erase(key)
@@ -721,6 +723,9 @@ func _build(st: Layout.Structure) -> void:
 	node.z_index = st.kind
 	(_flat if slant else _town).add_child(node)
 	_built[st] = node
+	if slant and depth == 0:
+		for key: Vector2i in _chunks:
+			_hills_before(st, key)
 	node.modulate.a = 0.0
 	create_tween().tween_property(node, "modulate:a", 1.0, 0.35)
 
@@ -864,6 +869,7 @@ func _paint(key: Vector2i, at_once: bool = false) -> void:
 	paint.set_shader_parameter("grain", Pictures.GRAIN)
 	paint.set_shader_parameter("origin", Vector2(wx % 64, wy % 64))
 	wash.material = paint
+	_washes[key] = paint
 	low.add_child(wash)
 	low.add_child(_drawn(ink, false))
 	low.add_child(_drawn(marks, true))
@@ -871,6 +877,10 @@ func _paint(key: Vector2i, at_once: bool = false) -> void:
 
 	var high := _standing(key)
 	_chunks[key] = [low, high]
+	if stepped:
+		for st: Layout.Structure in _built:
+			if not SlantTown.stands(st):
+				_hills_before(st, key)
 	if at_once:
 		return
 	low.modulate.a = 0.0
@@ -882,7 +892,7 @@ func _paint(key: Vector2i, at_once: bool = false) -> void:
 
 ## The ground of a chunk as terraces: a square for every column, moved up the sheet by its level, and before it the faces of higher
 ## ground in the north and west, which look at us. From the far corner to the near one, so that a hill covers what lies behind it.
-func _terraces(tops: PackedInt32Array, north: PackedInt32Array, west: PackedInt32Array) -> ArrayMesh:
+func _terraces(tops: PackedInt32Array, north: PackedInt32Array, west: PackedInt32Array, wanted: Callable = Callable()) -> ArrayMesh:
 	var points := PackedVector2Array()
 	var uvs := PackedVector2Array()
 	var shades := PackedColorArray()
@@ -897,6 +907,8 @@ func _terraces(tops: PackedInt32Array, north: PackedInt32Array, west: PackedInt3
 		for x in range(maxi(0, d - S + 1), mini(S - 1, d) + 1):
 			var y := d - x
 			var h := tops[y * S + x]
+			if wanted.is_valid() and not wanted.call(x, y, h):
+				continue
 			var up := Vector2.ONE * h * SINK
 			var mid := Vector2(x + 0.5, y + 0.5) / S
 			var behind := tops[(y - 1) * S + x] if y > 0 else north[(S - 1) * S + x] if not north.is_empty() else h
@@ -911,6 +923,8 @@ func _terraces(tops: PackedInt32Array, north: PackedInt32Array, west: PackedInt3
 				quad.call([Vector2(x, y) - top, Vector2(x, y + 1) - top, Vector2(x, y + 1) - up, Vector2(x, y) - up], [uv, uv, uv, uv], Color(0.6, 0.59, 0.64))
 			quad.call([Vector2(x, y) - up, Vector2(x + 1, y) - up, Vector2(x + 1, y + 1) - up, Vector2(x, y + 1) - up],
 				[Vector2(x, y) / S, Vector2(x + 1, y) / S, Vector2(x + 1, y + 1) / S, Vector2(x, y + 1) / S], Color.WHITE)
+	if points.is_empty():
+		return null
 	var parts := []
 	parts.resize(Mesh.ARRAY_MAX)
 	parts[Mesh.ARRAY_VERTEX] = points
@@ -920,6 +934,36 @@ func _terraces(tops: PackedInt32Array, north: PackedInt32Array, west: PackedInt3
 	var out := ArrayMesh.new()
 	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, parts)
 	return out
+
+
+## Streets, fields and ponds lie on the ground of their level, and higher ground before them covers them: the columns of a chunk that
+## rise before such a structure are painted once more, over it.
+func _hills_before(st: Layout.Structure, key: Vector2i) -> void:
+	var node: Node2D = _built[st]
+	var name := "hills %d %d" % [key.x, key.y]
+	if node.has_node(name):
+		node.get_node(name).free()
+	var tops := _tops_of(key)
+	if tops.is_empty() or not _washes.has(key):
+		return
+	var foot := _foot(st)
+	var corner := st.box.position
+	corner.x += roundi((shown.x - corner.x) / world.voxels()) * world.voxels()      # the copy of it that is nearest
+	var from := corner - key * S                              # of the structure, in columns of the chunk
+	var to := from + st.box.size
+	if from.x >= S or from.y >= S or to.x + 12 < 0 or to.y + 12 < 0:
+		return
+	var mesh := _terraces(tops, _tops_of(key + Vector2i.UP), _tops_of(key + Vector2i.LEFT), func(x: int, y: int, h: int) -> bool:
+		var far := (h - foot) * SINK
+		return h > foot and x >= from.x - 1 and y >= from.y - 1 and x - far < to.x and y - far < to.y)
+	if mesh == null:
+		return
+	var hills := MeshInstance2D.new()
+	hills.name = name
+	hills.mesh = mesh
+	hills.material = _washes[key]
+	hills.position = Vector2(key * S - corner) + Vector2.ONE * foot * SINK
+	node.add_child(hills)
 
 
 ## [colour, marks] of rock that bars the way, and of paved halls. Ore glows a little in the dark stone.
