@@ -6,6 +6,7 @@ var _known := {}
 
 func _init() -> void:
 	quit(1)
+	Ranks.on = false
 	var ref: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(OS.get_cmdline_user_args()[0]))
 	Tables.warm()
 	var world := World.new(int(ref.seed), int(ref.side))

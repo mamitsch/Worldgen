@@ -81,7 +81,7 @@ func _init() -> void:
 		battle.repeat()
 	check("and lasts after the fight", battle.party.members.find(front) == 5)
 	var args := OS.get_cmdline_user_args()
-	if args:
+	if args and int(args[0]) > 0:
 		_fights(int(args[0]))
 	print("all well" if bad == 0 else "%d things are wrong" % bad)
 	quit(int(bad > 0))

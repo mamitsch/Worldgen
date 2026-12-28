@@ -403,6 +403,12 @@ func _gear_row(h: Hero, it: Dictionary, n: int) -> void:
 		if Realms.is_pill(it):
 			_choice(it.name + _times(n), it.about, "pass on ...", _pass_on.bind(h, it))
 			return
+		if it.kind == "ammo":
+			var w: Variant = h.equipment.weapon
+			var fits: bool = w != null and w.ammo == it.ammo
+			var now: bool = fits and h.ammo_for(w).key == it.key
+			_choice(it.name + _times(n), it.about + (" %s shoots these now." % h.name if now else ""), "" if now else "shoot these" if fits else "pass on ...", _load.bind(h, it) if fits else _pass_on.bind(h, it))
+			return
 		if Treasure.loose(h, it):
 			_choice(it.name, it.about + Treasure.fed_text(h, it), "bind ...", _bond.bind(h, it))
 			return
@@ -423,6 +429,11 @@ func _choice(called: String, about: String, does: String, on_press: Callable) ->
 
 func _put_on(h: Hero, it: Dictionary) -> void:
 	_tell(h.equip(it), "%s: %s." % [h.name, it.name])
+
+
+func _load(h: Hero, it: Dictionary) -> void:
+	h.loaded = it.key
+	_tell("", "%s shoots the %s from now on." % [h.name, it.name])
 
 
 ## A found thing nobody knows. The best expert of the party has a look; other ways to find out are named.

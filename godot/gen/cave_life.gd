@@ -189,24 +189,34 @@ func _act(b: Being) -> void:
 	b.mood = REST
 	if _field.has(at) and notices(b) and (attacks(b) or b.species.temper == "shy"):
 		b.mood = CHASE if attacks(b) else FLEE
+		var bound := 1 << 20
+		if b.mood == FLEE:
+			pace = flight(b, pace)
+			bound = maxi(int(TERRITORY), _from_home(b, at))
 		if u >= pace or (b.mood == CHASE and _field[at] <= 1):
 			return
 		var best := at
 		for d in range(1, 9):
 			var q := Vector2i(posmod(at.x + DX[d], w.voxels()), at.y + DY[d])
-			if q == party or spots.has(q) or not (_field.has(q) if b.mood == CHASE else is_open(q)):
+			if q == party or spots.has(q) or not (_field.has(q) if b.mood == CHASE else is_open(q)) or _from_home(b, q) > bound:
 				continue
 			var here: int = _field.get(best, TRAIL + 1)
 			var there: int = _field.get(q, TRAIL + 1)
 			if there < here if b.mood == CHASE else there > here:
 				best = q
 		_step(b, at, best)
-	elif u < 0.22 * leisure:
+		return
+	b.flown = maxf(0.0, b.flown - 0.5)
+	if u < 0.22 * leisure:
 		b.mood = WANDER
 		var d := 1 + int(Lattice.point(b.uid, tick, 4, _seed) * 8)
 		var q := Vector2i(posmod(at.x + DX[d], w.voxels()), at.y + DY[d])
 		if q != party and not spots.has(q) and absi(_short(q.x - b.home_x)) + absi(q.y - b.home_y) <= 14 and is_open(q):
 			_step(b, at, q)
+
+
+func _from_home(b: Being, at: Vector2i) -> int:
+	return maxi(absi(_short(at.x - b.home_x)), absi(at.y - b.home_y))
 
 
 func _step(b: Being, from: Vector2i, to: Vector2i) -> void:

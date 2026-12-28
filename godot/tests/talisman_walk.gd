@@ -18,7 +18,7 @@ func _play() -> void:
 	var party: Party = game.party
 	var who: Hero = party.members[0]
 	who.rise_to(14)
-	who.realm = 4
+	who.realm = 2                                             # the skill counts, not the realm
 	who.skills.scribe = 45
 	for k: String in ["scroll_heal_wounds", "scroll_bell_1", "scroll_lightning", "scroll_bell_3", Talismans.STONES, Talismans.STONES, "fibre", "fibre", "arcane_dust"]:
 		who.give(Rules.item(k))
@@ -87,9 +87,11 @@ func _barrier() -> void:
 		var h := _hero("mage", level, Realms.at(level), 25)
 		print("      level %d: a barrier stops %d for %d stamina, the hero has %d hp and %d stamina" % [level, Talismans.strength(h), Talismans.price(h), h.max_hp, h.max_stamina])
 	var low := Party.new()
-	low.add(_hero("mage", 5, 2, 25))
+	low.add(_hero("mage", 5, 2, 14))
 	low.members[0].give(Rules.item(Talismans.STONES))
-	check("not before Foundation", not Talismans.can_lay(low.members[0], low))
+	check("not below the skill for it", not Talismans.can_lay(low.members[0], low))
+	low.members[0].skills.scribe = 15
+	check("but in any realm with it", Talismans.can_lay(low.members[0], low))
 	for how: String in ["none", "lay", "bell"]:
 		var lost := 0
 		var rounds := 0

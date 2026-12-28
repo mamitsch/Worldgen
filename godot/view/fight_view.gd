@@ -8,7 +8,7 @@ extends Control
 signal decided                      # the fight is over; whoever listens settles it and may ``tell`` more
 signal left                         # the player goes on
 
-const KEYS := {KEY_F: "fight", KEY_P: "parry", KEY_S: "spell", KEY_U: "use", KEY_R: "run", KEY_W: "switch", KEY_H: "hide", KEY_B: "berserk", KEY_A: "breathe", KEY_D: "dispel", KEY_I: "inspect", KEY_C: "swap", KEY_T: "tame", KEY_L: "lay", KEY_O: "command"}
+const KEYS := {KEY_F: "fight", KEY_P: "parry", KEY_S: "spell", KEY_U: "use", KEY_R: "run", KEY_W: "switch", KEY_H: "hide", KEY_B: "berserk", KEY_A: "breathe", KEY_D: "exorcise", KEY_I: "inspect", KEY_C: "swap", KEY_T: "tame", KEY_L: "lay", KEY_O: "command"}
 const ALWAYS := ["fight", "parry", "spell", "use", "run", "inspect"]
 const TITLES := {"won": "Victory", "lost": "Defeat", "fled": "Escaped"}
 const BLOOD := Color8(168, 32, 38)
@@ -182,10 +182,19 @@ func _do(call: Callable) -> void:
 		_tale.pop()
 	_after(lines)
 	if battle.state() == Battle.ONGOING:
+		var seen := []
 		for i: int in battle.enc.studied:
 			for h: Hero in battle.enc.studied[i]:
 				if battle.times(i, h) != studied.get(i, {}).get(h, 0) and battle.group(i):
-					_tell(i, h)
+					seen.append([i, h])
+		if seen.size() == 1:
+			_tell(seen[0][0], seen[0][1])
+		elif seen:                                          # what each of them has found out, one below the other
+			var parts := []
+			for s: Array in seen:
+				parts.append(InkTheme.label("%s: %s" % [s[1].name, battle.group(s[0]).name], 20, BLOOD, true))
+				parts += battle.tells(s[0], s[1])
+			scroll.tell("What %s see" % Words.listing(seen.map(func(s: Array) -> String: return s[1].name)), parts)
 
 
 func _tell(i: int, h: Hero = battle.eyes()) -> void:

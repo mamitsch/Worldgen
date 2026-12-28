@@ -5,7 +5,7 @@ extends RefCounted
 ## What is allowed and what happens is for ``Encounter`` to say. Whoever gives orders goes ``choose``, then ``power``, ``target`` and ``ally``
 ## as ``pending`` asks for them. Each returns the lines there are to tell.
 
-const VERBS := ["fight", "parry", "spell", "use", "run", "switch", "hide", "berserk", "breathe", "dispel", "lay", "inspect", "swap", "tame", "command"]
+const VERBS := ["fight", "parry", "spell", "use", "run", "switch", "hide", "berserk", "breathe", "exorcise", "lay", "inspect", "swap", "tame", "command"]
 const ONGOING := "ongoing"
 const WON := "won"
 const LOST := "lost"
@@ -119,7 +119,7 @@ func verbs() -> Array:
 		return []
 	var o := options()
 	var have := {"fight": o.attack_groups, "parry": true, "spell": o.spells or o.far, "use": o.items or o.barred, "lay": o.lay, "run": true, "switch": o.equip, "hide": o.hide,
-		"berserk": o.berserk and o.attack_groups, "breathe": o.breathe, "dispel": o.dispel, "inspect": true, "swap": o.swap or o.step, "tame": o.tame, "command": o.command}
+		"berserk": o.berserk and o.attack_groups, "breathe": o.breathe, "exorcise": o.dispel, "inspect": true, "swap": o.swap or o.step, "tame": o.tame, "command": o.command}
 	return VERBS.filter(func(v: String) -> bool: return true if have[v] else false)
 
 
@@ -348,7 +348,7 @@ func _finish(p: Pending, at: Variant) -> Array:
 		at = g.members[0]                                   # an actor names its group even after others have fallen
 	elif at is Hero:
 		label += (" with " if p.verb == "swap" else " on ") + at.name
-	var o := Order.of({"berserk": Order.ATTACK, "fight": Order.ATTACK, "breathe": Order.BREATHE, "dispel": Order.DISPEL, "inspect": Order.INSPECT, "swap": Order.SWAP, "tame": Order.TAME}.get(p.verb, Order.ATTACK), at)
+	var o := Order.of({"berserk": Order.ATTACK, "fight": Order.ATTACK, "breathe": Order.BREATHE, "exorcise": Order.DISPEL, "inspect": Order.INSPECT, "swap": Order.SWAP, "tame": Order.TAME}.get(p.verb, Order.ATTACK), at)
 	o.berserk = p.verb == "berserk"
 	if p.verb == "spell":
 		o = Order.cast(p.spell, p.power, at)

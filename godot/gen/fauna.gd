@@ -77,6 +77,8 @@ func _init(world: World, start: Vector2i, ground: Callable) -> void:
 	_lie = Relief.new(w)
 	for s: Dictionary in Tables.of("fauna").species:
 		_by_key[s.key] = s
+	for s: Dictionary in Tables.of("fauna").deep:        # rats come up around the place where a journey begins
+		_by_key[s.key] = s
 	home = cell_of(start)
 	haven = _make_haven(Vector2i(posmod(start.x, w.voxels()), start.y))
 
