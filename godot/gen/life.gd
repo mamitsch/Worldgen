@@ -40,6 +40,9 @@ const HEAL_HOURS := 12.0
 const UNFIT := {"normal": 0.5, "territorial": 0.6, "timid": 0.0, "hunter": 2.0}
 const OVERAWED := 8                     # monsters other than hunters this far below the party start no fight
 const DETOUR := 64
+const TERRITORY := 10.0                 # columns from home a creature flees at most; a pack does not leave its land for the party
+const BREATH := 8.0                     # minutes it can flee at full pace ...
+const TIRED := 0.4                      # ... and its pace after that, until it has rested
 const FARTHEST := 4000                  # columns a hunter looks at on its way
 
 
@@ -59,6 +62,7 @@ class Being:
 	var mood := WANDER
 	var hurt := 0.0
 	var lessons := {}                   # hero -> how often it has inspected this one
+	var flown := 0.0                    # minutes it has fled lately, see ``BREATH``
 	var calm := 0.0                     # until then it leaves the party alone
 	var trail := 0.0                    # until then it is on the trail of the party
 	var grazer := false
@@ -668,6 +672,12 @@ func attacks(b: Being) -> bool:
 	return b.calm <= time and (b.trail > time or b.species.temper == "hostile" and not _overawed(b) and b.hurt <= UNFIT[b.species.nature])
 
 
+## How fast it flees in this minute: it tires, so that a party that stays behind it catches it.
+static func flight(b: Being, pace: float) -> float:
+	b.flown = minf(b.flown + 1, 2 * BREATH)
+	return pace if b.flown <= BREATH else minf(pace, TIRED)
+
+
 ## A creature rates the nine columns around it and picks the best one.
 func _choose(b: Being) -> void:
 	var sp := b.species
@@ -705,8 +715,13 @@ func _choose(b: Being) -> void:
 			b.mood = FLEE
 		if comes or shy:
 			pace = maxf(pace, 0.9)
+		if shy and Ranks.on:
+			pace = flight(b, pace)
+			roam = minf(roam, TERRITORY)
 		if b.trail > time and b.stalker:
 			pace = 0.0                                      # it moves in ``_track``
+	if not shy:
+		b.flown = maxf(0.0, b.flown - 0.5)
 	var hx := _short(b.x - b.home_x)
 	var hy := b.y - b.home_y
 	var away := _far(hx, hy)
@@ -715,7 +730,7 @@ func _choose(b: Being) -> void:
 		steps = _way_home(b)
 		if steps:
 			away = roam + steps[0]
-	if away > roam + 1:
+	if away > roam + 1 and not (shy and Ranks.on):
 		b.mood = RETURN
 	var idle := b.dead or Lattice.point(b.uid, tick, 2, _seed) >= pace
 	b.choice = 0

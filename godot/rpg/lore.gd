@@ -150,6 +150,8 @@ static func tells(c: Variant, known: Dictionary, party: Party, whom: Hero, mood:
 				arts.append("Its %s can leave one %s%s." % [b.mode, b.condition, " (%d %%)" % b.chance if known.has("numbers") else ""])
 		if t.spells:
 			arts.append("It casts %s." % Words.listing(t.spells.map(func(k: String) -> String: return Rules.entry("spells", k).name)))
+		if t.has("ward"):
+			arts.append("It raises a barrier with a talisman." if t.ward == "talisman" else "It lays a formation that closes to a barrier.")
 		if t.regeneration:
 			arts.append("Its wounds close by themselves.")
 		out.append(["Special", " ".join(arts) if arts else "Nothing out of the ordinary."])

@@ -21,6 +21,7 @@ func check(what: String, wrong: Array, all: int, ms: float) -> void:
 
 func _init() -> void:
 	var ref: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(OS.get_cmdline_user_args()[0]))
+	Ranks.on = false
 	Tables.warm()
 	world = World.new(int(ref.seed), int(ref.side))
 	world.generate()

@@ -10,7 +10,7 @@ const HELP := [["Walking", [["Arrows, W A S D", "walk, two keys at once go diago
 	["Heroes", [["C or 1 to 6", "sheet of a hero; hold or right click one to change places"], ["V", "take a new level, spend points"], ["left, right", "on a sheet: next hero"], ["Tab", "on a sheet: next page"], ["I", "making a hero: about a choice"], ["Enter", "put on, take off, use, choose"]]],
 	["World", [["M", "map of the world"], ["Z", "danger zones on the map"], ["N", "a new world"], ["H", "this page, and the size of the text"], ["Page up, Page down", "scroll a long page"], ["Escape", "close what is open"]]],
 	["In a shop or an inn", [["Tab", "next door"], ["left, right", "next hero"], ["S", "buy or sell"], ["J", "to the workshops"], ["Hold, right click", "look at a thing closely"]]],
-	["In a fight", [["Enter", "everybody as before"], ["F  P  S  U", "fight, parry, spell, use a thing"], ["R", "run, with Shift: all run"], ["W  H", "switch weapon, hide"], ["B  A  D", "berserk, breath, dispel"],
+	["In a fight", [["Left  Right", "pick a foe or a friend"], ["Tab", "pick oneself, or the foe"], ["Enter", "everybody as before"], ["F  P  S  U", "fight, parry, spell, use a thing"], ["R", "run, with Shift: all run"], ["W  H", "switch weapon, hide"], ["B  A  X", "berserk, breath, exorcise"], ["D", "dispel a barrier, a formation or a cloud of the foes"],
 		["1 to 9", "pick a target or a power"], ["I", "study a group for a turn, to know them better"], ["C", "change places with another hero"], ["T", "tame a beast that is worn down to half its life"], ["O", "command something bound to the hero to help in another way, for a turn"], ["L", "lay a formation of array stones, which stops blows until it is used up"], ["Backspace", "take the last order back"]]],
 	["By touch or mouse", [["Drag a page", "scroll it; a small arrow shows that there is more"], ["Tap", "walk there, attack what is hostile, look at what is not, gather a herb or food nearby, dig where ore shows, take what lies there, enter a door or gate"], ["Drag", "lead the party"], ["Hold, or right click", "menu; the world waits meanwhile"]]],
 	["In a dungeon", [["Enter", "go down where a stair or a cave is, and up again"], ["Up, down", "walk ahead or back"], ["Left, right", "turn"], ["M", "plan of the floor; tap a place on it to walk there"], ["F", "search for secret doors and traps"], ["0", "put out or kindle the light, also in a cave"],
@@ -83,6 +83,7 @@ var _words := Label.new()
 var _curtain := ColorRect.new()
 var _curtain_text := Label.new()
 var _panel := PanelContainer.new()
+var _replaces := Label.new()          # what becomes of the journey when a new world is made
 var _seed := LineEdit.new()
 var _buttons := HFlowContainer.new()
 var _extra: Array[Button] = []       # these are behind "More" on a small screen
@@ -137,7 +138,7 @@ func _ready() -> void:
 	_pace = kept.pace if kept is Dictionary and kept.get("pace") in PACES else "Calm"
 	LandView.step_time = PACES[_pace][0]
 	_pages.text_size = kept.text if kept is Dictionary and kept.get("text") in Pages.SIZES else "Normal"
-	Studio.off = kept is Dictionary and kept.get("fixed", false)
+	Studio.off = Studio.fixed() and kept is Dictionary and kept.get("fixed", false)
 	Studio.me().warm()
 	add_child(land)
 	var hud := CanvasLayer.new()
@@ -151,6 +152,7 @@ func _ready() -> void:
 	_build_hud(hud)
 	_pages.folded.connect(_fold)
 	_fold()
+	Sheet.need(Studio.pixels(map, LandView.TREE * land.zoom))      # while the world is made
 	var top := CanvasLayer.new()
 	top.layer = 50
 	add_child(top)
@@ -349,6 +351,9 @@ func _build_hud(hud: CanvasLayer) -> void:
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	title.custom_minimum_size.x = 280
 	rows.add_child(title)
+	_replaces.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_replaces.add_theme_color_override("font_color", InkTheme.RED)
+	rows.add_child(_replaces)
 	_seed.placeholder_text = "Number of the world"
 	_seed.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER
 	_seed.max_length = 9
@@ -431,12 +436,18 @@ func _ask() -> void:
 	if _busy or _delve:
 		return
 	_seed.text = str(randi_range(1, 99999))
+	_replaces.visible = party != null
+	if party:
+		_replaces.text = "There is one journey at a time: the one of %s will be replaced." % Words.listing(party.members.map(func(h: Hero) -> String: return h.name))
 	_panel.visible = true
 	_seed.grab_focus()
 	_seed.select_all()
 
 
-func _begin(side: int) -> void:
+func _begin(side: int, sure: bool = false) -> void:
+	if party and not sure:
+		_panel.visible = false
+		return _scroll.menu(null, "Give up this journey for good?", [["Make the new world", _begin.bind(side, true)], ["Keep this journey", func() -> void: pass]])
 	_panel.visible = false
 	_side = side
 	_make(int(_seed.text) if _seed.text.is_valid_int() else randi_range(1, 99999), side, {"choose": true})
@@ -479,7 +490,6 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 			party.made[key] = saved.made[key]
 		_works = int(saved.get("works", 0))
 		party.raising = Rules.whole(saved.get("raising", []))
-		party.fortune = Rules.whole(saved.get("fortune", {}))
 		party.pouch.assign(saved.get("pouch", []).map(Hero.from_dict))
 		party.waiting.assign(saved.get("waiting", []).map(Hero.from_dict))
 	elif saved.has("x"):                                    # a journey from before there were heroes
@@ -504,10 +514,6 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 		party.fencing = saved.light.size() > 3 and saved.light[3]
 	else:                                                   # torches came with the dungeons
 		Light.outfit(party)
-	var luck := []
-	var origin := world.layout.site_in(_start.y * world.w + _start.x)
-	if saved.has("choose") and origin and party.level() < Fortune.UNTIL:
-		luck = Fortune.begin(party, world, origin)
 	_fed = saved.get("fed", 0.0)
 	_quiet = int(saved.get("quiet", 0))
 	_fights = int(saved.get("fights", 0))
@@ -541,7 +547,6 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 	if saved.has("zoom") and int(saved.zoom) in LandView.ZOOMS:
 		land.zoom = int(saved.zoom)
 	_bring_to_life()
-	_fauna.unrest = Fortune.unrest(party)
 	_book = DungeonBook.new(world, land.ground_of, _start)
 	_book.load_from(saved.get("dungeons", {}))
 	_quests = QuestBook.new(world, _fauna, _book)
@@ -593,8 +598,6 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 		_save()
 	else:                                                   # it sets out: even an early defeat has something to go back to
 		_save_at_stone()
-	if luck:
-		_scroll.tell("The journey begins in %s" % origin.name, luck, 520)
 	var tween := create_tween()
 	tween.tween_property(_curtain, "modulate:a", 0.0, 0.8)
 	tween.tween_callback(func() -> void: _curtain.visible = _busy)
@@ -643,7 +646,7 @@ func _point_out(start: Vector2i) -> void:
 	_say(_describe_tile(start))
 
 
-## What one can know of a place before the journey begins there. Its luck stays hidden behind a rumour, see ``Fortune``.
+## What one can know of a place before the journey begins there. A rumour hints at what lives near it, see ``Rumour``.
 func _tell_start() -> void:
 	var i := _start.y * world.w + _start.x
 	var site := world.layout.site_in(i)
@@ -670,7 +673,7 @@ func _tell_start() -> void:
 			likes[int(much < 0)].append(Rules.table("people_names")[who])
 	parts.append(["Its people", "Think well of %s." % Words.listing(likes[0]) + (" They have little love for %s." % Words.listing(likes[1]) if likes[1] else "")])
 	parts.append(["Around it", _around(site)])
-	parts.append(["Rumour", Fortune.rumour(world, site) + " Whether that means luck, nobody can say."])
+	parts.append(["Rumour", Rumour.of(world, Fauna.new(world, _start * World.TILE + Vector2i.ONE * (World.TILE / 2), Callable()), site)])
 	_scroll.tell(site.name, parts, 620, [["Begin here", _chosen.emit]])
 
 
@@ -758,6 +761,7 @@ func _still() -> void:
 	_down = false
 	_goal = null
 	_work = Callable()
+	_entering = false
 	_prey = null
 
 
@@ -956,7 +960,6 @@ func _settle() -> void:
 
 
 func _leave_fight() -> void:
-	_fauna.unrest = Fortune.unrest(party)
 	var state := _fight.battle.state()
 	_fight.close()
 	party.prune_made(_piles.counts())                         # arrows shot and potions drunk
@@ -2123,13 +2126,14 @@ func _make_camp(sleep: Callable, sure: bool = false) -> void:
 		return _scroll.menu(null, " ".join(ill), [["Camp all the same", _make_camp.bind(sleep, true)], ["Not now", func() -> void: pass]])
 	var by := Talismans.warden(party)
 	if by == null:
-		return sleep.call()
+		await sleep.call()
+		return
 	_still()
 	_scroll.menu(null, "Make camp", [["In a formation, 1 of %d sets of stones" % Talismans.stones(party), func() -> void:
 		party.fencing = true
-		sleep.call()], ["Without a formation", func() -> void:
+		await sleep.call()], ["Without a formation", func() -> void:
 		party.fencing = false
-		sleep.call()]])
+		await sleep.call()]])
 
 
 func _sleep() -> void:
@@ -2254,7 +2258,7 @@ func _save(where: String = PAUSE) -> void:
 	var file := FileAccess.open(where, FileAccess.WRITE)
 	if file:
 		file.store_string(JSON.stringify({"rules": RULES, "seed": world.seed_value, "side": world.w, "x": posmod(land.party.x, world.voxels()), "y": land.party.y,
-			"start_x": _start.x, "start_y": _start.y, "minutes": minutes, "zoom": land.zoom, "party": party.to_list(), "made": party.made, "works": _works, "raising": party.raising, "fortune": party.fortune,
+			"start_x": _start.x, "start_y": _start.y, "minutes": minutes, "zoom": land.zoom, "party": party.to_list(), "made": party.made, "works": _works, "raising": party.raising,
 			"fed": _fed, "quiet": _quiet, "fights": _fights, "lost": _life.lost, "marks": _outside.marks(party.members), "cave_marks": _caves.marks(party.members), "gathered": land.gathered_places(), "towns": _towns.to_dict(),
 			"edition": world.edition, "depth": land.depth, "dug": land.dug_places(), "mined": _mined.keys(), "piles": _piles.to_list(),
 			"light": [party.lit, party.lamp, party.fuel, party.fencing], "dungeons": _book.to_dict(), "below": _below.id if _below else -1, "quests": _quests.to_dict(), "knowing": true, "places": true, "stones": _stones.to_dict(), "guards": _guards.to_dict(), "keeps": _keeps.to_dict(), "reputation": _repute.to_dict(),
@@ -2751,6 +2755,7 @@ func _tap(to: Vector2i) -> void:
 func _walk_to(to: Vector2i) -> void:
 	_goal = to
 	_work = Callable()
+	_entering = false
 
 
 ## The next step towards a column: straight on where nothing bars the way, else around it as far as the land is known.
@@ -2973,10 +2978,12 @@ func _help() -> void:
 		buttons[name].set_pressed_no_signal(name == _pace)
 		pace.add_child(buttons[name])
 	var brush := InkTheme.flow(8)
-	brush.add_child(InkTheme.label("Creatures and heroes", 17))
-	for way: Array in [["Painted here", false], ["Fixed pictures", true]]:
+	brush.add_child(InkTheme.label("Pictures", 17))
+	for way: Array in [["Painted here", false], ["Fixed pictures", true]] if Studio.fixed() else []:
 		var b := InkTheme.button(way[0], func() -> void:
 			Studio.off = way[1]
+			if Studio.off:
+				Sheet.plain()
 			_keep_settings()
 			_help(), true)
 		b.toggle_mode = true
@@ -3134,7 +3141,7 @@ func _step(d: Vector2i, quiet: bool = false) -> bool:
 	if den:
 		_meet_den(den)
 		return true
-	if _entering and _goal != null and _house == _stands(_goal):
+	if _entering and _goal != null and _house != null and _house == _stands(_goal):
 		_enter(_house)
 	elif _leads(_house) and _goal == null and was != _house:
 		_enter(_house)

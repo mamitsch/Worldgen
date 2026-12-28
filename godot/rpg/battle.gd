@@ -2,10 +2,11 @@ class_name Battle
 extends RefCounted
 ## A fight as the screen runs it: every hero gets an order, then the round plays out. See ``gameui/combat.py``.
 ##
-## What is allowed and what happens is for ``Encounter`` to say. Whoever gives orders goes ``choose``, then ``power``, ``target`` and ``ally``
-## as ``pending`` asks for them. Each returns the lines there are to tell.
+## What is allowed and what happens is for ``Encounter`` to say. The screen picks somebody first, a foe or a friend, asks ``bars``, ``spells_on`` and
+## ``things_on`` what can be done, and then goes ``choose``. Where nobody was picked, or more is to be said, ``pending`` asks for ``power``,
+## ``target`` and ``ally``. Each returns the lines there are to tell.
 
-const VERBS := ["fight", "parry", "spell", "use", "run", "switch", "hide", "berserk", "breathe", "dispel", "lay", "inspect", "swap", "tame", "command"]
+const VERBS := ["fight", "parry", "spell", "use", "run", "switch", "hide", "berserk", "breathe", "exorcise", "dispel", "lay", "inspect", "swap", "tame", "command"]
 const ONGOING := "ongoing"
 const WON := "won"
 const LOST := "lost"
@@ -13,6 +14,7 @@ const FLED := "fled"
 const MAX_GROUPS := 4
 const MAX_PER_GROUP := 9
 const AT_GROUP := ["one", "group", "groupN"]
+const AT_FOES := ["fight", "inspect", "tame", "exorcise", "breathe", "berserk"]
 
 
 ## An order that still needs a choice.
@@ -36,6 +38,8 @@ var enc: Encounter
 var sources := {}                       # monster -> the creature of the land it stands for
 var orders := {}                        # number of a member -> [what is said of it, Order]
 var pending: Pending = null
+var focus: Actor = null                 # the foe that is picked on the screen: whoever has no order of its own yet goes for it
+var _picked: Actor = null               # whom the player picked before the order
 var habits := {}                        # number of a member -> [verb, spell, power, aim] of its last order
 var settled := false
 
@@ -119,7 +123,7 @@ func verbs() -> Array:
 		return []
 	var o := options()
 	var have := {"fight": o.attack_groups, "parry": true, "spell": o.spells or o.far, "use": o.items or o.barred, "lay": o.lay, "run": true, "switch": o.equip, "hide": o.hide,
-		"berserk": o.berserk and o.attack_groups, "breathe": o.breathe, "dispel": o.dispel, "inspect": true, "swap": o.swap or o.step, "tame": o.tame, "command": o.command}
+		"berserk": o.berserk and o.attack_groups, "breathe": o.breathe, "exorcise": o.dispel, "dispel": o.undo, "inspect": true, "swap": o.swap or o.step, "tame": o.tame, "command": o.command}
 	return VERBS.filter(func(v: String) -> bool: return true if have[v] else false)
 
 
@@ -219,10 +223,110 @@ func _learn(events: Array) -> Array:
 	return out
 
 
+# --------------------------------------------------- for whom it is ----
+## The index of the group of a foe, -1 for anybody else.
+func place(who: Actor) -> int:
+	return enc.monsters.groups.find_custom(func(g: Array) -> bool: return who in g)
+
+
+## Why the hero whose turn it is cannot do this to somebody; "" when it can, null when it makes no sense at all.
+func bars(verb: String, who: Actor) -> Variant:
+	var h := party.members[current()]
+	var o := options()
+	if (verb in AT_FOES) != (who is Monster) and verb in AT_FOES + ["swap"]:
+		return null
+	var at := groups().find_custom(func(g: Dictionary) -> bool: return who in g.members)
+	match verb:
+		"fight", "berserk":
+			var w: Variant = h.equipment.weapon
+			if verb == "berserk" and not o.berserk:
+				return null
+			if w and w.ammo and h.shots_left() == 0:
+				return "nothing left to shoot"
+			return "" if at in o.attack_groups else "too far away for %s" % (Words.a(w.name.to_lower()) if w else "bare hands")
+		"inspect":
+			return ""
+		"breathe":
+			return "" if o.breathe else null
+		"exorcise":
+			return null if not o.dispel else "" if "undead" in who.kinds else "not one of the undead"
+		"tame":
+			if at in o.tame:
+				return ""
+			return null if Beast.tame_kind(who).is_empty() else "no room for one more beast" if enc.home.beast_room() <= enc.tamed.size() else "too wild, wear it down first"
+		"swap":
+			return null if who == h and not o.step and not o.swap else "" if who == h or who in o.swap else "stands in the same rank" if who.in_fight() else "has fallen"
+	return "" if verb in verbs() else null
+
+
+## The spells for a foe or a friend: [spell, why not or "", whom it reaches].
+func spells_on(who: Actor) -> Array:
+	var h := party.members[current()]
+	var o := options()
+	var out := []
+	for s: Array in o.spells + o.far:
+		var why: Variant = _suits(s[0], who, h)
+		if why != null:
+			if why == "" and who is Monster and s[0].target in Ranks.AIMED and Ranks.on:
+				var at := groups().find_custom(func(g: Dictionary) -> bool: return who in g.members)
+				why = "" if at in enc.aims(h, s[0]) else "too far away. " + Ranks.about(s[0])
+			out.append([s[0], why, whom(s[0], who, s[1])])
+	return out
+
+
+## The things for a foe or a friend: [thing, why not or "", whom it reaches].
+func things_on(who: Actor) -> Array:
+	var h := party.members[current()]
+	var o := options()
+	var out := []
+	for it: Dictionary in o.items + o.barred:
+		var s: Dictionary = Rules.entry("spells", it.spell) if it.spell else {"target": "self" if it.effect == "barrier" else "ally", "kind": "", "key": ""}
+		var why: Variant = _suits(s, who, h)
+		if why != null:
+			out.append([it, why if it in o.items else "beyond %s" % h.name, "the whole party" if it.effect == "barrier" else whom(s, who, Magic.item_power(h, it) if it.spell else 1)])
+	return out
+
+
+## "" if this kind of spell can be meant for somebody, null if not, or why not.
+static func _suits(s: Dictionary, who: Actor, h: Hero) -> Variant:
+	if Magic.hostile(s) != (who is Monster):
+		return null
+	if who is Monster:
+		return ""
+	if s.target != "ally":
+		return "" if s.target == "party" or who == h else null
+	if s.kind == "resurrect":
+		return null if who.alive() else ""
+	return "" if who.alive() else "has fallen"
+
+
+## Everybody a spell can reach when it is meant for this one, in words.
+func whom(s: Dictionary, who: Actor, power_: int) -> String:
+	var n := reached(s, who).size()
+	match s.target:
+		"one", "ally": return ""
+		"self": return "for %s alone" % party.members[current()].name
+		"party": return "for the whole party"
+		"groupN": return "hits up to %d of %d" % [mini(n, 2 + power_), n] if n > 1 else ""
+		"all": return "hits all %d foes" % n if n > 1 else ""
+	return "hits all %d of them" % n if n > 1 else ""
+
+
+func reached(s: Dictionary, who: Actor) -> Array:
+	match s.target:
+		"one", "ally": return [who]
+		"self": return [party.members[current()]]
+		"party": return party.members.filter(func(h: Hero) -> bool: return h.in_fight())
+		"all": return enc.monsters.standing()
+	return group(place(who)).get("members", [])
+
+
 # ------------------------------------------------------------- orders ----
 ## Gives the current member an order. ``what``: the key of a spell or a thing.
-func choose(verb: String, what: String = "") -> Array:
+## ``who``: the foe or friend it is meant for, if one was picked.
+func choose(verb: String, what: String = "", who: Actor = null) -> Array:
 	var i := current()
+	_picked = who
 	if i < 0:
 		return []
 	if verb not in verbs():
@@ -263,6 +367,11 @@ func choose(verb: String, what: String = "") -> Array:
 			p.label = "Use " + p.item.name
 			p.aim = Rules.entry("spells", p.item.spell).target if p.item.spell else "self" if p.item.effect == "barrier" else "ally"
 			p.ask = ""
+		"dispel":                                           # ``what``: the number in the list of options
+			var x: Array = o.undo[clampi(int(what), 0, o.undo.size() - 1)]
+			var order := Order.of(Order.UNDO)
+			order.item = x[0]
+			return _accept("Dispel " + x[0].name, order)
 		"command":                                          # ``what``: the number in the list of options
 			var c: Array = o.command[clampi(int(what), 0, o.command.size() - 1)]
 			var order := Order.of(Order.COMMAND, c[0].of)
@@ -275,6 +384,8 @@ func choose(verb: String, what: String = "") -> Array:
 			p.ask = "ally"
 			p.allies = o.swap
 			p.free = o.step
+			if who in o.swap:
+				return _finish(p, who)
 			pending = p
 			return []
 		"switch":
@@ -294,6 +405,10 @@ func _ask(p: Pending) -> Array:
 	if p.ask == "":
 		var aim: String = p.aim if p.aim else p.spell.target if p.spell else "group"
 		p.ask = "group" if aim in AT_GROUP else "ally" if aim == "ally" else "none"
+	if p.ask == "group" and _picked is Monster and place(_picked) in p.groups:
+		return _finish(p, place(_picked))
+	if p.ask == "ally" and _picked is Hero and (p.allies.is_empty() or _picked in p.allies):
+		return _finish(p, _picked)
 	if p.ask == "group" and p.groups.size() == 1:
 		return _finish(p, p.groups[0])
 	if p.ask == "none" or p.groups.is_empty():
@@ -340,15 +455,18 @@ func step(rank_: int) -> Array:
 ## ``at``: the index of a group, a hero, or null.
 func _finish(p: Pending, at: Variant) -> Array:
 	var label := p.label
+	var s: Dictionary = p.spell if p.spell else Rules.entry("spells", p.item.spell) if p.item.get("spell") else {}
+	if at == null and _picked is Monster and s.get("target", "") == "cloud":
+		at = place(_picked)
 	if p.verb not in ["use", "inspect", "swap", "tame"]:                                # nobody drinks a potion a round without being told
-		habits[current()] = [p.verb, p.spell.key if p.spell else "", p.power, party.members.find(at) if at is Hero else at]
+		habits[current()] = [p.verb, p.spell.key if p.spell else "", p.power, party.members.find(at) if at is Hero else at, _picked]
 	if at is int:
 		var g := group(at)
 		label += (" " if p.verb == "inspect" else " at ") + g.one
-		at = g.members[0]                                   # an actor names its group even after others have fallen
+		at = _picked if _picked in g.members else g.members[0]                                   # an actor names its group even after others have fallen
 	elif at is Hero:
 		label += (" with " if p.verb == "swap" else " on ") + at.name
-	var o := Order.of({"berserk": Order.ATTACK, "fight": Order.ATTACK, "breathe": Order.BREATHE, "dispel": Order.DISPEL, "inspect": Order.INSPECT, "swap": Order.SWAP, "tame": Order.TAME}.get(p.verb, Order.ATTACK), at)
+	var o := Order.of({"berserk": Order.ATTACK, "fight": Order.ATTACK, "breathe": Order.BREATHE, "exorcise": Order.DISPEL, "inspect": Order.INSPECT, "swap": Order.SWAP, "tame": Order.TAME}.get(p.verb, Order.ATTACK), at)
 	o.berserk = p.verb == "berserk"
 	if p.verb == "spell":
 		o = Order.cast(p.spell, p.power, at)
@@ -385,7 +503,8 @@ func repeat() -> Array:
 				aim = Records.smallest(hurt, func(k: int) -> float: return party.members[k].hp / float(party.members[k].max_hp))
 		if verb not in verbs():
 			verb = "fight" if "fight" in verbs() else "parry"
-		texts = choose(verb, habit[1])
+		var before: Actor = habit[4] if habit.size() > 4 else focus
+		texts = choose(verb, habit[1], before if before is Monster and before.in_fight() else null)
 		while pending:
 			var p := pending
 			match p.ask:

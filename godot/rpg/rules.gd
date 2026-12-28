@@ -148,12 +148,26 @@ static func rounded(v: float) -> int:
 ## What part of a monster's experience a hero of a level gets: danger pays, bullying does not.
 static func xp_share(level: int, foe: int) -> float:
 	var k: int = rule("xp_double_until")
+	if Ranks.on and foe > level:
+		return _worth(maxi(2, mini(foe, k - 1)) - maxi(2, mini(level, k - 1)), foe - level, Realms.at(foe) - Realms.at(level))
 	var gap := level - foe
 	if gap > 0:
 		var built_in := maxi(0, mini(level, k - 1) - mini(foe, k - 1))
 		var free: int = rule("xp_gap_free")
 		return pow(0.5, maxf(0.0, (gap - free) / float(rule("xp_gap_halves")) - built_in)) if gap > free else 1.0
 	return 1.0 + rule("xp_daring") * mini(rule("xp_daring_max"), maxi(0, foe - maxi(level, k)))
+
+
+const DARES := 1.3                      # what each level counts by which a foe stands above the party, where its own experience no longer doubles
+const DARES_MAX := 5
+const DOUBLES_MAX := 3                  # what stands higher is worth no more: nobody should live by tricks against what it cannot fight
+const TIER := 0.2                       # more for each realm by which it stands higher
+
+
+## What the stronger foe is worth, beside its own experience, which has ``doubled`` so many times on the way from the party's level to its own.
+static func _worth(doubled: int, above: int, realms: int) -> float:
+	var more := mini(maxi(0, above - doubled), DARES_MAX - mini(doubled, DOUBLES_MAX))
+	return pow(0.5, maxi(0, doubled - DOUBLES_MAX)) * pow(DARES, more) * (1 + TIER * mini(2, realms))
 
 
 static func a(word: String) -> String:

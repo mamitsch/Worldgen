@@ -5,13 +5,17 @@ render_mode unshaded;
 //
 // A piece begins with four texels: [kind, brush, how many limbs or prints follow, where the piece begins whose body it lies on or -1],
 // [colour, how thick it lies], [colour of the belly, how strong the contour is], [melt, fur, width of the contour, seed].
-// A limb is [its box], [prints, -, -, -] and its prints; a print is [from, to], [radius there, radius here, -, -].
+// A limb is [its box], [prints, -, -, -] and its prints; a print is [from, to], [radius there, radius here, how far along the
+// stroke it begins, and ends]. A drop is [its place, radius, chance], [how flat, -, -, -].
 uniform float paper = 256.0;                     // pixels a side of the sheet that is painted on
 
 const int WASH = 0;
 const int CONTOUR = 1;
 const int STROKE = 2;
 const int DROP = 3;
+const int PATCH = 4;
+const int MIST = 5;
+const int DRY = 1;                               // a brush, see ``Strokes.BRUSHES``
 const vec3 SUMI = vec3(34.0, 32.0, 40.0) / 255.0;
 
 varying flat int piece;
@@ -50,6 +54,20 @@ vec3 to_line(vec2 p, vec4 ends, vec2 radii) {
 	float t = clamp(dot(p - ends.xy, way) / max(1e-9, dot(way, way)), 0.0, 1.0);
 	vec2 off = p - ends.xy - way * t;
 	return vec3(length(off) - mix(radii.x, radii.y, t), off);
+}
+
+// How much a patch covers that is closed by straight lines.
+float filled(sampler2D book, int start, int corners, vec2 p) {
+	float near = 1e4;
+	bool inside = false;
+	for (int i = 0; i < corners; i++) {
+		vec4 ends = number(book, start + 2 * i);
+		near = min(near, to_line(p, ends, vec2(0.0)).x);
+		if ((ends.y > p.y) != (ends.w > p.y) && p.x < ends.x + (ends.z - ends.x) * (p.y - ends.y) / (ends.w - ends.y)) {
+			inside = !inside;
+		}
+	}
+	return clamp(0.5 + (inside ? near : -near) * paper, 0.0, 1.0);
 }
 
 // The body of a piece: x is the distance to its edge (below 0: inside), y how far it faces away from the light, z how far it faces up.
@@ -91,14 +109,26 @@ float solid(float d) {
 	return smoothstep(-0.8, 0.8, -d * paper);
 }
 
-// How much a stroke covers here. A new brush is a new case: ``along`` could tell how far along the stroke this is.
-float covered(sampler2D book, int start, int brush, int prints, vec2 p) {
+// How much a stroke covers here. A new brush is a new case at the end. ``much``: how dry the brush is, from 0 to 1.
+float covered(sampler2D book, int start, int brush, int prints, vec2 p, float much, int seed) {
 	float most = 0.0;
+	float along = 0.0, across = 0.0;             // where on the stroke this is: from its beginning, and from the middle (0) to a rim (-1, 1)
 	for (int i = 0; i < prints; i++) {
 		vec4 ends = number(book, start + 2 * i);
-		vec2 radii = number(book, start + 2 * i + 1).xy;
-		float d = to_line(p, ends, radii).x * paper;
-		most = max(most, clamp(0.5 - d, 0.0, 1.0) * min(1.0, max(radii.x, radii.y) * paper / 0.5));
+		vec4 radii = number(book, start + 2 * i + 1);
+		vec3 to = to_line(p, ends, radii.xy);
+		float here = clamp(0.5 - to.x * paper, 0.0, 1.0) * min(1.0, max(radii.x, radii.y) * paper / 0.5);
+		if (here > most) {
+			most = here;
+			vec2 way = ends.zw - ends.xy;
+			float len = max(1e-6, length(way));
+			along = mix(radii.z, radii.w, clamp(dot(p - ends.xy, way) / (len * len), 0.0, 1.0));
+			across = (way.x * to.z - way.y * to.y) / len / max(1e-6, max(radii.x, radii.y));
+		}
+	}
+	if (brush == DRY) {                          // its hairs leave streaks, more of them towards the end
+		float hair = noise(vec2(along * 9.0, across * 3.5 + 20.0), seed * 13 + start) * 0.65 + noise(vec2(along * 60.0, across * 5.0 + 40.0), seed * 19 + start) * 0.35;
+		most *= smoothstep(-0.10, 0.10, hair - 0.22 - much * 0.75 * (0.4 + along));
 	}
 	return most;
 }
@@ -126,10 +156,17 @@ void fragment() {
 		c = vec4(SUMI, smoothstep(-0.7, 0.8, (width - abs(b.x + width * 0.35)) * paper) * min(1.0, tooth(at, seed) + 0.02) * 0.95 * second.a);
 	} else {
 		if (kind == STROKE) {
-			c.a = covered(TEXTURE, piece + 4, int(head.y), int(head.z), at);
+			c.a = covered(TEXTURE, piece + 4, int(head.y), int(head.z), at, second.a, seed);
+		} else if (kind == PATCH) {
+			c.a = filled(TEXTURE, piece + 4, int(head.z), at);
+		} else if (kind == MIST) {
+			vec4 drop = number(TEXTURE, piece + 4);
+			vec2 off = (at - drop.xy) / vec2(drop.z, drop.z * number(TEXTURE, piece + 5).x);
+			c.a = smoothstep(0.0, 0.8, 1.0 - dot(off, off));
 		} else {                                 // a drop of thinned colour, ragged at its rim, where the pigment gathers
 			vec4 drop = number(TEXTURE, piece + 4);
-			float d = length(at - drop.xy) / drop.z + (noise(at / drop.z * 2.2, int(drop.w)) - 0.5) * 0.7;
+			vec2 off = (at - drop.xy) / vec2(drop.z, drop.z * number(TEXTURE, piece + 5).x);
+			float d = length(off) + (noise(off * 2.6 + 50.0, int(drop.w)) - 0.5) * 0.7;
 			c.a = smoothstep(0.0, 0.16, 1.0 - d) * (0.80 + 0.32 * smoothstep(0.55, 0.95, d));
 		}
 		c.rgb = colour.rgb;

@@ -21,12 +21,21 @@ and spells of medium range, the back with bows, slings and spells of long range.
 - Spirit beasts and familiars at the side of a hero (`rpg/companion.gd`, `rpg/familiar.gd`). `tests/beast_walk.gd`
 - Up to three bonds for each soul, in any mix: one at first, a second from Golden Core, a third from Dao Union (`Bonds.OPENS`). Each has a setting; in a
   fight it takes the turn of the hero to change it (`rpg/bonds.gd`). `tests/bonds_walk.gd`
+<<<<<<< HEAD
 - The place where a journey begins has a hidden luck, good or bad, behind a rumour that fits both. Bad luck brings more work, better pay and faster
   growth until level 6 (`rpg/fortune.gd`). `tests/start_walk.gd`; `tests/luck.gd` measures how parties get on with it
 - Every hero has a name of their own, and the one who speaks counts (`rpg/renown.gd`). Deeds are kept with the hero and fade by their size
   (`Renown.MEMORY`), some never. Heroes join sects and organizations alone. Eight sects have a home, own the places around it and teach members;
   three let in nobody but members and the guests of an Inner Disciple (`rpg/sects.gd`, `view/renown_view.gd`). `tests/renown_walk.gd`,
   `tests/sect_map.gd` prints the homes and lands
+=======
+- Experience goes by how much stronger the foes are than the party when the fight begins, in level and realm; it never depends on wounds, rounds or
+  who falls (`Rules.xp_share`, `Encounter._share_out`). A rumour tells what really lives near a place to begin (`rpg/rumour.gd`).
+  `tests/start_walk.gd`; `tests/starts.gd` measures parties in weak and strong surroundings
+- From Golden Core on some foes raise barriers, lay formations and leave clouds that stay; a hero who knows that kind of magic can dispel them
+  (`rpg/dispel.gd`). `tests/dispel_walk.gd`
+- Fights by target: first a foe or a friend is picked, then the orders show what can be done with them (`view/fight_view.gd`). `tests/target_walk.gd`
+>>>>>>> claude/godot-dispel
 - 38 skills (`rpg/skill_list.gd`) and unknown finds (`rpg/unknown.gd`). `tests/skill_walk.gd`
 - Dungeons in blocks of three floors, each harder than the one before (`Delve.hardness`). `tests/blocks.gd` measures it: a party with three companions, of the level
   at which the block begins, gets through in about one of three tries.
@@ -94,12 +103,16 @@ Every people has crafts of its own: dwarves smith best, elves brew and enchant b
 found with a boss when a hero it suits first puts it on. It takes a tenth of its hero's experience until it is sated; then a master, or a hero of that
 skill, raises it for materials and 1 to 5 days in the workshop. `tests/treasure_walk.gd` tries it out.
 
-**Pictures from strokes.** Creatures and heroes are not kept as pictures but as what the brush does (`data/strokes/*.gz`, written by `python tools/build_strokes.py`
-from the painters in `gameui/`). `view/strokes.gd` lays a recipe out, `view/strokes.gdshader` paints it, and `view/studio.gd` does so for the size the screen needs,
-once for each device: what is painted is kept in `user://paintings`. Ask with `Studio.picture("creature/tiger", pixels)`; other books of recipes work the same way.
-An element is a picture of its own that lies between the paper and the creature (`tools/element_layers.py`). How to add a brush is said at the top of `view/strokes.gd`.
-`art/creatures.png` and `art/heroes` are the fallback, shown until a picture is painted, where a device cannot paint, or when chosen on the help page;
-there the signs of the elements follow the back of the creature (`view/signs.gd`, `edges()` in `tools/build_godot.py`). `tests/strokes.gd` paints creatures beside their fixed pictures and takes the time.
+**Pictures from strokes.** Creatures, heroes, plants, marks on the ground, signs, things and places on the map are not kept as pictures but as what the brush does
+(`data/strokes/*.gz`, written by `python tools/build_strokes.py` from the painters in `gameui/` and from `tools/drawings.py`: signs, ore, crystal, fungus, portal).
+`view/strokes.gd` lays a recipe out, `view/strokes.gdshader` paints it, and `view/studio.gd` does so for the size the screen needs, once for each device: what is painted
+is kept in `user://paintings`. Ask with `Studio.picture("creature/tiger", pixels)`; other books of recipes work the same way. How to add a brush is said at the top of `view/strokes.gd`.
+An element is a picture of its own that lies between the paper and the creature (`tools/element_layers.py`).
+Plants and all else that `art/ink.png` holds hang on one sheet (`view/sheet.gd`), since whole stretches of land draw with it. It starts as `art/ink.png`, is painted while
+the world is made and again finer when the screen needs it: `Sheet.draw(on, "thing/chest", box)`, and `Sheet.hang(mesh)` for meshes made with `InkMesh.picture`.
+`art/creatures.png` and `art/heroes` are for devices that cannot paint, or for who chooses them on the help page; there the signs of the elements follow the back of the
+creature (`view/signs.gd`, `edges()` in `tools/build_godot.py`). The web version leaves them out, see `export_presets.cfg`, and shows a blot of ink instead.
+`tests/strokes.gd` paints pictures beside the fixed ones and takes the time, `tests/forest.gd` does so for the first look at a dense forest and for zooming.
 
 Fallen cities below the mountains are open: dark, half buried, and lived in by what lives
 in caves, with the stair to their dungeon inside. A save keeps the wounds and trails of creatures. `tests/signs.gd` and `tests/last_walk.gd` try this out.
@@ -133,6 +146,10 @@ godot --headless --path godot -s tests/fight_compare.gd -- /tmp/fights.json
 godot --path godot -s tests/walk.gd -- /tmp                           # plays by keys and touch and saves pictures
 zsh godot/publish_web.sh                                              # builds the web version and puts it online (branch gh-pages)
 ```
+
+One world hides what shows in another: `tests/worlds.sh` runs all comparisons on several. `tests/orders.gd` gives every kind of order the way the
+fight screen does, `tests/monkey.gd` plays with random keys and taps, `tests/chase.gd` runs after shy animals, `tests/faults_walk.gd` plays through
+the faults of the first code review. The play tests throw away the saved journey, so give them a `HOME` of their own.
 
 `tests/sizes.gd` opens every screen at the sizes of phones, tablets and desks, with all sizes of text, and reports what sticks out or cannot be
 reached: `godot --path godot -s tests/sizes.gd -- OUTPUT_DIRECTORY [phone phone_wide ...]`. How large text is and how pages fold and scroll is in

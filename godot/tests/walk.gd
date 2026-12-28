@@ -9,10 +9,25 @@ var bad := 0
 
 func _init() -> void:
 	out = OS.get_cmdline_user_args()[0]
-	DirAccess.remove_absolute("user://journey.json")
-	DirAccess.remove_absolute("user://pause.json")
+	if not clear_saves():
+		quit(1)
+		return
 	Pages.density = 1.0                                      # a desk, whatever screen this is
 	_play.call_deferred()
+
+
+## The play tests begin without a saved journey, and must not take that of somebody who plays on this computer: only where a test has been
+## alone before are saves thrown away. Give the tests a HOME of their own.
+static func clear_saves() -> bool:
+	const MARK := "user://only_tests_play_here"
+	for f: String in ["user://journey.json", "user://pause.json"]:
+		if FileAccess.file_exists(f):
+			if not FileAccess.file_exists(MARK):
+				print("WRONG  a journey is kept in %s: run this with a HOME of its own" % OS.get_user_data_dir())
+				return false
+			DirAccess.remove_absolute(f)
+	FileAccess.open(MARK, FileAccess.WRITE).close()
+	return true
 
 
 func check(what: String, ok: bool) -> void:

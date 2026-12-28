@@ -187,17 +187,27 @@ static func pass_time(party: Party, minutes: int) -> Array:
 	for h: Hero in party.members + party.waiting:
 		Treasure.recover(h, minutes)
 		for c: Beast in h.companions:
-			if c.rests > 0:
-				if not c.healing or c.rests > 1:
-					c.rests = maxi(int(c.healing), c.rests - minutes)
-					if c.rests == 0:
-						c.hp = c.max_hp
-						out.append("%s has recovered in the soul of %s." % [c.name, h.name])
-			elif c.hp < c.max_hp:
-				c.mended += minutes * c.max_hp / float(HEALS_IN * (SLOWER if beyond(c, h) else 1))
-				c.hp = mini(c.max_hp, c.hp + int(c.mended))
-				c.mended -= int(c.mended)
+			if _mend(c, minutes, SLOWER if beyond(c, h) else 1):
+				out.append("%s has recovered in the soul of %s." % [c.name, h.name])
+	for c: Beast in party.pouch:
+		if _mend(c, minutes, 1):
+			out.append("%s has recovered in the beast pouch." % c.name)
 	return out
+
+
+## Time heals wounds slowly, and brings back who was defeated, where no medicine is needed. True when it is back.
+static func _mend(c: Beast, minutes: int, slower: int) -> bool:
+	if c.rests > 0:
+		if not c.healing or c.rests > 1:
+			c.rests = maxi(int(c.healing), c.rests - minutes)
+			if c.rests == 0:
+				c.hp = c.max_hp
+				return true
+	elif c.hp < c.max_hp:
+		c.mended += minutes * c.max_hp / float(HEALS_IN * slower)
+		c.hp = mini(c.max_hp, c.hp + int(c.mended))
+		c.mended -= int(c.mended)
+	return false
 
 
 ## "Rests in the soul for 2 more days and needs a Greater Healing Pill."

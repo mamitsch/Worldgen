@@ -24,7 +24,7 @@ const HIGHER := [
 	["Mapping", "The map notes chests, wells, traps and ore. From Master on it outlines the next rooms, from Grandmaster on it shows the stairs."],
 	["Spirit Sense", "Feels traps and secret doors, and keeps the camp out of sight. From Master on it feels creatures behind walls, from Grandmaster on nobody is taken asleep."],
 	["Artifacts", "Tells how strong a found magic thing is and whether it is cursed. From Master on it tells what the thing is, from Grandmaster on it knows treasures of fate."],
-	["Talismans & Formations", "The first rank of talismans works for everybody, higher ones from 15, 40 and 65 on, or for who knows that kind of magic. From the realm of Foundation on a formation raises a barrier in a fight; from Golden Core and 40 on one guards the camp."],
+	["Talismans & Formations", "The first rank of talismans works for everybody, higher ones from 15, 40 and 65 on, or for who knows that kind of magic. From 15 on a formation raises a barrier in a fight; from 40 on one guards the camp."],
 	["Cultivation Knowledge", "Tells which medicine is best for a breakthrough. Without it the effect of the medicine at hand is still shown."],
 	["Mythology", "Tells more about a creature, and so do hides, trophies and critical hits. See Creatures above."]]
 const WAITING := []          # nobody spends points on these by itself
