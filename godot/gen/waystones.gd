@@ -102,6 +102,7 @@ func _raise(t: Vector2i) -> Stone:
 		s.name = "Array Stone of " + s.site.name
 		middle = _door(s.site, middle)
 		rings = range(6, 120, 2)
+		room = 2 if w.edition >= Layout.ROOMY else 1            # it stands free, see ``_free``
 	elif _deeps.has(t):                                      # in sight of the stairs, but out of reach of them
 		var e: Vector3i = _dungeons.entrance_of(_deeps[t][0])
 		middle = Vector2i(e.x, e.y)
@@ -142,6 +143,11 @@ func _free(at: Vector2i, room: int) -> bool:
 			var st := w.layout.at(posmod(at.x + x, w.voxels()), at.y + y, 0)
 			if st != null and st.kind != Layout.YARD:
 				return false
+	if w.edition >= Layout.ROOMY:                            # nor does a house or wall stand before it, where it would cover the stone
+		for y in range(-room, 5):
+			for x in range(-room, 5):
+				if maxi(x, y) > room and Layout.solid(w.layout.at(posmod(at.x + x, w.voxels()), at.y + y, 0)):
+					return false
 	return _dungeons.at(at, 0, CLEAR) == null and w.caves().around(at, CLEAR).is_empty()
 
 

@@ -63,6 +63,9 @@ func entrance_of(s: Records.Site) -> Vector3i:
 		for r in range(0, SEARCH, 3):
 			var hit := false
 			for d: Vector2i in [Vector2i.ZERO] if r == 0 else [Vector2i(r, 0), Vector2i(0, r), Vector2i(-r, 0), Vector2i(0, -r), Vector2i(r, r), Vector2i(-r, r), Vector2i(-r, -r), Vector2i(r, -r)]:
+				var view := Rect2i(c + d - Vector2i.ONE, Vector2i(6, 6))      # no house stands on it, nor before it where it would cover the stair
+				if w.edition >= Layout.ROOMY and blocks.any(func(b: Layout.Structure) -> bool: return Layout.solid(b) and b.box.intersects(view)):
+					continue
 				if not blocks.any(func(b: Layout.Structure) -> bool: return b.box.has_point(c + d)) and _dry(c + d):
 					found = c + d
 					hit = true

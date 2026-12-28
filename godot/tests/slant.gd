@@ -26,6 +26,7 @@ func _play() -> void:
 		game._scroll.close()
 	await _shots(zoom, walled)
 	await _doors()
+	await _marks()
 	print("all well" if bad == 0 else "%d WRONG" % bad)
 	quit(1 if bad else 0)
 
@@ -128,3 +129,43 @@ func _doors() -> void:
 		game._service.close()
 		return
 	print("      no inn with a door to the south")
+
+
+## Array stones and stairs stand free, and nothing is drawn on top of the houses and trees before it.
+func _marks() -> void:
+	var w: World = game.world
+	var free := 0
+	var barred := 0
+	var stones := 0
+	for s: Records.Site in w.sites.slice(0, 400):
+		var spots := []
+		if s.lives() and Towns.tier_of(s) > 0 and not Halls.has(w, s):
+			var stone: Waystones.Stone = game._stones.of(s)
+			if stone and stone.site == s:
+				spots.append(stone.at)
+				stones += 1
+		for at: Vector2i in spots:
+			var clear := true
+			for y in range(-2, 5):
+				for x in range(-2, 5):
+					if Layout.solid(w.layout.at(at.x + x, at.y + y)):
+						clear = false
+			free += int(clear)
+			barred += int(not clear)
+	check("the array stones of %d towns stand free of houses (%d do not)" % [stones, barred], stones > 5 and barred == 0)
+	var home: Waystones.Stone = game._stones.in_tile(game._stones._tile_of(game.land.party))
+	for way: bool in [false, true]:
+		if game.land.slant != way:
+			game._toggle_slant()
+		game.land.enter(w, home.at + Vector2i(0, 3))
+		game._arrive()
+		await create_timer(2.5).timeout
+		var land: LandView = game.land
+		var nodes := land._marks.get_children().filter(func(n: Node2D) -> bool: return n.visible and n.get_meta("what", [""])[0] == "stone")
+		check("the stone is a thing of its own among houses and trees" + (", slanted" if way else ""), nodes.size() >= 1 and nodes.all(func(n: Node2D) -> bool: return n.z_index < 4000))
+		var grown := false
+		for y in range(-2, 5):
+			for x in range(-2, 5):
+				grown = grown or land.plant_at(home.at + Vector2i(x, y)) != null
+		check("nothing grows around the stone or before it", not grown)
+		await picture("stone_slant" if way else "stone_above")
