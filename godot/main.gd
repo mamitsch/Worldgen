@@ -134,6 +134,7 @@ var _stop := false                    # the journey is to end where the party is
 
 func _ready() -> void:
 	Tables.warm()
+	land.slant = "slant" in OS.get_cmdline_user_args()      # a build that shows the trial at once: godot --path godot -- slant
 	var kept: Variant = JSON.parse_string(FileAccess.get_file_as_string(SETTINGS)) if FileAccess.file_exists(SETTINGS) else null
 	_pace = kept.pace if kept is Dictionary and kept.get("pace") in PACES else "Calm"
 	LandView.step_time = PACES[_pace][0]
