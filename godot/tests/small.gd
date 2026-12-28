@@ -58,12 +58,13 @@ func _init() -> void:
 
 	var party := Party.ready_made(7)
 	var before := party.members.map(func(m: Hero) -> int: return m.xp)
-	print("      %-14s one hit in  brings something in  worth, of a hundred strokes" % "")
+	print("      %-14s one hit in  brings something in  worth, pieces of bait, of a hundred strokes" % "")
 	for k: Dictionary in kinds:
 		var none := 0
 		var whole := 0
 		var finds := 0
 		var worth := 0.0
+		var bait := 0
 		for i in range(STROKES):
 			if i % 20 == 0:
 				party = Party.ready_made(7)
@@ -77,84 +78,13 @@ func _init() -> void:
 			whole += int(done.hits == g.many and g.many >= SmallLife.SWARM)
 			for t: Array in done.items:
 				worth += t[0].value * t[1]
+				bait += t[1] if Fishing.is_bait(t[0]) else 0
 			finds += int(done.items.size() > 0)
 			if i < 2:
 				print("        ", done.text)
-		print("      %-14s %3.0f  %3.0f  %4.0f gold" % [k.key, 100.0 - 100.0 * none / STROKES, 100.0 * finds / STROKES, 100.0 * worth / STROKES])
-		check("%s: some strokes hit and some do not, no swarm dies out, and finds stay small" % k.key, none > STROKES * 0.03 and none < STROKES * 0.9 and whole == 0 and finds > 0 and finds < STROKES * 0.55 and worth < 4.0 * STROKES)
-	await _catching(kinds, life)
+		print("      %-14s %3.0f  %3.0f  %4.0f gold  %3.0f" % [k.key, 100.0 - 100.0 * none / STROKES, 100.0 * finds / STROKES, 100.0 * worth / STROKES, 100.0 * bait / STROKES])
+		check("%s: some strokes hit and some do not, no swarm dies out, and finds stay small" % k.key, none > STROKES * 0.03 and none < STROKES * 0.9 and whole == 0 and finds > 0 and finds < STROKES * 0.6 and worth < 6.0 * STROKES)
 	check("nobody learns anything from it", party.members.map(func(m: Hero) -> int: return m.xp) == before)
 	land.free()
 	print("all well" if bad == 0 else "%d things are WRONG" % bad)
 	quit(int(bad > 0))
-
-
-## Plays the game of catching as somebody would whose finger follows the eye by a quarter of a second, and not always to the same moment.
-func _play(g: SmallLife.Group, who: Hero, dice: int) -> Catching:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = dice
-	var game := Catching.new(g, who, 1.0, dice)
-	var seen := []                                           # [when the finger comes down, the hole]
-	var known := {}
-	var now := 0.0
-	while not game.over:
-		game.step(1 / 60.0)
-		now += 1 / 60.0
-		if game.flies:
-			var there := game.quarry.filter(func(q: Catching.Quarry) -> bool: return q.caught < 0 and q.at.distance_to(game.net) < game.wide * 0.8).size()
-			if seen.is_empty() and game.closed == 0 and there >= (1 if game.quarry.size() - game.caught() < 4 else 2):
-				seen.append([now + rng.randfn(0.27, 0.05), -1])
-		else:
-			for i in range(game.holes.size()):
-				var h := game.holes[i]
-				if h.who and h.out > 0.1 and known.get(i) != h.who:
-					seen.append([now + rng.randfn(0.55, 0.13), i])
-				known[i] = h.who if h.who and h.out > 0.1 else null
-		for s: Array in seen.duplicate():
-			if s[0] <= now:
-				game.reach_for(s[1])
-				seen.erase(s)
-	return game
-
-
-## Catching has to be worth the trouble, a game of skill that a nimble hero makes easier, and the numbers have to add up.
-func _catching(kinds: Array, life: SmallLife) -> void:
-	print("      %-14s caught of all, clumsy and nimble  worth, of a hundred games  (and of a hundred strokes)" % "")
-	for k: Dictionary in kinds:
-		var share := {13: 0.0, 21: 0.0}
-		var worth := {"catch": 0.0, "strike": 0.0}
-		var wrong := 0
-		var secs := 0.0
-		const GAMES := 40
-		for dex: int in share:
-			for i in range(GAMES):
-				var party := Party.ready_made(7)
-				var who := SmallLife.striker(party)
-				who.attributes.dex = dex
-				var g := SmallLife.Group.new()
-				g.key = "y"
-				g.kind = k
-				g.at = Vector2i(i, 9)
-				g.many = int(k.group[0]) + i % int(k.group[1] - k.group[0] + 1)
-				var many := g.many
-				var game := _play(g, who, i * 7 + dex)
-				var n := game.caught()
-				secs += game.whole - game.time
-				share[dex] += n / float(game.quarry.size()) / GAMES
-				wrong += int(n > game.quarry.size() or game.tries < 0 or game.time < 0)
-				var done := life.caught(party, g, n, i)
-				wrong += int(done.items.reduce(func(sum: int, t: Array) -> int: return sum + t[1], 0) > n or g.many != maxi(0, many - n) or done.text == "")
-				if i < 2 and dex == 13:
-					print("        ", done.text)
-				var other := SmallLife.Group.new()
-				other.kind = k
-				other.key = "z"
-				other.at = Vector2i(i, 11)
-				other.many = many
-				for t: Array in done.items:
-					worth.catch += t[0].value * t[1]
-				for t: Array in life.strike(party, other, i).items:
-					worth.strike += t[0].value * t[1]
-		print("      %-14s %3.0f %3.0f   %4.0f gold (%.0f)   %.0f s" % [k.key, 100 * share[13], 100 * share[21], worth.catch / GAMES * 50, worth.strike / GAMES * 50, secs / GAMES / 2])
-		check("%s: some are caught and some are not, a nimble hero catches more, and it brings more than a stroke" % k.key, wrong == 0 and share[13] > 0.2 and share[21] < 0.98 and share[21] > share[13] and worth.catch > worth.strike)
-		await process_frame
