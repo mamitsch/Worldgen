@@ -54,8 +54,11 @@ func _init() -> void:
 			var round_ := b.enc.round_no
 			var vs: Array = b.verbs()
 			var v: String = vs[rng.randi() % vs.size()]
-			if b.options().items.is_empty():                # what nobody here can handle is only shown
+			if b.options().items.is_empty():                # what nobody here can handle or reach with is only shown
 				vs.erase("use")
+			if b.options().spells.is_empty():
+				vs.erase("spell")
+			if v not in vs:
 				v = vs[rng.randi() % vs.size()]
 			if rng.randi() % 4 and "fight" in vs:
 				v = "fight" if rng.randi() % 3 else v
