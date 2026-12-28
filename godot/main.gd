@@ -3685,7 +3685,7 @@ func _look() -> void:
 			var at := land.party + Vector2i(dx, dy)
 			var c := land.column(at)
 			if c:
-				var p: Variant = c[0].plants.get(Vector2i(posmod(at.x, 48), posmod(at.y, 48)))
+				var p: Variant = _plant_at(at)
 				if p != null:
 					seen[p.key.replace("_", " ")] = seen.get(p.key.replace("_", " "), 0) + 1
 	var names := seen.keys()

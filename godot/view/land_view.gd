@@ -562,7 +562,7 @@ func _drawn(ink: InkMesh, pictures: bool) -> MeshInstance2D:
 
 
 static func _plant(into: InkMesh, species: Dictionary, at: Vector2, gx: int, gy: int, alpha: float) -> void:
-	var size := TREE if species.tree else 1.5
+	var size: float = TREE if species.tree else species.get("size", 1.5)
 	if species.tree and alpha == 1.0:
 		into.picture("shadow", Rect2(at.x + 0.5 - 0.7, at.y + 0.88 - 0.3, 1.4, 0.6))
 	into.picture("plant/%s/%d" % [species.picture, (gx * 7 + gy * 13) % 4], Rect2(at.x + 0.5 - size / 2, at.y + 1 - size * 0.9, size, size), Color(1, 1, 1, alpha))
