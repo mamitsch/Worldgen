@@ -24,6 +24,8 @@ and spells of medium range, the back with bows, slings and spells of long range.
 - Experience goes by how much stronger the foes are than the party when the fight begins, in level and realm; it never depends on wounds, rounds or
   who falls (`Rules.xp_share`, `Encounter._share_out`). A rumour tells what really lives near a place to begin (`rpg/rumour.gd`).
   `tests/start_walk.gd`; `tests/starts.gd` measures parties in weak and strong surroundings
+- From Golden Core on some foes raise barriers, lay formations and leave clouds that stay; a hero who knows that kind of magic can dispel them
+  (`rpg/dispel.gd`). `tests/dispel_walk.gd`
 - Fights by target: first a foe or a friend is picked, then the orders show what can be done with them (`view/fight_view.gd`). `tests/target_walk.gd`
 - 38 skills (`rpg/skill_list.gd`) and unknown finds (`rpg/unknown.gd`). `tests/skill_walk.gd`
 - Dungeons in blocks of three floors, each harder than the one before (`Delve.hardness`). `tests/blocks.gd` measures it: a party with three companions, of the level

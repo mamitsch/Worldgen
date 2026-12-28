@@ -121,12 +121,13 @@ static func derive(key: String, called: String, at_level: int, made: Array, size
 	var immune_to := {}
 	for c: String in k.immune:
 		immune_to[c] = true
-	return {"key": key, "name": called, "level": at_level, "kinds": made, "size": size, "hp": [n_dice, 4, maxi(0, Rules.rounded(mean_hp - n_dice * 2.5))],
+	var made_ := {"key": key, "name": called, "level": at_level, "kinds": made, "size": size, "hp": [n_dice, 4, maxi(0, Rules.rounded(mean_hp - n_dice * 2.5))],
 		"ac": Rules.rounded(10 - at_level * 0.55 - k.get("ac", 0) - flying - int(si == 0) + int(si == 4)),
 		"speed": clampi(8 + at_level / 4 + k.get("speed", 0) + 3 * flying + (2 - si), 1, 20), "attacks": blows, "resist": resists,
 		"spells": k.get("spells", []) if at_level >= 6 else [], "power": clampi(1 + at_level / 8, 1, 7), "group": group,
 		"xp": maxi(5, int((0.18 if at_level <= 2 else 0.155) * _xp_step(at_level) * might * tough)), "immune": immune_to.keys(), "crit_immune": bool(k.get("nocrit", false)),
 		"deathless": false, "regeneration": int("troll" in key), "actions": 1, "resolve": 0, "rally": [], "aspect": "", "nature": nature}
+	return Dispel.give(made_) if Ranks.on else made_
 
 
 static func _times(d: Array, f: float) -> Array:

@@ -11,7 +11,7 @@ extends Control
 signal decided                      # the fight is over; whoever listens settles it and may ``tell`` more
 signal left                         # the player goes on
 
-const KEYS := {KEY_F: "fight", KEY_P: "parry", KEY_S: "spell", KEY_U: "use", KEY_R: "run", KEY_W: "switch", KEY_H: "hide", KEY_B: "berserk", KEY_A: "breathe", KEY_D: "exorcise", KEY_I: "inspect", KEY_C: "swap", KEY_T: "tame", KEY_L: "lay", KEY_O: "command"}
+const KEYS := {KEY_F: "fight", KEY_P: "parry", KEY_S: "spell", KEY_U: "use", KEY_R: "run", KEY_W: "switch", KEY_H: "hide", KEY_B: "berserk", KEY_A: "breathe", KEY_D: "dispel", KEY_X: "exorcise", KEY_I: "inspect", KEY_C: "swap", KEY_T: "tame", KEY_L: "lay", KEY_O: "command"}
 const ALWAYS := ["fight", "parry", "spell", "use", "run", "inspect"]
 const TO_FOE := ["fight", "spell", "use", "inspect", "berserk", "breathe", "exorcise", "tame"]
 const TO_SELF := ["spell", "use", "switch", "hide", "swap", "lay", "command"]
@@ -300,7 +300,7 @@ func _walk(key: Key) -> void:
 func _order(verb: String) -> void:
 	if battle.current() < 0 or verb not in battle.verbs():
 		return
-	if verb in ["spell", "use", "command"] or (verb == "switch" and battle.options().equip.size() > 1):
+	if verb in ["spell", "use", "command"] or (verb == "dispel" and battle.options().undo.size() > 1) or (verb == "switch" and battle.options().equip.size() > 1):
 		_list = verb
 		return _show()
 	if verb in Battle.AT_FOES and battle.bars(verb, _aimed) != "":
@@ -446,7 +446,7 @@ func _show() -> void:
 	elif battle.current() >= 0:
 		var h := battle.party.members[battle.current()]
 		var p := battle.pending
-		var said: String = {"spell": "which spell?", "use": "use what?", "switch": "which weapon?", "command": "who does what?"}.get(_list, "what now?")
+		var said: String = {"spell": "which spell?", "use": "use what?", "switch": "which weapon?", "command": "who does what?", "dispel": "dispel what?"}.get(_list, "what now?")
 		if p:
 			said = "%s: %s" % [p.label, {"power": "how much power?", "group": "which one?" if p.verb == "tame" else "at which group?", "ally": "where to?" if p.verb == "swap" else "for whom?"}[p.ask]]
 		_orders.add_child(InkTheme.label("%s, %s" % [h.name, said], 18 if Pages.slim or Pages.low else 20, InkTheme.TEXT, true))
@@ -533,6 +533,10 @@ func _show_verbs(h: Hero) -> void:
 			why.append("%s: %s." % [_called(v), bar])
 	if why:
 		_orders.add_child(InkTheme.label(" ".join(why), 13 if small else 14, InkTheme.DIM, true))
+	var undo: Array = battle.options().undo
+	if undo:                                                # against the lasting magic of the foes
+		_wide(_words("dispel") + ("  %d %%" % undo[0][1] if undo.size() == 1 else ""), _order.bind("dispel"), flow)
+		_orders.add_child(InkTheme.label("To dispel: %s." % Words.listing(undo.map(func(x: Array) -> String: return "%s (%d %%)" % [x[0].name, x[1]])), 13 if small else 14, InkTheme.DIM, true))
 	var rest := _flow()
 	for v: String in ["parry", "run"]:
 		_wide(_words(v) + ("  %d %%" % battle.run_chance() if v == "run" else ""), _order.bind(v), rest).disabled = v not in can
@@ -584,6 +588,9 @@ func _show_list(h: Hero) -> void:
 			for r: Array in battle.things_on(_aimed):
 				var it: Dictionary = r[0]
 				rows.append([it.key, it.name, it.about + (" " + Words.upper(r[2]) + "." if r[2] else ""), r[1] if r[1] else "%d left" % h.count(it.key), r[1] != "", battle.reached(Rules.entry("spells", it.spell), _aimed) if it.spell else [_aimed]])
+		"dispel":
+			for k in range(o.undo.size()):
+				rows.append([str(k), Words.upper(o.undo[k][0].name), {"barrier": "Stops blows and breath until it is used up.", "formation": "It closes to a barrier at the end of the round.", "cloud": "Harms everybody in it, round after round."}[o.undo[k][0].kind], "%d %%" % o.undo[k][1]])
 		"switch":
 			for it: Dictionary in o.equip:
 				rows.append([it.key, it.name, it.about, ""])
@@ -640,8 +647,13 @@ func _show_groups() -> void:
 		if _aimed in g.members:
 			l.add_theme_color_override("font_color", MARK)
 		_packs.add_child(l)
+	var lasting := []
 	if stands:
-		var l := InkTheme.label("Barrier around the party: %d of %d left" % [stands.left, stands.most], 14 if Pages.slim or Pages.low else 17, Color8(140, 98, 20))
+		lasting.append(["Barrier around the party: %d of %d left" % [stands.left, stands.most], Color8(140, 98, 20)])
+	for x: Dictionary in Dispel.effects(battle.enc) if battle.state() == Battle.ONGOING else []:
+		lasting.append([Words.upper(x.name.trim_prefix("the ")) + (": %d of %d left" % [x.of.left, x.of.most] if x.kind == "barrier" else ""), InkTheme.RED])
+	for row: Array in lasting:
+		var l := InkTheme.label(row[0], 14 if Pages.slim or Pages.low else 17, row[1])
 		l.add_theme_color_override("font_outline_color", Color.WHITE)
 		l.add_theme_constant_override("outline_size", 8)
 		_packs.add_child(l)
@@ -765,6 +777,12 @@ func _draw_stage() -> void:
 		var base := lerpf(floor_, horizon + size_.y * 0.10, deep * (0.9 if there.size() > 2 else 0.7))
 		var side := 0.0 if there.size() == 1 else size_.x * (0.12 if rank % 2 == 0 else -0.13)
 		_draw_pack(g, rank, base, side)
+	if battle.enc.shield and battle.state() == Battle.ONGOING:      # a dome over the foes
+		var held: Dictionary = battle.enc.shield
+		for k in range(3):
+			_stage.draw_set_transform(Vector2(size_.x / 2, floor_ + 10), 0, Vector2(1, minf(1.0, size_.y * 0.72 / (size_.x * 0.46))))
+			_stage.draw_arc(Vector2.ZERO, size_.x * 0.46 - 8 * k, PI, TAU, 64, Color(InkTheme.RED, (0.25 + 0.6 * held.left / float(held.most)) / (k + 1)), 5 - k, true)
+		_stage.draw_set_transform(Vector2.ZERO)
 	if wall:                                                # a wall between the party and them, fainter as it is used up
 		var strong: float = 0.25 + 0.6 * wall.left / float(wall.most)
 		for k in range(3):

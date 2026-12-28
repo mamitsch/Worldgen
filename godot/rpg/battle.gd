@@ -6,7 +6,7 @@ extends RefCounted
 ## ``things_on`` what can be done, and then goes ``choose``. Where nobody was picked, or more is to be said, ``pending`` asks for ``power``,
 ## ``target`` and ``ally``. Each returns the lines there are to tell.
 
-const VERBS := ["fight", "parry", "spell", "use", "run", "switch", "hide", "berserk", "breathe", "exorcise", "lay", "inspect", "swap", "tame", "command"]
+const VERBS := ["fight", "parry", "spell", "use", "run", "switch", "hide", "berserk", "breathe", "exorcise", "dispel", "lay", "inspect", "swap", "tame", "command"]
 const ONGOING := "ongoing"
 const WON := "won"
 const LOST := "lost"
@@ -123,7 +123,7 @@ func verbs() -> Array:
 		return []
 	var o := options()
 	var have := {"fight": o.attack_groups, "parry": true, "spell": o.spells or o.far, "use": o.items or o.barred, "lay": o.lay, "run": true, "switch": o.equip, "hide": o.hide,
-		"berserk": o.berserk and o.attack_groups, "breathe": o.breathe, "exorcise": o.dispel, "inspect": true, "swap": o.swap or o.step, "tame": o.tame, "command": o.command}
+		"berserk": o.berserk and o.attack_groups, "breathe": o.breathe, "exorcise": o.dispel, "dispel": o.undo, "inspect": true, "swap": o.swap or o.step, "tame": o.tame, "command": o.command}
 	return VERBS.filter(func(v: String) -> bool: return true if have[v] else false)
 
 
@@ -367,6 +367,11 @@ func choose(verb: String, what: String = "", who: Actor = null) -> Array:
 			p.label = "Use " + p.item.name
 			p.aim = Rules.entry("spells", p.item.spell).target if p.item.spell else "self" if p.item.effect == "barrier" else "ally"
 			p.ask = ""
+		"dispel":                                           # ``what``: the number in the list of options
+			var x: Array = o.undo[clampi(int(what), 0, o.undo.size() - 1)]
+			var order := Order.of(Order.UNDO)
+			order.item = x[0]
+			return _accept("Dispel " + x[0].name, order)
 		"command":                                          # ``what``: the number in the list of options
 			var c: Array = o.command[clampi(int(what), 0, o.command.size() - 1)]
 			var order := Order.of(Order.COMMAND, c[0].of)

@@ -120,6 +120,9 @@ static func against(party: Party, creatures: Array, seed_: int, with: Dictionary
 
 var ranks := false                   # three ranks of two, see ``Ranks``
 var barrier := {}                    # what stands around the party: {"left", "most"}, see ``Talismans``
+var shield := {}                     # what stands around the foes: {"left", "most", "level"}, see ``Dispel``
+var weaving := {}                    # {"by", "strength"} of a formation that a foe is laying this round
+var _warded := {}                    # the foes that have raised their barrier
 var laying := []                     # [who, how strong] of a formation that is being laid this round
 var _answered := false               # has a helper of the hero answered the blow that falls now? only one does
 var home: Party = null               # where a tamed beast goes
@@ -238,7 +241,7 @@ func free_ranks(h: Actor) -> Array:
 
 ## Are these two at arm's length?
 func contact(a: Actor, b: Actor) -> bool:
-	return ranks and not barrier and side_of(a) != side_of(b) and heroes.row_of(a if side_of(a) == heroes else b) == 0 and monsters.row_of(b if side_of(a) == heroes else a) == 0
+	return ranks and not barrier and not shield and side_of(a) != side_of(b) and heroes.row_of(a if side_of(a) == heroes else b) == 0 and monsters.row_of(b if side_of(a) == heroes else a) == 0
 
 
 ## The numbers of the living groups of foes that a spell of this one reaches, the nearest first.
@@ -299,7 +302,7 @@ func options(h: Hero) -> Dictionary:
 		"spells": spells, "far": far, "items": items.values(), "barred": barred.values(), "lay": Talismans.can_lay(h, home) and laying.is_empty() and barrier.get("left", 0) < Talismans.strength(h), "equip": _spare_weapons(h) + _spare_shots(h), "hide": h.stealth() >= (HIDE_AND_STRIKE if h.has("hidden") else IN_COMBAT),
 		"breathe": _can_breathe(h), "dispel": "dispel" in h.abilities, "berserk": "berserk" in h.abilities,
 		"tame": range(groups.size()).filter(func(i: int) -> bool: return not tameable(h, groups[i]).is_empty()),
-		"swap": heroes.actors().filter(func(m: Actor) -> bool: return ranks and m is Hero and m.in_fight() and rank_of(m) != rank_of(h)), "step": free_ranks(h), "command": Bonds.commands(h) if ranks else []}
+		"swap": heroes.actors().filter(func(m: Actor) -> bool: return ranks and m is Hero and m.in_fight() and rank_of(m) != rank_of(h)), "step": free_ranks(h), "command": Bonds.commands(h) if ranks else [], "undo": Dispel.open(self, h)}
 
 
 static func usable(it: Dictionary) -> bool:
@@ -471,6 +474,7 @@ func _act(a: Actor, order: Order) -> void:
 		Order.STEP: _step(a, order.target)
 		Order.LAY: _lay(a)
 		Order.COMMAND: _command(a, order)
+		Order.UNDO: _undo(a, order)
 
 
 ## The foe an order was meant for is gone: it goes to the nearest one that it can reach, first to those of the same kind.
@@ -1266,6 +1270,8 @@ func _equip(a: Hero, order: Order) -> void:
 # --------------------------------------------------------- barriers ----
 ## Lays the stones for a barrier, which stands once the round is over.
 func _lay(a: Actor) -> void:
+	if a is Monster:
+		return _ward(a)
 	if not a is Hero or not Talismans.can_lay(a, home) or laying:
 		return _say("lost", a, null, "%s has no stones to lay a formation." % a.name)
 	Crafts._spend(home, Talismans.STONES, 1)
@@ -1286,7 +1292,41 @@ func raise(strength: int) -> void:
 		_say("barrier", null, null, "The barrier that stands is stronger.", 0)
 
 
+## A foe raises its barrier: a talisman works at once, a formation when the round is over.
+func _ward(a: Monster) -> void:
+	_warded[a] = true
+	var much := Dispel.strength(a.level, a.template.ward)
+	if a.template.ward == "talisman":
+		_say("barrier", a, null, "%s burns a talisman. A barrier closes around the foes and stops %d damage." % [a.name, much], much)
+		shield = {"left": much, "most": much, "level": a.level}
+	else:
+		weaving = {"by": a, "strength": much}
+		_say("lay", a, null, "%s lays a formation. It closes at the end of the round." % a.name)
+
+
+func _undo(a: Actor, order: Order) -> void:
+	var there := Dispel.open(self, a as Hero)
+	if there.is_empty():
+		return _say("lost", a, null, "%s finds nothing left to dispel." % a.name)
+	var at := there.find_custom(func(x: Array) -> bool: return is_same(x[0].of, order.item.get("of")))
+	var x: Array = there[maxi(0, at)]
+	if rng.randint(1, 100) <= x[1]:
+		Dispel.undo(self, x[0])
+		_say("undo", a, null, "%s dispels %s. It is gone." % [a.name, x[0].name], x[1])
+	else:
+		_say("lost", a, null, "%s tries to dispel %s, but it holds." % [a.name, x[0].name], x[1])
+	if is_worthy_fight(a) and a.use_skill(Talismans.SKILL, rng, 1):
+		_say("skill", a, null, "%s improves in %s." % [a.name, Rules.entry("skills", Talismans.SKILL).name], 1, Talismans.SKILL)
+
+
 func _formation() -> void:
+	if weaving:
+		if weaving.by.can_act():
+			shield = {"left": weaving.strength, "most": weaving.strength, "level": weaving.by.level}
+			_say("barrier", weaving.by, null, "The formation of %s closes. A barrier around the foes stops %d damage." % [weaving.by.name, weaving.strength], weaving.strength)
+		else:
+			_say("lost", weaving.by, null, "Nobody closes the formation of %s." % weaving.by.name)
+		weaving = {}
 	if laying:
 		if laying[0].can_act():
 			raise(laying[1])
@@ -1297,13 +1337,17 @@ func _formation() -> void:
 
 ## What the barrier lets through of damage from outside.
 func _stop(a: Actor, t: Actor, dmg: int) -> int:
-	if not barrier or side_of(t) != heroes or side_of(a) == heroes:
+	var wall := barrier if side_of(t) == heroes else shield
+	if not wall or side_of(t) == side_of(a):
 		return dmg
-	var held := mini(dmg, barrier.left)
-	barrier.left -= held
+	var held := mini(dmg, wall.left)
+	wall.left -= held
 	_say("barrier", a, t, "The barrier stops %s of %s at %s." % ["the blow" if held == dmg else "%d" % held, a.name, t.name], held)
-	if barrier.left <= 0:
-		barrier = {}
+	if wall.left <= 0:
+		if is_same(wall, barrier):
+			barrier = {}
+		else:
+			shield = {}
 		_say("barrier", null, null, "The barrier is used up.")
 	return dmg - held
 
@@ -1587,6 +1631,10 @@ func auto_order(a: Actor) -> Order:
 			var o := Order.of(Order.RALLY)
 			o.command = command
 			return o
+	if ranks:
+		var special := _special(a)
+		if special:
+			return special
 	var spells := _spells_now(a).filter(func(s: Dictionary) -> bool: return _in_range(a, s))
 	var can_hit := Qi.profiles(a).any(func(p: Dictionary) -> bool: return not reachable(a, p.reach).is_empty())
 	var help := _help(a, allies, spells)
@@ -1650,6 +1698,28 @@ func auto_order(a: Actor) -> Order:
 	elif spells and groups:
 		return Order.cast(rng.choice(spells), 1, 0)
 	return Order.of(Order.DEFEND)
+
+
+## Barriers and clouds of the foes, and what a hero without orders does against them; or null.
+func _special(a: Actor) -> Order:
+	if a is Hero:
+		var there := Dispel.open(self, a).filter(func(x: Array) -> bool: return x[1] >= 40)
+		if there and rng.random() < 0.5:
+			var o := Order.of(Order.UNDO)
+			o.item = Records.largest(there, func(x: Array) -> int: return x[1])[0]
+			return o
+		return null
+	if not a is Monster or a.summoned or a.has("charmed"):
+		return null
+	if a.template.has("ward") and not _warded.has(a) and not shield and not weaving and rng.random() < Dispel.WARD:
+		return Order.of(Order.LAY)
+	if a.template.has("cloud") and not a.has("silenced") and rng.random() < Dispel.CLOUD:
+		var s := Rules.entry("spells", a.template.cloud)
+		var groups := foes_of(a).live_groups()
+		if groups and a.max_power(s) > 0 and not heroes.clouds.any(func(c: Dictionary) -> bool: return c.spell.key == s.key):
+			var sizes := groups.map(func(g: Array) -> int: return _fighting(g).size())
+			return Order.cast(s, a.max_power(s), sizes.find(sizes.max()))
+	return null
 
 
 ## An order that keeps somebody alive or cures them, or null.
