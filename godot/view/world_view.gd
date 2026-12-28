@@ -11,6 +11,10 @@ const WASH := {Biomes.GLACIER: [206, 220, 236, 0.55], Biomes.TUNDRA: [206, 212, 
 	Biomes.JUNGLE: [154, 196, 158, 0.95]}
 const TIERS := [[190, 212, 176], [216, 222, 170], [240, 224, 162], [242, 202, 148], [230, 176, 144], [216, 158, 168], [184, 138, 174], [142, 118, 164], [92, 86, 118]]
 const FEW := Vector2(9, 6)            # tiles around the party that the map shows at least
+const SIGNS := {"capital": 11.0, "city": 9.5, "town": 8.0, "village": 7.0, "": 6.0}      # half the size of a sign on the screen at most, by the size of the place
+const SMALL := ["farm", "mine", "lair"]
+const TAP := 16.0                    # a finger that comes so close to a sign means it ...
+const EXACT := 40.0                  # ... unless the tiles are so large that it can hit each of them
 const ROAD := Color8(150, 112, 84)
 const SEA := Color8(96, 128, 168)
 const NOTED := [Color8(126, 74, 52), Color8(58, 112, 70), Color8(92, 92, 116), InkMesh.SUMI]      # creatures, plants, ore, places
@@ -164,6 +168,7 @@ func refresh() -> void:
 	_lay_fog()
 	_ink.position = corner
 	_ink.scale = Vector2(s, s)
+	_ink.modulate.a = lerpf(1.0, 0.5, smoothstep(16, 60, s))      # from close by the strokes are broad, and would drown the signs
 	_signs.position = corner
 	for part: CanvasItem in [_sheet, _ink, _fog, _signs]:
 		part.queue_redraw()
@@ -205,18 +210,19 @@ func _draw_signs() -> void:
 	for site: Records.Site in _sites:
 		if atlas and not atlas.shows(site):
 			continue
-		var small := site.kind in ["farm", "mine", "lair"]
-		if (small and danger and site.stands()) or (small and s < 12) or (s < 8 and (site.rank != "city" or not site.stands())):
-			continue                                            # on a small planet the cities are enough
+		if not _has_sign(site, s):
+			continue
+		var small := site.kind in SMALL
 		var at := Vector2(site.x + 0.5, site.y + 0.5) * s
-		var r := maxf(5, minf(s * (0.38 if small else 0.48), 30))
+		var r := clampf(s * 0.4, 3.0, SIGNS["" if small else "capital" if site.kind == "capital" else site.rank if SIGNS.has(site.rank) else "village"])
+		_signs.draw_circle(at, r * 1.25, Color(1, 1, 1, 0.55))      # apart from the strokes of the land
 		Sheet.draw(_signs, "site/" + _mark(site), Rect2(at - Vector2(r, r), Vector2(r, r) * 2))
-		if site.stands() and (s > 110 or (s > 45 and not small) or (s > 20 and site.rank == "city") or (s > 12 and site.kind == "capital")):
+		if site.stands() and (s > 110 or (s > 45 and not small and site.rank != "hamlet") or (s > 20 and site.rank == "city") or (s > 12 and site.kind == "capital")):
 			names.append([at, r, site.name])
 	if atlas and not choosing and s >= 14:
 		for n: Array in atlas.notes:
 			if n[1] > 0:
-				_ring(n[0] * s, n[1] * s, "", NOTED[n[3]], font, 0.05)
+				_ring(n[0] * s, n[1] * s, NOTED[n[3]], 0.05)
 	names.reverse()
 	_full.clear()
 	if not choosing:
@@ -227,7 +233,8 @@ func _draw_signs() -> void:
 	for v in world.volcanoes:
 		if not world.f.ocean[v.y * world.w + v.x] and _known(v.x, v.y) > Atlas.BLANK:
 			var at := Vector2(v.x + 0.5, v.y + 0.5) * s
-			_signs.draw_colored_polygon([at + Vector2(-6, 5), at + Vector2(0, -6), at + Vector2(6, 5)], Color8(150, 88, 40))
+			var r := clampf(s * 0.25, 3, 5)
+			_signs.draw_colored_polygon([at + Vector2(-r, r * 0.8), at + Vector2(0, -r), at + Vector2(r, r * 0.8)], Color8(150, 88, 40))
 			if _closer > 1.4:
 				_write(font, v.name, 15, Color8(98, 95, 102), at, [Vector2(9, 5), Vector2(NAN, 20), Vector2(NAN, -9)])
 	if danger:
@@ -236,7 +243,7 @@ func _draw_signs() -> void:
 		_draw_lands(s, font)
 	for t: Vector2i in stones if not choosing else []:
 		var at := (Vector2(t) + Vector2(0.78, 0.25)) * s
-		var r := clampf(s * 0.24, 4, 9)
+		var r := clampf(s * 0.16, 3, 5.5)
 		_signs.draw_colored_polygon([at + Vector2(-r * 0.6, r), at + Vector2(-r * 0.4, -r), at + Vector2(r * 0.4, -r), at + Vector2(r * 0.6, r)], Color8(72, 138, 196))
 		_signs.draw_polyline([at + Vector2(-r * 0.6, r), at + Vector2(-r * 0.4, -r), at + Vector2(r * 0.4, -r), at + Vector2(r * 0.6, r), at + Vector2(-r * 0.6, r)], InkMesh.SUMI, 1.5, true)
 	if atlas and not choosing:
@@ -250,7 +257,8 @@ func _draw_signs() -> void:
 					_signs.draw_line(a.lerp(b, j / 2.0 + 0.08) * s, a.lerp(b, j / 2.0 + 0.36) * s, Color.WHITE, 6, true)
 					_signs.draw_line(a.lerp(b, j / 2.0 + 0.08) * s, a.lerp(b, j / 2.0 + 0.36) * s, Color8(150, 60, 50), 3, true)
 	for r: Array in rings if not choosing else []:
-		_ring(r[0] * s, r[1] * s, r[2], InkTheme.RED, font)
+		_ring(r[0] * s, r[1] * s, InkTheme.RED)
+		_write(font, r[2], 14, InkTheme.RED.darkened(0.25), r[0] * s, [Vector2(NAN, r[1] * s + 16), Vector2(NAN, -r[1] * s - 7), Vector2(NAN, r[1] * s + 32), Vector2(NAN, 5)])
 	if route and not choosing:                               # dots along the way
 		for k in range(1, route.size()):
 			var a := Vector2(route[k - 1]) + Vector2(0.5, 0.5)
@@ -262,20 +270,20 @@ func _draw_signs() -> void:
 					_signs.draw_circle(at, clampf(s * 0.1, 2, 4), InkTheme.RED)
 	if choosing:
 		for i in range(world.starts.size() - 1, -1, -1):
-			_star(Vector2(world.starts[i]) * s + Vector2(s, s) / 2, clampf(s * 0.62, 8, 22))
+			_star(Vector2(world.starts[i]) * s + Vector2(s, s) / 2, clampf(s * 0.55, 7, 11))
 		if cursor.x >= 0:
-			_star(Vector2(cursor) * s + Vector2(s, s) / 2, clampf(s * 1.1, 15, 32))
-			_signs.draw_arc(Vector2(cursor) * s + Vector2(s, s) / 2, clampf(s * 1.3, 19, 40), 0, TAU, 32, InkMesh.SUMI, 3, true)
+			_star(Vector2(cursor) * s + Vector2(s, s) / 2, clampf(s * 0.8, 10, 16))
+			_signs.draw_arc(Vector2(cursor) * s + Vector2(s, s) / 2, clampf(s * 1.1, 14, 22), 0, TAU, 32, InkMesh.SUMI, 3, true)
 	else:
 		var here := party * s
-		_signs.draw_circle(here, 9, InkMesh.SUMI)
-		_signs.draw_circle(here, 7, Color8(228, 184, 96))
-		_signs.draw_circle(here, 2.5, InkMesh.SUMI)
+		_signs.draw_circle(here, 6.5, InkMesh.SUMI)
+		_signs.draw_circle(here, 5, Color8(228, 184, 96))
+		_signs.draw_circle(here, 1.8, InkMesh.SUMI)
 	for m: Array in marks if not choosing else []:           # a flag; a golden one where a reward is waiting
 		var foot := (Vector2(m[0]) + Vector2(0.5, 0.5)) * s + Vector2(0, -3)
-		var cloth := PackedVector2Array([foot + Vector2(0, -26), foot + Vector2(17, -20), foot + Vector2(0, -13)])
-		_signs.draw_line(foot, foot + Vector2(0, -27), Color.WHITE, 6)
-		_signs.draw_line(foot, foot + Vector2(0, -27), InkMesh.SUMI, 3)
+		var cloth := PackedVector2Array([foot + Vector2(0, -19), foot + Vector2(12, -14.5), foot + Vector2(0, -10)])
+		_signs.draw_line(foot, foot + Vector2(0, -20), Color.WHITE, 5)
+		_signs.draw_line(foot, foot + Vector2(0, -20), InkMesh.SUMI, 2)
 		_signs.draw_colored_polygon(cloth, Color8(228, 184, 96) if m[1] else InkTheme.RED)
 		_signs.draw_polyline(cloth, InkMesh.SUMI, 1.5, true)
 	if cursor.x >= 0 and not choosing:
@@ -354,18 +362,14 @@ func _draw_notes(s: float, font: Font) -> void:
 			_write(font, n[2], 13, c, at, [Vector2(NAN, n[1] * s + 14), Vector2(NAN, -n[1] * s - 6), Vector2(NAN, 4)] if n[1] else [Vector2(NAN, 18), Vector2(NAN, -11)])
 
 
-## A ring drawn with one pull of the brush, and words below it.
-func _ring(at: Vector2, r: float, words: String, colour: Color, font: Font, fill: float = 0.09) -> void:
+## A ring drawn with one pull of the brush.
+func _ring(at: Vector2, r: float, colour: Color, fill: float = 0.09) -> void:
 	var line := PackedVector2Array()
 	for k in range(41):
 		line.append(at + Vector2.from_angle(-2.0 + (TAU + 0.35) * k / 40) * r * (1 + 0.035 * sin(k * 0.55 + at.x)))
 	_signs.draw_circle(at, r, Color(colour, fill))
 	for part in range(4):                                    # it runs out of ink
 		_signs.draw_polyline(line.slice(part * 10, part * 10 + 11), Color(colour, 0.9 - 0.14 * part), 3.6 - 0.6 * part, true)
-	if words:
-		var wide := font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
-		_signs.draw_string_outline(font, at + Vector2(-wide / 2, r + 16), words, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 6, Color.WHITE)
-		_signs.draw_string(font, at + Vector2(-wide / 2, r + 16), words, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, colour.darkened(0.25))
 
 
 func _star(at: Vector2, r: float) -> void:
@@ -373,7 +377,7 @@ func _star(at: Vector2, r: float) -> void:
 	for k in range(11):
 		points.append(at + Vector2.from_angle(-PI / 2 + k * PI / 5) * (r if k % 2 == 0 else r * 0.45))
 	_signs.draw_colored_polygon(points.slice(0, 10), Color8(228, 184, 96))
-	_signs.draw_polyline(points, InkMesh.SUMI, 2, true)
+	_signs.draw_polyline(points, InkMesh.SUMI, 1.2 if r < 12 else 2.0, true)
 
 
 ## The picture of a place on the map.
@@ -401,9 +405,38 @@ func _gui_input(event: InputEvent) -> void:
 		elif event.button_index == MOUSE_BUTTON_LEFT and _dragged < 12:
 			var t := Vector2i(((event.position - size / 2) / _scale() + _held()).floor())
 			if t.x >= 0 and t.x < world.w and t.y >= 0 and t.y < world.h:
+				t = _meant(t, event.position)
 				cursor = t
 				picked.emit(t)
 				refresh()
+
+
+## On a small planet the cities are enough.
+func _has_sign(site: Records.Site, s: float) -> bool:
+	var small := site.kind in SMALL
+	return not ((small and danger and site.stands()) or (small and s < 24) or (site.rank == "hamlet" and s < 16) or (s < 8 and (site.rank != "city" or not site.stands())))
+
+
+## The tile somebody means who taps a place on the screen: that of the nearest sign, if one is close.
+func _meant(t: Vector2i, at: Vector2) -> Vector2i:
+	var s := _scale()
+	if choosing or s >= EXACT:
+		return t
+	var zero := size / 2 - _held() * s
+	var there: Array = marks.map(func(m: Array) -> Vector2i: return m[0])
+	for site: Records.Site in _sites:
+		if (atlas == null or atlas.shows(site)) and _has_sign(site, s):
+			there.append(Vector2i(site.x, site.y))
+	var best := t
+	var least := TAP
+	for o: Vector2i in there:
+		if o == t:
+			return t
+		var far := (zero + (Vector2(o) + Vector2(0.5, 0.5)) * s).distance_to(at)
+		if far < least:
+			least = far
+			best = o
+	return best
 
 
 ## Rivers, mountains, woods, marshes and dunes, each a few strokes. One unit is one tile.
