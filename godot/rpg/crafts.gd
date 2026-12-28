@@ -186,6 +186,9 @@ static func all() -> Dictionary:
 	for r: Array in SmallGame.recipes() if Ranks.on else []:
 		if not SkillList.gone(r[1]):
 			_add(Recipe.new(r[0], "%s, another way" % r[1].name, r[1].level, r[2], 20 + 2 * int(r[1].level), r[1].key))
+	for r: Array in FishGrowth.recipes() if Ranks.on else []:
+		if not SkillList.gone(r[1]):
+			_add(Recipe.new(r[0], r[2], r[1].level, r[3], 20 + 2 * int(r[1].level), r[1].key))
 	for key: String in SMALL_WARES:
 		var it := Rules.item(key)
 		_add(Recipe.new("%s:%s" % [SMALL_WARES[key][0], key], it.name, it.level, _needs(SMALL_WARES[key][1]), 30, key, it.bundle))

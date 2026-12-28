@@ -3029,7 +3029,7 @@ func _cast_line(who: Hero, bait: Dictionary) -> void:
 	var rng := world.rng(["fish", _fishing[1], minutes, _works])
 	_fish.place = _waters()
 	var p := _fish.place
-	var f := Fishing.cast(who, bait, Fishing.shoal(p.water, p.level, p.warmth, p.night, bait), p.missed, rng)
+	var f := Fishing.cast(who, bait, Fishing.shoal(p.water, p.level, p.warmth, p.night, bait), p.missed, rng, p)
 	var rod := Fishing.rod(party)
 	if f and not bait.get("lasts", false):
 		Fishing.use_up(party, bait)

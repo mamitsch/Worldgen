@@ -72,7 +72,7 @@ static func _wanted(it: Dictionary) -> bool:
 
 
 func carries(it: Dictionary) -> bool:
-	if not _wanted(it) or it.kind in ["trophy", "treasure"] or it.level > MAX_LEVEL[tier] or not SmallGame.sold(it.key):
+	if not _wanted(it) or it.kind in ["trophy", "treasure"] or it.level > MAX_LEVEL[tier] or not SmallGame.sold(it.key) or not FishGrowth.sold(it.key):
 		return false
 	if kind_of(it) == kind:
 		return true

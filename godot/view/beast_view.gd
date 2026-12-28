@@ -12,6 +12,7 @@ var slant := false                   # see ``LandView.slant``
 var rank := func(_col: Vector2) -> int: return 0      # slanted: the depth at which somebody on a column stands among the houses
 var cover := func(_pen: CanvasItem, _col: Vector2, _origin: Vector2) -> void: pass      # paints the plants before a column once more
 var rise := func(_col: Vector2) -> float: return 0.0   # slanted: how far up the sheet the land of a column lies
+var hills := func(_col: Vector2i) -> Array: return []  # slanted: [mesh, material, where] of the higher ground before a column, which covers who stands there
 var sight := INF                     # columns from the party beyond which nobody is seen
 var _rows := {}                      # row of chunks -> the node that draws who stands there
 var _seen := {}                      # being -> [where it is drawn, whether it looks to the right]
@@ -100,6 +101,21 @@ func show_near(shown: Vector2, half: Vector2, delta: float) -> void:
 			_rows[row] = node
 		there[row].sort_custom(func(a: Life.Being, b: Life.Being) -> bool: return now[a][0].y + (now[a][0].x if slant else 0.0) < now[b][0].y + (now[b][0].x if slant else 0.0))
 		_rows[row].set_meta("who", there[row])
+		var before := []
+		if slant:
+			for b: Life.Being in there[row]:
+				if b.domain != Life.AIR:
+					before.append_array(hills.call(Vector2i(now[b][0].round())))
+		var node: Node2D = _rows[row]
+		while node.get_child_count() < before.size():
+			node.add_child(MeshInstance2D.new())
+		for i in range(node.get_child_count()):
+			var hill: MeshInstance2D = node.get_child(i)
+			hill.visible = i < before.size()
+			if hill.visible:
+				hill.mesh = before[i][0]
+				hill.material = before[i][1]
+				hill.transform = before[i][2]
 		_rows[row].set_meta("middle", shown)
 		_rows[row].queue_redraw()
 

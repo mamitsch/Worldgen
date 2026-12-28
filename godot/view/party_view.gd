@@ -644,10 +644,11 @@ func _ores(h: Hero) -> void:
 
 func _fish(h: Hero) -> void:
 	var parts := ["Fishing %d, %s. Tap water to fish in it, with a rod and bait in the pack." % [h.skill(Fishing.SKILL), Rules.table("tiers")[h.skill_tier(Fishing.SKILL)].name],
-		"The mark runs along a bar: a pull counts while it is in the green range. Skill, bait and knowing the fish make that range wider, Dexterity and Speed make the mark slower, and a stronger rod needs fewer pulls."]
+		"The mark runs along a bar: a pull counts while it is in the green range. Skill, bait and knowing the fish make that range wider, Dexterity and Speed make the mark slower, and a stronger rod needs fewer pulls.",
+		"Fish are as strong as the land they live in: older and larger where it is dangerous. Some are steeped in an element and hold a reagent for alchemy beside their meat."]
 	for row: Array in Fishing.book(h):
 		parts.append([row[0].name, "%d caught, the heaviest %s kg. Known %d of 100. Lives in: %s. Likes %s." % [row[2], str(row[3]), row[1], ", ".join(row[0].waters.map(func(w: String) -> String: return Fishing.WATERS[w])), " and ".join(row[0].likes.map(func(k: String) -> String: return Fishing.SORTS[k]))]])
-	if parts.size() == 2:
+	if parts.size() == 3:
 		parts.append("Nothing caught yet.")
 	scroll.tell("%s and the fish" % h.name, parts)
 

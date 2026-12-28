@@ -41,7 +41,7 @@ func _init() -> void:
 		var got := {}
 		var among := Fishing.shoal("river", 3, 10, false, Rules.item(bait))
 		for _k in range(400):
-			var f := Fishing.cast(h, Rules.item(bait), among, 0, rng)
+			var f := Fishing.cast(h, Rules.item(bait), among, 0, rng, {"water": "river", "level": 3.0, "warmth": 10.0, "night": false})
 			got[f.get("name", "nothing")] = got.get(f.get("name", "nothing"), 0) + 1
 		print("      river, level 3, %s: %s" % [bait, got])
 	check("a patch where many were taken bites less", Fishing.bite_chance(h, Rules.item("bait_worm"), 8) < 0.3 * Fishing.bite_chance(h, Rules.item("bait_worm"), 0))
@@ -57,11 +57,53 @@ func _init() -> void:
 	Fishing.land(h, party, Fishing.fish("fish_thunder_gar"), rng)
 	print("      ", Fishing.clean(party, "fish_thunder_gar"))
 	check("an essence of its grade", party.members.any(func(m: Hero) -> bool: return m.count("bright_dust") == 1))
+	_growth(party, rng)
 	var again := Hero.from_dict(JSON.parse_string(JSON.stringify(h.to_dict())))
-	check("a saved hero keeps rod, bait and the book", again.count("rod_bamboo") == 1 and again.count("bait_worm") == 3 and Fishing.book(again).size() == 2)
+	check("a saved hero keeps rod, bait and the book", again.count("rod_bamboo") == 1 and again.count("bait_worm") == 3 and Fishing.book(again).size() == Fishing.book(h).size() and Fishing.book(h).size() > 1)
 	_odds(rng)
 	print("all well" if bad == 0 else "%d things are wrong" % bad)
 	quit(int(bad > 0))
+
+
+## Fish as strong as their land, of all ages and elements.
+func _growth(party: Party, rng: PyRandom) -> void:
+	var kinds: Array = Fishing._of.values()
+	for level: float in [1.0, 5.0, 12.0, 20.0, 30.0, 40.0, 50.0]:
+		var place := {"water": "river", "level": level, "warmth": 14.0, "night": true}
+		var among := Fishing.shoal("river", level, 14, true)
+		var levels := []
+		var steeped := 0
+		var names := {}
+		for _k in range(600):
+			var f := FishGrowth.one_of(rng.weighted(among.map(func(r: Array) -> Dictionary: return r[0]), among.map(func(r: Array) -> float: return r[1])), place, kinds, rng)
+			levels.append(f.level)
+			steeped += int(f.look.contains("|"))
+			names[f.name] = true
+			if Fishing.fish(f.key).name != f.name or Rules.item(f.key).name != f.name:
+				check("%s is %s in the pack" % [f.name, Rules.item(f.key).name], false)
+		var middle: float = levels.reduce(func(a: float, b: float) -> float: return a + b, 0.0) / 600
+		check("land of level %d: fish of %d to %d, %.1f on average, %d%% steeped, %d names such as %s" % [level, levels.min(), levels.max(), middle, steeped / 6, names.size(), ", ".join(names.keys().slice(0, 4))],
+			levels.min() >= 0.7 * level - 1 and levels.max() <= level + Fishing.ABOVE + FishGrowth.ABOVE and absf(middle - level) < 2 + 0.15 * level)
+	var cook := party.members[0]
+	for key: String in ["fish_carp~0~frost", "fish_minnow~24~thunder", "fish_catfish~40~blood", "fish_pike~16", "fish_puffer", "fish_salmon~48~iron"]:
+		var it := Rules.item(key)
+		print("      %s, level %d: %s" % [it.name, it.level, it.about])
+		for m: Hero in party.members:
+			for k: String in m.ammo.keys():
+				m.take(k, m.ammo[k])
+		cook.give(it, 1)
+		check("in the catch", Fishing.catch_of(party).size() == 1 and Rules.has_item(key))
+		var text := Fishing.clean(party, key)
+		print("            ", text)
+		for t: Array in FishGrowth.inside(Fishing.fish(key)):
+			check("%d %s" % [t[1], t[0].name], party.members.any(func(m: Hero) -> bool: return m.count(t[0].key) == t[1]))
+	check("a venom sac is a gland", "fish_venom_sac" in Crafts.serves("gland"))
+	for r: Array in FishGrowth.recipes():
+		check("%s (%d) can be brewed" % [r[2], r[1].level], SkillList.gone(r[1]) or Crafts.recipe(r[0]).makes == r[1].key)
+	for a: Array in FishGrowth.ASPECTS.values():
+		check("%s is in some recipe and in no shop" % a[2][1], (a[2][0] == "fish_venom_sac" or FishGrowth.BREWS.any(func(b: Array) -> bool: return a[2][0] in b[1])) and not Shop.new("a", "alchemist", "A", 3, 7, 1).stock.has(a[2][0]))
+	cook.give(Rules.item("bait_worm"), 3)
+	party.members[0].give(Rules.item("rod_bamboo")) if not cook.count("rod_bamboo") else null
 
 
 ## How often somebody lands a fish, with a hand that is HAND seconds off.
@@ -74,14 +116,17 @@ func _odds(rng: PyRandom) -> void:
 		h.skills[Fishing.SKILL] = row[1]
 		var rod := Rules.item(rods[rods.keys().filter(func(l: int) -> bool: return l <= row[0]).max()])
 		var out := []
-		for f: Array in Fishing.shoal(["river", "sea"][row[1] % 2], row[0], 10, true):
+		var place := {"water": ["river", "sea"][row[1] % 2], "level": float(row[0]), "warmth": 10.0, "night": true}
+		for k: Array in Fishing.shoal(place.water, place.level, 10, true):
 			var won := 0
 			var time := 0.0
-			for _k in range(150):
-				var s := Fishing.Struggle.new(h, f[0], rod, Rules.item("bait_worm"), rng)
+			var f := {}
+			for _k in range(120):
+				f = FishGrowth.one_of(k[0], place, Fishing._of.values(), rng)
+				var s := Fishing.Struggle.new(h, f, rod, Rules.item("bait_worm"), rng)
 				time += _play(s, rng)
 				won += int(s.won)
-			out.append([f[0].level, "%s (%d) %d%%, %.0f s, %d pulls, range %.2f, %.1f s" % [f[0].name, f[0].level, won * 100 / 150, time / 150, Fishing.pulls(f[0], rod), Fishing.width(h, f[0], Rules.item("bait_worm")), Fishing.sweep(h, f[0])], won / 150.0])
+			out.append([k[0].level, "%s %d%%, %.0f s, such as %s (%d), %d pulls, range %.2f, %.1f s" % [k[0].name, won * 100 / 120, time / 120, f.name, f.level, Fishing.pulls(f, rod), Fishing.width(h, f, Rules.item("bait_worm")), Fishing.sweep(h, f)], won / 120.0])
 		out.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 		print("      level %d, Fishing %d, agility %.0f, %s" % [row[0], row[1], Fishing.agility(h), rod.name])
 		for o: Array in out:

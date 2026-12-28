@@ -48,6 +48,7 @@ const SINK := STEP / (2 * 0.36)       # the same on the slanted ground: so far a
 var _tops := {}                       # chunk -> the level of every column as it is shown: water, and one level under all a place has built
 var _lie: Relief = null               # the lie of the land, for the levels of places
 var _feet := {}                       # structure -> the level it stands on
+var _hills := {}                      # column -> [count, [[mesh, material, chunk]] of the higher ground before it]
 var _washes := {}                     # chunk -> the material that washes its ground
 var _base := 0.0                      # how high the middle of the screen lies
 var slant := false:                   # the land seen from the south-east and above, with houses as bodies; a trial, see ``SlantTown``
@@ -114,6 +115,8 @@ func _init() -> void:
 	_figure.draw.connect(_draw_figure)
 	_beasts.rank = func(col: Vector2) -> int: return _behind(col)[0]
 	_beasts.cover = _cover
+	_beasts.hills = func(col: Vector2i) -> Array:
+		return hills_before(col).map(func(h: Array) -> Array: return [h[0], h[1], Transform2D(Vector2(LAY.x, LAY.y), Vector2(-LAY.x, LAY.y), lay(Vector2(h[2] * S) - shown - Vector2(0.5, 0.5)))])
 	_beasts.rise = func(col: Vector2) -> float: return rise(Vector2i(col.round()))
 	_walker.draw.connect(func() -> void: _draw_party(_walker))
 	_walker.visible = false
@@ -948,6 +951,42 @@ func _terraces(tops: PackedInt32Array, north: PackedInt32Array, west: PackedInt3
 	return out
 
 
+## The higher ground that lies before a column and covers what stands there: [[mesh, the wash of its chunk, the chunk]]. Mostly nothing;
+## the meshes are made once for a column.
+func hills_before(col: Vector2i) -> Array:
+	if not slant or depth > 0:
+		return []
+	var known: Array = _hills.get(col, [])
+	if not known.is_empty() and known[0] == _stand:
+		return known[1]
+	var own := _tops_of(chunk_of(col))
+	if own.is_empty():
+		return []
+	var level := own[posmod(col.y, S) * S + posmod(col.x, S)]
+	var higher := false
+	var keys := {}
+	for step: Vector2i in AHEAD + ([Vector2i(1, 0), Vector2i(0, 1)] as Array[Vector2i]):
+		var tops := _tops_of(chunk_of(col + step))
+		if not tops.is_empty() and tops[posmod(col.y + step.y, S) * S + posmod(col.x + step.x, S)] > level:
+			higher = true
+			keys[chunk_of(col + step)] = true
+	var out := []
+	if higher:
+		for key: Vector2i in keys:
+			if not _washes.has(key):
+				continue
+			var from := col - key * S
+			var mesh := _terraces(_tops_of(key), _tops_of(key + Vector2i.UP), _tops_of(key + Vector2i.LEFT), func(x: int, y: int, h: int) -> bool:
+				var d := Vector2i(x, y) - from
+				return h > level and d.x >= 0 and d.y >= 0 and d.x + d.y >= 1 and d.x <= 5 and d.y <= 5 and absi(d.x - d.y) <= 2)
+			if mesh:
+				out.append([mesh, _washes[key], key])
+	if _hills.size() > 500:
+		_hills.clear()
+	_hills[col] = [_stand, out]
+	return out
+
+
 ## Streets, fields and ponds lie on the ground of their level, and higher ground before them covers them: the columns of a chunk that
 ## rise before such a structure are painted once more, over it.
 func _hills_before(st: Layout.Structure, key: Vector2i) -> void:
@@ -1163,6 +1202,13 @@ func _show_marks() -> void:
 	while _marks.get_child_count() < all.size():
 		var node := Node2D.new()
 		node.draw.connect(_draw_mark.bind(node))
+		var front := Node2D.new()                            # the plants before it, over the ground before it
+		front.name = "front"
+		front.draw.connect(func() -> void:
+			var m: Array = node.get_meta("what", [])
+			if not m.is_empty():
+				_cover(front, m[1], Vector2.ZERO))
+		node.add_child(front)
 		_marks.add_child(node)
 	_thin.clear()
 	for i in range(_marks.get_child_count()):
@@ -1185,6 +1231,19 @@ func _show_marks() -> void:
 		if node.get_meta("what", []) != what:
 			node.set_meta("what", what)
 			node.queue_redraw()
+			node.get_node("front").queue_redraw()
+			for old: Node in node.get_children():
+				if old.name != "front":
+					old.free()
+			if m[0] != "mouth":                              # a hole in the ground is wide and lies flat
+				var cell := Vector2i(col.round())
+				for h: Array in hills_before(cell):
+					var hill := MeshInstance2D.new()
+					hill.mesh = h[0]
+					hill.material = h[1]
+					hill.transform = Transform2D(Vector2(LAY.x, LAY.y), Vector2(-LAY.x, LAY.y), lay(Vector2(h[2] * S - cell) - Vector2(0.5, 0.5)) + Vector2(0, rise(cell)))
+					node.add_child(hill)
+					node.move_child(hill, 0)
 
 
 func _draw_mark(node: Node2D) -> void:
@@ -1224,7 +1283,6 @@ func _draw_mark(node: Node2D) -> void:
 			node.draw_line(p + Vector2(-0.18, -0.32), p + Vector2(0.18, -0.32), Color8(168, 32, 38), 0.15, true)
 			node.draw_line(p + Vector2(-0.14, -0.34), p + Vector2(-0.28, -0.6), InkMesh.SUMI, 0.07, true)
 			node.draw_line(p + Vector2(0.14, -0.34), p + Vector2(0.28, -0.6), InkMesh.SUMI, 0.07, true)
-	_cover(node, m[1], Vector2.ZERO)
 
 
 func _draw_figure() -> void:
