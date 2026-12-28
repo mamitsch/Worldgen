@@ -10,16 +10,6 @@ func _play() -> void:
 	game._creation._set_out()
 	await calm()
 	check("a new journey has no word about old saves", not game._log.any(func(l: String) -> bool: return "three ranks" in l))
-	# the question before a new world
-	game._ask()
-	await picture("new_world")
-	check("the panel says what becomes of the journey", game._replaces.visible and game.party.members[0].name in game._replaces.text)
-	var old: World = game.world
-	game._begin(17)
-	await create_timer(0.3).timeout
-	check("and asks once", game._scroll.visible and game.world == old)
-	await picture("sure")
-	check("keep it", await _tap("Keep this journey", game._scroll) and not game._busy and game.world == old)
 	# a house, and then open country
 	var home: Records.Site = game.world.layout.site_in(game._tile())
 	var inn: Layout.Structure = game.world.layout.of(home).filter(func(s: Layout.Structure) -> bool: return s.role == "inn" and s != game._house)[0]

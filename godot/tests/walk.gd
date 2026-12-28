@@ -20,12 +20,14 @@ func _init() -> void:
 ## alone before are saves thrown away. Give the tests a HOME of their own.
 static func clear_saves() -> bool:
 	const MARK := "user://only_tests_play_here"
-	for f: String in ["user://journey.json", "user://pause.json"]:
-		if FileAccess.file_exists(f):
-			if not FileAccess.file_exists(MARK):
-				print("WRONG  a journey is kept in %s: run this with a HOME of its own" % OS.get_user_data_dir())
-				return false
-			DirAccess.remove_absolute(f)
+	var kept := Array(Journeys.BEFORE).filter(FileAccess.file_exists)
+	var journeys := Journeys.all()
+	if (kept or journeys) and not FileAccess.file_exists(MARK):
+		print("WRONG  a journey is kept in %s: run this with a HOME of its own" % OS.get_user_data_dir())
+		return false
+	kept.map(DirAccess.remove_absolute)
+	for h: Dictionary in journeys:
+		Journeys.remove(h.id)
 	FileAccess.open(MARK, FileAccess.WRITE).close()
 	return true
 
@@ -82,8 +84,10 @@ func _open_way(from: Vector2i) -> Vector2i:
 	return from
 
 
-## The screen on which a party is formed, once it is there.
+## The screen on which a party is formed, once it is there; from the main menu a new game leads to it, in world 7 and without the choice of a place.
 func forming() -> void:
+	if game._front.visible:
+		game._begin(7, 33, {})
 	while not game._creation.visible:
 		await process_frame
 	await create_timer(0.3).timeout
@@ -198,6 +202,7 @@ func _play() -> void:
 	await picture("map_story")
 	game._toggle_map()
 	game._make(3, 65, {"choose": true})
+	await _own_party()
 	while not game.map.choosing:
 		await process_frame
 	await picture("choose")
@@ -208,7 +213,6 @@ func _play() -> void:
 	var begin: Array = game._scroll.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.text == "Begin here")
 	check("a place tells about itself before one begins there", game._scroll.visible and begin.size() == 1)
 	begin[0].pressed.emit()
-	await _own_party()
 	await calm()
 	game._scroll.close()                                     # it tells of the luck of the place
 	check("the journey begins at the chosen star", game._tile() == game.world.starts[2].y * 65 + game.world.starts[2].x)
@@ -914,8 +918,6 @@ func _fated() -> void:
 
 ## The game once more from the beginning, with a party rolled by fate that meets a pack.
 func _fated_journey() -> void:
-	DirAccess.remove_absolute("user://journey.json")
-	DirAccess.remove_absolute("user://pause.json")
 	game.queue_free()
 	await process_frame
 	await process_frame

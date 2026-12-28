@@ -19,7 +19,7 @@ func _play() -> void:
 	game._creation.fill()
 	game._creation._set_out()
 	await calm()
-	check("a new journey has a save to go back to", FileAccess.file_exists(game.SAVE) and FileAccess.file_exists(game.PAUSE))
+	check("a new journey has a save to go back to", FileAccess.file_exists(Journeys.stone(game._slot)) and FileAccess.file_exists(Journeys.here(game._slot)))
 	book = game._quests
 	var keeps: Keeps = game._keeps
 	var v: ServiceView = game._service
@@ -84,17 +84,17 @@ func _play() -> void:
 	check("free beds", game._towns.room_price(game._towns.at(site, game.party, game.minutes), game._towns.rooms(game._towns.at(site, game.party, game.minutes))[0], game.party) == 0)
 	# saving
 	await _to(game._dry_ground(Vector2i(site.x, site.y) + Vector2i(1, 0)))
-	var before := FileAccess.get_file_as_string(game.SAVE)
+	var before := FileAccess.get_file_as_string(Journeys.stone(game._slot))
 	game._stone = null
 	game._save_here()
-	check("no save out here: %s" % game._log[-1], FileAccess.get_file_as_string(game.SAVE) == before)
+	check("no save out here: %s" % game._log[-1], FileAccess.get_file_as_string(Journeys.stone(game._slot)) == before)
 	var s: Waystones.Stone = game._stones.in_tile(Vector2i(site.x, site.y))
 	await _to(s.at + Vector2i(1, 0))
 	game._feel_stones()
 	check("at a stone", game._stone != null)
 	game._open_stone(game._stone)
 	await picture("stone")
-	check("saved at the stone", await _choose("Save the journey") and FileAccess.get_file_as_string(game.SAVE) != before)
+	check("saved at the stone", await _choose("Save the journey") and FileAccess.get_file_as_string(Journeys.stone(game._slot)) != before)
 	var here: Vector2i = game._on_map(game.land.party)
 	var gold := Purse.total(game.party)
 	Purse.give(game.party, 1000)
@@ -104,7 +104,7 @@ func _play() -> void:
 	check("leaving keeps the very place", int(left.x) == game._on_map(game.land.party).x and int(left.x) != here.x)
 	game._fall()
 	await picture("fallen")
-	check("a fallen party has no place to go on from", not FileAccess.file_exists(game.PAUSE) and int(game._load().x) == here.x)
+	check("a fallen party has no place to go on from", not FileAccess.file_exists(Journeys.here(game._slot)) and int(game._load().x) == here.x)
 	game._again()
 	await create_timer(0.5).timeout
 	await calm()

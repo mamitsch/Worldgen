@@ -11,8 +11,7 @@ func _play() -> void:
 	var s := Sounds.me()
 	game = load("res://main.tscn").instantiate()
 	root.add_child(game)
-	while not game._creation.visible:
-		await process_frame
+	await forming()
 	await wait(1.5)
 	check("music while the heroes are made: " + s.piece, s.piece == "beginning" and s.struck > 5)
 	game._creation.fill()

@@ -43,12 +43,14 @@ func click(at: Vector2, button: int) -> void:
 func sig() -> String:
 	var g := game
 	var where := "fight" if g._fight.battle else "delve" if g._delve else "map" if g.map.visible else "land"
-	var over := "scroll" if g._scroll.visible else "sheet" if g._heroes.is_open() else "service" if g._service.visible else "craft" if g._craft.visible else "panel" if g._panel.visible else "creation" if g._creation.visible else "end" if g._end.visible else ""
+	var over := "scroll" if g._scroll.visible else "sheet" if g._heroes.is_open() else "service" if g._service.visible else "craft" if g._craft.visible else "menu" if g._front.visible else "creation" if g._creation.visible else "end" if g._end.visible else ""
 	return "%s/%s busy=%s" % [where, over, g._busy]
 
 func _play(steps: int, boost: int) -> void:
 	game = load("res://main.tscn").instantiate()
 	root.add_child(game)
+	game._front.closes = false                               # a tap on Quit is not the end
+	game._begin(7, 33, {})
 	while not game._creation.visible:
 		await process_frame
 	await create_timer(0.3).timeout
@@ -72,7 +74,7 @@ func _play(steps: int, boost: int) -> void:
 		var r := rng.randf()
 		if game._end.visible:
 			falls += 1
-		var over: bool = game._scroll.visible or game._heroes.is_open() or game._service.visible or game._craft.visible or game._panel.visible
+		var over: bool = game._scroll.visible or game._heroes.is_open() or game._service.visible or game._craft.visible or game._front.visible
 		if over and rng.randf() < 0.12:
 			await key(KEY_ESCAPE)
 		elif r < 0.72:
@@ -86,7 +88,7 @@ func _play(steps: int, boost: int) -> void:
 		else:
 			await create_timer(0.3).timeout
 		var waited := 0
-		while game._busy and not game._end.visible and not game._creation.visible and not game.map.visible and waited < 3600:
+		while game._busy and not game._end.visible and not game._creation.visible and not game._front.visible and not game.map.visible and waited < 3600:
 			await process_frame
 			waited += 1
 		if waited >= 3600:
