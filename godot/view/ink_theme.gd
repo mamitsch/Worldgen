@@ -140,6 +140,28 @@ static func choice(what: String, about: String, end: String, does: Callable, can
 	return b
 
 
+## The same with all it says below its name, for what takes some lines to tell.
+static func tall_choice(what: String, about: String, end: String, does: Callable, can: bool = true) -> Button:
+	var b := Button.new()
+	b.pressed.connect(does)
+	var all := VBoxContainer.new()
+	all.add_theme_constant_override("separation", 1)
+	all.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var top := HBoxContainer.new()
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var word := label(what, 17, TEXT, true)
+	word.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(word)
+	top.add_child(label(end, 16))
+	all.add_child(top)
+	all.add_child(label(about, 14, DIM, true))
+	all.modulate.a = 1.0 if can else 0.45
+	all.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 8)
+	b.add_child(all)
+	fit(b, all)
+	return b
+
+
 ## A button as tall as what lies on it.
 static func fit(b: Button, what: Control, least: float = 42, room: float = 16) -> void:
 	var grow := func() -> void: b.custom_minimum_size.y = maxf(least, what.get_combined_minimum_size().y + room)
