@@ -21,21 +21,16 @@ and spells of medium range, the back with bows, slings and spells of long range.
 - Spirit beasts and familiars at the side of a hero (`rpg/companion.gd`, `rpg/familiar.gd`). `tests/beast_walk.gd`
 - Up to three bonds for each soul, in any mix: one at first, a second from Golden Core, a third from Dao Union (`Bonds.OPENS`). Each has a setting; in a
   fight it takes the turn of the hero to change it (`rpg/bonds.gd`). `tests/bonds_walk.gd`
-<<<<<<< HEAD
-- The place where a journey begins has a hidden luck, good or bad, behind a rumour that fits both. Bad luck brings more work, better pay and faster
-  growth until level 6 (`rpg/fortune.gd`). `tests/start_walk.gd`; `tests/luck.gd` measures how parties get on with it
 - Every hero has a name of their own, and the one who speaks counts (`rpg/renown.gd`). Deeds are kept with the hero and fade by their size
   (`Renown.MEMORY`), some never. Heroes join sects and organizations alone. Eight sects have a home, own the places around it and teach members;
   three let in nobody but members and the guests of an Inner Disciple (`rpg/sects.gd`, `view/renown_view.gd`). `tests/renown_walk.gd`,
   `tests/sect_map.gd` prints the homes and lands
-=======
 - Experience goes by how much stronger the foes are than the party when the fight begins, in level and realm; it never depends on wounds, rounds or
   who falls (`Rules.xp_share`, `Encounter._share_out`). A rumour tells what really lives near a place to begin (`rpg/rumour.gd`).
   `tests/start_walk.gd`; `tests/starts.gd` measures parties in weak and strong surroundings
 - From Golden Core on some foes raise barriers, lay formations and leave clouds that stay; a hero who knows that kind of magic can dispel them
   (`rpg/dispel.gd`). `tests/dispel_walk.gd`
 - Fights by target: first a foe or a friend is picked, then the orders show what can be done with them (`view/fight_view.gd`). `tests/target_walk.gd`
->>>>>>> claude/godot-dispel
 - 38 skills (`rpg/skill_list.gd`) and unknown finds (`rpg/unknown.gd`). `tests/skill_walk.gd`
 - Dungeons in blocks of three floors, each harder than the one before (`Delve.hardness`). `tests/blocks.gd` measures it: a party with three companions, of the level
   at which the block begins, gets through in about one of three tries.
