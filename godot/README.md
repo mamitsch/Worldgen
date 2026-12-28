@@ -42,6 +42,13 @@ and spells of medium range, the back with bows, slings and spells of long range.
 - Dungeons in blocks of three floors, each harder than the one before (`Delve.hardness`). `tests/blocks.gd` measures it: a party with three companions, of the level
   at which the block begins, gets through in about one of three tries.
 
+**Stories** (`rpg/story.gd`, only in the Godot game). A story gives a journey its world, the place where it begins, a small party of its own and a chain
+of chapters. The first, "Three friends and a cat" on the page for a new world, tells of three friends from a village who join the sect of their land,
+find out what it is, flee, are hunted rung by rung (outer, core and personal disciples, then four elders, each band made for the level the party has
+that day) and come back for its master. He is made for a party of level 12, every elder who still lives stands beside him, and he lays a formation and
+a cloud as `Dispel` has it. The heroes of a story cannot be lost in the open: their cat leads a beaten party away (`Story.rescue`). Q shows what to do
+next. `tests/story_walk.gd` plays the chapters on the screen, `tests/story_run.gd` lets parties play the whole story by themselves and prints how it went.
+
 Saves of older rules (`RULES` in `main.gd`) are not converted: the game says so and keeps the file.
 
 Villages, towns and cities have a mission hall with quests, and now and then somebody there needs help (`rpg/quest_book.gd`, the rules of `worldgen/quests.py`; `gen/roads.gd` finds the
