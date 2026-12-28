@@ -86,6 +86,7 @@ func fold() -> void:
 	if Pages.low:
 		room.x -= clampf(room.x * 0.32, 170, 280) + 12
 	_want = Vector2(minf(620, room.x), 190 if _won() and not Pages.low else 150)
+	_title.visible = not (Pages.low and _won())             # the words name it as well
 	if _left.get_parent():
 		_split.remove_child(_left)
 		_row.reparent(_foot, false)
@@ -132,6 +133,7 @@ func _choose() -> void:
 		_rows.add_child(InkTheme.label("The party has no fishing rod. General stores sell them." if rod.is_empty() else "The party has no bait. General stores sell worms and dough, and small animals leave better things behind.", 17, InkTheme.TEXT, true))
 	var known := _known()
 	_rows.add_child(InkTheme.label("Known to live here: %s." % ", ".join(known) if known else "Nobody in the party knows yet what lives here.", 15, InkTheme.DIM, true))
+	_rows.add_child(InkTheme.label("The fish are as strong as the land around them, about level %d." % maxi(1, Rules.rounded(place.level)), 15, InkTheme.DIM, true))
 	if place.missed >= Fishing.WARY:
 		_rows.add_child(InkTheme.label("Many fish have been taken here, and the rest are wary. Another place, or another day, would be better.", 15, InkTheme.RED, true))
 	_rows.add_child(InkTheme.label("Who holds the rod%s" % (": " + rod.name if rod else ""), 16, InkTheme.RED))

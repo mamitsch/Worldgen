@@ -80,6 +80,10 @@ static func item(key: String) -> Dictionary:
 		return Herbs.simple(key)
 	if "~" not in key:
 		return entry("items", key)
+	if FishGrowth.is_grown(key):
+		if not _made.has(key):
+			_made[key] = Fishing.item(key)
+		return _made[key]
 	if not _made.has(key):
 		_made[key] = Forge.build(key)
 	return _made[key]

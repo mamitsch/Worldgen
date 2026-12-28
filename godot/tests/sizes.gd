@@ -250,7 +250,7 @@ func _play() -> void:
 ## The pages of fishing, with much bait and a rich catch.
 func _by_water(which: Array) -> void:
 	var v: FishView = game._fish
-	for t: Array in [["rod_horn", 1], ["bait_dough", 20], ["bait_worm", 20], ["lure_feather", 1], ["lure_spoon", 1], ["lure_moon", 1], ["fish_cod", 3], ["fish_salmon", 2], ["fish_pike", 1], ["fish_minnow", 9]]:
+	for t: Array in [["rod_horn", 1], ["bait_dough", 20], ["bait_worm", 20], ["lure_feather", 1], ["lure_spoon", 1], ["lure_moon", 1], ["fish_cod", 3], ["fish_salmon", 2], ["fish_pike", 1], ["fish_minnow", 9], ["fish_catfish~48~thunder", 1]]:
 		game.party.members[2].give(Rules.item(t[0]), t[1])
 	var fish: Dictionary = Fishing.fish("fish_pike")
 	for d: String in which:
@@ -265,7 +265,8 @@ func _by_water(which: Array) -> void:
 		v.show_page()
 		await shot("fishing_pull")
 		v.struggle.won = true
-		v._finish("%s lands a Pike of 12.4 kg, the heaviest so far. %s improves in Fishing." % [v.who.name, v.who.name])
+		v.fish = Fishing.fish("fish_catfish~48~thunder")      # none has a longer name
+		v._finish("%s lands a Ten-Thousand-Year Thunder Whiskered Catfish of 12.4 kg, the heaviest so far. %s improves in Fishing." % [v.who.name, v.who.name])
 		await shot("fishing_landed")
 		v.close()
 
