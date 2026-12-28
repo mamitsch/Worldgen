@@ -15,6 +15,9 @@ const ROLES := {"village": ["inn", "shop_general"],
 	"stronghold": ["inn", "shop_general", "shop_weapons", "shop_armor", "shop_alchemist", "temple"],
 	"city": ["inn", "shop_general", "shop_weapons", "shop_armor", "shop_alchemist", "shop_fletcher", "shop_magic", "temple"]}
 const KEEP := ["throne hall", "keep", "sanctum", "temple", "treasury", "crypt", "royal tomb", "ley tap", "engine hall", "reliquary", "brood chamber", "command post"]
+const SIDES: Array[Vector2i] = [Vector2i(0, 1), Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, -1)]      # south first: there a door is seen best
+const ROOMY := 3                        # from this edition of the world on houses stand in rows with lanes between them
+const LANE := 4                         # columns between two rows
 const SPARE := ["armory", "forge", "barracks", "library", "cloister", "shrine", "refectory", "well"]
 
 
@@ -29,6 +32,8 @@ class Structure:
 	var ruined := false
 	var role := ""                      # what the house is set aside for: inn, shop_general ... temple
 	var quarter := false                # in the quarter of the half peoples
+	var face := 0                       # the side its door is in, see ``SIDES``
+	var door := Vector2i.ZERO           # the column before the door, outside the house
 
 
 var w: World
@@ -119,6 +124,37 @@ func way_to(site: Records.Site, from: Vector2i) -> Variant:
 	return best
 
 
+## Whether a structure bars the way: walls, and houses that stand. A house is entered from the column before its door.
+static func solid(st: Structure) -> bool:
+	return st != null and not st.ruined and st.kind in [WALL, BUILDING]
+
+
+## The column before the middle of a side of a box.
+static func before(box: Rect2i, face: int) -> Vector2i:
+	match face:
+		0: return Vector2i(box.position.x + box.size.x / 2, box.end.y)
+		1: return Vector2i(box.end.x, box.position.y + box.size.y / 2)
+		2: return Vector2i(box.position.x - 1, box.position.y + box.size.y / 2)
+	return Vector2i(box.position.x + box.size.x / 2, box.position.y - 1)
+
+
+## Gives every house its door: in the first side before which nothing stands, and below the ground where there is floor.
+func _doors(out: Array, halls: Halls = null) -> void:
+	for st: Structure in out:
+		if st.kind != BUILDING:
+			continue
+		st.door = before(st.box, 0)
+		for face in range(4):
+			var step := before(st.box, face)
+			if out.any(func(o: Structure) -> bool: return o != st and o.level == st.level and o.kind in [BUILDING, WALL, ENTRANCE, POND] and o.box.has_point(step)):
+				continue
+			if halls and st.level < 0 and halls.cell(step) not in [Halls.FLOOR, Halls.PAVED]:
+				continue
+			st.face = face
+			st.door = step
+			break
+
+
 ## The way to the nearest gate of a walled place, for somebody who stands outside its wall; nothing for others.
 func gate_ahead(site: Records.Site, from: Vector2i) -> Variant:
 	var ring := Rect2i()
@@ -176,9 +212,10 @@ func _build(site: Records.Site) -> Array:
 	var apart := _quarter(site, plan, roles)
 	if site.lives() and site.style != "grove":              # grove builders live among the trees
 		_put(out, site, YARD, "farmyard" if site.kind == "farm" else "pit head" if site.kind == "mine" else "streets", ox, oy, plan.size, plan.size)
-	var houses := _raised(plan, roles) if w.edition and site.lives() else {}
+	var rows := _rows(plan) if w.edition >= ROOMY and site.lives() else {}
+	var houses := _raised(plan, roles, rows) if w.edition and site.lives() else {}
 	for r in plan.rooms:
-		var box: Rect2i = houses.get(r.id, Rect2i(r.x, r.y, r.w, r.h))
+		var box: Rect2i = houses.get(r.id, rows.get(r.id, Rect2i(r.x, r.y, r.w, r.h)))
 		_dress(_put(out, site, BUILDING, r.kind, ox + box.position.x, oy + box.position.y, box.size.x, box.size.y, 0 if houses.has(r.id) else r.level), r, roles, apart)
 	if site.style == "walled" and site.defenses:
 		_walls(out, site, ox, oy, plan.size)
@@ -187,32 +224,106 @@ func _build(site: Records.Site) -> Array:
 			_dress(_put(out, site, ENTRANCE, e[0].kind, ox + e[1], oy + e[2], DOORSTEP, DOORSTEP), e[0], roles, apart)
 	if site.kind == "farm" and site.extent >= 3:
 		_fields(out, site, plan.corner)
+	if w.edition >= ROOMY and site.lives():
+		_apart(out)
+	_doors(out)
+	return out
+
+
+## Makes room between the houses on the ground that stand closer than a lane and do not touch: the larger of two gives way, and
+## where both are small already and stand side by side, one grows up to the other and they become a row.
+func _apart(out: Array) -> void:
+	var houses := out.filter(func(st: Structure) -> bool: return st.kind == BUILDING and st.level == 0)
+	for turn in range(8):
+		var changed := false
+		for a: Structure in houses:
+			for b: Structure in houses:
+				if a == b:
+					continue
+				var d := Vector2i(b.box.position.x - a.box.end.x, b.box.position.y - a.box.end.y)      # b lies east or south of a
+				var axis := 0 if d.x >= d.y else 1
+				var other := 1 - axis
+				var gap := d[axis]
+				if gap <= 0 or gap >= LANE - 1 or b.box.position[other] - a.box.end[other] >= LANE - 1 or a.box.position[other] - b.box.end[other] >= LANE - 1:
+					continue
+				var least := 3 if a.label == "burrow" or b.label == "burrow" else 4
+				var done := false
+				for way: int in ([axis, other] if d[other] > 0 else [axis]):
+					var need: int = LANE - 1 - d[way]
+					var first := a if a.box.size[way] >= b.box.size[way] else b
+					for st: Structure in [first, b if first == a else a]:
+						var edge: int = st.box.end[way] if st == a else st.box.position[way]
+						var leans := houses.any(func(o: Structure) -> bool:      # a neighbour in its row holds this side
+							return o != st and (o.box.position[way] if st == a else o.box.end[way]) == edge \
+									and o.box.position[1 - way] < st.box.end[1 - way] and st.box.position[1 - way] < o.box.end[1 - way])
+						if done or leans or st.box.size[way] - need < least:
+							continue
+						st.box.size[way] -= need
+						if st == b:
+							st.box.position[way] += need
+						done = true
+				var shared := mini(a.box.end[other], b.box.end[other]) - maxi(a.box.position[other], b.box.position[other])
+				if not done and shared >= 2:
+					a.box.size[axis] += gap                      # a row of two
+					done = true
+				changed = changed or done
+		if not changed:
+			break
+
+
+## Houses on the ground in rows of two that touch, with a lane between the rows: room -> its box in the plan. Only where houses stand
+## on a net of plots, eight columns apart.
+func _rows(plan: SitePlan) -> Dictionary:
+	var out := {}
+	var at := {}
+	for r in plan.rooms:
+		if r.level == 0 and r.w <= 6 and r.h <= 6:
+			at[Vector2i(r.x, r.y)] = r
+	for spot: Vector2i in at:
+		var r: SitePlan.Room = at[spot]
+		var box := Rect2i(r.x, r.y, r.w, r.h)
+		if at.has(spot + Vector2i(0, 8)) or at.has(spot - Vector2i(0, 8)):
+			box.size.y = mini(r.h, 8 - LANE)
+		var run := 0                                         # how many houses stand in an unbroken row to its west
+		while at.has(spot - Vector2i(8 * (run + 1), 0)):
+			run += 1
+		if run % 2 == 1:                                     # every second house of a row moves up to its neighbour in the west
+			var other: SitePlan.Room = at[spot - Vector2i(8, 0)]
+			box.position.x = other.x + other.w
+		out[r.id] = box
 	return out
 
 
 ## Rooms of a living place that get a house on the ground although the plan has them below it or upstairs: every inn, shop and temple,
 ## and all burrows of the first level where a people digs. Room -> its box in the plan.
-func _raised(plan: SitePlan, roles: Dictionary) -> Dictionary:
+func _raised(plan: SitePlan, roles: Dictionary, rows: Dictionary = {}) -> Dictionary:
 	var out := {}
+	var roomy := w.edition >= ROOMY
 	var taken: Array[Rect2i] = []
+	var mine: Array[Rect2i] = []                            # raised houses: these may touch each other
 	for r in plan.rooms:
 		if r.level == 0:
-			taken.append(Rect2i(r.x, r.y, r.w, r.h))
-	var free := func(box: Rect2i, gap: int) -> bool: return not taken.any(func(t: Rect2i) -> bool: return box.grow(gap).intersects(t))
+			taken.append(rows.get(r.id, Rect2i(r.x, r.y, r.w, r.h)))
+	var free := func(box: Rect2i, gap: int) -> bool:
+		return not taken.any(func(t: Rect2i) -> bool: return box.grow(gap).intersects(t)) and not mine.any(func(t: Rect2i) -> bool: return box.intersects(t))
 	for r: SitePlan.Room in Records.ordered(plan.rooms, func(q: SitePlan.Room) -> Array: return [int(not roles.has(q.id)), q.id]):
 		var own := Rect2i(r.x, r.y, r.w, r.h)
 		if r.level == 0 or not (roles.has(r.id) or (plan.style == "warren" and r.level == -1)):
 			continue
-		if r.level == -1 and plan.style == "warren" and free.call(own, 1):
+		if roomy and r.level == -1 and plan.style == "warren":
+			own.size = Vector2i(maxi(4, own.size.x - 2), maxi(4, own.size.y - 2))      # burrows lie two columns apart: smaller houses leave lanes
+		if r.level == -1 and plan.style == "warren" and free.call(own, 1) and not taken.any(func(t: Rect2i) -> bool: return own.grow(1).intersects(t)):
 			out[r.id] = own
 		elif roles.has(r.id):
 			var c := plan.size / 2
 			var spots := []
 			for y in range(2, plan.size - 7):
 				for x in range(2, plan.size - 7):
+					if roomy and (posmod(x - c + 5, 10 + LANE) not in [0, 5] or posmod(y - c + 2, 5 + LANE) != 0):
+						continue                            # rows of two houses, a lane, the next row
 					spots.append([(x + 2 - c) ** 2 + (y + 2 - c) ** 2, y, x])
 			spots.sort()
-			for gap: int in [1, 0]:
+			for gap: int in ([LANE - 1, 2, 1, 0] if roomy else [1, 0]):
 				for q: Array in spots:
 					if free.call(Rect2i(q[2], q[1], 5, 5), gap):
 						out[r.id] = Rect2i(q[2], q[1], 5, 5)
@@ -220,7 +331,7 @@ func _raised(plan: SitePlan, roles: Dictionary) -> Dictionary:
 				if out.has(r.id):
 					break
 		if out.has(r.id):
-			taken.append(out[r.id])
+			(mine if roomy else taken).append(out[r.id])
 	return out
 
 
@@ -241,13 +352,24 @@ func _below(site: Records.Site) -> Array:
 	var free := h.plots(Vector2i(6, 5))
 	var rooms := Records.ordered(plan.rooms.filter(func(r: SitePlan.Room) -> bool: return roles.has(r.id) or r.kind not in KEEP), func(r: SitePlan.Room) -> Array:
 		return [int(not roles.has(r.id)), r.id])
+	var stood := {}                                         # plot -> its house, for rows of two
 	for r: SitePlan.Room in rooms.slice(0, free.size()):
-		var at: Vector2i = h.corner + free.pop_front()
-		_dress(_put(out, site, BUILDING, r.kind, at.x, at.y, 6, 5, -1), r, roles, apart)
+		var plot: Vector2i = free.pop_front()
+		stood[plot] = _put(out, site, BUILDING, r.kind, h.corner.x + plot.x, h.corner.y + plot.y, 6, 5, -1)
+		_dress(stood[plot], r, roles, apart)
+	if w.edition >= ROOMY:
+		for plot: Vector2i in stood:
+			var run := 0                                        # how many houses stand in an unbroken row to its west
+			while stood.has(plot - Vector2i(8 * (run + 1), 0)):
+				run += 1
+			var at: Vector2i = h.corner + plot
+			if run % 2 == 1 and h.cell(at - Vector2i(1, 0)) == Halls.FLOOR and h.cell(at - Vector2i(2, 0)) == Halls.FLOOR:
+				stood[plot].box.position.x -= 2                 # every second house stands against its neighbour, the lane grows
 	_halls[site.id] = h
 	_boxes[site.id] = out.filter(func(st: Structure) -> bool: return st.level < 0 and st.kind != YARD).map(func(st: Structure) -> Rect2i: return st.box)
 	if not site.stands():
 		h.fall(w, _boxes[site.id])
+	_doors(out, h)
 	if site.kind == "farm" and site.extent >= 3:
 		_fields(out, site, plan.corner)
 		if site.subtype == "fungus caverns":                 # in the cave and not under the surface fields
