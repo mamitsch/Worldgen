@@ -64,9 +64,15 @@ func _open(wide: float) -> void:
 func _place(at: Variant) -> void:
 	_sheet.modulate.a = 0.0
 	await get_tree().process_frame                           # lines break only once their width is known
-	await get_tree().process_frame
-	if not visible:
-		return
+	var high := -1.0
+	for _k in range(8):                                      # and what holds them takes some frames to follow
+		await get_tree().process_frame
+		if not visible:
+			return
+		var now := _rows.get_combined_minimum_size().y
+		if is_equal_approx(now, high):
+			break
+		high = now
 	var room := size - Vector2(78, 76 if Pages.low else 90)
 	_page.custom_minimum_size = Vector2(_rows.custom_minimum_size.x + 12, minf(_rows.get_combined_minimum_size().y, room.y))
 	_sheet.reset_size()

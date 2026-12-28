@@ -43,7 +43,7 @@ static func add_items(map: Dictionary) -> void:
 		map[it.key] = it
 	for it: Dictionary in map.values():
 		if it.kind == "scroll":
-			var does: String = "Raises a barrier that stops %d damage" % it.power if it.effect == "barrier" else "Releases %s at power %d" % [Rules.entry("spells", it.spell).name.to_lower(), it.power]
+			var does: String = "Raises a barrier that stops %d damage" % it.power if it.effect == "barrier" else "Releases %s at power %d" % [Rules.entry("spells", it.spell).name, it.power]
 			it.about = "%s. Rank %d%s. %d to a slot, worth %d gold." % [does, rank(it), needs_text(it), it.stack, it.value]
 	var stones: Dictionary = map.arcane_dust.duplicate(true)
 	stones.merge({"key": STONES, "name": "Array Stones", "level": 4, "value": 60, "weight": 0.5, "description": "carved stones, laid down as a formation", "family": "",

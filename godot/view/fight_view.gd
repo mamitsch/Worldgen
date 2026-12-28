@@ -127,7 +127,7 @@ func fold() -> void:
 	_packs.grow_vertical = Control.GROW_DIRECTION_END if Pages.slim else Control.GROW_DIRECTION_BEGIN
 	_lower.visible = not beside
 	_lower.add_theme_constant_override("separation", 6 if Pages.slim else 18)
-	_lower.custom_minimum_size.y = 0.0 if beside else size.y * 0.5 if Pages.slim else 250.0
+	_lower.custom_minimum_size.y = 0.0 if beside else size.y * 0.5 if Pages.slim else clampf(size.y * 0.36, 250.0, 330.0)
 	_tale_roll.size_flags_vertical = Control.SIZE_FILL if beside else Control.SIZE_EXPAND_FILL
 	_tale_roll.size_flags_stretch_ratio = 0.45 if Pages.slim else 0.6
 	_tale_roll.custom_minimum_size.y = 66.0 if beside else 0.0
@@ -609,7 +609,7 @@ func _show_list(h: Hero) -> void:
 			b.disabled = r[4]
 			for touched: Signal in [b.focus_entered, b.mouse_entered]:      # a ring around everybody it would reach
 				touched.connect(func() -> void:
-					_would = r[5]
+					_would.assign(r[5])       # the lists of heroes and of foes have types of their own
 					_stage.queue_redraw())
 		var line := InkTheme.line(r[1], r[2], r[3], 190)
 		line.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 8)
@@ -724,7 +724,7 @@ func _note(h: Hero, i: int) -> String:
 	var ails := _ailing(h)
 	if _wide_strip():
 		return "%s, %d of %d%s" % [Ranks.NAMES[battle.rank(h)], h.hp, h.max_hp, ", " + ", ".join(ails) if ails else ""]
-	return "%d of %d%s" % [h.hp, h.max_hp, ", " + ", ".join(ails) if ails else ""]
+	return ("%d/%d%s" if Pages.slim else "%d of %d%s") % [h.hp, h.max_hp, ", " + ", ".join(ails) if ails else ""]
 
 
 func _wide_strip() -> bool:

@@ -242,7 +242,7 @@ func bars(verb: String, who: Actor) -> Variant:
 			if verb == "berserk" and not o.berserk:
 				return null
 			if w and w.ammo and h.shots_left() == 0:
-				return "nothing left to shoot"
+				return "nothing left to shoot" + (", pick %s to switch the weapon" % h.name if o.equip else "")
 			return "" if at in o.attack_groups else "too far away for %s" % (Words.a(w.name.to_lower()) if w else "bare hands")
 		"inspect":
 			return ""

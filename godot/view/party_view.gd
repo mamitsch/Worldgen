@@ -139,7 +139,7 @@ func refresh() -> void:
 		name_.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		name_.clip_text = true
 		if owes(h) or BondView.owes(h, party):
-			name_.text = "Level!" if h.can_level_up() else "Grow!"
+			name_.text = "Level!" if h.can_level_up() else "Grow!" if owes(h) else "Bonds!"      # where there is something to do
 			name_.add_theme_color_override("font_color", InkTheme.RED)
 		box.add_child(name_)
 		box.add_child(InkTheme.bar(h.hp / float(h.max_hp), InkTheme.RED, 6))
