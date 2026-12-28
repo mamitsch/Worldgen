@@ -21,6 +21,10 @@ and spells of medium range, the back with bows, slings and spells of long range.
 - Spirit beasts and familiars at the side of a hero (`rpg/companion.gd`, `rpg/familiar.gd`). `tests/beast_walk.gd`
 - Up to three bonds for each soul, in any mix: one at first, a second from Golden Core, a third from Dao Union (`Bonds.OPENS`). Each has a setting; in a
   fight it takes the turn of the hero to change it (`rpg/bonds.gd`). `tests/bonds_walk.gd`
+- Every hero has a name of their own, and the one who speaks counts (`rpg/renown.gd`). Deeds are kept with the hero and fade by their size
+  (`Renown.MEMORY`), some never. Heroes join sects and organizations alone. Eight sects have a home, own the places around it and teach members;
+  three let in nobody but members and the guests of an Inner Disciple (`rpg/sects.gd`, `view/renown_view.gd`). `tests/renown_walk.gd`,
+  `tests/sect_map.gd` prints the homes and lands
 - Experience goes by how much stronger the foes are than the party when the fight begins, in level and realm; it never depends on wounds, rounds or
   who falls (`Rules.xp_share`, `Encounter._share_out`). A rumour tells what really lives near a place to begin (`rpg/rumour.gd`).
   `tests/start_walk.gd`; `tests/starts.gd` measures parties in weak and strong surroundings

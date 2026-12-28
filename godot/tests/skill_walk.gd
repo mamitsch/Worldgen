@@ -26,7 +26,6 @@ func _play() -> void:
 		for k: String in h.skills:
 			row[Rules.entry("skills", k).name] = h.skill(k)
 		print("      ", c, " ", row)
-		check("nothing spent on what does nothing", h.skill("diplomacy") == 0)
 	_things()
 	game = load("res://main.tscn").instantiate()
 	root.add_child(game)

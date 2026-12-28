@@ -321,7 +321,7 @@ func level() -> float:
 
 
 ## 1 .. 4 for a member, 0 for everybody else. It follows standing and level, up and down.
-func rank(key: String) -> int:
+func rank(key: String, _who: Hero = null) -> int:
 	if key not in joined.values():
 		return 0
 	var s := _plain(key)                                    # without "trust", which would ask for this very rank

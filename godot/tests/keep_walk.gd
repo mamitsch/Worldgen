@@ -77,7 +77,7 @@ func _play() -> void:
 		if i == 0:
 			check("back in the yard", v.visible and v.service == "keep")
 			await picture("between")
-	check("the host is beaten: %s" % [game._log], h.state == Keeps.CALM and h.standing == Keeps.DEFENDED and not duty[0] in book.open)
+	check("the host is beaten: %s" % [game._log], h.state == Keeps.CALM and keeps.deeds(site) >= Keeps.DEFENDED and not duty[0] in book.open)
 	await picture("beaten")
 	v.close()
 	h.standing = 60
