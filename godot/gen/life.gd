@@ -667,9 +667,14 @@ func _overawed(b: Being) -> bool:
 	return b.level <= party_level - OVERAWED and not b.stalker
 
 
+## Whether it starts fights. What lives alone does not, see ``Fauna.strays``.
+static func _fierce(b: Being) -> bool:
+	return b.species.temper == "hostile" and not b.group.begins_with(Fauna.STRAY)
+
+
 ## Whether it goes for the party where it meets it.
 func attacks(b: Being) -> bool:
-	return b.calm <= time and (b.trail > time or b.species.temper == "hostile" and not _overawed(b) and b.hurt <= UNFIT[b.species.nature])
+	return b.calm <= time and (b.trail > time or _fierce(b) and not _overawed(b) and b.hurt <= UNFIT[b.species.nature])
 
 
 ## How fast it flees in this minute: it tires, so that a party that stays behind it catches it.
@@ -702,10 +707,10 @@ func _choose(b: Being) -> void:
 		near = _far(_short(b.lx - _px), b.ly - _py)
 		var noticed: bool = near <= sp.senses * (1.0 if up else OFF_HOURS_SENSES)
 		var follows := b.trail > time and b.calm <= time
-		if not noticed and sp.temper == "hostile" and sp.nature == "territorial" and up:      # all of its land is watched
+		if not noticed and _fierce(b) and sp.nature == "territorial" and up:      # all of its land is watched
 			noticed = _far(_short(b.home_x - party.x), b.home_y - party.y) <= roam + sp.chase
 		shy = noticed and sp.temper == "shy"
-		comes = follows or noticed and sp.temper == "hostile" and b.calm <= time and b.hurt <= UNFIT[sp.nature] and not _overawed(b)
+		comes = follows or noticed and _fierce(b) and b.calm <= time and b.hurt <= UNFIT[sp.nature] and not _overawed(b)
 		if comes:
 			if up and b.stalker and not follows:            # a hunter that has seen the party does not let up
 				b.trail = time + HUNT_MINUTES

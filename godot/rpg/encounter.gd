@@ -398,7 +398,8 @@ func _share_out() -> void:
 	for m: Hero in up:
 		var sum := 0.0
 		for f: Monster in fallen:
-			sum += f.template.xp * Rules.xp_share(maxi(m.level, party_level) if ranks else m.level, f.level)
+			sum += f.template.xp * Rules.xp_share(maxi(m.level, party_level) if ranks else m.level, f.level, members.size())
+		sum *= Rules.few(members.size())
 		sum /= came if ranks else up.size()                  # who falls does not make the others learn more
 		if ranks:                                           # one fight never teaches more than one level
 			sum = minf(sum, m.xp_for(m.level + 1) - m.xp_for(m.level))

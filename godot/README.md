@@ -120,6 +120,10 @@ From Herbalism 5 on the page Gear makes simple remedies from them: Healing Paste
 The Monk (`rpg/monk.gd`) takes only staves, throwing stars and darts, and steps out of 5 % of the blows that hit it, and 0.8 % more with each level. `tests/fighters.gd` lets
 parties with two of each fighting profession, grown up by `tests/career.gd` with `swap=`, go through the same dungeons; a dodge helped more than a self heal where the Monk was weak, from level 14 on.
 
+**Small parties.** What waits in a dungeon goes by its land and is made for six. A party of fewer learns more from each fight and quest (`Rules.few`), beside sharing it with
+fewer, and goes on learning from weaker foes for longer, so it is soon some levels above the land around it. There are single monsters in the open (`Fauna.strays`), two levels
+weaker than the land, that start no fight. `tests/few.gd` checks this, and `tests/career.gd` with `size=3 wild=9` measures how fast a party of any size rises.
+
 **Different from the Python game on purpose** (`World.EDITION`): every shop, inn and temple is a house, no stairs lead to them. Dwarves settle in mountains only,
 elves in forests and jungles, each kind of Yao in its own land, humans everywhere (`History.HOMES`). The cities of dwarves and dokkaebi lie below the
 ground (`gen/halls.gd`, `gen/below.gd`): a gate leads to a cave with streets, houses, a lake, great halls and wild tunnels, and rock can be dug away.
