@@ -19,7 +19,7 @@ const GROWTH := 4
 const HERO := 5                      # on a slim screen what else stands at the side has a page of its own
 const HELPS := ["heal", "cure", "stamina", "resurrect"]      # kinds of spells that are of use outside a fight
 const GROUPS := [["Pouches", ["bag"]], ["Weapons and ammunition", ["weapon", "ammo"]], ["Armour", ["armor", "shield"]], ["Jewellery", ["accessory"]],
-	["Pills, talismans and tools", ["potion", "bomb", "scroll", "wand", "instrument", "treasure"]], ["Supplies and light", ["supply", "light"]],
+	["Pills, talismans and tools", ["potion", "bomb", "scroll", "wand", "instrument", "tool", "treasure"]], ["Supplies and light", ["supply", "light"]],
 	["Trophies and materials", ["trophy", "material"]]]
 
 var scroll: ScrollView               # for the menu of a hero

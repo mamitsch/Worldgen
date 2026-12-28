@@ -407,6 +407,8 @@ func _look(r: Crafts.Recipe, t: Crafts.Target) -> void:
 	parts.append(["It takes", ", ".join(look.needs.map(func(n: Dictionary) -> String: return "%d %s (you have %d)" % [n.need, n.name, n.have])) + "."])
 	parts.append([who.name, "%s %d, and the work needs about %d. " % [Rules.entry("skills", r.craft).name, look.skill, look.difficulty]
 		+ ("%d %% to succeed, in %s." % [look.chance, hours(r.minutes)] if look.obstacle == "" else Words.upper(look.obstacle) + ".")])
+	if look.bond:
+		parts.append([Treasure.TOOLS[r.craft][0], "Bond %d: %d %% of that comes from it%s." % [look.bond, Treasure.SURE * look.bond, ", and the piece is likely to be finer" if r.gear else ""]])
 	parts.append(["If it fails", "Half of the materials are lost" + (", never the piece." if t else ".")])
 	if r.gear:
 		parts.append(["If it goes well", "Great skill makes finer pieces."])

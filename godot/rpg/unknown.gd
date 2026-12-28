@@ -60,7 +60,7 @@ static func _kind(it: Dictionary) -> String:
 		return "Ring" if "ring" in it.key.split("_") else "Amulet" if "amulet" in it.key else "Trinket"
 	if it.kind == "armor":
 		return {"head": "Helmet", "torso": "Armour", "legs": "Leggings", "hands": "Gloves", "feet": "Boots", "cloak": "Cloak"}[it.slot]
-	return {"shield": "Shield", "treasure": "Pearl", "bag": "Ring"}[it.kind]
+	return {"shield": "Shield", "treasure": "Pearl", "bag": "Ring", "tool": "Tool"}[it.kind]
 
 
 # ---------------------------------------------------------- knowledge ----
