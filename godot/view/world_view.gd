@@ -10,6 +10,7 @@ const WASH := {Biomes.GLACIER: [206, 220, 236, 0.55], Biomes.TUNDRA: [206, 212, 
 	Biomes.MANGROVE: [168, 200, 184, 0.9], Biomes.FOREST_CONIFER: [160, 188, 172, 0.9], Biomes.FOREST_BROADLEAF: [174, 204, 160, 0.9], Biomes.TAIGA: [180, 200, 194, 0.85],
 	Biomes.JUNGLE: [154, 196, 158, 0.95]}
 const TIERS := [[190, 212, 176], [216, 222, 170], [240, 224, 162], [242, 202, 148], [230, 176, 144], [216, 158, 168], [184, 138, 174], [142, 118, 164], [92, 86, 118]]
+const FEW := Vector2(9, 6)            # tiles around the party that the map shows at least
 const ROAD := Color8(150, 112, 84)
 const SEA := Color8(96, 128, 168)
 
@@ -23,6 +24,9 @@ var marks: Array = []                # [tile, whether only the reward is left] o
 var stones: Array = []               # tiles of the array stones the party has touched
 var route: Array = []                # tiles of the way it would take, or takes
 var choosing := false                # stars mark the places where a journey may begin
+var atlas: Atlas = null              # what is on the map of the party; without it everything
+var rings: Array = []                # [middle, rim, words] in tiles: roughly where a quest leads
+var ways: Array = []                 # tiles of the ways somebody has drawn for a quest
 var _centre := Vector2.ZERO
 var _closer := 1.0
 var _wash := ShaderMaterial.new()
@@ -31,6 +35,9 @@ var _sites: Array                    # the largest last
 var _sheet := Control.new()
 var _ink := Node2D.new()
 var _signs := Node2D.new()
+var _fog := Control.new()
+var _veil := ShaderMaterial.new()
+var _fogged: Variant = null          # the tiles its picture was made of
 var _dragged := 0.0
 
 
@@ -41,7 +48,12 @@ func _init() -> void:
 	_wash.set_shader_parameter("grain", Pictures.GRAIN)
 	_sheet.material = _wash
 	_ink.material = Pictures.brush()
-	for part: CanvasItem in [_sheet, _ink, _signs]:
+	_veil.shader = preload("res://view/world_fog.gdshader")
+	_veil.set_shader_parameter("grain", Pictures.GRAIN)
+	_fog.material = _veil
+	_fog.mouse_filter = MOUSE_FILTER_IGNORE
+	_fog.draw.connect(func() -> void: _fog.draw_rect(Rect2(Vector2.ZERO, _fog.size), Color.WHITE))
+	for part: CanvasItem in [_sheet, _ink, _fog, _signs]:
 		add_child(part)
 	_sheet.mouse_filter = MOUSE_FILTER_IGNORE
 	_sheet.draw.connect(func() -> void: _sheet.draw_rect(Rect2(Vector2.ZERO, _sheet.size), Color.WHITE))
@@ -74,7 +86,7 @@ func _colour() -> void:
 	var washes := Image.create(world.w, world.h, false, Image.FORMAT_RGBA8)
 	for i in range(world.w * world.h):
 		var c: Array = WASH.get(world.f.biome[i], [240, 240, 240, 0.0])
-		if danger and _dry(i):
+		if danger and _dry(i) and _known(i % world.w, i / world.w) >= Atlas.CHART:
 			c = TIERS[world.f.danger[i] - 1] + [0.95]
 		washes.set_pixel(i % world.w, i / world.w, Color(c[0] / 255.0, c[1] / 255.0, c[2] / 255.0, c[3]))
 	_wash.set_shader_parameter("washes", ImageTexture.create_from_image(washes))
@@ -100,6 +112,19 @@ func _dry(i: int) -> bool:
 func look_at_party(at: Vector2) -> void:
 	party = at
 	_centre = at
+	refresh()
+
+
+## Comes as close as shows all that is on the map of the party around it.
+func fit() -> void:
+	if atlas == null or size.x < 2:
+		return
+	var far := FEW
+	for i in range(atlas.tiles.size()):
+		if atlas.tiles[i]:
+			far.x = maxf(far.x, absf(i % world.w + 0.5 - party.x) + 2)
+			far.y = maxf(far.y, absf(i / world.w + 0.5 - party.y) + 2)
+	_closer = clampf(minf(size.x / far.x, size.y / far.y) / 2 / minf(size.x / world.w, size.y / world.h), 1.0, 12.0)
 	refresh()
 
 
@@ -132,11 +157,31 @@ func refresh() -> void:
 	var corner := size / 2 - _held() * s
 	_sheet.position = corner
 	_sheet.size = Vector2(world.w, world.h) * s
+	_fog.position = corner - Vector2(s, s)
+	_fog.size = _sheet.size + Vector2(s, s) * 2
+	_lay_fog()
 	_ink.position = corner
 	_ink.scale = Vector2(s, s)
 	_signs.position = corner
-	for part: CanvasItem in [_sheet, _ink, _signs]:
+	for part: CanvasItem in [_sheet, _ink, _fog, _signs]:
 		part.queue_redraw()
+
+
+func _lay_fog() -> void:
+	_fog.visible = atlas != null
+	if atlas == null or _fogged == atlas.tiles:
+		return
+	_fogged = atlas.tiles.duplicate()
+	var known := Image.create(world.w, world.h, false, Image.FORMAT_R8)
+	for i in range(world.w * world.h):
+		known.set_pixel(i % world.w, i / world.w, Color(atlas.tiles[i] / 3.0, 0, 0))
+	_veil.set_shader_parameter("known", ImageTexture.create_from_image(known))
+	_veil.set_shader_parameter("tiles", Vector2(world.w, world.h))
+
+
+## How well a tile is known, see ``Atlas``.
+func _known(x: int, y: int) -> int:
+	return Atlas.SEEN if atlas == null else atlas.level(Vector2i(x, y))
 
 
 func _notification(what: int) -> void:
@@ -156,6 +201,8 @@ func _draw_signs() -> void:
 	var font := get_theme_default_font()
 	var names := []
 	for site: Records.Site in _sites:
+		if atlas and not atlas.shows(site):
+			continue
 		var small := site.kind in ["farm", "mine", "lair"]
 		if (small and danger and site.stands()) or (small and s < 12) or (s < 8 and (site.rank != "city" or not site.stands())):
 			continue                                            # on a small planet the cities are enough
@@ -168,7 +215,7 @@ func _draw_signs() -> void:
 		_signs.draw_string_outline(font, n[0], n[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 6, Color.WHITE)
 		_signs.draw_string(font, n[0], n[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, InkMesh.SUMI)
 	for v in world.volcanoes:
-		if not world.f.ocean[v.y * world.w + v.x]:
+		if not world.f.ocean[v.y * world.w + v.x] and _known(v.x, v.y) > Atlas.BLANK:
 			var at := Vector2(v.x + 0.5, v.y + 0.5) * s
 			_signs.draw_colored_polygon([at + Vector2(-6, 5), at + Vector2(0, -6), at + Vector2(6, 5)], Color8(150, 88, 40))
 			if _closer > 1.4:
@@ -182,6 +229,16 @@ func _draw_signs() -> void:
 		var r := clampf(s * 0.24, 4, 9)
 		_signs.draw_colored_polygon([at + Vector2(-r * 0.6, r), at + Vector2(-r * 0.4, -r), at + Vector2(r * 0.4, -r), at + Vector2(r * 0.6, r)], Color8(72, 138, 196))
 		_signs.draw_polyline([at + Vector2(-r * 0.6, r), at + Vector2(-r * 0.4, -r), at + Vector2(r * 0.4, -r), at + Vector2(r * 0.6, r), at + Vector2(-r * 0.6, r)], InkMesh.SUMI, 1.5, true)
+	for way: Array in ways if not choosing else []:          # what somebody has drawn: a dashed line of ink
+		for k in range(1, way.size()):
+			var a := Vector2(way[k - 1]) + Vector2(0.5, 0.5)
+			var b := Vector2(way[k]) + Vector2(0.5, 0.5)
+			if absf(a.x - b.x) < 2:
+				for j in range(2):
+					_signs.draw_line(a.lerp(b, j / 2.0 + 0.08) * s, a.lerp(b, j / 2.0 + 0.36) * s, Color.WHITE, 6, true)
+					_signs.draw_line(a.lerp(b, j / 2.0 + 0.08) * s, a.lerp(b, j / 2.0 + 0.36) * s, Color8(150, 60, 50), 3, true)
+	for r: Array in rings if not choosing else []:
+		_ring(r[0] * s, r[1] * s, r[2], InkTheme.RED, font)
 	if route and not choosing:                               # dots along the way
 		for k in range(1, route.size()):
 			var a := Vector2(route[k - 1]) + Vector2(0.5, 0.5)
@@ -226,7 +283,7 @@ func _draw_lands(s: float, font: Font) -> void:
 						of[t] = sects.owners[id]
 	var all: Array = sects.homes.keys()
 	for t: Vector2i in of:
-		if sect and of[t] != sect:
+		if sect and of[t] != sect or _known(t.x, t.y) < Atlas.CHART:
 			continue
 		var c := Color.from_hsv(all.find(of[t]) / float(all.size()), 0.75, 0.6)
 		_signs.draw_rect(Rect2(Vector2(t) * s, Vector2(s, s)), Color(c, 0.22))
@@ -236,7 +293,7 @@ func _draw_lands(s: float, font: Font) -> void:
 				var along := Vector2(-d.y, d.x) * s * 0.5
 				_signs.draw_line(mid - along, mid + along, c, 2.5, true)
 	for key: String in all:
-		if sect in ["", key]:
+		if sect in ["", key] and (atlas == null or atlas.shows(sects.homes[key])):
 			var home: Records.Site = sects.homes[key]
 			var at := Vector2(home.x + 0.5, home.y - 1.1) * s
 			var wide := font.get_string_size(Reputation.about(key).name, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
@@ -248,12 +305,26 @@ func _draw_lands(s: float, font: Font) -> void:
 func _draw_hearts(s: float, font: Font) -> void:
 	var r := clampf(s * 0.61, 8, 16)
 	for h in world.hearts:
-		if s < 9 and h.z < 7:
+		if s < 9 and h.z < 7 or _known(h.x, h.y) < Atlas.CHART:
 			continue
 		var at := Vector2(h.x + 0.5, h.y + 0.5) * s
 		for part: Array in [[r + 2, Color8(250, 240, 214)], [r, Color8(24, 14, 20)]]:
 			_signs.draw_colored_polygon([at + Vector2(0, -part[0]), at + Vector2(part[0], 0), at + Vector2(0, part[0]), at + Vector2(-part[0], 0)], part[1])
 		_signs.draw_string(font, at + Vector2(-r, r * 0.42), str(h.z), HORIZONTAL_ALIGNMENT_CENTER, r * 2, int(r * 1.25), Color8(250, 240, 214))
+
+
+## A ring drawn with one pull of the brush, and words below it.
+func _ring(at: Vector2, r: float, words: String, colour: Color, font: Font) -> void:
+	var line := PackedVector2Array()
+	for k in range(41):
+		line.append(at + Vector2.from_angle(-2.0 + (TAU + 0.35) * k / 40) * r * (1 + 0.035 * sin(k * 0.55 + at.x)))
+	_signs.draw_circle(at, r, Color(colour, 0.09))
+	for part in range(4):                                    # it runs out of ink
+		_signs.draw_polyline(line.slice(part * 10, part * 10 + 11), Color(colour, 0.9 - 0.14 * part), 3.6 - 0.6 * part, true)
+	if words:
+		var wide := font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+		_signs.draw_string_outline(font, at + Vector2(-wide / 2, r + 16), words, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 6, Color.WHITE)
+		_signs.draw_string(font, at + Vector2(-wide / 2, r + 16), words, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, colour.darkened(0.25))
 
 
 func _star(at: Vector2, r: float) -> void:

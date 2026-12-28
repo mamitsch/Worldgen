@@ -45,12 +45,16 @@ static func _wet(world: World, t: Vector2i) -> bool:
 
 
 ## The quickest way on foot around land that is too dangerous for a party of this level, or null.
-static func plan(world: World, from: Vector2i, to: Vector2i, level: float) -> Journey:
+## ``known``: how well each tile is known (see ``Atlas``); no way leads over what is blank.
+static func plan(world: World, from: Vector2i, to: Vector2i, level: float, known: PackedByteArray = PackedByteArray()) -> Journey:
 	why = ""
 	var j := Journey.new()
 	j.w = world
 	if from == to:
 		why = "The party is there already."
+		return null
+	if known and not known[to.y * world.w + to.x]:
+		why = "The map is blank there. Somebody has to go and see, or sell the party a better map."
 		return null
 	if world.f.ocean[to.y * world.w + to.x]:
 		why = "The party has no ship to cross the sea."
@@ -91,7 +95,7 @@ static func plan(world: World, from: Vector2i, to: Vector2i, level: float) -> Jo
 			if ny < 0 or ny >= world.h:
 				continue
 			var k := ny * world.w + posmod(x + d.x, world.w)
-			if wet[k] or (d.x and d.y and wet[y * world.w + posmod(x + d.x, world.w)] and wet[ny * world.w + x]):
+			if known and not known[k] or wet[k] or (d.x and d.y and wet[y * world.w + posmod(x + d.x, world.w)] and wet[ny * world.w + x]):
 				continue
 			var c: float = top[0] + HOURS_PER_TILE * (sqrt(2.0) if d.x and d.y else 1.0) * (slow[i] + slow[k]) / 2 * dread[k]
 			if c < best[k] - 1e-9:
@@ -99,7 +103,7 @@ static func plan(world: World, from: Vector2i, to: Vector2i, level: float) -> Jo
 				came[k] = i
 				Life._push(heap, [c, k])
 	if came[goal] < 0:
-		why = "No way on foot leads there: water lies between. Only an array stone reaches that land."
+		why = "No way that the party knows leads there. It has to find one, or somebody has to show it one on a map." if known else "No way on foot leads there: water lies between. Only an array stone reaches that land."
 		return null
 	var at := goal
 	while at != start:
