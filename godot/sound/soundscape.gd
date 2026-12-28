@@ -113,7 +113,7 @@ func _music() -> void:
 		var fury := int(game._siege != null or game._hunted != null or (game._delve != null and game._delve.fight_pack != null and game._delve.fight_pack.kind == "boss"))
 		var which: int = game._fights % 5                      # five of each kind in every world, so that they become familiar
 		return s.music("fight %d %d" % [fury, which], func() -> Composer.Score: return Composer.battle([seed_, fury, which], fury))
-	if game._creation.visible or w == null or game.party == null:
+	if game._creation.visible or game._front.visible or w == null or game.party == null:
 		return s.music("beginning", func() -> Composer.Score: return Composer.town(["beginning"], "human", 2))
 	if game._end.visible:
 		return s.music("")
@@ -138,7 +138,7 @@ func _music() -> void:
 # ------------------------------------------------------------- nature ----
 func _nature() -> void:
 	var s := Sounds.me()
-	if game.world == null or game._life == null or game._creation.visible or game._end.visible:
+	if game.world == null or game._life == null or game._front.visible or game._creation.visible or game._end.visible:
 		return s.nature({})
 	if game._fight.visible:
 		return s.nature({"wind": 0.25} if game._delve == null and game.land.depth == 0 else {"deep": 0.4})
@@ -404,12 +404,15 @@ static func spell(s: Dictionary) -> String:
 ## The page with the volumes.
 func page() -> void:
 	game._still()
-	var parts := ["Music and sounds each have a volume of their own."]
-	for bus: String in Sounds.BUSES:
-		parts.append(_row(bus))
+	game._scroll.tell("Music and sounds", ["Music and sounds each have a volume of their own."] + rows(), 460)
+
+
+## The volumes, for this page and the main menu.
+func rows() -> Array:
+	var parts := Sounds.BUSES.map(_row)
 	if OS.has_feature("web"):
-		parts.append("An iPad or iPhone in silent mode plays nothing in the browser.")
-	game._scroll.tell("Music and sounds", parts, 460)
+		parts.append(InkTheme.label("An iPad or iPhone in silent mode plays nothing in the browser.", 17, InkTheme.TEXT, true))
+	return parts
 
 
 func _row(bus: String) -> Control:

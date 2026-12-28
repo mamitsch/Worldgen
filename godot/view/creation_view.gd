@@ -12,8 +12,10 @@ signal _done
 const BUYABLE := ["str", "int", "pie", "vit", "dex", "spd", "per"]      # karma is rolled, never bought
 
 var scroll: ScrollView
+var menu := Callable()               # leads back to the main menu
 var letters := Callable()            # opens the page with the size of the text
 var by_fate := false
+var _left := false
 var party := Party.new()
 var rng: PyRandom
 # what is chosen for the next hero
@@ -111,7 +113,7 @@ func fold() -> void:
 	_head.add_theme_constant_override("separation", 0 if Pages.slim else 24)
 	_leaf.fold()
 	_side.move_child(_slots, _side.get_child_count() - 1 if _leaf.long() else 0)      # on a long page the buttons come first
-	_starts.vertical = not _leaf.long()
+	_starts.vertical = Pages.slim or not _leaf.long()
 	if visible:
 		_show()
 
@@ -124,7 +126,7 @@ func _build_party(into: Control) -> void:
 	_slots.add_theme_constant_override("separation", 6)
 	_slots.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	left.add_child(_slots)
-	for b: Array in [[_fill, "", fill], [_go, "Set out", _set_out]]:
+	for b: Array in [[_fill, "", fill], [_go, "Choose where to begin", _set_out]]:
 		b[0].text = b[1]
 		b[0].custom_minimum_size.y = 50
 		b[0].size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -157,6 +159,7 @@ func _build_name(into: Control) -> void:
 	ask.custom_minimum_size.x = 44
 	line.add_child(ask)
 	line.add_child(_button("Size of the text", func() -> void: letters.call()))
+	line.add_child(_button("Main menu", func() -> void: menu.call()))
 
 
 ## A button that tells about its choice.
@@ -265,7 +268,7 @@ func _button(text: String, does: Callable) -> Button:
 	return b
 
 
-## Shows the screen until a party sets out.
+## Shows the screen until a party sets out, or the player goes back to the main menu.
 func form() -> Party:
 	rng = PyRandom.new(randi())
 	party = Party.new()
@@ -276,9 +279,16 @@ func form() -> Party:
 	_message.text = "Take the ready-made party, or make up to six heroes of your own. Hold or right click a choice to read about it."
 	visible = true
 	_fill.grab_focus()
+	_left = false
 	await _done
 	visible = false
-	return party
+	return null if _left else party
+
+
+## Nobody sets out: ``form`` gives nothing.
+func leave() -> void:
+	_left = true
+	_done.emit()
 
 
 func _set_out() -> void:
@@ -444,7 +454,7 @@ func fill() -> void:
 	for who: Array in Rules.table("party"):
 		if not party.members.any(func(m: Hero) -> bool: return m.name == who[0] or m.cls_key == who[2]):
 			party.add(Hero.create(who[0], who[1], who[2], {"sex": "female" if who[0] in ["Sylwen", "Oomra", "Lirael"] else "male", "seed": rng.below(1 << 30)}))
-	_message.text = "The party is ready. Set out, or tap a hero to send them away again."
+	_message.text = "The party is ready. Choose where to begin, or tap a hero to send them away again."
 	_show()
 	_go.grab_focus()
 

@@ -91,9 +91,11 @@ func _play() -> void:
 		game._choose_size()
 		await shot("letters")
 		game._scroll.close()
-		game._ask()
-		await shot("new_world")
-		game._panel.visible = false
+		game._go_menu()
+		for page: String in ["", "journeys", "new", "stories", "settings", "bye"]:
+			game._front.turn(page)
+			await shot("menu_" + (page if page else "main"))
+		game._resume()
 		game._toggle_map()
 		await shot("map")
 		game._toggle_map()

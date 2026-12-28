@@ -9,7 +9,7 @@ const HELP := [["Walking", [["Arrows, W A S D", "walk, two keys at once go diago
 	["Fog", "what the party has never seen is blank paper, on the land and on the map; walk there, let a quest show the way, or buy a map in a settlement"],
 	["X", "menu for where you stand"], ["+  -", "closer, farther"]]],
 	["Heroes", [["C or 1 to 6", "sheet of a hero; hold or right click one to change places"], ["V", "take a new level, spend points"], ["left, right", "on a sheet: next hero"], ["Tab", "on a sheet: next page"], ["I", "making a hero: about a choice"], ["Enter", "put on, take off, use, choose"]]],
-	["World", [["M", "map of the world"], ["Z", "danger zones on the map"], ["N", "a new world"], ["H", "this page, and the size of the text"], ["Page up, Page down", "scroll a long page"], ["Escape", "close what is open"]]],
+	["World", [["M", "map of the world"], ["Z", "danger zones on the map"], ["N", "a new game"], ["H", "this page, and the size of the text"], ["Page up, Page down", "scroll a long page"], ["Escape", "close what is open; with nothing open, the main menu"]]],
 	["In a shop or an inn", [["Tab", "next door"], ["left, right", "next hero"], ["S", "buy or sell"], ["J", "to the workshops"], ["Hold, right click", "look at a thing closely"]]],
 	["In a fight", [["Left  Right", "pick a foe or a friend"], ["Tab", "pick oneself, or the foe"], ["Enter", "everybody as before"], ["F  P  S  U", "fight, parry, spell, use a thing"], ["R", "run, with Shift: all run"], ["W  H", "switch weapon, hide"], ["B  A  X", "berserk, breath, exorcise"], ["D", "dispel a barrier, a formation or a cloud of the foes"],
 		["1 to 9", "pick a target or a power"], ["I", "study a group for a turn, to know them better"], ["C", "change places with another hero"], ["T", "tame a beast that is worn down to half its life"], ["O", "command something bound to the hero to help in another way, for a turn"], ["L", "lay a formation of array stones, which stops blows until it is used up"], ["Backspace", "take the last order back"]]],
@@ -28,9 +28,6 @@ const WAIT_MINUTES := 10
 const WILD_FROM := 3                 # danger that is worth a warning to those who choose where to begin
 const SEARCH_RADIUS := 10            # columns
 const GRACE := 6                     # steps after a flight during which nobody pounces
-const SAVE := "user://journey.json"         # written at array stones only; a fallen party goes back to it
-const RULES := 3                      # raised when older saves cannot be opened any more
-const PAUSE := "user://pause.json"          # where the party is right now, to go on from there after leaving the game; gone when it falls
 const PAUSES := 20.0                        # seconds between two of them, because a browser or a phone may end the game without a word
 const SETTINGS := "user://settings.json"
 const KEYS := {KEY_UP: Vector2i(0, -1), KEY_DOWN: Vector2i(0, 1), KEY_LEFT: Vector2i(-1, 0), KEY_RIGHT: Vector2i(1, 0),
@@ -85,17 +82,17 @@ var _place := Label.new()
 var _words := Label.new()
 var _curtain := ColorRect.new()
 var _curtain_text := Label.new()
-var _panel := PanelContainer.new()
-var _panel_roll := ScrollContainer.new()
-var _replaces := Label.new()          # what becomes of the journey when a new world is made
-var _seed := LineEdit.new()
+var _front := MenuView.new()          # the main menu
+var _slot := ""                       # the journey that is open, see ``Journeys``; nothing is kept while there is none
+var _leaving := false                 # back to the main menu instead of beginning
 var _buttons := HFlowContainer.new()
 var _extra: Array[Button] = []       # these are behind "More" on a small screen
 var _more: Button
 var _frame := MarginContainer.new()
 var _low := BoxContainer.new()       # the words and the buttons
 var _pages := Pages.new()
-var _side := 33
+var _begin_row := HFlowContainer.new()      # what can be done while the place to begin is chosen
+var _begin_here: Button
 var _end := BoxContainer.new()      # what is left to do once the party has fallen
 var _heroes := PartyView.new()
 var _bonds: BondView
@@ -175,12 +172,8 @@ func _ready() -> void:
 	sheet.material = paper
 	top.add_child(sheet)
 	RenderingServer.set_default_clear_color(Color.WHITE)
-	var saved := _load()
-	if saved:
-		_side = saved.side
-		await _make(saved.seed, saved.side, saved)
-	else:
-		await _make(7, _side, {})
+	Journeys.adopt()
+	_front.open()
 
 
 func _build_hud(hud: CanvasLayer) -> void:
@@ -213,22 +206,31 @@ func _build_hud(hud: CanvasLayer) -> void:
 	_deeds.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_deeds.size_flags_vertical = Control.SIZE_SHRINK_END
 	_deeds.visible = false
+	_low.add_child(_begin_row)
+	_begin_row.alignment = FlowContainer.ALIGNMENT_END
+	_begin_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_begin_row.size_flags_vertical = Control.SIZE_SHRINK_END
+	_begin_row.visible = false
+	_begin_here = InkTheme.button("", func() -> void: _chosen.emit())
+	_begin_row.add_child(_begin_here)
+	for b: Array in [["About this place", _tell_start], ["Another place", _next_start.bind(1)], ["-", _zoom.bind(-1)], ["+", _zoom.bind(1)], ["Main menu", _go_menu]]:
+		_begin_row.add_child(InkTheme.button(b[0], b[1]))
 	_buttons.alignment = FlowContainer.ALIGNMENT_END
 	_buttons.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_buttons.size_flags_vertical = Control.SIZE_SHRINK_END
-	for b: Array in [["Look", _look], ["Map", _toggle_map], ["Danger", _toggle_danger], ["Heroes", func() -> void: _open_sheet(_heroes.at)], ["Quests", _show_quests], ["Town", _visit], ["Craft", _open_bench], ["Camp", _camp], ["-", _zoom.bind(-1)], ["+", _zoom.bind(1)], ["New world", _ask], ["Help", _help]]:
+	for b: Array in [["Look", _look], ["Map", _toggle_map], ["Danger", _toggle_danger], ["Heroes", func() -> void: _open_sheet(_heroes.at)], ["Quests", _show_quests], ["Town", _visit], ["Craft", _open_bench], ["Camp", _camp], ["-", _zoom.bind(-1)], ["+", _zoom.bind(1)], ["Menu", _go_menu], ["Help", _help]]:
 		var button := Button.new()
 		button.text = b[0]
 		button.custom_minimum_size = Vector2(54, 50)
 		button.focus_mode = Control.FOCUS_NONE
 		button.pressed.connect(b[1])
 		_buttons.add_child(button)
-		if b[0] in ["Craft", "Danger", "New world", "Help"]:
+		if b[0] in ["Craft", "Danger", "Menu", "Help"]:
 			_extra.append(button)
 		elif b[0] == "Quests":
 			_quest_button = button
 	_more = InkTheme.button("More", func() -> void:
-		_scroll.menu(null, "More", [["Quests", _show_quests], ["Workbench", _open_bench], ["Reputation", _show_reputation], ["Bonds", _show_beasts], ["Danger zones on the map", _toggle_danger], ["A new world", _ask], ["Music and sounds", _sounds.page], ["Size of the text", _choose_size], ["Help", _help]]))
+		_scroll.menu(null, "More", [["Quests", _show_quests], ["Workbench", _open_bench], ["Reputation", _show_reputation], ["Bonds", _show_beasts], ["Danger zones on the map", _toggle_danger], ["Music and sounds", _sounds.page], ["Size of the text", _choose_size], ["Help", _help], ["Main menu", _go_menu]]))
 	_buttons.add_child(_more)
 	_descend = InkTheme.button("Go down", func() -> void:
 		if _stair_site:
@@ -332,63 +334,28 @@ func _build_hud(hud: CanvasLayer) -> void:
 	_end.offset_top = 90
 	_end.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_end.add_theme_constant_override("separation", 12)
-	for b: Array in [["Back to the last array stone", _again], ["A new world", func() -> void:
-			_end.visible = false
-			_side = world.w
-			_make(randi_range(1, 99999), _side, {"choose": true})]]:
+	for b: Array in [["Back to the last array stone", _again], ["Main menu", _go_menu]]:
 		_end.add_child(InkTheme.button(b[0], b[1], true))
 	_curtain.add_child(_end)
 	hud.add_child(_curtain)
 	_creation.build(_scroll)
 	_creation.letters = _choose_size
+	_creation.menu = _go_menu
 	hud.add_child(_creation)
 
 	_scroll.visibility_changed.connect(_still)
 
-	_panel.theme = InkTheme.make()
-	_panel.visible = false
-	var middle := CenterContainer.new()
-	middle.set_anchors_preset(Control.PRESET_FULL_RECT)
-	middle.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	middle.add_child(_panel)
-	hud.add_child(middle)
+	_front.build(_scroll)
+	_front.settings = func(again: Callable) -> Array: return _sounds.rows() + _settings(again)
+	_front.opened.connect(_open_journey)
+	_front.closed.connect(_resume)
+	_front.begun.connect(func(seed_value: int, side: int) -> void: _begin(seed_value, side, {"choose": true}))
+	_front.told_story.connect(func() -> void: _begin(Story.SEED, Story.SIDE, {"tale": true}))
+	_front.removed.connect(func(id: String) -> void:
+		if id == _slot:
+			_slot = "")
+	hud.add_child(_front)
 	hud.add_child(_scroll)
-	var rows := VBoxContainer.new()
-	rows.add_theme_constant_override("separation", 14)
-	_panel.add_child(InkTheme.roll(rows, _panel_roll))
-	rows.minimum_size_changed.connect(_fold_panel)
-	var title := Label.new()
-	title.text = "A new world. The same number always gives the same world."
-	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	title.custom_minimum_size.x = 280
-	rows.add_child(title)
-	_replaces.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_replaces.add_theme_color_override("font_color", InkTheme.RED)
-	rows.add_child(_replaces)
-	_seed.placeholder_text = "Number of the world"
-	_seed.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER
-	_seed.max_length = 9
-	_seed.text_submitted.connect(func(_t: String) -> void: _begin(33))
-	rows.add_child(_seed)
-	var line := InkTheme.flow(10)
-	rows.add_child(line)
-	for b: Array in [["Tiny", _begin.bind(17)], ["Small", _begin.bind(33)], ["Larger", _begin.bind(65)], ["Stay here", func() -> void: _panel.visible = false]]:
-		var button := Button.new()
-		button.text = b[0]
-		button.custom_minimum_size = Vector2(100, 50)
-		button.pressed.connect(b[1])
-		line.add_child(button)
-	rows.add_child(InkTheme.label("Or a story with a party of its own:", 16, InkTheme.TEXT, true))
-	var tale := Button.new()
-	tale.text = Story.TITLE
-	tale.custom_minimum_size = Vector2(100, 50)
-	tale.pressed.connect(_begin_tale)
-	rows.add_child(tale)
-
-
-## The page about a new world is as tall as what is on it, and scrolls where that is taller than the screen.
-func _fold_panel() -> void:
-	_panel_roll.custom_minimum_size.y = minf(_panel_roll.get_child(0).get_combined_minimum_size().y, _frame.get_viewport_rect().size.y - 50)
 
 
 ## The screen has another size, or the text has.
@@ -397,8 +364,6 @@ func _fold() -> void:
 	var room := _frame.get_viewport_rect().size
 	for side: String in ["left", "right", "top", "bottom"]:
 		_frame.add_theme_constant_override("margin_" + side, 8 if small else 22)
-	_panel.custom_minimum_size.x = minf(560, room.x - 30)
-	_fold_panel()
 	var few := room.x < 1400
 	_quest_button.visible = not small
 	for b in _extra:
@@ -417,9 +382,12 @@ func _fold() -> void:
 	_deeds.add_theme_constant_override("h_separation", 6)
 	_deeds.add_theme_constant_override("v_separation", 6)
 	_deeds.custom_minimum_size.x = room.x - (16 if Pages.slim or Pages.low else 44) if _low.vertical else room.x * 0.62
+	_begin_row.add_theme_constant_override("h_separation", 6)
+	_begin_row.add_theme_constant_override("v_separation", 6)
+	_begin_row.custom_minimum_size.x = _deeds.custom_minimum_size.x
 	_words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_end.vertical = Pages.slim
-	for view: Control in [_heroes, _service, _craft, _fight, _creation]:
+	for view: Control in [_heroes, _service, _craft, _fight, _creation, _front]:
 		view.fold.call_deferred()
 	_set_place.call_deferred()
 	if _scroll.visible:
@@ -455,37 +423,56 @@ func _size_button(which: String, then: Callable) -> Button:
 
 
 # --------------------------------------------------------- worlds ----
-func _ask() -> void:
-	if _busy or _delve:
+## To the main menu. The party stays where it is, and its place is kept; from the choice of a party or a place to begin there is nothing to keep.
+func _go_menu(page: String = "") -> void:
+	if map.choosing or _creation.visible:
+		_leaving = true
+		_scroll.close()
+		if map.choosing:
+			_chosen.emit()
+		else:
+			_creation.leave()
 		return
-	_seed.text = str(randi_range(1, 99999))
-	_replaces.visible = party != null
-	if party:
-		_replaces.text = "There is one journey at a time: the one of %s will be replaced." % Words.listing(party.members.map(func(h: Hero) -> String: return h.name))
-	_panel.visible = true
-	_seed.grab_focus()
-	_seed.select_all()
+	if _end.visible:                                         # what has fallen is not gone on with, only what its stone remembers
+		_end.visible = false
+		_slot = ""
+	elif _busy or _fight.battle or _slot == "":
+		return
+	else:
+		_still()
+		_save()
+	_busy = true
+	_front.running = _slot
+	_front.open(page)
 
 
-func _begin(side: int, sure: bool = false) -> void:
-	if party and not sure:
-		_panel.visible = false
-		return _scroll.menu(null, "Give up this journey for good?", [["Make the new world", _begin.bind(side, true)], ["Keep this journey", func() -> void: pass]])
-	_panel.visible = false
-	_side = side
-	_make(int(_seed.text) if _seed.text.is_valid_int() else randi_range(1, 99999), side, {"choose": true})
+## Back from the main menu to the journey that is still open.
+func _resume() -> void:
+	_front.visible = false
+	_curtain.visible = false
+	_busy = false
 
 
-## A story begins: its world, its village and its party are given.
-func _begin_tale(sure: bool = false) -> void:
-	_panel.visible = false
-	if party and not sure:
-		return _scroll.menu(null, "Give up this journey for good?", [["Begin the story", _begin_tale.bind(true)], ["Keep this journey", func() -> void: pass]])
-	_side = Story.SIDE
-	_make(Story.SEED, Story.SIDE, {"tale": true})
+func _open_journey(id: String) -> void:
+	var saved := Journeys.read(id)
+	if saved.is_empty():
+		return _scroll.tell("This journey cannot be opened", ["Its file is damaged. The other journeys are not touched by that."])
+	_front.visible = false
+	_make(saved.seed, saved.side, saved, id)
 
 
-func _make(seed_value: int, side: int, saved: Dictionary) -> void:
+## One more journey. Those that are kept stay as they are.
+func _begin(seed_value: int, side: int, how: Dictionary) -> void:
+	_front.visible = false
+	_make(seed_value, side, how, Journeys.fresh())
+
+
+## ``into``: the journey that is to be kept from now on, if it is another one.
+func _make(seed_value: int, side: int, saved: Dictionary, into: String = "") -> void:
+	if into == "":
+		into = _slot if _slot else Journeys.fresh()
+	_slot = ""                                               # until all is there, nothing is written
+	_leaving = false
 	_busy = true
 	_held.clear()
 	_curtain.visible = true
@@ -524,9 +511,7 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 			_start = Vector2i(home.x, home.y)
 		else:
 			_tale = null
-	if saved.has("choose") and world.starts.size() > 1:
-		await _choose_start()
-	elif _start.x < 0 or _start.x >= world.w or _start.y < 0 or _start.y >= world.h:
+	if _start.x < 0 or _start.x >= world.w or _start.y < 0 or _start.y >= world.h:
 		_start = world.start_tile()
 	if saved.has("party"):
 		party = Party.from_list(saved.party)
@@ -541,10 +526,14 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 	elif saved.has("tale") and _tale:
 		party = Story.party()
 	else:
-		if _outdated:
-			_outdated = false
-			_scroll.tell.call_deferred("A new journey", ["The rules of the game have changed so much that the last journey cannot be opened any more. Its save is kept, but this version cannot read it. A new party has to set out."], 520)
-		party = await _creation.form()
+		var formed := await _creation.form()
+		if formed:
+			party = formed
+			if saved.has("choose") and world.starts:
+				await _choose_start()
+		if _leaving:
+			_front.running = ""
+			return _front.open()
 		Ranks.arrange(party)
 	if not saved.has("fed"):                                # it sets out, or comes from before anybody had to eat
 		Camp.outfit(party)
@@ -651,6 +640,7 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 	var under := int(saved.get("below", -1))
 	if under >= 0 and under < world.sites.size() and Dungeons.has(world.sites[under]):
 		_under(world.sites[under])
+	_slot = into
 	if saved.has("party"):
 		_save()
 	else:                                                   # it sets out: even an early defeat has something to go back to
@@ -664,7 +654,7 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 	tween.tween_callback(func() -> void: _curtain.visible = _busy)
 
 
-## The map with a star on every place where a journey may begin, until one of them is chosen.
+## The map with a star on every place where a journey may begin. The best one is suggested; the player takes it or another one.
 func _choose_start() -> void:
 	var hearsay := Atlas.new(world)                         # what everybody knows: the lie of the land, and the peaceful places
 	hearsay.tiles.fill(Atlas.SKETCH)
@@ -678,10 +668,13 @@ func _choose_start() -> void:
 	_curtain.visible = false
 	_place.text = "World %d" % world.seed_value
 	_log.clear()
-	_say("Where does the story begin? Every starred town lies in a peaceful zone. Tap a star to hear about it, or go from one to the next with the arrow keys and press Enter.")
-	_start = world.starts[0]
-	map.point_at(_start)
+	_buttons.visible = false
+	_begin_row.visible = true
+	_say("Where does the journey begin? Every starred town lies in a peaceful zone. This one is suggested: begin here, or tap another star. With keys: the arrows and Enter.")
+	_point_out(world.starts[0])
 	await _chosen
+	_begin_row.visible = false
+	_buttons.visible = true
 	map.choosing = false
 	map.visible = false
 	land.visible = true
@@ -710,7 +703,13 @@ func _picked(tile: Vector2i) -> void:
 func _point_out(start: Vector2i) -> void:
 	_start = start
 	map.point_at(start)
+	var site := world.layout.site_in(start.y * world.w + start.x)
+	_begin_here.text = "Begin in %s" % site.name if site else "Begin here"
 	_say(_describe_tile(start))
+
+
+func _next_start(by: int) -> void:
+	_point_out(world.starts[posmod(world.starts.find(_start) + by, world.starts.size())])
 
 
 ## What one can know of a place before the journey begins there. A rumour hints at what lives near it, see ``Rumour``.
@@ -2299,6 +2298,8 @@ func _below_key(key: int, event: InputEvent) -> void:
 		_below_look()
 	elif event.keycode == KEY_F1:
 		_help()
+	elif event.keycode == KEY_ESCAPE:
+		_go_menu()
 	else:
 		for row: Array in _below_deeds():
 			if row[2] == event.keycode:
@@ -2506,51 +2507,38 @@ func _street(tile: Vector2i) -> Vector2i:
 
 
 ## Keeps the place of the party, for when the game is left. This is no save to go back to: it always holds the present, and ends with the party.
-func _save(where: String = PAUSE) -> void:
+func _save(at_stone: bool = false) -> void:
 	_paused = 0.0
-	var file := FileAccess.open(where, FileAccess.WRITE)
-	if file:
-		file.store_string(JSON.stringify({"rules": RULES, "seed": world.seed_value, "side": world.w, "x": posmod(land.party.x, world.voxels()), "y": land.party.y,
-			"start_x": _start.x, "start_y": _start.y, "minutes": minutes, "zoom": land.zoom, "party": party.to_list(), "made": party.made, "works": _works, "raising": party.raising,
-			"fed": _fed, "quiet": _quiet, "fights": _fights, "lost": _life.lost, "marks": _outside.marks(party.members), "cave_marks": _caves.marks(party.members), "gathered": land.gathered_places(), "noticed": land.found_places(), "towns": _towns.to_dict(),
-			"edition": world.edition, "depth": land.depth, "dug": land.dug_places(), "mined": _mined.keys(), "piles": _piles.to_list(),
-			"light": [party.lit, party.lamp, party.fuel, party.fencing], "dungeons": _book.to_dict(), "below": _below.id if _below else -1, "quests": _quests.to_dict(), "knowing": true, "places": true, "stones": _stones.to_dict(), "atlas": _atlas.to_dict(), "guards": _guards.to_dict(), "keeps": _keeps.to_dict(), "reputation": _repute.to_dict(),
-			"pouch": party.pouch.map(func(b: Hero) -> Dictionary: return b.to_dict()), "waiting": party.waiting.map(func(h: Hero) -> Dictionary: return h.to_dict())}.merged({"story": _tale.to_dict()} if _tale else {})))
+	if _slot == "":
+		return
+	Journeys.write(Journeys.stone(_slot) if at_stone else Journeys.here(_slot), _head(), {"rules": Journeys.RULES, "seed": world.seed_value, "side": world.w, "x": posmod(land.party.x, world.voxels()), "y": land.party.y,
+		"start_x": _start.x, "start_y": _start.y, "minutes": minutes, "zoom": land.zoom, "party": party.to_list(), "made": party.made, "works": _works, "raising": party.raising,
+		"fed": _fed, "quiet": _quiet, "fights": _fights, "lost": _life.lost, "marks": _outside.marks(party.members), "cave_marks": _caves.marks(party.members), "gathered": land.gathered_places(), "noticed": land.found_places(), "towns": _towns.to_dict(),
+		"edition": world.edition, "depth": land.depth, "dug": land.dug_places(), "mined": _mined.keys(), "piles": _piles.to_list(),
+		"light": [party.lit, party.lamp, party.fuel, party.fencing], "dungeons": _book.to_dict(), "below": _below.id if _below else -1, "quests": _quests.to_dict(), "knowing": true, "places": true, "stones": _stones.to_dict(), "atlas": _atlas.to_dict(), "guards": _guards.to_dict(), "keeps": _keeps.to_dict(), "reputation": _repute.to_dict(),
+		"pouch": party.pouch.map(func(b: Hero) -> Dictionary: return b.to_dict()), "waiting": party.waiting.map(func(h: Hero) -> Dictionary: return h.to_dict())}.merged({"story": _tale.to_dict()} if _tale else {}))
+
+
+## What the main menu tells about this journey.
+func _head() -> Dictionary:
+	return {"rules": Journeys.RULES, "played": Time.get_unix_time_from_system(), "names": party.members.map(func(h: Hero) -> String: return h.name),
+		"looks": party.members.map(func(h: Hero) -> String: return h.look()), "level": party.level(), "minutes": minutes, "world": world.seed_value, "side": world.w,
+		"place": _below.name + ", below the ground" if _below else _in_words(_name(_tile())), "story": Story.TITLE if _tale else ""}
 
 
 ## The player saves, or the party sets out.
 func _save_at_stone() -> void:
-	_save(SAVE)
+	_save(true)
 	_save()
 
 
 func _drop_pause() -> void:
-	if FileAccess.file_exists(PAUSE):
-		DirAccess.remove_absolute(PAUSE)
+	Journeys.drop_here(_slot)
 
 
-var _outdated := false               # a save was found that this version cannot open
-
-
-## What the game goes on with: the place where it was left, else the last save at an array stone.
+## What the journey that is open goes on with.
 func _load() -> Dictionary:
-	var left := _read(PAUSE)
-	return left if left else _read(SAVE)
-
-
-func _read(path: String) -> Dictionary:
-	if not FileAccess.file_exists(path):
-		return {}
-	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
-	if not d is Dictionary or not d.has_all(["seed", "side", "x", "y"]):
-		return {}
-	if int(d.get("rules", 1)) < RULES:                     # kept, but no longer read
-		DirAccess.rename_absolute(path, path.replace(".json", "_old.json"))
-		_outdated = true
-		return {}
-	d.seed = int(d.seed)
-	d.side = clampi(int(d.side), 17, 129)
-	return d
+	return Journeys.read(_slot)
 
 
 func _notification(what: int) -> void:
@@ -2576,16 +2564,17 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if map.choosing and not _scroll.visible:
 		var way: Vector2i = KEYS.get(key, Vector2i.ZERO)
 		if way != Vector2i.ZERO:
-			_point_out(world.starts[posmod(world.starts.find(_start) + (1 if way.x + way.y > 0 else -1), world.starts.size())])
+			_next_start(1 if way.x + way.y > 0 else -1)
 		elif event.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE] and not event.echo:
 			_tell_start()
 		elif _sign_of(event) in ["+", "=", "-"]:
 			_zoom(-1 if _sign_of(event) == "-" else 1)
+		elif event.keycode == KEY_ESCAPE:
+			_go_menu()
 		return
-	if _busy or _panel.visible or _heroes.is_open() or _service.visible or _craft.visible or _fight.battle or _scroll.visible:
+	if _busy or _heroes.is_open() or _service.visible or _craft.visible or _fight.battle or _scroll.visible:
 		if event.keycode == KEY_ESCAPE:
 			_stop = true
-			_panel.visible = false
 		return
 	if _delve:
 		_below_key(key, event)
@@ -2662,7 +2651,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	elif event.keycode in [KEY_H, KEY_F1] or sign == "?":
 		_help()
 	elif event.keycode == KEY_N:
-		_ask()
+		_go_menu("new")
+	elif event.keycode == KEY_ESCAPE:
+		_go_menu()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -3268,12 +3259,16 @@ func _help() -> void:
 				grid.add_child(does)
 			column.add_child(grid)
 		columns.add_child(column)
+	_scroll.tell("Help", _settings(_help) + [InkTheme.button("Music and sounds", _sounds.page), InkTheme.label(Studio.me().report(), 15, InkTheme.DIM, true), columns], 1060)
+
+
+## What can be set, for the help and the main menu. ``again`` shows the page in its new form.
+func _settings(again: Callable) -> Array:
 	var pace := InkTheme.flow(8)
 	var letters := InkTheme.flow(8)
 	letters.add_child(InkTheme.label("Size of the text", 17))
 	for k: String in Pages.SIZES:
-		letters.add_child(_size_button(k, _help))
-	letters.add_child(InkTheme.button("Music and sounds", _sounds.page))
+		letters.add_child(_size_button(k, again))
 	pace.add_child(InkTheme.label("Pace of the world", 17))
 	var buttons := {}
 	for name: String in PACES:
@@ -3292,14 +3287,11 @@ func _help() -> void:
 			if Studio.off:
 				Sheet.plain()
 			_keep_settings()
-			_help(), true)
+			again.call(), true)
 		b.toggle_mode = true
 		b.set_pressed_no_signal(Studio.off == way[1])
 		brush.add_child(b)
-	var told := InkTheme.label(Studio.me().report(), 15, InkTheme.DIM, true)
-	told.custom_minimum_size.x = 260
-	brush.add_child(told)
-	_scroll.tell("Help", [letters, pace, brush, columns], 1060)
+	return [letters, pace, brush] if Studio.fixed() else [letters, pace]
 
 
 func _set_pace(name: String) -> void:
@@ -3378,10 +3370,10 @@ func _process(delta: float) -> void:
 			_show_marks()
 		if Time.get_ticks_usec() - began > 6000:             # a long frame now and then, but never two in a row
 			_rest = 10
-	_hint.visible = not (_delve or _busy or _panel.visible or _heroes.is_open() or _service.visible or _craft.visible or _fight.battle or _scroll.visible or map.visible)
+	_hint.visible = not (_delve or _busy or _heroes.is_open() or _service.visible or _craft.visible or _fight.battle or _scroll.visible or map.visible)
 	if _hint.visible:
 		_point()
-	if _busy or _panel.visible or _heroes.is_open() or _service.visible or _craft.visible or _fight.battle or _scroll.visible:
+	if _busy or _heroes.is_open() or _service.visible or _craft.visible or _fight.battle or _scroll.visible:
 		return
 	if _delve:
 		if not _crawl.whole_plan().visible:
@@ -3744,7 +3736,7 @@ func _tracks() -> String:
 func _describe_tile(t: Vector2i) -> String:
 	var i := t.y * world.w + t.x
 	var text := ""
-	for q: QuestBook.Quest in _quests.open if _quests else []:
+	for q: QuestBook.Quest in _quests.open if _quests and not map.choosing else []:
 		if q.tile == t and _atlas.pinned(q) or not _atlas.pinned(q) and t in _atlas.around(Atlas.ring(q)[0], Atlas.ROUGH):
 			text += "Quest: %s. " % q.title
 	var known := map.atlas.level(t) if map.atlas else Atlas.SEEN
@@ -3769,7 +3761,7 @@ func _describe_tile(t: Vector2i) -> String:
 		text += ". On the map: %s" % Words.listing(noted)
 	var site := world.layout.site_in(i)
 	if site and (map.atlas == null or map.atlas.shows(site)):
-		return text + ". " + _story(site) + (" " + _keeps.text(site) if _keeps.holds.has(site.id) else "")
+		return text + ". " + _story(site) + (" " + _keeps.text(site) if _keeps and not map.choosing and _keeps.holds.has(site.id) else "")
 	for s in world.sites:
 		if s.kind == "lair" and s.x == t.x and s.y == t.y and (map.atlas == null or map.atlas.shows(s)):
 			return text + ". " + _story(s)

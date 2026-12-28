@@ -10,6 +10,9 @@ func _play() -> void:
 	game._creation._set_out()
 	await calm()
 	game._make(3, 65, {"choose": true})
+	await forming()
+	game._creation.fill()
+	game._creation._set_out()
 	while not game.map.choosing:
 		await process_frame
 	game.map.picked.emit(game.world.starts[1])
@@ -21,9 +24,6 @@ func _play() -> void:
 	await press(KEY_ENTER)
 	await picture("place2")
 	check("begin", await _tap("Begin here", game._scroll))
-	await forming()
-	game._creation.fill()
-	game._creation._set_out()
 	await calm()
 	check("nothing is rolled: no scroll at the beginning", not game._scroll.visible)
 	var w: World = game.world
