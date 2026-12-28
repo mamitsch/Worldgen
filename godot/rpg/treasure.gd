@@ -14,7 +14,7 @@ extends RefCounted
 
 const ONLY_WORN := false                # true: a treasure in the pack takes nothing
 const FOUND := 0.2                      # chance that a boss slain for the first time has one
-const SHARE := 0.1                      # of the experience of its bearer
+const SHARE := 0.05                     # of the experience of its bearer, less when the soul carries more bonds
 const SATED := 0.9                      # it is sated a little before its bearer reaches the level of the next shape
 const DAYS := [0, 1, 1, 2, 3, 4, 5]     # that raising to the next shape takes, by the shape it has
 const TOP := 7
@@ -24,7 +24,9 @@ const SIDES := ["side", "side2", "side3"]       # the places of treasures that h
 const ALONG := [100, 50, 25]            # percent of its strength with which the first, second and third weapon strikes along
 const TASKS := {"strike": "Strike along", "deflect": "Deflect", "back": "Stay back"}
 const FREE := 5                         # the bond at which it does, and the realm it takes
-const DEFLECTS := 30                    # percent of one blow a round that an independent pearl takes
+const DEFLECTS := [0, 0, 0, 0, 0, 50, 75, 60]      # percent of a blow that an independent treasure takes, by its bond ...
+const OFTEN := [1, 1, 1, 1, 1, 1, 1, 2]            # ... and how many times a round it does that
+const BLOWS := [1, 1, 1, 1, 1, 2, 2, 3]            # and how many times one strikes along
 const RECOVERS := 10                    # days until it has all its energy again
 
 ## The treasures of the crafts: craft -> [name, what it does]. Each helps the hero who works and is bound to it, more with every level of the bond.
@@ -34,7 +36,7 @@ const TOOLS := {"smithing": ["Hammer of a Thousand Blows", "knows where the meta
 const SURE := 5                         # percent more to succeed, for each level of the bond ...
 const FINE := 3                         # ... and points towards better quality; never less material, and nothing that was out of reach before
 const TOOL_FOUND := 0.25                # of the treasures that are found, when somebody in the party has such a craft
-const LATE := [0, 0, 0, 0, 0, 2, 3, 5]  # damage a weapon gains by the bond: from bond 5 on it is like the best that smiths make, at last better
+const LATE := [0, 0, 0, 0, 0, 5, 10, 14]  # damage a weapon gains by the bond: from bond 5 on it is like the best that smiths make, at last better
 const TEACHES := 0.1                    # faster progress in the own Dao of a hero who fights with the weapon of that Dao, for each level of the bond
 
 
@@ -150,9 +152,10 @@ static func words(h: Hero, of: String, does: String) -> String:
 	match does:
 		Bonds.STRIKE:
 			var there := sides(h).filter(func(it: Dictionary) -> bool: return stem(it) == of)
-			return "Strikes along once a round when %s attacks, for %s damage. The second and third weapon that do so strike with half and a quarter of their strength." % [h.name, Rules.dice_text(_dice(there[0]))]
+			return "Strikes along %s a round when %s attacks, for %s damage. The second and third weapon that do so strike with half and a quarter of their strength." % [often(BLOWS[shape(there[0])]), h.name, Rules.dice_text(_dice(there[0]))]
 		Bonds.DEFLECT:
-			return "Takes %d %% of one blow at %s a round." % [DEFLECTS, h.name]
+			var it := held(h, of)
+			return "Takes %d %% of a blow at %s, %s a round." % [DEFLECTS[shape(it)], h.name, often(OFTEN[shape(it)])]
 	return "Hovers behind %s and does nothing." % h.name
 
 
@@ -186,6 +189,10 @@ static func _release(h: Hero) -> bool:
 	return true
 
 
+static func often(n: int) -> String:
+	return ["once", "twice", "three times"][n - 1]
+
+
 static func _dice(it: Dictionary) -> Array:
 	var d := Rules.dice(it.damage)
 	d[2] += it.bonus
@@ -200,7 +207,7 @@ static func blows(h: Hero) -> Array:
 
 
 static func _blow(h: Hero, it: Dictionary, share: int) -> Dictionary:
-	return {"name": it.name, "mode": it.modes[0], "skill": "", "reach": Rules.LONG, "attacks": 1, "swings": 1, "crit": 0, "condition": null, "chance": 0, "stamina": 0,
+	return {"name": it.name, "mode": it.modes[0], "skill": "", "reach": Rules.LONG, "attacks": BLOWS[shape(it)], "swings": 1, "crit": 0, "condition": null, "chance": 0, "stamina": 0,
 		"offhand": false, "uses": "", "realm": null, "share": share, "dice": _dice(it), "to_hit": it.to_hit + 5 * it.bonus + h.level / 2}
 
 
@@ -208,16 +215,16 @@ static func _blow(h: Hero, it: Dictionary, share: int) -> Dictionary:
 static func ward(t: Actor, dmg: int, ev: Array) -> int:
 	if not Ranks.on or not t is Hero or dmg < 2:
 		return dmg
-	var off: int = dmg * DEFLECTS / 100
-	for it: Dictionary in sides(t) if off else []:
-		if task(t, it) == Bonds.DEFLECT and not t.warded.has(stem(it)):
-			t.warded[stem(it)] = true
+	for it: Dictionary in sides(t):
+		var off: int = dmg * DEFLECTS[shape(it)] / 100
+		if off and task(t, it) == Bonds.DEFLECT and t.warded.get(stem(it), 0) < OFTEN[shape(it)]:
+			t.warded[stem(it)] = t.warded.get(stem(it), 0) + 1
 			ev.append(FightEvent.new("companion", t, t, off, "The %s of %s deflects %d." % [it.name, t.name, off]))
 			return dmg - off
 	for it: Dictionary in guardians(t):
 		var part := mini(dmg * WARDS / 100, energy(t, it))
 		if part > 0 and not t.warded.has(stem(it)):
-			t.warded[stem(it)] = true
+			t.warded[stem(it)] = 1
 			t.spent[stem(it)] = t.spent.get(stem(it), 0) + part
 			ev.append(FightEvent.new("companion", t, t, part, "The %s of %s wards off %d. %d of its energy left." % [it.name, t.name, part, energy(t, it)]))
 			return dmg - part
@@ -300,7 +307,7 @@ static func hungry(h: Hero) -> Array:
 static func feed(h: Hero, xp: int) -> int:
 	var left := xp
 	for it: Dictionary in hungry(h):
-		var part := mini(Rules.rounded(xp * SHARE), need(h, it) - fed(h, it))
+		var part := mini(Rules.rounded(xp * Bonds.share(h, SHARE)), need(h, it) - fed(h, it))
 		h.fed[it.key] = fed(h, it) + part
 		left -= part
 		if sated(h, it):
@@ -347,6 +354,7 @@ static func days(it: Dictionary) -> int:
 	return DAYS[shape(it)]
 
 
+## For the master alone. The ritual comes on top, whoever does the work, see ``Bonds.ritual``.
 static func price(it: Dictionary) -> int:
 	return Crafts.HIRE_PRICE * level(it) * level(it)
 
@@ -392,9 +400,8 @@ static func leave(party: Party, t: Crafts.Target, site: int, where: String, now:
 	for n: Array in needs(it):
 		Crafts._spend(party, n[0], n[1])
 	var note := ""
-	if by == null:
-		Purse.pay(party, price(it), t.owner)
-	elif Gather.practise(by, craft(it), level(it), Lattice.rng(["raise", it.key, now, by.name])):
+	Purse.pay(party, Bonds.ritual(t.owner, shape(it)) + (price(it) if by == null else 0), t.owner)
+	if by and Gather.practise(by, craft(it), level(it), Lattice.rng(["raise", it.key, now, by.name])):
 		note = " %s improves in %s." % [by.name, Rules.entry("skills", craft(it)).name]
 	t.owner.fed.erase(it.key)
 	if t.slot:

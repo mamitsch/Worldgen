@@ -53,7 +53,7 @@ const ATTRIBUTES := {
 	"per": "The voice: spells are spoken with it, songs are played with it, and people listen.",
 	"kar": "Luck and fate. It is rolled and never bought. Above 12 it helps to resist all magic."}
 const GIFTS := {
-	"weapon": "A weapon that was waiting for this hero. It is bound to the soul of its hero and takes a tenth of the hero's experience until it is sated. Then a master can raise it, at levels 8, 16, 24, 32, 40 and 48; nobody can buy its like. If the profession cannot use it, somebody else in the party may.",
+	"weapon": "A weapon that was waiting for this hero. It is bound to the soul of its hero and takes a twentieth of the hero's experience until it is sated. Then a master can raise it, at levels 8, 16, 24, 32, 40 and 48; nobody can buy its like. If the profession cannot use it, somebody else in the party may.",
 	"pearl": "A pearl with a Dao in it. Worn by a hero who follows this Dao, which is chosen at level 4, it gives its bonus once more. It is bound to the hero, feeds on experience, and a master can raise it.",
 	"ring": "A ring that is larger inside than outside: more room in the pack, and what lies in it weighs nothing. It is bound to the hero, feeds on experience, and a master can raise it.",
 	"beast": "A young spirit beast that goes with the hero. It is bound to the soul of its hero and takes no place in the party. It never attacks by itself: you choose whether it guards its hero, helps to dodge or strikes back. When it is beaten it rests in the soul for some days.",

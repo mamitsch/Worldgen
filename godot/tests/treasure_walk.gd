@@ -47,10 +47,10 @@ func _play() -> void:
 	h.xp = 0
 	h.realm = 3
 	h.gain_xp(100, false)
-	check("bound it takes a tenth: %s" % [h.fed], h.fed.fate_sword_fire_1 == 10 and h.xp == 90)
+	check("bound it takes a twentieth: %s" % [h.fed], h.fed.fate_sword_fire_1 == 5 and h.xp == 95)
 	h.unequip("weapon")
 	h.gain_xp(100, false)
-	check("in the pack too", h.fed.fate_sword_fire_1 == 20 and h.xp == 180)
+	check("in the pack too", h.fed.fate_sword_fire_1 == 10 and h.xp == 190)
 	var other: Hero = party.members[1]
 	other.bounds = {}
 	other.realm = 2
@@ -91,7 +91,7 @@ func _play() -> void:
 	h.highest_level = 8
 	h.xp = 0
 	h.gain_xp(200000, false)
-	check("sated, and the party is told: %s" % [h.news], h.news.size() == 1 and Treasure.sated(h, h.equipment.weapon) and h.xp == 200000 - Treasure.need(h, h.equipment.weapon) + 20)
+	check("sated, and the party is told: %s" % [h.news], h.news.size() == 1 and Treasure.sated(h, h.equipment.weapon) and h.xp == 200000 - Treasure.need(h, h.equipment.weapon) + 10)
 	h.gold = 5000
 	v.place = {"name": home.name, "tier": 3, "id": home.id}
 	v.open(party, v.place)
@@ -107,7 +107,7 @@ func _play() -> void:
 	await _tap("Red Ember", v)
 	await picture("treasure_look")
 	var gold := Purse.total(party)
-	check("left with the master", await _tap("Leave it", game._scroll) and party.raising.size() == 1 and h.equipment.weapon == null and Purse.total(party) == gold - 320)
+	check("left with the master", await _tap("Leave it", game._scroll) and party.raising.size() == 1 and h.equipment.weapon == null and Purse.total(party) == gold - 320 - Bonds.ritual(h, 1))
 	print("      ", v._note.text)
 	await picture("treasure_left")
 	await _tap("Red Ember", v)

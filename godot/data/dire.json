@@ -376,9 +376,9 @@
    "active": "any",
    "sight": "dark",
    "art": {
-    "crit": 15,
+    "crit": 6,
     "text": "It goes for the throat: its blows can kill at once.",
-    "might": 1.05,
+    "might": 0.9,
     "actions": 2,
     "blows": 1,
     "kin_group": [
@@ -434,7 +434,7 @@
     "condition": "paralyzed",
     "chance": 12,
     "text": "In its coils nobody can move.",
-    "might": 2.1,
+    "might": 1.45,
     "actions": 2,
     "blows": 1,
     "kin_group": [

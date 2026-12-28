@@ -330,7 +330,7 @@ func _show_salvage() -> void:
 
 # --------------------------------------------------------- treasures ----
 func _show_treasures() -> void:
-	_tell("A treasure of fate is bound to one soul. It takes a tenth of its hero's experience until it is sated. Then a master can deepen the bond by a level, for materials and some days in the workshop.")
+	_tell("A treasure of fate is bound to one soul. It takes a twentieth of its hero's experience until it is sated, less when the hero has more bonds. Then a master can deepen the bond by a level, for materials and some days in the workshop.")
 	for row: Dictionary in party.raising:
 		var it := Rules.item(row.key)
 		var here: bool = row.site == place.get("id", -1)
@@ -367,17 +367,19 @@ func _look_treasure(t: Crafts.Target) -> void:
 		parts.append(["Not yet", Words.upper(why) + "."])
 	var does := []
 	var none := Treasure.no_master(it, place.tier, place.get("people", ""))
-	var cost := Treasure.price(it)
+	var rite := Bonds.ritual(t.owner, Treasure.shape(it))
+	var cost := Treasure.price(it) + rite
 	if none == "" and cost > Purse.total(party):
 		none = "the master asks for %d gold, and the party has %d" % [cost, Purse.total(party)]
-	parts.append(["The master", "A master here does it for %d gold." % cost if none == "" else Words.upper(none) + "."])
+	parts.append(["The ritual", "%d gold, whoever does the work. %s" % [rite, Bonds.slower_text(t.owner)]])
+	parts.append(["The master", "A master here does it for %d gold, the ritual included." % cost if none == "" else Words.upper(none) + "."])
 	if why == "" and none == "":
 		does.append(["Leave it with the master, %d gold" % cost, func() -> void: raise.emit(t, null)])
 	var able := Treasure.is_master(who, it)
 	parts.append([who.name, "%s %d, and the work needs about %d%s" % [Rules.entry("skills", Treasure.craft(it)).name, who.skill(Treasure.craft(it)), Gather.difficulty(Treasure.level(it)),
-		": master enough to do it for nothing." if able and _forge() else ". It also takes the forge of a settlement." if able else "."]])
-	if why == "" and able and _forge():
-		does.append(["Let %s do it" % who.name, func() -> void: raise.emit(t, who)])
+		": master enough to do it for the price of the ritual." if able and _forge() else ". It also takes the forge of a settlement." if able else "."]])
+	if why == "" and able and _forge() and rite <= Purse.total(party):
+		does.append(["Let %s do it, %d gold" % [who.name, rite], func() -> void: raise.emit(t, who)])
 	scroll.tell(it.name, parts, 620, does)
 
 

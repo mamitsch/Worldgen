@@ -22,7 +22,9 @@ and spells of medium range, the back with bows, slings and spells of long range.
   faster (`Treasure.TOOLS`, `LATE`, `TEACHES`). `tests/tool_walk.gd`
 - Spirit beasts and familiars at the side of a hero (`rpg/companion.gd`, `rpg/familiar.gd`). `tests/beast_walk.gd`
 - Up to three bonds for each soul, in any mix: one at first, a second from Golden Core, a third from Dao Union (`Bonds.OPENS`). Each has a setting; in a
-  fight it takes the turn of the hero to change it (`rpg/bonds.gd`). `tests/bonds_walk.gd`
+  fight it takes the turn of the hero to change it (`rpg/bonds.gd`). `tests/bonds_walk.gd`. With two or three bonds each grows more slowly and its ritual
+  costs more (`Bonds.SLOWER`), so at level 44 a hero with one bond is at bond 6, one with three at about 5, 5 and 2
+- `tests/career.gd` lets parties grow from level 1 to 50 in this game, with the bonds they can really have, for `tests/blocks.gd`
 - Every hero has a name of their own, and the one who speaks counts (`rpg/renown.gd`). Deeds are kept with the hero and fade by their size
   (`Renown.MEMORY`), some never. Heroes join sects and organizations alone. Eight sects have a home, own the places around it and teach members;
   three let in nobody but members and the guests of an Inner Disciple (`rpg/sects.gd`, `view/renown_view.gd`). `tests/renown_walk.gd`,
@@ -104,8 +106,8 @@ every recipe with the Python game.
 Every people has crafts of its own: dwarves smith best, elves brew and enchant best, Yao work leather best, and humans know a bit of everything.
 
 **Treasures.** The gifts of fate do not grow by themselves here (`rpg/treasure.gd`). A treasure is bound to one soul: a gift from the beginning, one
-found with a boss when a hero it suits first puts it on. It takes a tenth of its hero's experience until it is sated; then a master, or a hero of that
-skill, raises it for materials and 1 to 5 days in the workshop. `tests/treasure_walk.gd` tries it out.
+found with a boss when a hero it suits first puts it on. It takes a twentieth of its hero's experience until it is sated; then a master, or a hero of that
+skill, raises it for materials, a ritual (`Bonds.RITUAL`) and 1 to 5 days in the workshop. `tests/treasure_walk.gd` tries it out.
 
 **Pictures from strokes.** Creatures, heroes, plants, marks on the ground, signs, things and places on the map are not kept as pictures but as what the brush does
 (`data/strokes/*.gz`, written by `python tools/build_strokes.py` from the painters in `gameui/` and from `tools/drawings.py`: signs, ore, crystal, fungus, portal).

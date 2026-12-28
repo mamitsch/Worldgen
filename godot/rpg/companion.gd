@@ -4,7 +4,7 @@ extends RefCounted
 ##
 ## They are bound to the soul of a hero, see ``Bonds`` for how many. They take no place in the party, have no turn and never attack by themselves: the
 ## player gives each a task, and it does that for its hero a few times a round. Beasts are of this world and answer blows, familiars are called from other planes and
-## answer magic. The bond has seven levels. It is fed with a tenth of the experience of its hero, like a treasure, and then raised with essence.
+## answer magic. The bond has seven levels. It is fed with a tenth of the experience of its hero, like a treasure, and then raised with essence and a ritual.
 ## One that is beaten does not die. It rests in the soul for days, from the fourth level of the bond on it also needs medicine.
 
 const TASKS := {"guard": ["Guard", "takes part of a blow at %s on itself"], "dodge": ["Help dodge", "pulls %s out of the way of blows"],
@@ -32,6 +32,7 @@ const MEDICINE := {4: "heavy_heal_potion", 5: "superior_heal_potion", 6: "suprem
 const HEALS_IN := 720                   # minutes until all its wounds are closed
 const SLOWER := 10                      # times, for one that is too strong for a hero with a broken foundation
 const LONGER := 3                       # times the days in the soul
+const TAKES := 0.1                      # of the experience of its hero, less when the soul carries more bonds
 const TOP := 7
 
 
@@ -236,7 +237,7 @@ static func level(c: Beast) -> int:
 
 
 static func need(c: Beast, h: Hero) -> int:
-	return maxi(1, int(Treasure.SHARE * Treasure.SATED * (h.xp_for(level(c)) - h.xp_for(Rules.table("growth")[c.soul - 1]))))
+	return maxi(1, int(TAKES * Treasure.SATED * (h.xp_for(level(c)) - h.xp_for(Rules.table("growth")[c.soul - 1]))))
 
 
 static func sated(c: Beast, h: Hero) -> bool:
@@ -250,7 +251,7 @@ static func feed(h: Hero, xp: int, of: int) -> int:
 	for c: Beast in awake(h):
 		if sated(c, h) or beyond(c, h) or c.soul >= h.realm:
 			continue
-		var part := mini(Rules.rounded(of * Treasure.SHARE), need(c, h) - c.taken)
+		var part := mini(Rules.rounded(of * Bonds.share(h, TAKES)), need(c, h) - c.taken)
 		c.taken += part
 		left -= part
 		if sated(c, h):
@@ -278,12 +279,15 @@ static func obstacle(c: Beast, h: Hero, party: Party) -> String:
 		return "fed %d %%" % (100 * c.taken / need(c, h))
 	if c is Familiar and h.skill(c.family()) < Familiar.SKILL[c.soul]:
 		return "needs %s %d" % [Rules.entry("skills", c.family()).name, Familiar.SKILL[c.soul]]
-	return "" if Crafts.held(party, essence(c).key) >= Rules.table("core_pieces") else "needs %d %s" % [Rules.table("core_pieces"), essence(c).name]
+	if Crafts.held(party, essence(c).key) < Rules.table("core_pieces"):
+		return "needs %d %s" % [Rules.table("core_pieces"), essence(c).name]
+	return "" if Purse.total(party) >= Bonds.ritual(h, c.soul) else "the ritual costs %d gold" % Bonds.ritual(h, c.soul)
 
 
 static func raise(c: Beast, h: Hero, party: Party) -> bool:
 	if obstacle(c, h, party):
 		return false
+	Purse.pay(party, Bonds.ritual(h, c.soul), h)
 	var left: int = Rules.table("core_pieces")
 	for m: Hero in Crafts.members(party):
 		left -= m.take(essence(c).key, left) if left else 0
