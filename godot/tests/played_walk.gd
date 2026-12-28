@@ -62,6 +62,11 @@ func _play() -> void:
 	archer.give(Rules.item("dagger"))
 	var b := Battle.new(party, [_shape("orc", 5)], 4)
 	check("without arrows it says what to do: %s" % b.bars("fight", b.groups()[0].members[0]), archer.name in b.bars("fight", b.groups()[0].members[0]))
+	# of a pack only the wolf that is worn down can be tamed
+	b = Battle.new(party, [_shape("wolf", 5), _shape("wolf", 5)], 4)
+	var pack: Array = b.groups()[0].members
+	pack[0].hp = 1
+	check("the worn down wolf can be tamed, the other one not: %s" % b.bars("tame", pack[1]), b.bars("tame", pack[0]) == "" and b.bars("tame", pack[1]) not in ["", null])
 	# long pages are as high as what is on them, as far as there is room
 	await _device("tablet")
 	game._scroll.tell("A long way", range(3).map(func(k: int) -> Array: return ["Day %d" % k, "A road through the hills, with a word about everything that may be met on it. ".repeat(3)]))
