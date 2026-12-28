@@ -64,7 +64,22 @@ func _init() -> void:
 				what = o.items[rng.randi() % o.items.size()].key
 			elif v == "switch" and o.equip:
 				what = o.equip[rng.randi() % o.equip.size()].key
-			b.choose(v, what)
+			# every second order is for somebody who was picked first, as on the screen
+			var who: Actor = null
+			if rng.randi() % 2:
+				var all: Array = b.enc.monsters.standing() + party.members
+				who = all[rng.randi() % all.size()]
+				if v == "spell" or v == "use":
+					var fits: Array = (b.spells_on(who) if v == "spell" else b.things_on(who)).filter(func(r: Array) -> bool: return r[1] == "")
+					if fits:
+						what = fits[rng.randi() % fits.size()][0].key
+					else:
+						who = null
+				elif b.bars(v, who) != "":
+					who = null
+			b.choose(v, what, who)
+			if who and v in ["fight", "inspect", "spell", "use", "tame", "exorcise", "berserk"] and b.pending and b.pending.ask != "power":
+				odd["asks although somebody is picked: " + v] = odd.get("asks although somebody is picked: " + v, 0) + 1
 			var asks := 0
 			while b.pending and asks < 6:
 				asks += 1
