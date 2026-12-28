@@ -683,7 +683,7 @@ func _draw_eyes() -> void:
 func _draw_figure() -> void:
 	if figure == "" or not ready_here():
 		return
-	_figure.z_index = 4000
+	_figure.z_index = 3985 if slant else 4000                # in the slanted view the party stands before the markers
 	var loop := PackedVector2Array()
 	for k in range(26):
 		var a := -1.9 + 5.9 * k / 25
