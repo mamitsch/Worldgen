@@ -34,7 +34,8 @@ func _play() -> void:
 	check("one can stand beside it", shore != cress)
 	var plant: Dictionary = land.plant_at(cress)
 	check("it is named: %s, %s" % [game._short_name(cress, null), game._tell_ground(cress, true)[1]], "It can be eaten" in game._tell_ground(cress, true)[1])
-	await picture("cress")                                  # by now the party has seen where it is
+	await picture("cress")
+	game._chart()
 	check("a tap gathers it: %s" % game._deed(cress), game._deed(cress) == "gather")
 	game._go_gather(cress)
 	for k in range(200):
