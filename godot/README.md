@@ -115,12 +115,18 @@ Knowledge of creatures is earned (`rpg/knowing.gd`, `rpg/lore.gd`, only in the G
 by inspecting and defeating them, up to the tier of the skill Mythology. In a fight the hero whose turn it is inspects, elsewhere the one who knows the creature best, and only that one
 learns from it; a victory teaches everybody. Without it there are only words, with it levels, ranges and what is special.
 
-The skills of knowledge (`rpg/learning.gd`: Mythology, Artifacts, Cultivation Knowledge, Herbalism) grow slowly by use, and skill points add to that only as
+The skills of knowledge (`rpg/learning.gd`: Mythology, Artifacts, Cultivation Knowledge, Herbalism, Mining) grow slowly by use, and skill points add to that only as
 far as the experience goes. Only who does both reaches the top of a realm before the next is due; `tests/learning.gd` plays it through.
 
-Healing plants, Qi roots, orchids and food hide (`rpg/herbs.gd`), and there are fewer of them. The best herbalist notices them from near by, more of them and from farther
+Bushes, brush and tufts of grass fill every kind of land (`gen/scrub.gd`, `data/scrub.json`, painted by `tools/scrub.py`). They are entries of `Ground.plants` like all plants, with
+`size` for their picture, and of no use. What can be eaten shows, with its fruit in the picture. `tests/scrub.gd` counts and takes the time, `tests/lands.gd` takes a picture of every land.
+
+Healing plants, Qi roots and orchids hide (`rpg/herbs.gd`), and there are fewer of them, as of food. The best herbalist notices them from near by, more of them and from farther
 away the better the skill and the knowledge of that plant; a little luck is left for everybody. A quest for plants tells what they look like, so its plants are found more easily.
 From Herbalism 5 on the page Gear makes simple remedies from them: Healing Paste, Bitter Tonic and Root Tonic, weak ones for the first levels. `tests/herbs.gd`
+
+Ore has to be known (`rpg/ores.gd`): without the skill Mining a search shows only reddish earth or dark rock. That can be dug up, half of it is lost, and it teaches what it was. A quest for ore
+comes with a piece to know it by. `tests/ores.gd`
 
 The Monk (`rpg/monk.gd`) takes only staves, throwing stars and darts, and steps out of 5 % of the blows that hit it, and 0.8 % more with each level. `tests/fighters.gd` lets
 parties with two of each fighting profession, grown up by `tests/career.gd` with `swap=`, go through the same dungeons; a dodge helped more than a self heal where the Monk was weak, from level 14 on.
@@ -128,6 +134,14 @@ parties with two of each fighting profession, grown up by `tests/career.gd` with
 **Small parties.** What waits in a dungeon goes by its land and is made for six. A party of fewer learns more from each fight and quest (`Rules.few`), beside sharing it with
 fewer, and goes on learning from weaker foes for longer, so it is soon some levels above the land around it. There are single monsters in the open (`Fauna.strays`), two levels
 weaker than the land, that start no fight. `tests/few.gd` checks this, and `tests/career.gd` with `size=3 wild=9` measures how fast a party of any size rises.
+
+**Sky and moons** (`gen/heavens.gd`, only here). The seed gives every world one to three moons and a tint of its air. The silver moon is always there, takes 28 days from full
+to full and appears the largest; others have other colours, take up to 84 days (`Heavens.CYCLES`) and keep farther out, on orbits that never meet. Sun and moons stand where hour, day and
+latitude put them. A night without a moon is, as before, one in which the silver moon is new; the others have no effect on the rules. `tests/heavens.gd`
+
+**What lies behind a fight.** `view/scenery.gd` looks around from where the party stands, the way it faces (`_heading` in `main.gd`; it turns to who attacks): the ground with its real plants, water, houses
+and walls, the mountains and fire mountains of the next seven tiles, and the sky at that hour. `view/vista.gd` paints that once for each fight, `view/sky.gdshader` the sky and `view/lea.gdshader` the ground. Below the
+ground there is the room or the cave instead. `tests/skies.gd` saves sheets of it by way, hour, moons and land, and takes the time.
 
 **Different from the Python game on purpose** (`World.EDITION`): every shop, inn and temple is a house, no stairs lead to them. Dwarves settle in mountains only,
 elves in forests and jungles, each kind of Yao in its own land, humans everywhere (`History.HOMES`). The cities of dwarves and dokkaebi lie below the

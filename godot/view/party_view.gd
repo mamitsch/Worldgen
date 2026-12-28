@@ -580,6 +580,7 @@ func _show_skills(h: Hero) -> void:
 		_rows.add_child(InkTheme.label("%d skill points to spend." % h.skill_points, 16))
 	_choice("Creatures", "What %s has learnt about them by inspecting and defeating." % h.name, "read", _creatures.bind(h))
 	_choice("Plants", "What %s has learnt about them by finding and gathering." % h.name, "read", _herbs.bind(h))
+	_choice("Ores", "What %s has learnt about them by finding and digging." % h.name, "read", _ores.bind(h))
 	_choice("Skills of knowledge", "What Mapping, Spirit Sense, Artifacts and others tell at their higher tiers.", "read", func() -> void: scroll.tell("Skills of knowledge", SkillList.HIGHER))
 	var groups := {}
 	for s: Dictionary in Rules.table("skills"):
@@ -623,6 +624,16 @@ func _herbs(h: Hero) -> void:
 	if parts.size() == 2:
 		parts.append("Nothing yet.")
 	scroll.tell("%s and the plants" % h.name, parts)
+
+
+func _ores(h: Hero) -> void:
+	var parts := ["Mining %d, %s. At this tier an ore or a family can be known up to %d." % [h.skill(Ores.SKILL), Rules.table("tiers")[h.skill_tier(Ores.SKILL)].name, h.skill_ceiling(Ores.SKILL)],
+		"A search shows what lies in the ground up to %d levels down. Who does not know an ore sees only reddish earth or dark rock. It can be dug up all the same, but half is lost. To find ore one knows teaches, and to dig teaches more." % (Gather.SHALLOW + h.skill(Ores.SKILL) / 2)]
+	var known: Array = Tables.of("veins").ore_of.keys().filter(func(m: String) -> bool: return Ores.knows(h, m)).map(func(m: String) -> String: return m.replace("_", " "))
+	parts.append(["%s can tell" % h.name, Words.upper(", ".join(known)) + "."])
+	for row: Array in Ores.book(h):
+		parts.append(["%s, %d" % [row[0], row[1]], ", ".join(row[2].map(func(k: Array) -> String: return "%s %d" % k)) + "." if row[2] else "None of them in particular."])
+	scroll.tell("%s and the ores" % h.name, parts)
 
 
 func _show_spells(h: Hero) -> void:

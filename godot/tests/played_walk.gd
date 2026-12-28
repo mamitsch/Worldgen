@@ -48,7 +48,7 @@ func _play() -> void:
 	for d: String in ["tablet", "desk"]:
 		await _device(d)
 		var b := Battle.new(party, [_shape("orc", 5), _shape("orc", 5), _shape("wolf", 5)], 4)
-		v.begin(b, "grassland", false, "Grassland, morning", "They come over the hill.")
+		v.begin(b, game._scenery(), "Grassland, morning", "They come over the hill.")
 		await shot("played_orders")
 		check("%s: the whole second row can be seen" % d, ["Parry", "Run", "Back", "All fight", "All run"].all(func(t: String) -> bool: return _press_order(t) != null and _inside(_press_order(t), v._orders_roll)))
 		v._would.assign(party.members)                      # a spell for the whole party under the finger, while the foes are drawn

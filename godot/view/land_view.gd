@@ -35,6 +35,7 @@ var stairs: Array = []:              # Vector3i of the ways down into dungeons
 var mouths: Array = []               # Vector2i of the mouths of natural caves
 var dens: Array = []                 # Vector2i of the monsters and lost animals the party looks for
 var signs: Array = []                # Vector2i of places where ore is known to lie
+var doubts: Array = []               # ... and where something lies that nobody in the party can tell
 var _making := {}                    # ... those in work
 var _chunks := {}                    # Vector2i -> [ground node, plant node]
 var _built := {}                     # structure -> its node, for all that touch a painted chunk
@@ -600,7 +601,7 @@ func _front(col: Vector2) -> Array:
 			var species: Variant = plant_at(at)
 			if species == null:
 				continue
-			var size := TREE if species.tree else 1.5
+			var size: float = TREE if species.tree else species.get("size", 1.5)
 			if absf(foot.x) < size * 0.3 + 0.5 and foot.y - size * 0.8 < 0.2:
 				out.append([species, at])
 		out.sort_custom(func(a: Array, b: Array) -> bool: return a[1].y + (a[1].x if slant else 0) < b[1].y + (b[1].x if slant else 0))
@@ -613,7 +614,7 @@ func _front(col: Vector2) -> Array:
 func _cover(pen: CanvasItem, col: Vector2, origin: Vector2) -> void:
 	for f: Array in _front(col):
 		var at: Vector2i = f[1]
-		var size := TREE if f[0].tree else 1.5
+		var size: float = TREE if f[0].tree else f[0].get("size", 1.5)
 		var foot := origin + (lay(Vector2(at) - col) if slant else Vector2(at) - col + Vector2(0, 0.5))
 		Sheet.draw(pen, "plant/%s/%d" % [f[0].picture, (posmod(at.x, world.voxels()) * 7 + at.y * 13) % 4], Rect2(foot.x - size / 2, foot.y - size * 0.9, size, size))
 
@@ -828,7 +829,7 @@ static func _plant(into: InkMesh, species: Dictionary, at: Vector2, gx: int, gy:
 
 ## A plant with its foot at a place of the sheet.
 static func plant_on(into: InkMesh, species: Dictionary, foot: Vector2, gx: int, gy: int, alpha: float) -> void:
-	var size := TREE if species.tree else 1.5
+	var size: float = TREE if species.tree else species.get("size", 1.5)
 	if species.tree and alpha == 1.0:
 		into.picture("shadow", Rect2(foot.x - 0.7, foot.y - 0.12 - 0.3, 1.4, 0.6))
 	into.picture("plant/%s/%d" % [species.picture, (gx * 7 + gy * 13) % 4], Rect2(foot.x - size / 2, foot.y - size * 0.9, size, size), Color(1, 1, 1, alpha))
@@ -926,6 +927,8 @@ func _show_marks() -> void:
 		if depth == 0:
 			for at: Vector2i in signs:
 				all.append(["sign", Vector2(at), false])
+			for at: Vector2i in doubts:
+				all.append(["doubt", Vector2(at), false])
 			for s: Array in stones:
 				all.append(["stone", Vector2(s[0]), s[1]])
 			for at: Vector2i in dens:
@@ -975,6 +978,12 @@ func _draw_mark(node: Node2D) -> void:
 			node.draw_circle(p, 0.5, Color8(150, 96, 60), false, 0.08, true)
 			node.draw_line(p + Vector2(-0.22, 0.3), p + Vector2(0.14, -0.14), Color8(112, 74, 52), 0.12, true)
 			node.draw_polyline(PackedVector2Array([p + Vector2(-0.2, -0.24), p + Vector2(0.14, -0.2), p + Vector2(0.27, 0.16)]), InkMesh.SUMI, 0.11, true)
+		"doubt":                                             # a dark stone: ore the party cannot tell
+			_disc(p, 0.5, Color8(252, 249, 240, 220))
+			node.draw_circle(p, 0.5, Color8(120, 118, 128), false, 0.08, true)
+			var stone := PackedVector2Array([p + Vector2(-0.3, 0.2), p + Vector2(-0.2, -0.12), p + Vector2(0.04, -0.26), p + Vector2(0.27, -0.06), p + Vector2(0.3, 0.2)])
+			node.draw_colored_polygon(stone, Color8(142, 128, 126))
+			node.draw_polyline(stone + PackedVector2Array([stone[0]]), InkMesh.SUMI, 0.08, true)
 		"stone":
 			_draw_stone(p, m[2])
 		"stair":                                             # a stair into a dungeon

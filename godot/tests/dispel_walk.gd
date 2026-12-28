@@ -28,7 +28,7 @@ func _play() -> void:
 	var b := Battle.new(party, [_shape("ancient_lich", 16), _shape("bandit_lord", 16), _shape("gas_dragon", 16)], 4)
 	var e := b.enc
 	check("below Golden Core nobody can do it", not Monster.derive("bandit_lord", "", 11, ["outlaw"]).has("ward"))
-	v.begin(b, "grassland", false, "Grassland, morning", "They are waiting.")
+	v.begin(b, game._scenery(), "Grassland, morning", "They are waiting.")
 	check("nothing to dispel yet", "dispel" not in b.verbs())
 	var foes := e.monsters.actors()
 	var lich: Monster = foes.filter(func(m: Monster) -> bool: return m.template.key == "ancient_lich")[0]

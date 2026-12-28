@@ -60,6 +60,7 @@ var timings := {}
 var _languages := {}
 var _veins: Veins = null
 var _caves: Caves = null
+var heavens: Heavens                # its moons and the tint of its sky
 
 
 ## The natural caves; there once the land is settled.
@@ -79,6 +80,7 @@ var edition := 0
 func _init(world_seed: int, side: int, edition_: int = 0) -> void:
 	edition = edition_
 	seed_value = world_seed
+	heavens = Heavens.new(world_seed)
 	w = side
 	h = side
 	var k := side / 129.0

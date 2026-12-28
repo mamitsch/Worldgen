@@ -148,23 +148,34 @@ static func signs_of(mineral: String) -> String:
 
 
 ## Takes a column of rock away below the ground, and the ore that is in it.
-static func dig_wall(party: Party, mineral: String, at: Vector2i, seed_: int, minutes: int) -> Dictionary:
+static func dig_wall(party: Party, mineral: String, at: Vector2i, seed_: int, minutes: int, wanted: Array = []) -> Dictionary:
 	var who := best(party, "mining")
 	if not Tables.of("veins").ore_of.has(mineral):
-		return {"text": "%s cuts away the %s." % [who.name, mineral.replace("_", " ")], "minutes": DIG_MINUTES, "items": [], "used": [at]}
+		return {"text": "%s cuts away the %s." % [who.name, Ores.called(party, mineral, wanted)], "minutes": DIG_MINUTES, "items": [], "used": [at]}
 	var ores := ores_of(mineral)
 	var level: int = Rules.item(ores[0]).level
+	var known := Ores.known(party, mineral, wanted)
 	if too_hard(who, "mining", level):
-		return _nothing("The %s is beyond the skill of %s." % [signs_of(mineral), who.name])
+		return _nothing("The %s is beyond the skill of %s." % [signs_of(mineral) if known else Ores.look(mineral), who.name])
 	var rng := Lattice.rng(["wall", seed_, at.x, at.y, minutes])
 	var n := 1 + int(rng.randint(1, 100) <= who.skill("mining"))
+	n = n if known else (n + 1) / 2
 	var found := [[ores[0], n]]
 	if ores.size() > 1 and rng.randint(1, 3) == 1 and not too_hard(who, "mining", Rules.item(ores[1]).level):
 		found.append([ores[1], 1])
-	var learned := practise(who, "mining", level, rng)
+	var name_ := mineral.replace("_", " ") if known else _proves(mineral)
+	var learned := _miner_learns(who, mineral, level, rng)
 	var items := _share(party, found)
-	var text := "%s digs out %s: %s." % [who.name, mineral.replace("_", " "), _names(items)] if items else "%s digs out %s, but no pack has room for it." % [who.name, mineral.replace("_", " ")]
+	var text := "%s digs out %s: %s." % [who.name, name_, _names(items)] if items else "%s digs out %s, but no pack has room for it." % [who.name, mineral.replace("_", " ")]
 	return {"text": text + (" %s improves in Mining." % who.name if learned else ""), "minutes": DIG_MINUTES, "items": items, "used": [at]}
+
+
+static func _miner_learns(who: Hero, mineral: String, level: int, rng: PyRandom) -> bool:
+	return Ores.teach(who, mineral, Ores.DUG) if Ranks.on else practise(who, "mining", level, rng)
+
+
+static func _proves(mineral: String) -> String:
+	return "%s that proves to be %s, though half of it is lost" % [Ores.look(mineral), mineral.replace("_", " ")]
 
 
 static func depth_words(depth: int) -> String:
@@ -172,13 +183,13 @@ static func depth_words(depth: int) -> String:
 
 
 ## Digs for the first of the seams under the party that the miner is up to. ``used``: the id of the seam that is gone then.
-static func mine(party: Party, here: Array, seed_: int, minutes: int) -> Dictionary:
+static func mine(party: Party, here: Array, seed_: int, minutes: int, wanted: Array = []) -> Dictionary:
 	var who := best(party, "mining")
 	if here.is_empty():
 		return _nothing("There is no ore within reach under this ground. A search tells where to dig.")
 	var fits := here.filter(func(s: Veins.Seam) -> bool: return not too_hard(who, "mining", Rules.item(ores_of(s.mineral)[0]).level))
 	if fits.is_empty():
-		return _nothing("There is %s below, but it is beyond the skill of %s." % [signs_of(here[0].mineral), who.name])
+		return _nothing("There is %s below, but it is beyond the skill of %s." % [signs_of(here[0].mineral) if Ores.known(party, here[0].mineral, wanted) else Ores.look(here[0].mineral), who.name])
 	var s: Veins.Seam = fits[0]
 	var rng := Lattice.rng(["mine", seed_, s.patch.x, s.patch.y, s.mineral, minutes])
 	var ores := ores_of(s.mineral)
@@ -186,13 +197,17 @@ static func mine(party: Party, here: Array, seed_: int, minutes: int) -> Diction
 	var n := 1 + mini(5, s.volume / 8) + rng.randint(0, 1 + who.skill("mining") / 25)
 	if rng.randint(1, 100) > chance_of(ability(who, "mining"), difficulty(level)):
 		n /= 2
+	var known := Ores.known(party, s.mineral, wanted)
+	n = n if known else (n + 1) / 2
 	var found := [[ores[0], n]]
 	for k: String in ores.slice(1):
 		if not too_hard(who, "mining", Rules.item(k).level):
 			found.append([k, n / 3])
-	var learned := practise(who, "mining", level, rng)
+	var learned := _miner_learns(who, s.mineral, level, rng)
 	var items := _share(party, found)
-	var what := "%s %s" % [s.mineral.replace("_", " "), depth_words(s.depth)]
+	var what := "%s %s" % [s.mineral.replace("_", " ") if known else Ores.look(s.mineral), depth_words(s.depth)]
+	if items and not known:
+		what += ". It proves to be %s, though half of it is lost" % s.mineral.replace("_", " ")
 	var text := "%s digs out %s: %s." % [who.name, what, _names(items)] if items else "%s digs for %s, but the seam crumbles to dust." % [who.name, what]
 	return {"text": text + (" %s improves in Mining." % who.name if learned else ""), "minutes": DIG_MINUTES + MINUTES_PER_LEVEL * s.depth, "items": items, "used": [s.id()]}
 
@@ -239,11 +254,14 @@ static func work_node(party: Party, node: Dictionary, rng: PyRandom) -> Dictiona
 	var who := best(living, node.skill)
 	var it := Rules.item(node.material)
 	var craft: String = Rules.entry("skills", node.skill).name
+	var mineral := Ores.mineral_of(it.key) if Ranks.on and node.skill == Ores.SKILL else ""
+	var known := mineral == "" or Ores.known(living, mineral)
 	if too_hard(who, node.skill, it.level):
-		return _nothing("%s. It is beyond the skill of %s: it takes %s %d and level %d." % [it.name, who.name, craft, maxi(0, difficulty(it.level) - ATTEMPT_BELOW), it.level - MASTERY])
+		return _nothing("%s. It is beyond the skill of %s: it takes %s %d and level %d." % [it.name if known else Words.upper(Ores.look(mineral)), who.name, craft, maxi(0, difficulty(it.level) - ATTEMPT_BELOW), it.level - MASTERY])
 	var well := rng.randint(1, 100) <= chance_of(ability(who, node.skill), difficulty(it.level))
 	var n: int = node.count + who.skill(node.skill) / 50 if well else maxi(1, node.count / 2)
-	var learned := Herbs.teach(who, it.key, it.key, it.level, Herbs.GATHERED) if Ranks.on and node.skill == Herbs.SKILL else practise(who, node.skill, it.level, rng)
+	n = n if known else (n + 1) / 2
+	var learned := Ores.teach(who, mineral, Ores.DUG) if mineral else Herbs.teach(who, it.key, it.key, it.level, Herbs.GATHERED) if Ranks.on and node.skill == Herbs.SKILL else practise(who, node.skill, it.level, rng)
 	var items := _share(living, [[it.key, n]])
-	return {"text": "%s gathers %s.%s%s" % [who.name, _names(items), "" if well else " Much of it is spoiled.", " %s improves in %s." % [who.name, craft] if learned else ""],
+	return {"text": "%s gathers %s.%s%s" % [who.name, _names(items), ("" if well else " Much of it is spoiled.") + ("" if known else " Nobody knew it, and half of it is lost."), " %s improves in %s." % [who.name, craft] if learned else ""],
 		"minutes": NODE_MINUTES, "items": items, "used": [node.id]}

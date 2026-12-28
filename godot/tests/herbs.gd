@@ -14,7 +14,7 @@ func _init() -> void:
 	var flora := {}
 	for p: Dictionary in Tables.of("flora"):
 		flora[p.key] = p
-	check("roots, healing plants and berries hide, trees and flax do not", Herbs.hides(flora.mana_root) and Herbs.hides(flora.aloe) and Herbs.hides(flora.blueberry) and not Herbs.hides(flora.oak) and not Herbs.hides(flora.wild_flax))
+	check("roots with Qi and healing plants hide; trees, flax and berries do not", Herbs.hides(flora.mana_root) and Herbs.hides(flora.aloe) and not Herbs.hides(flora.blueberry) and not Herbs.hides(flora.oak) and not Herbs.hides(flora.wild_flax))
 	var party := Party.ready_made(7)
 	var h := party.members[0]
 	for m: Hero in party.members:

@@ -43,7 +43,7 @@ func _play() -> void:
 	for d: String in ["desk", "phone", "phone_wide", "tablet"]:
 		await _device(d)
 		var b := Battle.new(party, [_shape("orc", 5), _shape("orc", 5), _shape("orc", 5), _shape("undead_kobold", 5), _shape("wolf", 5), _shape("wolf", 5)], 4)
-		v.begin(b, "grassland", false, "Grassland, morning", "They come over the hill.")
+		v.begin(b, game._scenery(), "Grassland, morning", "They come over the hill.")
 		await shot("target")
 		var first: Actor = v._aimed
 		check("%s: a foe in reach is picked at the start: %s" % [d, first.name], first is Monster and b.bars("fight", first) == "")

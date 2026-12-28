@@ -658,7 +658,7 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "shrub2",
+  "picture": "berry_brown",
   "gives": "",
   "food": true
  },
@@ -679,7 +679,7 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "shrub2",
+  "picture": "berry_blue",
   "gives": "",
   "food": true
  },
@@ -719,7 +719,7 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "shrub2",
+  "picture": "berry_blue",
   "gives": "",
   "food": true
  },
@@ -936,7 +936,7 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "herb",
+  "picture": "berry_red",
   "gives": "",
   "food": true
  },
@@ -957,7 +957,7 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "shrub2",
+  "picture": "berry_red",
   "gives": "",
   "food": true
  },
@@ -1018,7 +1018,7 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "shrub2",
+  "picture": "pear",
   "gives": "",
   "food": true
  },
@@ -1102,7 +1102,7 @@
   ],
   "alignment": 1,
   "min_flux": 0,
-  "picture": "shrub2",
+  "picture": "berry_gold",
   "gives": "",
   "food": true
  },
@@ -1239,7 +1239,7 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "shrub2",
+  "picture": "berry_blue",
   "gives": "",
   "food": true
  },
@@ -1321,7 +1321,7 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "herb",
+  "picture": "tuber",
   "gives": "",
   "food": true
  },
@@ -1341,7 +1341,7 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "herb",
+  "picture": "tuber",
   "gives": "",
   "food": true
  },
@@ -1406,7 +1406,7 @@
   ],
   "alignment": 1,
   "min_flux": 0,
-  "picture": "herb",
+  "picture": "tuber",
   "gives": "",
   "food": true
  },
@@ -1446,7 +1446,7 @@
   ],
   "alignment": null,
   "min_flux": 0,
-  "picture": "shrub",
+  "picture": "berry_red",
   "gives": "",
   "food": true
  },

@@ -21,6 +21,8 @@ sys.path.insert(0, str(ROOT))
 import numpy as np  # noqa: E402
 import pygame  # noqa: E402
 
+import scrub  # noqa: E402
+
 from gameui import art, brush, crawl, folk, ink, mapview, party  # noqa: E402
 from worldgen import language as L  # noqa: E402
 from worldgen.data import behavior as B  # noqa: E402
@@ -64,6 +66,8 @@ def write(name: str, data) -> None:
 def shape_of(sp: F.Species) -> tuple[str, tuple | None]:
     """The picture of a species, as ``art._ink_plant`` picks it."""
     h = art._hash(sp.key)
+    if sp.key in scrub.EDIBLE:
+        return scrub.EDIBLE[sp.key], None
     if sp.kind == "tree":
         return ("pine" if sp.key in art._PINES else "tree_blossom" if sp.key in art._BLOSSOMS else art._TREE_OF.get(sp.key, "tree_broad")), None
     if sp.key in art._REEDS:
@@ -286,19 +290,9 @@ def dungeons() -> None:
         "nodes": gather.NODE_KINDS, "skills": delve.SKILL_OF})
 
 
-def battle_grounds() -> None:
-    """Where fights take place: a picture for every kind of land, by day and by night."""
-    (OUT / "art/grounds").mkdir(exist_ok=True)
-    for biome, colour in mapview._BIOME_COLOUR.items():
-        if biome.name.startswith(("OCEAN", "LAKE")):
-            continue
-        for night in (False, True):
-            ground = ink.battle_ground((1280, 500), 180, colour, biome, night, 7 * int(biome) + 3)
-            pygame.image.save(ground, str(OUT / "art/grounds" / f"{biome.name.lower()}{'_night' * night}.jpg"))
-
-
 def cave_ground() -> None:
     """A cave as a place to fight in: washes of rock one behind the other, with stone hanging from the roof and growing from the floor."""
+    (OUT / "art/grounds").mkdir(exist_ok=True)
     w, h, horizon = 1280, 500, 180
     rng = np.random.default_rng(24)
     grain = brush.over(4, w, h) * 0.6 + brush.over(16, w, h, 50, 9) * 0.4                # columns, rows
@@ -371,11 +365,15 @@ def main() -> None:
         name = shape if colour is None else f"{shape}_{'%02x%02x%02x' % colour}"
         if f"plant/{name}/0" not in places:
             for seed in range(4):
-                keep(f"plant/{name}/{seed}", brush.plant(shape, CELL, colour, seed))
+                keep(f"plant/{name}/{seed}", scrub.plant(shape, CELL, seed) if shape in scrub.PAINTERS else brush.plant(shape, CELL, colour, seed))
         species.append({"key": sp.key, "kind": sp.kind, "tree": sp.kind in F.TREE_KINDS, "habitats": sp.habitats, "weight": sp.weight,
                         "temp": sp.temp, "alignment": sp.alignment, "min_flux": sp.min_flux, "picture": name,
                         "gives": gather.material_of(sp.key) or "", "food": supplies.edible(sp.key)})
     write("flora.json", species)
+    write("scrub.json", scrub.rows())
+    for name in dict.fromkeys(row[1] for row in scrub.SCRUB):
+        for seed in range(4):
+            keep(f"plant/{name}/{seed}", scrub.plant(name, CELL, seed))
     for kind in MARK_KINDS:
         for k in range(6):
             keep(f"mark/{kind}/{k}", ink._mark(kind, CELL, k))
@@ -400,7 +398,6 @@ def main() -> None:
     towns()
     veins()
     dungeons()
-    battle_grounds()
     cave_ground()
 
     # four grains of the paper in one repeating picture: fine, wide, blotches, and the evenly spread patches of snow and pools

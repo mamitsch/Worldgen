@@ -5,6 +5,7 @@ extends SceneTree
 
 const FIGHTS := {3: 20, 6: 48, 12: 108, 20: 240, 30: 420, 40: 640}      # until this level
 const NEW_THINGS := 0.5                 # unknown magic things a fight, one hero looks at all of them
+const ORES := 0.6                       # found and dug up between two fights by who looks for them
 const PLANTS := 1.5                     # found between two fights by who looks for them
 
 var bad := 0
@@ -73,6 +74,12 @@ func _play(key: String, cls: String, how: String) -> Array:
 				"artifacts":
 					if use and rng.random() < NEW_THINGS:
 						Learning.grow(h, key, Unknown.LESSON * SkillList.pace(h, key))
+				"mining":
+					if rng.random() < (ORES if use else 0.08):
+						var able: Array = Tables.of("veins").ore_of.keys().filter(func(m: String) -> bool: return Ores.level(m) <= level + 4)
+						var m: String = rng.choice(able)
+						for what in [Ores.SEEN, Ores.DUG]:
+							Ores.teach(h, m, what)
 				"herbalism":
 					for _p in range(rng.randint(1, 2) if use else int(rng.random() < 0.2)):
 						var able := flora.filter(func(p: Dictionary) -> bool: return not p.gives or Rules.item(p.gives).level <= level + 4)

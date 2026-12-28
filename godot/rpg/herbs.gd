@@ -2,14 +2,15 @@ class_name Herbs
 extends RefCounted
 ## Plants that hide, what heroes learn about them, and simple remedies. Only in the Godot game.
 ##
-## Healing plants, roots with Qi, orchids and food do not show from afar. The best herbalist of the party notices them from near by: the better the skill and
-## the knowledge of that very plant, the farther away and the more of them. A little luck is left for everybody, for rare plants as well. What was noticed
-## stays visible. To notice and to gather teaches as inspecting a creature does: the plant itself, its family and the skill Herbalism, see ``Learning``.
+## What tonics, pastes and potions are made of does not show from afar: healing plants, roots with Qi and orchids. Trees, scrub and what can be
+## eaten do. The best herbalist of the party notices the others from near by: the better the skill and the knowledge of that very plant, the farther away and
+## the more of them. A little luck is left for everybody, for rare plants as well. What was noticed stays visible. To notice and to gather teaches as inspecting a creature does: the plant itself, its family and the skill Herbalism, see ``Learning``.
 ##
 ## Whether a plant can be noticed is settled once for each: to walk around it again and again does not help, to know more does.
 
 const SKILL := "herbalism"
 const STAYS := {"healing_herb": 0.8, "mana_root": 0.35, "ghost_orchid": 0.5, "food": 0.35}      # share of the plants of the Python game that grow here
+const HIDDEN := ["healing_herb", "mana_root", "ghost_orchid"]
 const FAMILIES := {"healing_herb": "Healing plants", "mana_root": "Qi plants", "ghost_orchid": "Orchids and moss of spirits", "fibre": "Plants for fibre", "food": "Plants to eat"}
 const RARE := "Rare growths"
 const LUCK := 0.05                      # chance to notice any plant within LUCK_REACH, whatever one knows
@@ -35,7 +36,7 @@ static var _simples := {}
 # ------------------------------------------------------- where they are ----
 ## Does this kind of plant hide?
 static func hides(plant: Dictionary) -> bool:
-	return Ranks.on and not plant.tree and STAYS.has(sort_of(plant))
+	return Ranks.on and not plant.tree and plant.gives in HIDDEN
 
 
 ## What a plant is counted as: what it gives, or "food".
@@ -45,7 +46,7 @@ static func sort_of(plant: Dictionary) -> String:
 
 ## There are fewer of them than in the Python game.
 static func missing(plant: Dictionary, gx: int, gy: int, seed_: int) -> bool:
-	return hides(plant) and Lattice.point(gx, gy, 2, seed_) >= STAYS[sort_of(plant)]
+	return Ranks.on and not plant.tree and STAYS.has(sort_of(plant)) and Lattice.point(gx, gy, 2, seed_) >= STAYS[sort_of(plant)]
 
 
 ## Who looks for plants.
