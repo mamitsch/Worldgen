@@ -1736,11 +1736,11 @@ func _help(a: Actor, allies: Array, spells: Array) -> Order:
 			var s: Dictionary = (many if many else single if single else heals)[0]
 			return Order.cast(s, mini(a.max_power(s), 1 + (worst.max_hp - worst.hp) / 8), worst)
 		if a is Hero and a.hp <= a.max_hp * 0.4:
-			var potions: Array = a.inventory.filter(func(i: Dictionary) -> bool: return i.spell == "heal_wounds" and i.kind == "potion")
+			var potions: Array = a.inventory.filter(func(i: Dictionary) -> bool: return (i.spell == "heal_wounds" and i.kind == "potion") or i.effect == "paste")
 			if potions:                                     # the smallest that closes the wound, else the strongest
 				var power := func(i: Dictionary) -> int: return i.power
-				var enough: Array = potions.filter(func(i: Dictionary) -> bool: return i.power * 4.5 >= a.max_hp - a.hp)
-				return Order.use(Records.smallest(enough, power) if enough else Records.largest(potions, power), a)
+				var enough: Array = potions.filter(func(i: Dictionary) -> bool: return i.power * 4.5 >= a.max_hp - a.hp and i.effect != "paste")
+				return Order.use(Records.smallest(enough, power) if enough else Records.largest(potions, func(i: Dictionary) -> int: return 0 if i.effect == "paste" else i.power), a)
 	if a is Hero:
 		for cure: Array in [["paralyzed", "cure_paralysis"], ["stoned", "cure_stone"], ["poisoned", "cure_poison"]]:
 			for m: Actor in allies:

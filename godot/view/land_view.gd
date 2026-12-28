@@ -23,6 +23,7 @@ var ahead: Array[Vector2i] = []      # chunks somebody will need soon; worked ou
 var _grounds := {}                   # Vector2i -> Ground, ready ones
 var depth := 0                       # 1 below the ground
 var gone := [{}, {}]                 # by depth: chunk of the map -> places in it whose plant is gone
+var found := [{}, {}]                # by depth: chunk of the map -> {place: true} of hidden plants the party has noticed
 var gathered: Dictionary:
 	get: return gone[depth]
 var dug := {}                        # chunk of the map -> {place: true} where rock was taken away below
@@ -173,6 +174,58 @@ func gather(places: Array) -> void:
 				if _chunks.has(key):
 					_chunks[key][1].queue_free()
 					_chunks[key][1] = _standing(key)
+
+
+## The plant on a column as far as the party knows, or null.
+func plant_at(at: Vector2i) -> Variant:
+	var col := column(at)
+	if col.is_empty() or col[0].wet[col[1]]:
+		return null
+	var spot := Vector2i(posmod(at.x, S), posmod(at.y, S))
+	var p: Variant = col[0].plants.get(spot)
+	return p if p == null or not Herbs.hides(p) or found[depth].get(chunk_of(Vector2i(posmod(at.x, world.voxels()), at.y)), {}).has(spot) else null
+
+
+## [place, plant] of what hides within some columns of the party and has not been noticed.
+func hidden_near(r: int) -> Array:
+	var out := []
+	var from := chunk_of(party - Vector2i(r, r))
+	var to := chunk_of(party + Vector2i(r, r))
+	for cy in range(from.y, to.y + 1):
+		for cx in range(from.x, to.x + 1):
+			var g: Ground = _grounds.get(Vector2i(cx, cy))
+			if g == null:
+				continue
+			var known: Dictionary = found[depth].get(Vector2i(posmod(cx, world.w * 16), cy), {})
+			for spot: Vector2i in g.plants:
+				var at := Vector2i(cx, cy) * S + spot
+				if maxi(absi(at.x - party.x), absi(at.y - party.y)) <= r and Herbs.hides(g.plants[spot]) and not known.has(spot):
+					out.append([at, g.plants[spot]])
+	return out
+
+
+## The party has noticed plants: from now on they show.
+func reveal(places: Array) -> void:
+	var redraw := {}
+	for at: Vector2i in places:
+		var key := chunk_of(at)
+		found[depth].get_or_add(Vector2i(posmod(key.x, world.w * 16), key.y), {})[Vector2i(posmod(at.x, S), posmod(at.y, S))] = true
+		redraw[key] = true
+	for key: Vector2i in redraw:
+		if _chunks.has(key):
+			_chunks[key][1].queue_free()
+			_chunks[key][1] = _standing(key)
+
+
+## [x, y] or [x, y, 1] of every noticed plant that still stands, to be saved.
+func found_places() -> Array:
+	var out := []
+	for d in range(2):
+		for c: Vector2i in found[d]:
+			for spot: Vector2i in found[d][c]:
+				if spot not in gone[d].get(c, []):
+					out.append([c.x * S + spot.x, c.y * S + spot.y] + ([d] if d else []))
+	return out
 
 
 ## The ground of a chunk of the map, on whatever lap around the planet the party is.
@@ -489,6 +542,8 @@ func _standing(key: Vector2i) -> Node2D:
 	for spot: Vector2i in spots:
 		if roofs.any(func(b: Rect2i) -> bool: return b.has_point(Vector2i(wx, wy) + spot)):
 			continue                                        # none grows through the roof of a ruin
+		if Herbs.hides(g.plants[spot]) and not found[depth].get(Vector2i(wx, wy) / S, {}).has(spot):
+			continue                                        # nobody has noticed it yet
 		_plant(stand, g.plants[spot], spot, wx + spot.x, wy + spot.y, 1.0)
 	var high := _drawn(stand, true)
 	high.z_index = 10 + key.y                                # those in the south stand before those in the north
