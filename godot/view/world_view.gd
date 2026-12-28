@@ -45,6 +45,9 @@ func _init() -> void:
 	_sheet.draw.connect(func() -> void: _sheet.draw_rect(Rect2(Vector2.ZERO, _sheet.size), Color.WHITE))
 	_ink.draw.connect(_draw_ink)
 	_signs.draw.connect(_draw_signs)
+	Studio.me().painted.connect(func(what: String) -> void:
+		if what == "ink":
+			_signs.queue_redraw())
 
 
 func show_world(new_world: World) -> void:
@@ -155,9 +158,7 @@ func _draw_signs() -> void:
 			continue                                            # on a small planet the cities are enough
 		var at := Vector2(site.x + 0.5, site.y + 0.5) * s
 		var r := maxf(5, minf(s * (0.38 if small else 0.48), 30))
-		var part := Pictures.part("site/" + _mark(site))
-		var whole := Vector2(Pictures.ATLAS.get_size())
-		_signs.draw_texture_rect_region(Pictures.ATLAS, Rect2(at - Vector2(r, r), Vector2(r, r) * 2), Rect2(part.position * whole, part.size * whole))
+		Sheet.draw(_signs, "site/" + _mark(site), Rect2(at - Vector2(r, r), Vector2(r, r) * 2))
 		if site.stands() and (s > 110 or (s > 45 and not small) or (s > 20 and site.rank == "city") or (s > 12 and site.kind == "capital")):
 			names.append([at + Vector2(r + 3, 5), site.name])
 	for n: Array in names:                                  # above all the signs

@@ -52,6 +52,9 @@ OUT = ROOT / "godot"
 CELL = 128                                      # pixels per side of a picture in the atlas; shown at 16 to 80
 COLUMNS = 16
 MARK_KINDS = ("tuft", "mire", "wave", "sand", "stone", "crack", "snow", "paving", "glow")
+SITES = {"farm": ("farm", "hamlet", False), "mine": ("mine", "hamlet", False), "ruin": ("town", "", True), "vault": ("precursor_vault", "", False), "lair": ("lair", "", False),
+         "stronghold": ("stronghold", "stronghold", False)} | {
+    f"{what}/{rank}": (kind, rank, False) for what, kind in (("capital", "capital"), ("place", "town")) for rank in ("city", "town", "village")}      # name -> kind, rank, ruined
 
 
 def write(name: str, data) -> None:
@@ -386,9 +389,7 @@ def main() -> None:
         keep(f"thing/{name}", art.sprite(f"item/node_{name}", CELL))
     for role in art.SIGNS:
         keep(f"sign/{role}", art.sign(role, CELL))
-    for name, kind, rank, ruined in [("farm", "farm", "hamlet", False), ("mine", "mine", "hamlet", False), ("ruin", "town", "", True), ("vault", "precursor_vault", "", False),
-                                     ("lair", "lair", "", False), ("stronghold", "stronghold", "stronghold", False)] + [
-            (f"{what}/{rank}", kind, rank, False) for what, kind in (("capital", "capital"), ("place", "town")) for rank in ("city", "town", "village")]:
+    for name, (kind, rank, ruined) in SITES.items():
         keep(f"site/{name}", ink.site_mark(kind, rank, ruined, CELL))
 
     atlas("ink", pictures, places)

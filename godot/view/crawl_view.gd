@@ -337,8 +337,7 @@ func _draw_plan(on: Control, span: int) -> void:
 				var middle := r.get_center() + a * t * (k - 2) * 0.27
 				on.draw_line(middle - a.orthogonal() * t * 0.4, middle + a.orthogonal() * t * 0.4, InkMesh.SUMI, maxf(1, t * 0.08))
 		else:
-			var part := Pictures.part(_picture(f))
-			on.draw_texture_rect_region(Pictures.ATLAS, r.grow(t * 0.12), Rect2(part.position * Pictures.ATLAS.get_size(), part.size * Pictures.ATLAS.get_size()))
+			Sheet.draw(on, _picture(f), r.grow(t * 0.12))
 	var c: Vector2 = s[0] + (Vector2(delve.pos) + Vector2(0.5, 0.5)) * t
 	var ahead_ := Vector2(FACES[facing])
 	var side := ahead_.orthogonal()
@@ -368,7 +367,11 @@ func _material(part: String) -> ShaderMaterial:
 		var m := ShaderMaterial.new()
 		m.shader = preload("res://view/crawl.gdshader") if part != "things" else _airy()
 		m.set_shader_parameter("dusk", DUSK)
-		m.set_shader_parameter("cloth", Pictures.ATLAS if part == "things" else load("res://art/dungeon/%s.jpg" % name_))
+		if part == "things":
+			Sheet.need(Sheet.CELLS[-1])                      # here one stands before them
+			Sheet.hang(m)
+		else:
+			m.set_shader_parameter("cloth", load("res://art/dungeon/%s.jpg" % name_))
 		m.set_shader_parameter("things", 1.0 if part == "things" else 0.0)
 		_materials[name_] = m
 	_materials[name_].set_shader_parameter("sight", minf(FAR, 1.5 + 1.7 * delve.reach()))
