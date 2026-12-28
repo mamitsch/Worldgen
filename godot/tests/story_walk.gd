@@ -64,7 +64,7 @@ func _play() -> void:
 	game._creation.fill()
 	game._creation._set_out()
 	await calm()
-	game._begin_tale(true)
+	game._begin(Story.SEED, Story.SIDE, {"tale": true})
 	await create_timer(0.5).timeout
 	await calm()
 	var t: Story = game._tale
@@ -122,7 +122,7 @@ func _play() -> void:
 	game._save()
 	var again := Story.from_dict(JSON.parse_string(JSON.stringify(t.to_dict())))
 	check("a save keeps the story", again.step == t.step and again.hunt_at == t.hunt_at and again.home == t.home and again.log.size() == t.log.size())
-	check("the save holds it", game._read(game.PAUSE).has("story"))
+	check("the save holds it", game._load().has("story"))
 	# hunters
 	game.minutes = t.hunt_at + 1
 	var steps := await _walk_out()

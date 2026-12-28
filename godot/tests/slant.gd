@@ -14,6 +14,7 @@ func _play() -> void:
 	var walled := OS.get_cmdline_user_args().size() > 2      # a world that has towns with walls
 	if walled:
 		game._make(3, 65, {"choose": true})
+		await _own_party()
 		while not game.map.choosing:
 			await process_frame
 		await press(KEY_RIGHT)
@@ -21,7 +22,6 @@ func _play() -> void:
 		await press(KEY_ENTER)
 		await create_timer(1.0).timeout
 		game._scroll.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.text == "Begin here")[0].pressed.emit()
-		await _own_party()
 		await calm()
 		game._scroll.close()
 	await _shots(zoom, walled)

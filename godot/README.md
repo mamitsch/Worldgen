@@ -61,13 +61,18 @@ and the recipes in `tools/fight_sounds.py`. `tests/score.gd` looks at the tunes,
 `tests/sound_walk.gd` walks from place to place; `tools/render_music.py` makes files to listen to.
 
 **Stories** (`rpg/story.gd`, only in the Godot game). A story gives a journey its world, the place where it begins, a small party of its own and a chain
-of chapters. The first, "Three friends and a cat" on the page for a new world, tells of three friends from a village who join the sect of their land,
+of chapters. The first, "Three friends and a cat" under Stories in the main menu, tells of three friends from a village who join the sect of their land,
 find out what it is, flee, are hunted rung by rung (outer, core and personal disciples, then four elders, each band made for the level the party has
 that day) and come back for its master. He is made for a party of level 12, every elder who still lives stands beside him, and he lays a formation and
 a cloud as `Dispel` has it. The heroes of a story cannot be lost in the open: their cat leads a beaten party away (`Story.rescue`). Q shows what to do
 next. `tests/story_walk.gd` plays the chapters on the screen, `tests/story_run.gd` lets parties play the whole story by themselves and prints how it went.
 
-Saves of older rules (`RULES` in `main.gd`) are not converted: the game says so and keeps the file.
+**Main menu** (`view/menu_view.gd`, only in the Godot game). The game begins with it, and Escape, N or More leads back to it: go on with the last journey, choose among all that are kept or
+delete one, a new game, the stories, settings, quit. A new game goes from the world to the party to the place where it begins: one is suggested on the map, and the player takes it or another.
+Every party has files of its own (`rpg/journeys.gd`, `user://journeys`), so nothing replaces anything; their first line is what the menu tells. The one journey of older versions
+becomes the first of them. In a browser and on an iPad, Quit only says that all is kept, since the game cannot close itself there. `tests/menu_walk.gd`
+
+Saves of older rules (`Journeys.RULES`) are not converted: the menu shows them, but cannot open them.
 
 Villages, towns and cities have a mission hall with quests, and now and then somebody there needs help (`rpg/quest_book.gd`, the rules of `worldgen/quests.py`; `gen/roads.gd` finds the
 way of letters). Q shows what the party has taken; red flags mark the places on the map and in the land, golden ones where a reward waits. `tests/quest_walk.gd` does one quest of each kind, `tests/quest_reference.py` and `tests/quest_compare.gd` compare the boards with the Python game.
@@ -97,7 +102,7 @@ What a hero knows of a creature (`rpg/knowing.gd`) makes it easier to tame, brin
 Fights in rounds with everything the Python game knows: rows and ranges, spells, breath, hiding, leaders and their commands, running
 away and being followed; experience, loot with made and enchanted pieces, choosing what a new level brings, spells and potions outside
 of a fight, nights in the open with supplies and ambushes. Inns, shops, temples and masters (`rpg/towns.gd`, `rpg/shop.gd`, `view/service_view.gd`):
-walk into the house, tap it or press T; prices follow how the peoples of the place and of the party like each other. A journey is saved at array stones only (F5 or the page of the stone), and a beaten party goes back to that save. Beside it the game always keeps the present place (`user://pause.json`), to go on from after it was left or ended by the system; it is gone when the party falls.
+walk into the house, tap it or press T; prices follow how the peoples of the place and of the party like each other. A journey is saved at array stones only (F5 or the page of the stone), and a beaten party goes back to that save. Beside it the game always keeps the present place (`Journeys.here`), to go on from after it was left or ended by the system; it is gone when the party falls.
 
 Ore, gems, clay and river gold lie in the ground as in the Python game (`gen/veins.gd`): a search shows where, a tap or B digs. What no pack has room
 for stays on the ground for a day (`rpg/piles.gd`), a tap or P takes it.
@@ -168,7 +173,7 @@ south where nothing stands before it (`Layout._doors`, `Structure.door` is the c
 a house walks around it to the door. In worlds of edition 3 houses stand in rows of two that touch, with lanes of four columns between the rows (`Layout._rows`, `ROOMY`);
 where two houses still stand closer than three columns without touching, as burrows do, the larger gives way or the two grow into a row (`Layout._apart`), and below the mountains every second house of a row stands against its neighbour. Journeys from before keep their towns. `tests/doors.gd` checks whole worlds, `tests/slant.gd` walks to a door.
 
-**Left out on purpose:** the pixel look, the slanted view of the land, the plan in place of the view inside a dungeon, and a list of saves to load from.
+**Left out on purpose:** the pixel look, the slanted view of the land, and the plan in place of the view inside a dungeon.
 
 ## Running it
 
