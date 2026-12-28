@@ -96,8 +96,11 @@ func dot(at: Vector2, r: float, colour: Color) -> void:
 
 
 ## A picture of the atlas; for meshes that are drawn with the atlas and not with the brush.
-func picture(name: String, box: Rect2, colour: Color = Color.WHITE) -> void:
+func picture(name: String, box: Rect2, colour: Color = Color.WHITE, keep: float = 1.0) -> void:
 	var part := Pictures.part(name)
+	if keep < 1.0:                                          # only the upper part of it: something stands before its foot
+		box.size.y *= keep
+		part.size.y *= keep
 	var first := points.size()
 	points.append_array([box.position, Vector2(box.end.x, box.position.y), box.end, Vector2(box.position.x, box.end.y)])
 	uvs.append_array([part.position, Vector2(part.end.x, part.position.y), part.end, Vector2(part.position.x, part.end.y)])

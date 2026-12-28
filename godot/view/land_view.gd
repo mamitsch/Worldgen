@@ -42,9 +42,11 @@ var _built := {}                     # structure -> its node, for all that touch
 var _to_build: Array[Layout.Structure] = []
 const LAY := Vector2(0.72, 0.36)      # the slanted view: what a step east is on the sheet; a step south goes as far to the left
 const RISE := 0.88                    # ... and a column of height
+const AHEAD: Array[Vector2i] = [Vector2i(1, 1), Vector2i(2, 1), Vector2i(1, 2), Vector2i(2, 2), Vector2i(3, 2), Vector2i(2, 3), Vector2i(3, 3), Vector2i(4, 3), Vector2i(3, 4), Vector2i(4, 4)]      # the columns before one, on the sheet
 const STEP := 0.7                     # ... and a level of the land, which lies in terraces
 const SINK := STEP / (2 * 0.36)       # the same on the slanted ground: so far a column moves to the north-west for each level
 var _tops := {}                       # chunk -> the level of every column as it is shown: water, and one level under all a place has built
+var _lie: Relief = null               # the lie of the land, for the levels of places
 var _feet := {}                       # structure -> the level it stands on
 var _washes := {}                     # chunk -> the material that washes its ground
 var _base := 0.0                      # how high the middle of the screen lies
@@ -144,6 +146,7 @@ func enter(new_world: World, at: Vector2i, new_depth: int = 0) -> void:
 	_cleared.clear()
 	_tops.clear()
 	_feet.clear()
+	_lie = null
 	_base = INF
 	_stand += 1
 	ahead.clear()
@@ -379,8 +382,8 @@ func _put(v: Vector2) -> Vector2:
 	return lay(v) if slant else v
 
 
-## The level a structure stands on: that of the middle of its place, so that a town lies on one terrace; fields, ponds and what stands
-## alone have their own.
+## The level a structure stands on: the highest ground under its place, so that a town lies on one terrace and no hill rises among
+## or right before its houses; fields, ponds and what stands alone have their own. From the lie of the land, without working out any ground.
 func _foot(st: Layout.Structure) -> int:
 	if not _feet.has(st):
 		var on := st.box
@@ -389,8 +392,17 @@ func _foot(st: Layout.Structure) -> int:
 				if o.kind == Layout.YARD and o.level == 0:
 					on = o.box
 					break
-		var col := column(on.get_center())
-		_feet[st] = 0 if col.is_empty() else col[0].level[col[1]]
+		if not _feet.has(on):
+			if _lie == null:
+				_lie = Relief.new(world)
+			var top := 0
+			var n := 1 if st.kind in [Layout.FIELD, Layout.POND] else 5
+			for j in range(n):
+				for i in range(n):
+					var at := on.get_center() if n == 1 else on.position + Vector2i((on.size.x - 1) * i / (n - 1), (on.size.y - 1) * j / (n - 1))
+					top = maxi(top, _lie.height(at.x, at.y, _lie.corners(at.x, at.y)))
+			_feet[on] = top
+		_feet[st] = _feet[on]
 	return _feet[st]
 
 
@@ -986,6 +998,11 @@ func _standing(key: Vector2i) -> Node2D:
 	var roofs := world.layout.in_chunk(key, depth).filter(func(st: Layout.Structure) -> bool: return st.kind in [Layout.BUILDING, Layout.WALL]).map(
 		func(st: Layout.Structure) -> Rect2i: return st.box)
 	var spots := g.plants.keys()
+	var highest := -INF                                      # of the chunk and a little around it: lower plants may stand behind a hill
+	if slant and depth == 0:
+		for c: Vector2i in [key, key + Vector2i.RIGHT, key + Vector2i.DOWN, key + Vector2i.ONE]:
+			for level: int in _tops_of(c):
+				highest = maxf(highest, level * STEP)
 	if slant:
 		spots.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.x + a.y < b.x + b.y or (a.x + a.y == b.x + b.y and a.x < b.x))
 	else:
@@ -996,7 +1013,15 @@ func _standing(key: Vector2i) -> Node2D:
 		if Herbs.hides(g.plants[spot]) and not found[depth].get(Vector2i(wx, wy) / S, {}).has(spot):
 			continue                                        # nobody has noticed it yet
 		if slant:
-			plant_on(stand, g.plants[spot], lay(Vector2(spot) + Vector2(0.5, 0.5)) - Vector2(0, rise(key * S + spot)), wx + spot.x, wy + spot.y, 1.0)
+			var here := key * S + spot
+			var lies := rise(here)
+			var cut := 0.0                                  # how much of its foot the ground before it hides
+			if lies < highest - STEP * 1.5:
+				for step: Vector2i in AHEAD:
+					var there := _tops_of(chunk_of(here + step))
+					if not there.is_empty():
+						cut = maxf(cut, there[posmod(here.y + step.y, S) * S + posmod(here.x + step.x, S)] * STEP - lies - (step.x + step.y) * LAY.y)
+			plant_on(stand, g.plants[spot], lay(Vector2(spot) + Vector2(0.5, 0.5)) - Vector2(0, lies), wx + spot.x, wy + spot.y, 1.0, cut)
 		else:
 			_plant(stand, g.plants[spot], spot, wx + spot.x, wy + spot.y, 1.0)
 	var high := _drawn(stand, true)
@@ -1020,11 +1045,14 @@ static func _plant(into: InkMesh, species: Dictionary, at: Vector2, gx: int, gy:
 
 
 ## A plant with its foot at a place of the sheet.
-static func plant_on(into: InkMesh, species: Dictionary, foot: Vector2, gx: int, gy: int, alpha: float) -> void:
+static func plant_on(into: InkMesh, species: Dictionary, foot: Vector2, gx: int, gy: int, alpha: float, cut: float = 0.0) -> void:
 	var size: float = TREE if species.tree else species.get("size", 1.5)
-	if species.tree and alpha == 1.0:
+	if cut >= size * 0.9:
+		return                                              # all of it stands behind higher ground
+	if species.tree and alpha == 1.0 and cut <= 0.0:
 		into.picture("shadow", Rect2(foot.x - 0.7, foot.y - 0.12 - 0.3, 1.4, 0.6))
-	into.picture("plant/%s/%d" % [species.picture, (gx * 7 + gy * 13) % 4], Rect2(foot.x - size / 2, foot.y - size * 0.9, size, size), Color(1, 1, 1, alpha))
+	into.picture("plant/%s/%d" % [species.picture, (gx * 7 + gy * 13) % 4], Rect2(foot.x - size / 2, foot.y - size * 0.9, size, size), Color(1, 1, 1, alpha),
+		1.0 if cut <= 0.0 else (size * 0.9 - cut) / size)
 
 
 func _disc(at: Vector2, r: float, colour: Color) -> void:
