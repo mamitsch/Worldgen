@@ -483,7 +483,6 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 			party.made[key] = saved.made[key]
 		_works = int(saved.get("works", 0))
 		party.raising = Rules.whole(saved.get("raising", []))
-		party.fortune = Rules.whole(saved.get("fortune", {}))
 		party.pouch.assign(saved.get("pouch", []).map(Hero.from_dict))
 		party.waiting.assign(saved.get("waiting", []).map(Hero.from_dict))
 	elif saved.has("x"):                                    # a journey from before there were heroes
@@ -508,10 +507,6 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 		party.fencing = saved.light.size() > 3 and saved.light[3]
 	else:                                                   # torches came with the dungeons
 		Light.outfit(party)
-	var luck := []
-	var origin := world.layout.site_in(_start.y * world.w + _start.x)
-	if saved.has("choose") and origin and party.level() < Fortune.UNTIL:
-		luck = Fortune.begin(party, world, origin)
 	_fed = saved.get("fed", 0.0)
 	_quiet = int(saved.get("quiet", 0))
 	_fights = int(saved.get("fights", 0))
@@ -545,7 +540,6 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 	if saved.has("zoom") and int(saved.zoom) in LandView.ZOOMS:
 		land.zoom = int(saved.zoom)
 	_bring_to_life()
-	_fauna.unrest = Fortune.unrest(party)
 	_book = DungeonBook.new(world, land.ground_of, _start)
 	_book.load_from(saved.get("dungeons", {}))
 	_quests = QuestBook.new(world, _fauna, _book)
@@ -597,8 +591,6 @@ func _make(seed_value: int, side: int, saved: Dictionary) -> void:
 		_save()
 	else:                                                   # it sets out: even an early defeat has something to go back to
 		_save_at_stone()
-	if luck:
-		_scroll.tell("The journey begins in %s" % origin.name, luck, 520)
 	var tween := create_tween()
 	tween.tween_property(_curtain, "modulate:a", 0.0, 0.8)
 	tween.tween_callback(func() -> void: _curtain.visible = _busy)
@@ -647,7 +639,7 @@ func _point_out(start: Vector2i) -> void:
 	_say(_describe_tile(start))
 
 
-## What one can know of a place before the journey begins there. Its luck stays hidden behind a rumour, see ``Fortune``.
+## What one can know of a place before the journey begins there. A rumour hints at what lives near it, see ``Rumour``.
 func _tell_start() -> void:
 	var i := _start.y * world.w + _start.x
 	var site := world.layout.site_in(i)
@@ -674,7 +666,7 @@ func _tell_start() -> void:
 			likes[int(much < 0)].append(Rules.table("people_names")[who])
 	parts.append(["Its people", "Think well of %s." % Words.listing(likes[0]) + (" They have little love for %s." % Words.listing(likes[1]) if likes[1] else "")])
 	parts.append(["Around it", _around(site)])
-	parts.append(["Rumour", Fortune.rumour(world, site) + " Whether that means luck, nobody can say."])
+	parts.append(["Rumour", Rumour.of(world, Fauna.new(world, _start * World.TILE + Vector2i.ONE * (World.TILE / 2), Callable()), site)])
 	_scroll.tell(site.name, parts, 620, [["Begin here", _chosen.emit]])
 
 
@@ -961,7 +953,6 @@ func _settle() -> void:
 
 
 func _leave_fight() -> void:
-	_fauna.unrest = Fortune.unrest(party)
 	var state := _fight.battle.state()
 	_fight.close()
 	party.prune_made(_piles.counts())                         # arrows shot and potions drunk
@@ -2255,7 +2246,7 @@ func _save(where: String = PAUSE) -> void:
 	var file := FileAccess.open(where, FileAccess.WRITE)
 	if file:
 		file.store_string(JSON.stringify({"rules": RULES, "seed": world.seed_value, "side": world.w, "x": posmod(land.party.x, world.voxels()), "y": land.party.y,
-			"start_x": _start.x, "start_y": _start.y, "minutes": minutes, "zoom": land.zoom, "party": party.to_list(), "made": party.made, "works": _works, "raising": party.raising, "fortune": party.fortune,
+			"start_x": _start.x, "start_y": _start.y, "minutes": minutes, "zoom": land.zoom, "party": party.to_list(), "made": party.made, "works": _works, "raising": party.raising,
 			"fed": _fed, "quiet": _quiet, "fights": _fights, "lost": _life.lost, "marks": _outside.marks(party.members), "cave_marks": _caves.marks(party.members), "gathered": land.gathered_places(), "towns": _towns.to_dict(),
 			"edition": world.edition, "depth": land.depth, "dug": land.dug_places(), "mined": _mined.keys(), "piles": _piles.to_list(),
 			"light": [party.lit, party.lamp, party.fuel, party.fencing], "dungeons": _book.to_dict(), "below": _below.id if _below else -1, "quests": _quests.to_dict(), "knowing": true, "places": true, "stones": _stones.to_dict(), "guards": _guards.to_dict(), "keeps": _keeps.to_dict(), "reputation": _repute.to_dict(),

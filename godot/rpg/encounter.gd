@@ -74,6 +74,7 @@ var heroes: Host
 var monsters: Host
 var members: Array = []
 var party_level := 1
+var came := 1                         # how many of the party were alive when the fight began
 var round_no := 0
 var winner := ""                     # "party", "monsters", "fled", or "" while undecided
 var award_xp := true
@@ -149,6 +150,7 @@ func _init(of: Array, foes: Array, seed_: int, with: Dictionary = {}) -> void:
 		m.conditions.erase("reborn")
 		levels += m.level
 	party_level = Rules.rounded(levels / float(members.size()))
+	came = maxi(1, members.filter(func(m: Hero) -> bool: return m.alive()).size())
 	var deep: int = with.get("dark", 0)
 	dark = deep > 0 and not monsters.actors().any(func(t: Actor) -> bool: return _is_any(t, LIGHT_BEARERS))
 	var unlit: bool = with.get("unlit", false)
@@ -393,8 +395,11 @@ func _share_out() -> void:
 	for m: Hero in up:
 		var sum := 0.0
 		for f: Monster in fallen:
-			sum += f.template.xp * Rules.xp_share(m.level, f.level)
-		shares[m] = int(sum / up.size() * Fortune.learns(home) + 1e-6)
+			sum += f.template.xp * Rules.xp_share(maxi(m.level, party_level) if ranks else m.level, f.level)
+		sum /= came if ranks else up.size()                  # who falls does not make the others learn more
+		if ranks:                                           # one fight never teaches more than one level
+			sum = minf(sum, m.xp_for(m.level + 1) - m.xp_for(m.level))
+		shares[m] = int(sum + 1e-6)
 		total += shares[m]
 	xp_each = Rules.rounded(total / float(maxi(1, up.size())))
 	var alike := shares.values().all(func(n: int) -> bool: return n == shares.values()[0])
