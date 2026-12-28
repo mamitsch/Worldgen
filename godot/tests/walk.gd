@@ -93,6 +93,18 @@ func forming() -> void:
 	await create_timer(0.3).timeout
 
 
+## The game is left and started again, and the last journey goes on.
+func _once_more() -> void:
+	game.queue_free()
+	await process_frame
+	game = load("res://main.tscn").instantiate()
+	root.add_child(game)
+	await process_frame
+	check("the menu comes first", game._front.visible)
+	await press(KEY_ENTER)                                   # Continue
+	await calm()
+
+
 func _play() -> void:
 	game = load("res://main.tscn").instantiate()
 	root.add_child(game)
@@ -170,11 +182,7 @@ func _play() -> void:
 		check("the stamina of %s is up to date" % h.name, h.max_stamina == most)
 	game._save()
 	var heroes := JSON.stringify(game.party.to_list())
-	game.queue_free()
-	await process_frame
-	game = load("res://main.tscn").instantiate()
-	root.add_child(game)
-	await calm()
+	await _once_more()
 	check("the journey goes on where it ended", game.land.party == at)
 	var again := JSON.stringify(game.party.to_list())
 	check("with the same heroes", again == heroes)
@@ -425,11 +433,7 @@ func _mountain() -> void:
 		await calm()
 		check("the stair leads up again", game.land.depth == 0 and game.land.party == gate)
 	game._save()
-	game.queue_free()
-	await process_frame
-	game = load("res://main.tscn").instantiate()
-	root.add_child(game)
-	await calm()
+	await _once_more()
 	check("the same world after loading", game.world.edition == World.EDITION and game.world.sites.size() == w.sites.size())
 
 
