@@ -13,6 +13,11 @@ with growing treasures and spirit beasts, a scroll that explains every choice (`
 The party fights in three ranks of two (`rpg/ranks.gd`, unlike the Python game with its two rows of three): the front with everything, the middle with long weapons
 and spells of medium range, the back with bows, slings and spells of long range. Bows and bursting spells are bad at arm's length. `tests/ranks.gd` tries it out.
 
+**Fog of war** (`rpg/atlas.gd`, only here). All that the party has not seen is blank paper: on the land what was never within its sight (10 to 18 columns by day,
+as far as the light at night; creatures out of sight are not shown), on the map of the world the tiles nobody has been to. The eight tiles around are sketched, more with Mapping, and a way can be planned only
+over land that is on the map. Settlements show where the land is charted; ruins, lairs, caves and stairs have to be found. A letter comes with its way drawn on the map, other quests with a rough
+ring. Where a journey begins, everybody knows the lie of the land and the peaceful places, no more. `tests/fog_walk.gd`
+
 **Rules of fighting and growing that only the Godot game has** (all behind `Ranks.on`; the comparisons turn them off):
 - Realms (`rpg/realms.gd`): a breakthrough takes a level, a ritual and a medicine; a foundation can be broken, for a price. `tests/realm_walk.gd`
 - Weapon qi (`rpg/qi.gd`): from Expert on a blow reaches further than the weapon, for stamina. The minor Dao and the second Dao of pure humans (`rpg/minor.gd`). `tests/qi_walk.gd`
@@ -41,6 +46,21 @@ and spells of medium range, the back with bows, slings and spells of long range.
 - 38 skills (`rpg/skill_list.gd`) and unknown finds (`rpg/unknown.gd`). `tests/skill_walk.gd`
 - Dungeons in blocks of three floors, each harder than the one before (`Delve.hardness`). `tests/blocks.gd` measures it: a party with three companions, of the level
   at which the block begins, gets through in about one of three tries.
+
+**Music and sounds** (`sound/`, only in the Godot game). The game writes its own music (`sound/composer.gd`) from a seed and plays it with recorded single
+notes: each town has a tune of its own that stays the same, by day and by night, and so have every dungeon, the caves and the fights. `sound/soundscape.gd`
+decides what is heard where: nature by land, hour and water nearby, steps, doors, and in a fight each blow by its weapon (`ARMS`), by what it meets (`BODIES`)
+and each spell by what it does (`SPELLS`). `sound/sounds.gd` plays it all. Y, the help page or More has a volume and a mute for music and another for sounds. In
+a browser nothing is heard before the first touch, and an iPad in silent mode stays silent. All recordings are CC0; `sound/SOURCES.md` names each. The files are made by `tools/build_sounds.py`
+and the recipes in `tools/fight_sounds.py`. `tests/score.gd` looks at the tunes, `tests/fight_sounds.gd` lets every weapon and spell be heard once,
+`tests/sound_walk.gd` walks from place to place; `tools/render_music.py` makes files to listen to.
+
+**Stories** (`rpg/story.gd`, only in the Godot game). A story gives a journey its world, the place where it begins, a small party of its own and a chain
+of chapters. The first, "Three friends and a cat" on the page for a new world, tells of three friends from a village who join the sect of their land,
+find out what it is, flee, are hunted rung by rung (outer, core and personal disciples, then four elders, each band made for the level the party has
+that day) and come back for its master. He is made for a party of level 12, every elder who still lives stands beside him, and he lays a formation and
+a cloud as `Dispel` has it. The heroes of a story cannot be lost in the open: their cat leads a beaten party away (`Story.rescue`). Q shows what to do
+next. `tests/story_walk.gd` plays the chapters on the screen, `tests/story_run.gd` lets parties play the whole story by themselves and prints how it went.
 
 Saves of older rules (`RULES` in `main.gd`) are not converted: the game says so and keeps the file.
 
@@ -84,6 +104,13 @@ right; M or a tap on the small plan opens the whole one, where a tap walks to a 
 Knowledge of creatures is earned (`rpg/knowing.gd`, `rpg/lore.gd`, only in the Godot game): each hero gets to know families (`data/families.json`) and kinds
 by inspecting and defeating them, up to the tier of the skill Mythology. In a fight the hero whose turn it is inspects, elsewhere the one who knows the creature best, and only that one
 learns from it; a victory teaches everybody. Without it there are only words, with it levels, ranges and what is special.
+
+The skills of knowledge (`rpg/learning.gd`: Mythology, Artifacts, Cultivation Knowledge, Herbalism) grow slowly by use, and skill points add to that only as
+far as the experience goes. Only who does both reaches the top of a realm before the next is due; `tests/learning.gd` plays it through.
+
+Healing plants, Qi roots, orchids and food hide (`rpg/herbs.gd`), and there are fewer of them. The best herbalist notices them from near by, more of them and from farther
+away the better the skill and the knowledge of that plant; a little luck is left for everybody. A quest for plants tells what they look like, so its plants are found more easily.
+From Herbalism 5 on the page Gear makes simple remedies from them: Healing Paste, Bitter Tonic and Root Tonic, weak ones for the first levels. `tests/herbs.gd`
 
 **Different from the Python game on purpose** (`World.EDITION`): every shop, inn and temple is a house, no stairs lead to them. Dwarves settle in mountains only,
 elves in forests and jungles, each kind of Yao in its own land, humans everywhere (`History.HOMES`). The cities of dwarves and dokkaebi lie below the

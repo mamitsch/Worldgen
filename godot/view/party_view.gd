@@ -190,7 +190,7 @@ func owes(h: Hero) -> bool:
 
 
 static func _can_study(h: Hero, s: Dictionary) -> bool:
-	return s.by_study and h.may_learn(s.key) and h.skill(s.key) < h.skill_ceiling(s.key)
+	return s.by_study and h.may_learn(s.key) and h.study_room(s.key) > 0
 
 
 func open_growth() -> void:
@@ -368,6 +368,11 @@ func _show_gear(h: Hero) -> void:
 	var things := Bags.carried(h)
 	if things:
 		_rows.add_child(InkTheme.label("Hold or right-click a thing in the pack to pass it on or to leave it behind.", 14, InkTheme.DIM, true))
+	var simples := Herbs.possible(party) if h.alive() else []
+	if simples:
+		_head("From the plants of the party")
+		for s: Array in simples:
+			_choice(s[1], "%s. Takes %d of %d %s." % [s[7], s[3], Crafts.held(party, s[2]), Rules.item(s[2]).name], "make", _make_simple.bind(h, s[0]))
 	for group: Array in GROUPS:
 		var said := false
 		for t: Array in things.values():
@@ -385,7 +390,7 @@ func _show_gear(h: Hero) -> void:
 
 
 func _gear_row(h: Hero, it: Dictionary, n: int) -> void:
-	if h.alive() and Encounter.usable(it) and (it.effect == "mana" or (it.spell and Rules.entry("spells", it.spell).kind in HELPS)):
+	if h.alive() and Encounter.usable(it) and (it.effect in ["mana", "paste", "antidote"] or (it.spell and Rules.entry("spells", it.spell).kind in HELPS)):
 		_choice(it.name + _times(n), it.about, "use", _use.bind(h, it))
 	else:
 		if it.effect and it.effect.begins_with("blood:"):
@@ -574,6 +579,7 @@ func _show_skills(h: Hero) -> void:
 	if h.skill_points:
 		_rows.add_child(InkTheme.label("%d skill points to spend." % h.skill_points, 16))
 	_choice("Creatures", "What %s has learnt about them by inspecting and defeating." % h.name, "read", _creatures.bind(h))
+	_choice("Plants", "What %s has learnt about them by finding and gathering." % h.name, "read", _herbs.bind(h))
 	_choice("Skills of knowledge", "What Mapping, Spirit Sense, Artifacts and others tell at their higher tiers.", "read", func() -> void: scroll.tell("Skills of knowledge", SkillList.HIGHER))
 	var groups := {}
 	for s: Dictionary in Rules.table("skills"):
@@ -607,6 +613,16 @@ func _creatures(h: Hero) -> void:
 	if parts.size() == 2:
 		parts.append("Nothing yet. Inspect creatures from near by, study them in a fight, and defeat them.")
 	scroll.tell("%s and the creatures" % h.name, parts)
+
+
+func _herbs(h: Hero) -> void:
+	var parts := ["Herbalism %d, %s. At this tier a plant or a family can be known up to %d." % [h.skill(Herbs.SKILL), Rules.table("tiers")[h.skill_tier(Herbs.SKILL)].name, h.skill_ceiling(Herbs.SKILL)],
+		"Many plants hide. The best herbalist of the party notices them, up to %d steps away for %s, and those it knows well more often. To notice and to gather them teaches." % [Herbs.reach(h), h.name]]
+	for row: Array in Herbs.book(h):
+		parts.append(["%s, %d" % [row[0], row[1]], ", ".join(row[2].map(func(k: Array) -> String: return "%s %d" % k)) + "." if row[2] else "No plant of them in particular."])
+	if parts.size() == 2:
+		parts.append("Nothing yet.")
+	scroll.tell("%s and the plants" % h.name, parts)
 
 
 func _show_spells(h: Hero) -> void:
@@ -669,6 +685,9 @@ func _needy(h: Hero, kind: String) -> Hero:
 		"cure":
 			var ill := all.filter(func(m: Hero) -> bool: return m.alive() and m.conditions.keys().any(func(c: String) -> bool: return c in Rules.AILMENTS))
 			return Records.smallest(ill, share) if ill else h
+		"poison":
+			var ill := all.filter(func(m: Hero) -> bool: return m.alive() and m.has("poisoned"))
+			return Records.smallest(ill, share) if ill else h
 		"stamina":
 			share = func(m: Hero) -> float: return m.stamina / float(maxi(1, m.max_stamina))
 		"mana":                                             # the drinker, if a caster; else whoever is driest
@@ -689,7 +708,14 @@ func _cast(h: Hero, s: Dictionary) -> void:
 
 
 func _use(h: Hero, it: Dictionary) -> void:
-	_done(Magic.use_in_camp(h, it, _needy(h, "mana" if it.effect == "mana" else Rules.entry("spells", it.spell).kind), party))
+	_done(Magic.use_in_camp(h, it, _needy(h, {"mana": "mana", "paste": "heal", "antidote": "poison"}[it.effect] if not it.spell else Rules.entry("spells", it.spell).kind), party))
+
+
+func _make_simple(h: Hero, key: String) -> void:
+	var said := Herbs.make(party, key, h)
+	if said:
+		spent.emit([said])
+	_again(said if said else "There is no room for it.")
 
 
 func _done(events: Array) -> void:
@@ -774,8 +800,10 @@ func _show_growth(h: Hero) -> void:
 			_choice("%s, %d" % [s.name, h.skill(s.key)], "Full. The next tier is %s." % t.name, "open for %d" % h.tier_price(s.key),
 				_grow.bind(h, func() -> bool: return h.open_tier(s.key), "%s is now %s in %s." % [h.name, t.name, s.name]))
 		elif h.skill_points > 0 and _can_study(h, s):
-			_choice("%s, %d of %d" % [s.name, h.skill(s.key), h.skill_ceiling(s.key)], s.use, "+%d" % mini(h.per_point(s.key), h.skill_ceiling(s.key) - h.skill(s.key)),
+			_choice("%s, %d of %d" % [s.name, h.skill(s.key), h.skill_ceiling(s.key)], s.use, "+%d" % mini(h.per_point(s.key), h.study_room(s.key)),
 				_grow.bind(h, func() -> bool: return h.train(s.key) > 0, ""))
+		elif h.skill_points > 0 and Learning.words(h, s.key):
+			_rows.add_child(InkTheme.line("%s, %d of %d" % [s.name, h.skill(s.key), h.skill_ceiling(s.key)], Learning.words(h, s.key)))
 		elif h.may_learn(s.key) and h.skill(s.key) and h.skill(s.key) >= h.skill_ceiling(s.key) and t:
 			_rows.add_child(InkTheme.line("%s, %d" % [s.name, h.skill(s.key)], "Full. The next tier, %s, %s.%s" % [t.name, h.tier_obstacle(s.key), hint.call(h, s.key) if hint else ""]))
 
@@ -806,6 +834,7 @@ func _show_beast(b: Beast) -> void:
 
 func _level(h: Hero) -> void:
 	var up := h.level_up(null, false)
+	Sounds.sting("level")
 	var line := "%s reaches %s." % [h.name, Hero.gains_text(up)]
 	told.emit(line)
 	changed.emit()

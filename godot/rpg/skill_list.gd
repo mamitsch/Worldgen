@@ -17,7 +17,7 @@ const NEW := {                          # key: [name, use]
 	"legerdemain": ["Legerdemain", "opens chests and locks, and disarms the traps on chests"], "skulduggery": ["Skulduggery", "clears the traps in the floor of a dungeon"],
 	"mapping": ["Mapping", "the map of a dungeon notes what was found"], "artifacts": ["Artifacts", "tells what found magic things are"],
 	"diplomacy": ["Diplomacy", "for whoever speaks: better prices, good deeds count more and bad ones less"],
-	"scribe": ["Talismans & Formations", "handles talismans of higher ranks, draws them and lays formations"], "oratory": ["Incantation", "spells fail less often"],
+	"scribe": ["Talismans & Formations", "handles talismans of higher ranks, draws them and lays formations"], "herbalism": ["Herbalism", "finds plants that hide, gathers them and makes simple remedies"], "oratory": ["Incantation", "spells fail less often"],
 	"mental_magic": ["Soul Magic", "soul spells: sleep, charm, blessing and knowledge"], "divine_magic": ["Heavenly Magic", "holy spells: healing, banishing, death and resurrection"]}
 ## What the higher tiers of the knowing skills bring, to be read on the page of skills.
 const HIGHER := [
@@ -26,6 +26,7 @@ const HIGHER := [
 	["Artifacts", "Tells how strong a found magic thing is and whether it is cursed. From Master on it tells what the thing is, from Grandmaster on it knows treasures of fate."],
 	["Talismans & Formations", "The first rank of talismans works for everybody, higher ones from 15, 40 and 65 on, or for who knows that kind of magic. From 15 on a formation raises a barrier in a fight; from 40 on one guards the camp."],
 	["Cultivation Knowledge", "Tells which medicine is best for a breakthrough. Without it the effect of the medicine at hand is still shown."],
+	["Herbalism", "Notices more plants, from farther away. From %d on it makes simple remedies from them, on the page of the pack: a healing paste, a tonic against poison and one that gives back spell points." % LEAST],
 	["Mythology", "Tells more about a creature, and so do hides, trophies and critical hits. See Creatures above."]]
 const WAITING := []          # nobody spends points on these by itself
 const FIGHTERS_ONLY := ["power_strike", "eagle_eye"]

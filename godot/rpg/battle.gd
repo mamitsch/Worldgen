@@ -210,6 +210,7 @@ func fallen() -> Array:
 	return enc.monsters.actors().filter(func(m: Actor) -> bool: return not m.alive() or enc.was_tamed(m)).map(func(m: Actor) -> Dictionary: return m.template)
 
 
+var happened: Array = []                 # events nobody has heard of yet, see ``Soundscape``
 var _looked := {}                        # hero -> {kind: how often it has studied it in this fight}
 
 
@@ -545,6 +546,7 @@ func play() -> Array:
 		orders = {}
 		pending = null
 		var events := enc.play(given)
+		happened.append_array(events)
 		texts.append_array(told(events))
 		texts.append_array(_learn(events))
 		if state() != ONGOING or current() >= 0:

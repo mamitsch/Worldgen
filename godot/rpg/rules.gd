@@ -74,6 +74,8 @@ static func item(key: String) -> Dictionary:
 		return entry("fated", key)
 	if key.begins_with(Realms.PILL):                        # a pill for a breakthrough
 		return Realms.pill(key)
+	if Herbs.is_simple(key):                                 # crushed from plants, no shop has it
+		return Herbs.simple(key)
 	if "~" not in key:
 		return entry("items", key)
 	if not _made.has(key):
@@ -84,7 +86,7 @@ static func item(key: String) -> Dictionary:
 static func has_item(key: String) -> bool:
 	items()
 	key = key.trim_prefix(Unknown.VEIL)
-	return key.begins_with("fate_") or key.begins_with(Realms.PILL) or _maps["items"].has(key.get_slice("~", 0))
+	return key.begins_with("fate_") or key.begins_with(Realms.PILL) or Herbs.is_simple(key) or _maps["items"].has(key.get_slice("~", 0))
 
 
 ## The whole catalogue, in its order.

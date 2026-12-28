@@ -23,6 +23,7 @@ var ahead: Array[Vector2i] = []      # chunks somebody will need soon; worked ou
 var _grounds := {}                   # Vector2i -> Ground, ready ones
 var depth := 0                       # 1 below the ground
 var gone := [{}, {}]                 # by depth: chunk of the map -> places in it whose plant is gone
+var found := [{}, {}]                # by depth: chunk of the map -> {place: true} of hidden plants the party has noticed
 var gathered: Dictionary:
 	get: return gone[depth]
 var dug := {}                        # chunk of the map -> {place: true} where rock was taken away below
@@ -46,6 +47,7 @@ var slant := false:                   # the land seen from the south-east and ab
 		var flat := Transform2D(Vector2(LAY.x, LAY.y), Vector2(-LAY.x, LAY.y), Vector2.ZERO) if v else Transform2D.IDENTITY
 		_low.transform = flat
 		_flat.transform = flat
+		_fog.transform = flat
 		_beasts.z_index = 3980 if v else 0
 		_walker.visible = v
 		if world:
@@ -72,6 +74,10 @@ var sight := 0.0                      # columns the party sees in the caves; 0: 
 var _lit_to := 40.0
 var night := 0.0                      # how thick the darkness lies on the open land
 var glow := 9.0                       # columns the party sees there
+var atlas: Atlas = null               # what was ever in sight; without it all of the land shows
+var clear := 15.0                     # columns the party sees on the open land right now
+var _fog := Node2D.new()              # over what is not, or not any more, in sight
+var _fogged := []                     # what its picture was made of
 var stones: Array = []               # [Vector2i, whether the party has touched it] of the array stones near by
 var _brush := Pictures.brush()
 var _drifts: Image = preload("res://art/drifts.png").get_image()
@@ -79,11 +85,20 @@ var _drifts: Image = preload("res://art/drifts.png").get_image()
 
 func _init() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	for part: Node2D in [_low, _flat, _town, _high, _beasts, _figure, _walker, _dark, _eyes]:
+	for part: Node2D in [_low, _flat, _town, _high, _beasts, _figure, _walker, _fog, _dark, _eyes]:
 		add_child(part)
 	_figure.draw.connect(_draw_figure)
 	_walker.draw.connect(func() -> void: _draw_party(_walker))
 	_walker.visible = false
+	_fog.z_index = 4000                                      # as the party, which stands in the clear; the night lies over both
+	_fog.material = ShaderMaterial.new()
+	_fog.material.shader = preload("res://view/fog.gdshader")
+	_fog.material.set_shader_parameter("grain", Pictures.GRAIN)
+	_fog.draw.connect(func() -> void:
+		var half := _middle() / zoom + Vector2(1, 1)
+		if slant:                                            # it lies on the ground
+			half = Vector2.ONE * (half.x / LAY.x + half.y / LAY.y) / 2
+		_fog.draw_rect(Rect2(-half, half * 2), Color.WHITE))
 	_dark.z_index = 4001
 	_dark.material = ShaderMaterial.new()
 	_dark.material.shader = preload("res://view/dark.gdshader")
@@ -186,6 +201,58 @@ func gather(places: Array) -> void:
 				if _chunks.has(key):
 					_chunks[key][1].queue_free()
 					_chunks[key][1] = _standing(key)
+
+
+## The plant on a column as far as the party knows, or null.
+func plant_at(at: Vector2i) -> Variant:
+	var col := column(at)
+	if col.is_empty() or col[0].wet[col[1]]:
+		return null
+	var spot := Vector2i(posmod(at.x, S), posmod(at.y, S))
+	var p: Variant = col[0].plants.get(spot)
+	return p if p == null or not Herbs.hides(p) or found[depth].get(chunk_of(Vector2i(posmod(at.x, world.voxels()), at.y)), {}).has(spot) else null
+
+
+## [place, plant] of what hides within some columns of the party and has not been noticed.
+func hidden_near(r: int) -> Array:
+	var out := []
+	var from := chunk_of(party - Vector2i(r, r))
+	var to := chunk_of(party + Vector2i(r, r))
+	for cy in range(from.y, to.y + 1):
+		for cx in range(from.x, to.x + 1):
+			var g: Ground = _grounds.get(Vector2i(cx, cy))
+			if g == null:
+				continue
+			var known: Dictionary = found[depth].get(Vector2i(posmod(cx, world.w * 16), cy), {})
+			for spot: Vector2i in g.plants:
+				var at := Vector2i(cx, cy) * S + spot
+				if maxi(absi(at.x - party.x), absi(at.y - party.y)) <= r and Herbs.hides(g.plants[spot]) and not known.has(spot):
+					out.append([at, g.plants[spot]])
+	return out
+
+
+## The party has noticed plants: from now on they show.
+func reveal(places: Array) -> void:
+	var redraw := {}
+	for at: Vector2i in places:
+		var key := chunk_of(at)
+		found[depth].get_or_add(Vector2i(posmod(key.x, world.w * 16), key.y), {})[Vector2i(posmod(at.x, S), posmod(at.y, S))] = true
+		redraw[key] = true
+	for key: Vector2i in redraw:
+		if _chunks.has(key):
+			_chunks[key][1].queue_free()
+			_chunks[key][1] = _standing(key)
+
+
+## [x, y] or [x, y, 1] of every noticed plant that still stands, to be saved.
+func found_places() -> Array:
+	var out := []
+	for d in range(2):
+		for c: Vector2i in found[d]:
+			for spot: Vector2i in found[d][c]:
+				if spot not in gone[d].get(c, []):
+					out.append([c.x * S + spot.x, c.y * S + spot.y] + ([d] if d else []))
+	return out
 
 
 ## The ground of a chunk of the map, on whatever lap around the planet the party is.
@@ -318,7 +385,9 @@ func _process(delta: float) -> void:
 		_stand_between(delta)
 		_walker.queue_redraw()
 	_figure.queue_redraw()
+	_beasts.sight = clear if atlas and depth == 0 else INF
 	_beasts.show_near(shown, half, delta)
+	_lay_fog(from, to)
 	var outside := depth == 0 and night > 0.01
 	_dark.visible = (sight > 0 and depth > 0) or outside
 	_eyes.visible = _dark.visible
@@ -418,7 +487,7 @@ func _before(st: Layout.Structure) -> Array:
 				continue
 			for spot: Vector2i in g.plants:
 				var at := Vector2i(cx, cy) * S + spot
-				if reach.has_point(at) and (at.x >= st.box.end.x or at.y >= st.box.end.y):
+				if reach.has_point(at) and (at.x >= st.box.end.x or at.y >= st.box.end.y) and plant_at(at) != null:
 					out.append([g.plants[spot], Vector2(at - st.box.position), at])
 	out.sort_custom(func(a: Array, b: Array) -> bool: return a[2].x + a[2].y < b[2].x + b[2].y or (a[2].x + a[2].y == b[2].x + b[2].y and a[2].x < b[2].x))
 	return out
@@ -589,8 +658,10 @@ func _standing(key: Vector2i) -> Node2D:
 	for spot: Vector2i in spots:
 		if roofs.any(func(b: Rect2i) -> bool: return b.has_point(Vector2i(wx, wy) + spot)):
 			continue                                        # none grows through the roof of a ruin
+		if Herbs.hides(g.plants[spot]) and not found[depth].get(Vector2i(wx, wy) / S, {}).has(spot):
+			continue                                        # nobody has noticed it yet
 		if slant:
-			plant_at(stand, g.plants[spot], lay(Vector2(spot) + Vector2(0.5, 0.5)), wx + spot.x, wy + spot.y, 1.0)
+			plant_on(stand, g.plants[spot], lay(Vector2(spot) + Vector2(0.5, 0.5)), wx + spot.x, wy + spot.y, 1.0)
 		else:
 			_plant(stand, g.plants[spot], spot, wx + spot.x, wy + spot.y, 1.0)
 	var high := _drawn(stand, true)
@@ -610,11 +681,11 @@ func _drawn(ink: InkMesh, pictures: bool) -> MeshInstance2D:
 
 
 static func _plant(into: InkMesh, species: Dictionary, at: Vector2, gx: int, gy: int, alpha: float) -> void:
-	plant_at(into, species, at + Vector2(0.5, 1), gx, gy, alpha)
+	plant_on(into, species, at + Vector2(0.5, 1), gx, gy, alpha)
 
 
 ## A plant with its foot at a place of the sheet.
-static func plant_at(into: InkMesh, species: Dictionary, foot: Vector2, gx: int, gy: int, alpha: float) -> void:
+static func plant_on(into: InkMesh, species: Dictionary, foot: Vector2, gx: int, gy: int, alpha: float) -> void:
 	var size := TREE if species.tree else 1.5
 	if species.tree and alpha == 1.0:
 		into.picture("shadow", Rect2(foot.x - 0.7, foot.y - 0.12 - 0.3, 1.4, 0.6))
@@ -626,6 +697,28 @@ func _disc(at: Vector2, r: float, colour: Color) -> void:
 	for k in range(20):
 		rim.append(at + Vector2.from_angle(TAU * k / 20) * r)
 	_figure.draw_colored_polygon(rim, colour)
+
+
+## Blank paper over the land that was never in sight. ``from``, ``to``: the chunks on the screen.
+func _lay_fog(from: Vector2i, to: Vector2i) -> void:
+	_fog.visible = atlas != null and depth == 0
+	if not _fog.visible:
+		return
+	var chunks := Rect2i(from - Vector2i.ONE, to - from + Vector2i.ONE * 3)
+	var paint: ShaderMaterial = _fog.material
+	if _fogged != [atlas, atlas.version, chunks]:
+		_fogged = [atlas, atlas.version, chunks]
+		paint.set_shader_parameter("known", ImageTexture.create_from_image(atlas.picture(chunks)))
+	var corner := Vector2(chunks.position * S) - shown - Vector2(0.5, 0.5)
+	paint.set_shader_parameter("window", Vector4(corner.x, corner.y, chunks.size.x * S, chunks.size.y * S))
+	paint.set_shader_parameter("place", Vector2(fposmod(shown.x, 32), fposmod(shown.y, 32)))
+	paint.set_shader_parameter("sight", clear)
+	_fog.queue_redraw()
+
+
+## Has the party ever seen this column?
+func knows(at: Vector2i) -> bool:
+	return atlas == null or depth > 0 or atlas.knows(at)
 
 
 ## The party in its golden ring. Trees in front of it are drawn once more, thinly where they would hide it.
