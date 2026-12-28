@@ -5,7 +5,7 @@ extends Node
 ## click the right button, for a menu.
 
 const PACES := {"Slow": [0.32, 0.35], "Calm": [0.21, 0.5], "Brisk": [0.115, 1.0]}      # seconds between steps, and how much creatures move about for themselves
-const HELP := [["Walking", [["Arrows, W A S D", "walk, two keys at once go diagonally"], ["L", "look around"], ["F", "attack a creature next to you"], ["G", "gather herbs, food or wood"], ["T", "inn, mission hall, shops and temple"], ["J", "workbench: forge, brew, enchant, take apart"], ["Q", "the quests of the party"], ["K", "bonds: treasures, spirit beasts and familiars, and how they help their heroes"], ["O", "what others think of the party"], ["Y", "music and sounds: how loud"], ["F5", "save the journey, at an array stone"], ["E", "search the ground for tracks, ore and plants that hide"], ["B", "dig for ore, or into rock"], ["P", "pick up what lies near"], ["R", "camp for the night"], [".", "wait a while, ten minutes"], ["0", "put the light out or kindle it"], ["Enter", "stairs, caves and array stones"], ["M, then T", "travel to a place on the map"],
+const HELP := [["Walking", [["Arrows, W A S D", "walk, two keys at once go diagonally"], ["L", "look around"], ["F", "attack a creature next to you, or strike at small animals"], ["G", "gather herbs, food or wood"], ["T", "inn, mission hall, shops and temple"], ["J", "workbench: forge, brew, enchant, take apart"], ["Q", "the quests of the party"], ["K", "bonds: treasures, spirit beasts and familiars, and how they help their heroes"], ["O", "what others think of the party"], ["Y", "music and sounds: how loud"], ["F5", "save the journey, at an array stone"], ["E", "search the ground for tracks, ore and plants that hide"], ["B", "dig for ore, or into rock"], ["P", "pick up what lies near"], ["R", "camp for the night"], [".", "wait a while, ten minutes"], ["0", "put the light out or kindle it"], ["Enter", "stairs, caves and array stones"], ["M, then T", "travel to a place on the map"],
 	["Fog", "what the party has never seen is blank paper, on the land and on the map; walk there, let a quest show the way, or buy a map in a settlement"],
 	["X", "menu for where you stand"], ["+  -", "closer, farther"]]],
 	["Heroes", [["C or 1 to 6", "sheet of a hero; hold or right click one to change places"], ["V", "take a new level, spend points"], ["left, right", "on a sheet: next hero"], ["Tab", "on a sheet: next page"], ["I", "making a hero: about a choice"], ["Enter", "put on, take off, use, choose"]]],
@@ -72,6 +72,7 @@ var _hunted: QuestBook.Quest = null  # whose monster the party fights
 var _tale: Story = null              # the story this journey tells, see ``Story``
 var _tale_fight := ""                # which of its fights is on: "cellar", "hunt", "master"
 var _fauna: Fauna
+var _small: SmallLife                 # mice, butterflies and the like
 var _life: Life                      # of the surface or of the caves, wherever the party is
 var _outside: Life
 var _caves: CaveLife
@@ -140,6 +141,7 @@ var _sounds := Soundscape.new(self)
 
 func _ready() -> void:
 	Tables.warm()
+	land.slant = "above" not in OS.get_cmdline_user_args()  # the land is seen from the south-east; from above only for comparing: godot --path godot -- above
 	var kept: Variant = JSON.parse_string(FileAccess.get_file_as_string(SETTINGS)) if FileAccess.file_exists(SETTINGS) else null
 	_pace = kept.pace if kept is Dictionary and kept.get("pace") in PACES else "Calm"
 	LandView.step_time = PACES[_pace][0]
@@ -588,6 +590,7 @@ func _make(seed_value: int, side: int, saved: Dictionary, into: String = "") -> 
 	if saved.has("zoom") and int(saved.zoom) in LandView.ZOOMS:
 		land.zoom = int(saved.zoom)
 	_bring_to_life()
+	_small.load_from(saved.get("small", []))
 	_book = DungeonBook.new(world, land.ground_of, _start)
 	_book.load_from(saved.get("dungeons", {}))
 	_quests = QuestBook.new(world, _fauna, _book)
@@ -809,6 +812,9 @@ func _bring_to_life() -> void:
 	_life = _caves if land.depth else _outside
 	_life.party = _on_map(land.party)
 	_measure()
+	_small = SmallLife.new(world)
+	land.small.life = _small
+	land.small.pace = (1 + PACES[_pace][1]) / 2
 	_lived = 0
 	_tier = 0
 	land.show_life(_life)
@@ -1151,6 +1157,10 @@ func _attack() -> void:
 	for r: Array in _life.near(1.5):
 		if r[0] > 0:
 			return _meet(r[1], true)
+	var g := _small.near(land.party, 1)
+	if g:
+		_still()
+		return _strike(g)
 	_say("No creature within reach. Step next to one first.")
 
 
@@ -1220,10 +1230,12 @@ func _door_name(st: Layout.Structure) -> String:
 ## Walks to a house and in.
 func _go_in(st: Layout.Structure) -> void:
 	_still()
-	if _stands(land.party) == st:
+	if _stands(land.party) == st or (st.kind == Layout.BUILDING and land.party == _door(st)):
 		return _enter(st)
 	var way := posmod(st.box.get_center().x - land.party.x + world.voxels() / 2, world.voxels()) - world.voxels() / 2
 	_goal = Vector2i(land.party.x + way, st.box.get_center().y)
+	if st.kind == Layout.BUILDING:                           # to the column before its door
+		_goal = _door(st)
 	_work = _enter.bind(st)
 	_work_reach = 0
 	_entering = true
@@ -2527,7 +2539,7 @@ func _save(at_stone: bool = false) -> void:
 	Journeys.write(Journeys.stone(_slot) if at_stone else Journeys.here(_slot), _head(), {"rules": Journeys.RULES, "seed": world.seed_value, "side": world.w, "x": posmod(land.party.x, world.voxels()), "y": land.party.y,
 		"start_x": _start.x, "start_y": _start.y, "minutes": minutes, "zoom": land.zoom, "heading": [_heading.x, _heading.y], "party": party.to_list(), "made": party.made, "works": _works, "raising": party.raising,
 		"fed": _fed, "quiet": _quiet, "fights": _fights, "lost": _life.lost, "marks": _outside.marks(party.members), "cave_marks": _caves.marks(party.members), "gathered": land.gathered_places(), "noticed": land.found_places(), "towns": _towns.to_dict(),
-		"edition": world.edition, "depth": land.depth, "dug": land.dug_places(), "mined": _mined.keys(), "piles": _piles.to_list(),
+		"edition": world.edition, "depth": land.depth, "dug": land.dug_places(), "mined": _mined.keys(), "piles": _piles.to_list(), "small": _small.gone.keys(),
 		"light": [party.lit, party.lamp, party.fuel, party.fencing], "dungeons": _book.to_dict(), "below": _below.id if _below else -1, "quests": _quests.to_dict(), "knowing": true, "places": true, "stones": _stones.to_dict(), "atlas": _atlas.to_dict(), "guards": _guards.to_dict(), "keeps": _keeps.to_dict(), "reputation": _repute.to_dict(),
 		"pouch": party.pouch.map(func(b: Hero) -> Dictionary: return b.to_dict()), "waiting": party.waiting.map(func(h: Hero) -> Dictionary: return h.to_dict())}.merged({"story": _tale.to_dict()} if _tale else {}))
 
@@ -2704,6 +2716,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## The column of the world under a place on the screen.
 func _column_at(at: Vector2) -> Vector2i:
+	if land.slant:
+		return land.column_at(at)
 	return Vector2i(((at - land.get_viewport_rect().size / 2) / land.zoom + Vector2(land.party)).round())
 
 
@@ -2754,7 +2768,7 @@ func _deed(to: Vector2i) -> String:
 	if _seam_at(to):
 		return "mine"
 	var p: Variant = _plant_at(to)                          # trees are only felled from the menu, and what is farther away is a place to walk to
-	return "gather" if p != null and Gather.use(p) in ["herb", "food"] and _far(to) <= Gather.RADIUS else "walk"
+	return "gather" if p != null and Gather.use(p) in ["herb", "food"] and _far(to) <= Gather.RADIUS else "attack" if _small_at(to) else "walk"
 
 
 func _way_sign(st: Layout.Structure) -> String:
@@ -2763,6 +2777,47 @@ func _way_sign(st: Layout.Structure) -> String:
 
 func _plant_at(at: Vector2i) -> Variant:
 	return land.plant_at(at)
+
+
+# ------------------------------------------------------ small animals ----
+## The mice, birds or butterflies about a column, as far as the party sees them, or null.
+func _small_at(at: Vector2i) -> SmallLife.Group:
+	var g := _small.near(at, 1)
+	return g if g and _small.gap(land.party, g).length() <= land.clear else null
+
+
+func _go_strike(g: SmallLife.Group) -> void:
+	_goal = land.party + _small.gap(land.party, g)
+	_deed_sign = "attack"
+	_entering = false
+	_work_reach = 1
+	_work = _strike.bind(g)
+
+
+## One stroke, without a fight: they are hit, or they get away.
+func _strike(g: SmallLife.Group) -> void:
+	if _busy:
+		return
+	if g not in _small.groups.values():                      # night has fallen meanwhile, or it is morning
+		return _say("The %s are gone." % g.kind.many)
+	var way := _small.gap(land.party, g)
+	if way:
+		_heading = way
+	if (way.x - way.y if land.slant else way.x) != 0:
+		land.facing = signi(way.x - way.y if land.slant else way.x)
+	var done := _small.strike(party, g, minutes)
+	Sounds.play("swing_dagger", 0.6)
+	if done.hits:
+		Sounds.play("knock", 0.4, 1.4, 0.1)
+	if g.kind.has("sound") and done.hits < g.many:
+		Sounds.play(g.kind.sound, 0.5, 1.2, 0.15)
+	_quests.gathered(done.items)
+	_lay_down(done.items)
+	_say(done.text)
+	_pass(1)
+	_arrive()
+	_heroes.refresh()
+	_save()
 
 
 func _far(to: Vector2i) -> int:
@@ -3067,7 +3122,10 @@ func _tap(to: Vector2i) -> void:
 	match _deed(to):
 		"walk":
 			_walk_to(to)
-		"attack": _prey = _being_near(to)
+		"attack":
+			_prey = _being_near(to)
+			if _prey == null:
+				_go_strike(_small_at(to))
 		"gather": _go_gather(to)
 		"enter", "up", "down":
 			var under := _stair_site if to == land.party else _stair_near(to)
@@ -3142,8 +3200,26 @@ func _open(at: Vector2i) -> bool:
 	var col := land.column(at)
 	if col[0].bars(col[1]) or land.is_solid(at):
 		return false
-	var st := _stands(at) if land.depth == 0 and world.layout.sites_on(_on_map(at) / Ground.S) else null
-	return st == null or st.kind != Layout.WALL or st.ruined
+	var st := _stands(at) if land.depth > 0 or world.layout.sites_on(_on_map(at) / Ground.S) else null
+	return not Layout.solid(st)
+
+
+## The column before the door of a house, on the lap around the planet the party is on.
+func _door(st: Layout.Structure) -> Vector2i:
+	return Vector2i(st.door.x + roundi(float(land.party.x - st.door.x) / world.voxels()) * world.voxels(), st.door.y)
+
+
+## Out of a house the party cannot be in: after a journey, an array stone or a save from before houses were solid.
+func _out_of_houses() -> void:
+	if not Layout.solid(_stands(land.party)):
+		return
+	for r in range(1, 40):
+		for y in range(-r, r + 1):
+			for x in range(-r, r + 1):
+				var at := land.party + Vector2i(x, y)
+				if maxi(absi(x), absi(y)) == r and not land.column(at).is_empty() and _open(at):
+					land.party = at
+					return
 
 
 ## What can be done with what lies under a place on the screen.
@@ -3167,6 +3243,11 @@ func _menu(at: Vector2) -> void:
 		entries.append(["Attack", func() -> void: _prey = b])
 	elif not here:
 		title = _short_name(to, st)
+	var little := _small_at(to) if b == null and land.depth == 0 else null
+	if little:
+		if not here:
+			title = Words.upper(SmallLife.words(little))
+		entries.append(["Attack", _go_strike.bind(little)])
 	if (_serves(st) or _leads(st)) and not b:
 		entries.push_front(["%s %s" % ["Take" if _leads(st) and land.depth else "Enter", _door_name(st)], _go_in.bind(st)])
 	var under: Records.Site = null if b else _stair_near(to)
@@ -3245,6 +3326,9 @@ func _tell_ground(at: Vector2i, close: bool) -> Array:
 	elif p != null:
 		var use := Gather.use(p)
 		out.append("Here grows %s. %s" % [Words.a(p.key.replace("_", " ")), {"": "It is of no use to the party.", "food": "It can be eaten."}.get(use, "It gives %s." % Rules.item(p.gives).name if use != "" and use != "food" else "")])
+	var little := _small_at(at) if land.depth == 0 else null
+	if little:
+		out.push_front("%s. %s" % [Words.upper(SmallLife.words(little)), little.kind.about])
 	if g.wet[col[1]]:
 		out = ["%s. %s" % [_water_name(g, col[1]), "It is shallow here: the party can wade through." if g.shallow[col[1]] else "The water is deep, the party cannot cross it."]]
 	if land.depth:
@@ -3352,6 +3436,7 @@ func _set_pace(name: String) -> void:
 	if _life:
 		_outside.leisure = PACES[name][1]
 		_caves.leisure = PACES[name][1]
+		land.small.pace = (1 + PACES[name][1]) / 2
 	_keep_settings()
 
 
@@ -3370,11 +3455,12 @@ func _way() -> Vector2i:
 		d = _taps.pop_front()
 	elif d != Vector2i.ZERO:
 		_taps.clear()
+	if land.slant:                                           # up is up on the screen
+		d = land.way_of(Vector2(d))
 	if d == Vector2i.ZERO and _finger != null and not map.visible:
 		var to: Vector2 = _finger - land.get_viewport_rect().size / 2
 		if to.length() > land.zoom * 0.8:
-			var a := roundi(to.angle() / (PI / 4))
-			d = Vector2i(roundi(cos(a * PI / 4)), roundi(sin(a * PI / 4)))
+			d = land.way_of(to)
 	if d == Vector2i.ZERO and _prey and not map.visible:
 		var gap := _gap(_prey)
 		if _prey.dead or _prey not in _life.beings or gap.length() > LOSE_SIGHT:
@@ -3401,7 +3487,7 @@ func _way() -> Vector2i:
 func _point() -> void:
 	var middle := land.get_viewport_rect().size / 2
 	var to: Variant = Vector2(land.party + _gap(_prey)) if _prey else Vector2(_goal) if _goal != null else null
-	_hint.goal = null if to == null else middle + (to - land.shown) * land.zoom
+	_hint.goal = null if to == null else middle + land.on_screen(to)
 	_hint.goal_sign = "attack" if _prey else "walk" if not _work.is_valid() else "enter" if _entering else _deed_sign
 	_hint.zoom = land.zoom
 	if get_viewport().gui_get_hovered_control() != null and not _down:
@@ -3433,6 +3519,7 @@ func _process(delta: float) -> void:
 		return
 	if not map.visible:
 		_live()
+		_small.tend(land, minutes)
 	_wait -= delta
 	if _wait > 0:
 		return
@@ -3468,7 +3555,18 @@ func _step(d: Vector2i, quiet: bool = false) -> bool:
 			_say("Deep water blocks the way." + ("" if ford == null else " The nearest ford is about %d steps %s." % [maxi(absi(ford.x), absi(ford.y)), _direction(Vector2i(ford))]))
 		return false
 	var st := _stands(to)
-	if st and st.kind == Layout.WALL and not st.ruined:     # houses and the rubble of ruins let the party through
+	if st and st.kind == Layout.BUILDING and Layout.solid(st):      # a house is entered at its door and nowhere else
+		if land.party == _door(st):
+			if _serves(st):
+				_still()
+				_enter(st)
+			elif not quiet:
+				_say("%s. The door is shut: nothing here is for travellers." % _about(st).trim_suffix("."))
+		elif not quiet:
+			var way := _door(st) - land.party
+			_say("A house bars the way. Its door is %s." % ("right beside the party" if maxi(absi(way.x), absi(way.y)) <= 1 else "%d steps %s" % [maxi(absi(way.x), absi(way.y)), _direction(way)]))
+		return false
+	if st and st.kind == Layout.WALL and not st.ruined:     # the rubble of ruins lets the party through
 		if not quiet:
 			var gate: Variant = world.layout.gate_ahead(st.site, land.party)
 			_say("A wall blocks the way." + ("" if gate == null else " The nearest gate is %d steps %s." % [maxi(absi(gate.x), absi(gate.y)), _direction(gate)]))
@@ -3485,7 +3583,9 @@ func _step(d: Vector2i, quiet: bool = false) -> bool:
 		_live(1 << 40)
 	land.party = to
 	_heading = d
-	if d.x:
+	if land.slant and d.x != d.y:
+		land.facing = signi(d.x - d.y)
+	elif d.x and not land.slant:
 		land.facing = signi(d.x)
 	_pass(1)
 	_grace = maxi(0, _grace - 1)
@@ -3528,6 +3628,7 @@ static func _direction(d: Vector2i) -> String:
 
 
 func _arrive() -> void:
+	_out_of_houses()
 	var tile := _tile()
 	var name := _name(tile)
 	if name != _region:
@@ -3719,6 +3820,11 @@ func _toggle_danger() -> void:
 		_say("The paler and greener, the safer; the darkest land is apocalyptic. Each diamond is the heart of a zone with its danger from 1 to 9.")
 
 
+## The land from the south-east with houses as bodies, as the game shows it, or from above as it once did: only tests still ask for this.
+func _toggle_slant() -> void:
+	land.slant = not land.slant
+
+
 func _zoom(step: int) -> void:
 	if map.visible:
 		map.change_zoom(step)
@@ -3760,6 +3866,9 @@ func _look() -> void:
 	var height := (g.surface[col[1]] - World.Z_SEA) * int(World.METERS_PER_Z)
 	_say("The ground is %s, about %d m above the sea. %s" % [_rock(g.top[col[1]]), maxi(height, 0),
 		"Around here grow " + ", ".join(names.slice(0, 4)) + "." if names else "Nothing grows here."])
+	var little := _small.near(land.party, int(land.clear))
+	if little:
+		_say("%s %s %s." % [Words.upper(SmallLife.words(little)), "is" if little.many == 1 or little.kind.has("word") else "are", _where(_small.gap(land.party, little))])
 	_tell_sky()
 	if tracks:
 		_say(tracks)

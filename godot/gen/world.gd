@@ -73,7 +73,7 @@ func caves() -> Caves:
 
 ## 0: peoples and places as in the Python game. 1: the same places, but houses for shops and cities below the mountains (journeys from
 ## before December 2026). 2: peoples also settle where they belong, see ``History.HOMES``.
-## 3: houses in rows with lanes between them. 4: creeks, ponds, small lakes and fords, see ``Brooks``.
+## 3: houses stand in rows with lanes between them, see ``Layout.ROOMY``. 4: creeks, ponds, small lakes and fords, see ``Brooks``.
 const EDITION := 4
 var edition := 0
 

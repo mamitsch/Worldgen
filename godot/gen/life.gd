@@ -444,7 +444,7 @@ func _canvas() -> void:
 				var chunk := c * side + Vector2i(x, y)
 				_chunks[(at.x * side + x) * (_high / Ground.S) + at.y * side + y] = _ground.call(chunk)
 				for st: Layout.Structure in w.layout.in_chunk(chunk):
-					if st.kind == Layout.WALL and not st.ruined:
+					if Layout.solid(st) and (st.kind == Layout.WALL or w.edition > 0):      # houses bar the way as walls do
 						for wx in range(st.box.position.x, st.box.end.x):
 							for wy in range(st.box.position.y, st.box.end.y):
 								var on := Vector2i(posmod(wx - _ox, w.voxels()), wy - _oy)
