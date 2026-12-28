@@ -131,16 +131,17 @@ def _dwarf_pine(s: Sketch) -> None:
 
 
 def _heath(s: Sketch) -> None:
-    """A low cushion in dull green and purple."""
-    for k in range(5):
-        x = 0.22 + 0.14 * k
-        s.dab(x, 0.80 + s.rng.uniform(-0.04, 0.03), 0.13, PLUM if (k + s.seed) % 2 else SAGE, 200, 0.6)
-    for k in range(12):
-        x = 0.14 + 0.065 * k
-        y = 0.76 + 0.9 * (x - 0.5) ** 2 * 0.5
-        s.line([(x, 0.90), (x + s.rng.uniform(-0.03, 0.03), y - s.rng.uniform(0.02, 0.10))], 0.014, 0.007, alpha=200)
-        if k % 3 == 0:
-            s.dab(x, y - 0.06, 0.020, (172, 118, 158), 235, 0.9)
+    """Two or three low cushions, dark green below and purple with flowers above. No row of stalks: small as it is shown, that looks like writing."""
+    many = 2 + s.seed % 2
+    for k in range(many):
+        x, r = 0.5 + (k - (many - 1) / 2) * 0.56 / many + s.rng.uniform(-0.03, 0.03), s.rng.uniform(0.17, 0.21)
+        y = 0.78 + 0.05 * (k % 2)
+        s.dab(x, y + 0.05, r, PINE, 235, 0.55)
+        s.dab(x, y - 0.03, r * 0.9, (196, 164, 196), 235, 0.6)
+        for _ in range(9):
+            s.dab(x + s.rng.uniform(-0.85, 0.85) * r, y - 0.03 + s.rng.uniform(-0.5, 0.3) * r, 0.022, (146, 84, 136), 245, 0.9)
+        for _ in range(4):
+            s.dab(x + s.rng.uniform(-0.8, 0.8) * r, y + 0.10 + s.rng.uniform(-0.03, 0.02), 0.030, SUMI, 200, 0.7)
 
 
 def _twigs(s: Sketch) -> None:
