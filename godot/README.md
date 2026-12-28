@@ -54,7 +54,7 @@ notes of the same thing nearby become one ring. `tests/map_walk.gd`
 - From Golden Core on some foes raise barriers, lay formations and leave clouds that stay; a hero who knows that kind of magic can dispel them
   (`rpg/dispel.gd`). `tests/dispel_walk.gd`
 - Fights by target: first a foe or a friend is picked, then the orders show what can be done with them (`view/fight_view.gd`). `tests/target_walk.gd`
-- 38 skills (`rpg/skill_list.gd`) and unknown finds (`rpg/unknown.gd`). `tests/skill_walk.gd`
+- 39 skills (`rpg/skill_list.gd`) and unknown finds (`rpg/unknown.gd`). `tests/skill_walk.gd`
 - Dungeons in blocks of three floors, each harder than the one before (`Delve.hardness`). `tests/blocks.gd` measures it: a party with three companions, of the level
   at which the block begins, gets through in about one of three tries.
 
@@ -121,7 +121,7 @@ Knowledge of creatures is earned (`rpg/knowing.gd`, `rpg/lore.gd`, only in the G
 by inspecting and defeating them, up to the tier of the skill Mythology. In a fight the hero whose turn it is inspects, elsewhere the one who knows the creature best, and only that one
 learns from it; a victory teaches everybody. Without it there are only words, with it levels, ranges and what is special.
 
-The skills of knowledge (`rpg/learning.gd`: Mythology, Artifacts, Cultivation Knowledge, Herbalism, Mining) grow slowly by use, and skill points add to that only as
+The skills of knowledge (`rpg/learning.gd`: Mythology, Artifacts, Cultivation Knowledge, Herbalism, Mining, and Fishing with them) grow slowly by use, and skill points add to that only as
 far as the experience goes. Only who does both reaches the top of a realm before the next is due; `tests/learning.gd` plays it through.
 
 Bushes, brush and tufts of grass fill every kind of land (`gen/scrub.gd`, `data/scrub.json`, painted by `tools/scrub.py`). They are entries of `Ground.plants` like all plants, with
@@ -138,6 +138,11 @@ From Herbalism 5 on the page Gear makes simple remedies from them: Healing Paste
 
 Ore has to be known (`rpg/ores.gd`): without the skill Mining a search shows only reddish earth or dark rock. That can be dug up, half of it is lost, and it teaches what it was. A quest for ore
 comes with a piece to know it by. `tests/ores.gd`
+
+Fishing (`rpg/fishing.gd`, `view/fish_view.gd`): with a rod and bait in the pack a tap on water, or I, casts a line. When a fish bites, a mark runs up and down a bar, and a pull counts while it is
+in the green range. Bait, skill, Dexterity, Speed and knowing the fish against its level and agility make the range wider, the place of it is chance; the agility of both sets the pace, the strength of the fish against
+the rod how many pulls it takes, and the line bears only a few misses. 25 fish live in creeks, rivers, ponds, lakes, the sea and caves. They can be sold or cleaned for food, those with Qi give essence too, and a
+place where many were caught needs days to recover. Any item with a field `bait` goes on the hook. `tests/fishing.gd` has the odds, `tests/fish_walk.gd` plays it.
 
 The Monk (`rpg/monk.gd`) takes only staves, throwing stars and darts, and steps out of 5 % of the blows that hit it, and 0.8 % more with each level. `tests/fighters.gd` lets
 parties with two of each fighting profession, grown up by `tests/career.gd` with `swap=`, go through the same dungeons; a dodge helped more than a self heal where the Monk was weak, from level 14 on.
@@ -195,12 +200,17 @@ houses and plants (`LandView._marks`, `_behind`, `_cover`): what stands before t
 (`LandView.FREE`), and in worlds of edition 3 no house stands before one (`Waystones._free`, `Dungeons.entrance_of`). Fights and dungeons look as before.
 The view from above is still in the code for comparing (`godot --path godot -- above`); `tests/slant.gd` saves pictures of the same places in both.
 
+**The land lies in terraces.** Every level of the ground (`Ground.level`) is drawn 0.7 columns further up the sheet (`LandView.STEP`, `rise`), with the
+faces of higher ground that look south and east in a darker wash (`_terraces`); plants, houses, creatures, marks and taps follow. All that a place has built stands
+on one level, that of the middle of its streets (`_foot`, `_tops_of`), so a town on a slope has its own terrace. Nothing of the rules changes: a step up or down costs
+nothing. Below the ground all is flat. `tests/heights.gd` saves pictures of hills and mountains and checks that a tap finds its column.
+
 **Houses are solid.** The base of a standing house bars the way like a wall, in both views and below the mountains (`Layout.solid`). Every house has a door, in the
 south where nothing stands before it (`Layout._doors`, `Structure.door` is the column before it). A step from there into the house opens the inn, shop or temple; a tap on
 a house walks around it to the door. In worlds of edition 3 houses stand in rows of two that touch, with lanes of four columns between the rows (`Layout._rows`, `ROOMY`);
 where two houses still stand closer than three columns without touching, as burrows do, the larger gives way or the two grow into a row (`Layout._apart`), and below the mountains every second house of a row stands against its neighbour. Journeys from before keep their towns. `tests/doors.gd` checks whole worlds, `tests/slant.gd` walks to a door.
 
-**Left out on purpose:** the pixel look, heights of the land in the view, and the plan in place of the view inside a dungeon.
+**Left out on purpose:** the pixel look, and the plan in place of the view inside a dungeon.
 
 ## Running it
 

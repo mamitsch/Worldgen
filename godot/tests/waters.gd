@@ -43,6 +43,8 @@ func _world(seed_value: int) -> void:
 		if b.runs(i):
 			count[0] += 1
 			up += int(b.level[b.to[i]] > b.level[i] or b.flow[b.to[i]] < b.flow[i] and not b._outlet[b.to[i]])
+			for k in range(Brooks.PARTS):
+				up += int(b.falls(i)[k + 1] > b.falls(i)[k])
 		count[1] += int(b.radius[i] > 0 and b.radius[i] <= Brooks.LAKE_FROM)
 		count[2] += int(b.radius[i] > Brooks.LAKE_FROM)
 	print("world %d: %d creeks, %d ponds, %d lakes" % [seed_value, count[0], count[1], count[2]])

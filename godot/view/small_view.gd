@@ -13,7 +13,7 @@ var _troops := {}                       # Group -> Troop
 
 ## Puts a group where its column is on the sheet, among the houses and plants as ``BeastView`` does.
 static func place(node: Troop, land: LandView, column: Vector2) -> void:
-	node.position = land._put(column - land.shown)
+	node.position = land._put(column - land.shown) - Vector2(0, land.rise(Vector2i(column.round())))
 	node.z_index = 4002 if node.group.kind.has("glows") else mini(land._behind(column)[0], 3950) if land.slant else 10 + node.group.at.y / World.CHUNK      # lights shine through the night, see ``LandView._eyes``
 	node.cover = land._cover.bind(column, Vector2.ZERO)
 

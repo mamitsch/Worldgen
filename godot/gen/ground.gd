@@ -228,7 +228,7 @@ func _river(world: World, segs: Array, gx: int, gy: int, surf: int) -> Dictionar
 		var dy: float = s.by - s.ay
 		var t := clampf(((mx - s.ax) * dx + (my - s.ay) * dy) / (dx * dx + dy * dy), 0, 1)
 		var e: float = sqrt((mx - s.ax - t * dx) ** 2 + (my - s.ay - t * dy) ** 2) - s.width / 2
-		if e < edge and e < s.width + 6:
+		if e < edge and e < (Brooks.BANK if s.has("levels") else s.width + 6):
 			edge = e
 			near = s
 			along = t
@@ -242,15 +242,19 @@ func _river(world: World, segs: Array, gx: int, gy: int, surf: int) -> Dictionar
 			return {"channel": false, "ground": int(Grid.rint(top_ + 1 + (surf - (top_ + 1)) * up * up * (3 - 2 * up))), "steep": false}
 	if near.is_empty():
 		return {}
-	var water := World.Z_SEA + floori((near.from + along * (near.to - near.from)) / World.METERS_PER_Z)
+	var metres: float = near.from + along * (near.to - near.from)
+	if near.has("levels"):
+		var k := mini(int(along * Brooks.PARTS), Brooks.PARTS - 1)
+		metres = lerpf(near.levels[k], near.levels[k + 1], along * Brooks.PARTS - k)
+	var water := World.Z_SEA + floori(metres / World.METERS_PER_Z)
 	var steep: bool = near.from - near.to > 60
 	if edge <= 0:
-		if near.has("creek"):
+		if near.has("levels"):
 			return {"channel": true, "water": water, "ground": water - 1, "steep": steep, "x": mx, "y": my, "shallow": true, "kind": CREEK}
 		if near.ford >= 0 and absf(along - near.ford) * sqrt((near.bx - near.ax) ** 2 + (near.by - near.ay) ** 2) < Brooks.FORD:
 			return {"channel": true, "water": water, "ground": water - 1, "steep": true, "x": mx, "y": my, "shallow": true}
 		return {"channel": true, "water": water, "ground": water - (2 if near.width < 10 else 3), "steep": steep, "x": mx, "y": my}
-	var k := clampf(edge / (near.width + 6), 0, 1)
+	var k := clampf(edge / (minf(Brooks.BANK, 5 + 3 * maxi(0, surf - water - 1)) if near.has("levels") else near.width + 6), 0, 1)
 	k = k * k * (3 - 2 * k)
 	return {"channel": false, "ground": int(Grid.rint(water + 1 + (surf - (water + 1)) * k)), "steep": steep}
 

@@ -15,6 +15,8 @@ const CUT := 4                          # levels a creek may cut into the land
 const PONDS := 0.13                     # share of the nodes with water that widen to a pond
 const LAKES := 0.035                    # ... to a lake
 const LAKE_FROM := 20.0                 # what is wider than this from the middle to the shore is called a lake
+const PARTS := 8                        # stretches of a creek between two nodes, each with its own fall
+const BANK := 24                        # columns the slopes beside a creek are wide at most, more than those of a pond
 const FORD := 5.0                       # columns up and down a river from the middle of a ford
 
 var w: World
@@ -26,6 +28,8 @@ var flow := PackedFloat64Array()
 var level := PackedFloat64Array()       # of its water in metres
 var radius := PackedFloat32Array()      # of the pond or lake there, or 0
 var _outlet := PackedByteArray()        # 1 the sea or a lake, 2 a river
+var _falls := {}                        # node -> levels along its creek, see ``falls``
+var _lie: Relief
 var _order := PackedInt32Array()
 var _places := {}                       # node cell -> grounds of places near by, as rectangles that no line may touch
 
@@ -59,7 +63,8 @@ func _init(world: World) -> void:
 ## Puts down the nodes and returns how high the land is at each. Those in the way of a place are at INF.
 func _lay() -> PackedFloat64Array:
 	var f := w.f
-	var lie := Relief.new(w)
+	_lie = Relief.new(w)
+	var lie := _lie
 	var at := w.seeded(["brook"])
 	var land := PackedFloat64Array()
 	land.resize(wide * high)
@@ -239,11 +244,35 @@ func near(at: Vector2i) -> Array:
 			var b := a + _gap(spot[i], spot[to[i]])
 			var width := breadth(flow[i])
 			var reach := half * 1.42 + CURVE * 1.42
-			if Geometry2D.get_closest_point_to_segment(middle, a, b).distance_to(middle) < reach + width * 1.5 + 6:
-				creeks.append({"ax": a.x, "ay": a.y, "bx": b.x, "by": b.y, "width": width, "from": level[i], "to": level[to[i]], "placers": [], "creek": true})
+			if Geometry2D.get_closest_point_to_segment(middle, a, b).distance_to(middle) < reach + width / 2 + BANK:
+				creeks.append({"ax": a.x, "ay": a.y, "bx": b.x, "by": b.y, "width": width, "from": level[i], "to": level[to[i]], "placers": [], "levels": falls(i)})
 			if radius[i] and middle.distance_to(a) < reach + radius[i] * 1.4 + 12:
 				ponds.append([a.x, a.y, radius[i], level[i]])
 	return [creeks, ponds]
+
+
+## The levels of the water along a creek, at the ends of its stretches: it falls as soon as the land does, and cuts only through what is in its way.
+func falls(i: int) -> PackedFloat64Array:
+	if not _falls.has(i):
+		var out := PackedFloat64Array([level[i]])
+		var way := _gap(spot[i], spot[to[i]])
+		var least := level[to[i]]
+		for k in range(1, PARTS):
+			var at := _lies(spot[i] + way * k / PARTS)
+			var x := posmod(roundi(at.x), w.voxels())
+			var y := clampi(roundi(at.y), 0, w.h * World.TILE - 1)
+			out.append(clampf((_lie.height(x, y, _lie.corners(x, y)) - 1 - World.Z_SEA + 0.5) * World.METERS_PER_Z, least, maxf(least, out[-1])))
+		out.append(least)
+		_falls[i] = out
+	return _falls[i]
+
+
+## Where a point of the straight line of a bed has gone, since the bed winds.
+func _lies(bed: Vector2) -> Vector2:
+	var at := bed
+	for _k in range(12):
+		at = at.lerp(bed - Ground.bend(w, at.x, at.y), 0.6)
+	return at
 
 
 # --------------------------------------------------------------- fords ----
@@ -261,10 +290,7 @@ func to_ford(from: Vector2i) -> Variant:
 			for s: PackedFloat64Array in w.segments.get(y * w.w + posmod(x, w.w), []):
 				var k := ford_at(w, s)
 				var bed := Vector2(lerpf(s[0], s[2], k), lerpf(s[1], s[3], k)) * World.TILE
-				var at := bed
-				for _k in range(12):                         # the bed bends, so look where this part of it has gone
-					at = at.lerp(bed - Ground.bend(w, at.x, at.y), 0.6)
-				var gap := _gap(from, at)
+				var gap := _gap(from, _lies(bed))
 				if best == null or gap.length() < best.length():
 					best = gap
 	return best
