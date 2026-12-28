@@ -15,7 +15,8 @@ const SHARE := {true: 0.30, false: 0.42}      # of the patches with somebody on 
 const COLD := 0.5                       # ... of that in freezing land
 const WATER := 3                        # columns from the water at most, for those who live by it
 const SWARM := 3                        # and more are never all hit
-const NUMBERS := ["no", "a", "two", "three", "four", "five", "six", "seven", "eight", "nine"]
+const CARE := 1.25                      # so much likelier one that was caught alive leaves something
+const NUMBERS := ["no", "a", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"]
 
 
 class Group:
@@ -180,12 +181,9 @@ func strike(party: Party, g: Group, minutes: int) -> Dictionary:
 	for i in range(g.many):
 		g.hits.append(rng.randint(1, 100) <= percent and (g.many < SWARM or hits < g.many - 1))
 		hits += int(g.hits[-1])
-	gone[g.key] = true
-	for p: Vector2i in groups.keys():
-		if groups[p] == g:
-			groups[p] = null
+	_leaves(g)
 	var text := "%s strikes at %s: " % [who.name, words(g)]
-	var off := "fly off" if g.kind.get("wings", false) or g.kind.move in ["flutter", "drift", "dart"] else "get away"
+	var off := "fly off" if Catching.in_the_air(g.kind) else "get away"
 	if hits == 0:
 		return {"text": text + ("it gets away." if g.many == 1 else "%s %s." % ["both" if g.many == 2 else "they all", off]), "items": [], "hits": 0}
 	text += "it is dead." if g.many == 1 else "both are dead." if hits == g.many else "%s dead, the %s." % ["one is" if hits == 1 else NUMBERS[hits] + " are", "rest %s" % off if g.many - hits > 1 else "other one gets away"]
@@ -197,3 +195,37 @@ func strike(party: Party, g: Group, minutes: int) -> Dictionary:
 		text += " %s: %s." % [f[2], Gather._names(items)]
 		break
 	return {"text": text, "items": items, "hits": hits}
+
+
+func _leaves(g: Group) -> void:
+	gone[g.key] = true
+	for p: Vector2i in groups.keys():
+		if groups[p] == g:
+			groups[p] = null
+
+
+## What it brings to have caught ``n`` of a group in the game of ``Catching``. Alive and whole, each of them is worth looking at by itself, so this
+## brings more than a stroke. The others are gone as well. {text, items: [item, count, who has it], hits}
+func caught(party: Party, g: Group, n: int, minutes: int) -> Dictionary:
+	var rng := Lattice.rng(["catch", _w.seed_value, g.at.x, g.at.y, minutes])
+	var who := striker(party)
+	var air := Catching.in_the_air(g.kind)
+	_leaves(g)
+	var text := "%s catches %s" % [who.name, "nothing." if n == 0 else "%s %s." % [NUMBERS[n], g.kind.one if n == 1 else g.kind.many]]
+	if n < g.many:
+		text += " The %s %s." % ["last one" if n and g.many - n == 1 else "rest" if n else g.kind.one if g.many == 1 else g.kind.many, ("flies off" if air else "gets away") if g.many - n == 1 else "fly off" if air else "get away"]
+	for i in range(g.many - n):                             # these are seen making off
+		g.hits.append(false)
+	g.many = g.hits.size()
+	var finds := {}
+	for _i in range(n):
+		for f: Array in g.kind.finds:
+			if rng.randint(1, 100) <= int(f[1] * (1.0 if f[1] < 10 else CARE)):
+				finds[f] = finds.get(f, 0) + 1
+				break
+	var items := []
+	for f: Array in finds:
+		var got := Gather._share(party, [[f[0], finds[f]]])
+		items.append_array(got)
+		text += " %s: %s." % [f[2], Gather._names(got)]
+	return {"text": text, "items": items, "hits": n}
