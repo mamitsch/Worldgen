@@ -5,7 +5,7 @@ extends Node
 ## click the right button, for a menu.
 
 const PACES := {"Slow": [0.32, 0.35], "Calm": [0.21, 0.5], "Brisk": [0.115, 1.0]}      # seconds between steps, and how much creatures move about for themselves
-const HELP := [["Walking", [["Arrows, W A S D", "walk, two keys at once go diagonally"], ["L", "look around"], ["F", "attack a creature next to you, or strike at small animals"], ["G", "gather herbs, food or wood"], ["I", "go fishing, beside water, with a rod and bait"], ["T", "inn, mission hall, shops and temple"], ["J", "workbench: forge, brew, enchant, take apart"], ["Q", "the quests of the party"], ["K", "bonds: treasures, spirit beasts and familiars, and how they help their heroes"], ["O", "what others think of the party"], ["Y", "music and sounds: how loud"], ["F5", "save the journey, at an array stone"], ["E", "search the ground for tracks, ore and plants that hide"], ["B", "dig for ore, or into rock"], ["P", "pick up what lies near"], ["R", "camp for the night"], [".", "wait a while, ten minutes"], ["0", "put the light out or kindle it"], ["Enter", "stairs, caves and array stones"], ["M, then T", "travel to a place on the map"],
+const HELP := [["Walking", [["Arrows, W A S D", "walk, two keys at once go diagonally"], ["L", "look around"], ["U", "see the land through the eyes of the party, or from above again"], ["F", "attack a creature next to you, or strike at small animals"], ["G", "gather herbs, food or wood"], ["I", "go fishing, beside water, with a rod and bait"], ["T", "inn, mission hall, shops and temple"], ["J", "workbench: forge, brew, enchant, take apart"], ["Q", "the quests of the party"], ["K", "bonds: treasures, spirit beasts and familiars, and how they help their heroes"], ["O", "what others think of the party"], ["Y", "music and sounds: how loud"], ["F5", "save the journey, at an array stone"], ["E", "search the ground for tracks, ore and plants that hide"], ["B", "dig for ore, or into rock"], ["P", "pick up what lies near"], ["R", "camp for the night"], [".", "wait a while, ten minutes"], ["0", "put the light out or kindle it"], ["Enter", "stairs, caves and array stones"], ["M, then T", "travel to a place on the map"],
 	["Fog", "what the party has never seen is blank paper, on the land and on the map; walk there, let a quest show the way, or buy a map in a settlement"],
 	["X", "menu for where you stand"], ["+  -", "closer, farther"]]],
 	["Heroes", [["C or 1 to 6", "sheet of a hero; hold or right click one to change places"], ["V", "take a new level, spend points"], ["left, right", "on a sheet: next hero"], ["Tab", "on a sheet: next page"], ["I", "making a hero: about a choice"], ["Enter", "put on, take off, use, choose"]]],
@@ -121,6 +121,7 @@ var _delve: Delve = null             # the one it is in
 var _below: Records.Site = null      # ... and the place it lies under
 var _trod := Vector2i.ZERO           # where it stood there last
 var _crawl := CrawlView.new()
+var _eye := EyeView.new()             # the land through the eyes of the party, a trial: U or "View"
 var _deeds := HFlowContainer.new()   # what can be done in a dungeon, in place of the buttons of the land
 var _stair_site: Records.Site = null # the place whose stair the party stands on
 var _descend: Button
@@ -157,6 +158,12 @@ func _ready() -> void:
 	var hud := CanvasLayer.new()
 	hud.layer = 5
 	add_child(hud)
+	_eye.land = land
+	_eye.scroll = _scroll
+	_eye.theme = InkTheme.make()
+	_eye.asked.connect(_menu)
+	_eye.on = kept is Dictionary and kept.get("eye", false)
+	hud.add_child(_eye)                                      # under everything else: the map, the pages and the fights cover it
 	map.visible = false
 	map.theme = InkTheme.make()
 	map.picked.connect(_picked)
@@ -224,7 +231,7 @@ func _build_hud(hud: CanvasLayer) -> void:
 	_buttons.alignment = FlowContainer.ALIGNMENT_END
 	_buttons.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_buttons.size_flags_vertical = Control.SIZE_SHRINK_END
-	for b: Array in [["Look", _look], ["Map", _toggle_map], ["Danger", _toggle_danger], ["Heroes", func() -> void: _open_sheet(_heroes.at)], ["Quests", _show_quests], ["Town", _visit], ["Craft", _open_bench], ["Camp", _camp], ["-", _zoom.bind(-1)], ["+", _zoom.bind(1)], ["Menu", _go_menu], ["Help", _help]]:
+	for b: Array in [["Look", _look], ["View", _toggle_eye], ["Map", _toggle_map], ["Danger", _toggle_danger], ["Heroes", func() -> void: _open_sheet(_heroes.at)], ["Quests", _show_quests], ["Town", _visit], ["Craft", _open_bench], ["Camp", _camp], ["-", _zoom.bind(-1)], ["+", _zoom.bind(1)], ["Menu", _go_menu], ["Help", _help]]:
 		var button := Button.new()
 		button.text = b[0]
 		button.custom_minimum_size = Vector2(54, 50)
@@ -417,6 +424,7 @@ func _set_place() -> void:
 	_place.custom_minimum_size.x = room.x - strip.x - 40 if beside else 0.0
 	_frame.add_theme_constant_override("margin_top", int(strip.y) + 4 if not beside else 8 if Pages.slim or Pages.low else 22)
 	_crawl.fold(strip.y + 8)
+	_eye.fold(strip.y + 8)
 
 
 ## How large all text is. The page comes again in the new size.
@@ -599,6 +607,7 @@ func _make(seed_value: int, side: int, saved: Dictionary, into: String = "") -> 
 	_show_finds()
 	var way: Array = saved.get("heading", [0, 1])
 	_heading = Vector2i(int(way[0]), int(way[1]))
+	_eye.look(_heading)
 	if saved.has("zoom") and int(saved.zoom) in LandView.ZOOMS:
 		land.zoom = int(saved.zoom)
 	_bring_to_life()
@@ -855,6 +864,7 @@ func _open_sheet(i: int) -> void:
 
 ## A sheet lies over the land: nobody walks on.
 func _still() -> void:
+	_eye.still()
 	_held.clear()
 	_taps.clear()
 	_finger = null
@@ -937,6 +947,7 @@ func _meet(b: Life.Being, attacked: bool = false) -> void:
 		func(r: Array) -> Life.Being: return r[1])
 	if _gap(b):
 		_heading = _gap(b)                                   # the party turns to who comes
+		_eye.look(_heading)
 	var packs := [b.group]
 	for o: Life.Being in near:
 		if o.group not in packs and packs.size() < JOIN_PACKS:
@@ -2598,6 +2609,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if not event.pressed:
 		_held.erase(key)
 		_crawl.let_go(key)
+		_eye.let_go(key)
 		return
 	if map.choosing and not _scroll.visible:
 		var way: Vector2i = KEYS.get(key, Vector2i.ZERO)
@@ -2616,6 +2628,11 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	if _delve:
 		_below_key(key, event)
+		return
+	if _eye.visible and not map.visible and _eye.key(key, event.echo):
+		_goal = null
+		_work = Callable()
+		_prey = null
 		return
 	if KEYS.has(key):
 		_goal = null
@@ -2639,6 +2656,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_look()
 	elif event.keycode == KEY_Z:
 		_toggle_danger()
+	elif event.keycode == KEY_U and not map.visible:
+		_toggle_eye()
 	elif event.keycode == KEY_C:
 		_open_sheet(_heroes.at)
 	elif event.keycode >= KEY_1 and event.keycode <= KEY_6 and event.keycode - KEY_1 < party.members.size():
@@ -2731,6 +2750,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## The column of the world under a place on the screen.
 func _column_at(at: Vector2) -> Vector2i:
+	if _eye.visible:
+		return _eye.column_at(at)
 	if land.slant:
 		return land.column_at(at)
 	return Vector2i(((at - land.get_viewport_rect().size / 2) / land.zoom + Vector2(land.party)).round())
@@ -3578,7 +3599,7 @@ func _set_pace(name: String) -> void:
 func _keep_settings() -> void:
 	var file := FileAccess.open(SETTINGS, FileAccess.WRITE)
 	if file:
-		file.store_string(JSON.stringify({"pace": _pace, "text": _pages.text_size, "fixed": Studio.off, "sound": Sounds.keep()}))
+		file.store_string(JSON.stringify({"pace": _pace, "text": _pages.text_size, "fixed": Studio.off, "sound": Sounds.keep(), "eye": _eye.on}))
 
 
 func _way() -> Vector2i:
@@ -3590,7 +3611,9 @@ func _way() -> Vector2i:
 		d = _taps.pop_front()
 	elif d != Vector2i.ZERO:
 		_taps.clear()
-	if land.slant:                                           # up is up on the screen
+	if _eye.visible and not map.visible:                     # up is ahead
+		d = _eye.way()
+	elif land.slant:                                         # up is up on the screen
 		d = land.way_of(Vector2(d))
 	if d == Vector2i.ZERO and _finger != null and not map.visible:
 		var to: Vector2 = _finger - land.get_viewport_rect().size / 2
@@ -3643,7 +3666,8 @@ func _process(delta: float) -> void:
 			_show_marks()
 		if Time.get_ticks_usec() - began > 6000:             # a long frame now and then, but never two in a row
 			_rest = 10
-	_hint.visible = not (_delve or _busy or _heroes.is_open() or _service.visible or _craft.visible or _fish.visible or _fight.battle or _scroll.visible or map.visible)
+	_eye.visible = _eye.on and world != null and party != null and _delve == null and not map.choosing
+	_hint.visible = not (_eye.visible or _delve or _busy or _heroes.is_open() or _service.visible or _craft.visible or _fish.visible or _fight.battle or _scroll.visible or map.visible)
 	if _hint.visible:
 		_point()
 	if _fish.visible and _fish.state != FishView.PULL and not _busy and not _scroll.visible:      # the world goes on while somebody waits for a bite
@@ -3719,7 +3743,7 @@ func _step(d: Vector2i, quiet: bool = false) -> bool:
 	while _life.busy():                                      # the last minute has to be over before the next one
 		_live(1 << 40)
 	land.party = to
-	_heading = d
+	_heading = _eye.settle(d) if _eye.visible else d
 	if land.slant and d.x != d.y:
 		land.facing = signi(d.x - d.y)
 	elif d.x and not land.slant:
@@ -3960,6 +3984,20 @@ func _toggle_danger() -> void:
 ## The land from the south-east with houses as bodies, as the game shows it, or from above as it once did: only tests still ask for this.
 func _toggle_slant() -> void:
 	land.slant = not land.slant
+
+
+## The land through the eyes of the party, or from above again.
+func _toggle_eye() -> void:
+	if _delve or map.visible or _busy:
+		return
+	_still()
+	_eye.on = not _eye.on
+	if _eye.on:
+		_eye.look(_heading)
+		_say("Through the eyes of the party: up walks ahead, left and right turn. U or View leads back.")
+	else:
+		_say("The land from above again.")
+	_keep_settings()
 
 
 func _zoom(step: int) -> void:

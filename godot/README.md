@@ -73,6 +73,12 @@ that day) and come back for its master. He is made for a party of level 12, ever
 a cloud as `Dispel` has it. The heroes of a story cannot be lost in the open: their cat leads a beaten party away (`Story.rescue`). Q shows what to do
 next. `tests/story_walk.gd` plays the chapters on the screen, `tests/story_run.gd` lets parties play the whole story by themselves and prints how it went.
 
+**Through the eyes of the party** (`view/eye_view.gd`, a trial, only in the Godot game). U or the button View shows the land, its towns and the caves as the old dungeon crawlers did: up and down walk,
+left and right turn by a quarter, the corners of the number pad step aside; by touch the sides of the picture turn, its middle goes ahead and its lower edge back. A long touch asks about the column before
+the party. The slanted view goes on below it and keeps working out the ground, the creatures and what the party knows, so every rule is the same; U leads back. The ground is a net between the middles of
+the columns (`EyeView._lie`), houses and walls are bodies (`_built`), plants and signs are the pictures of `Sheet` that turn to the party (`_stand_up`), and below the ground the rock stands as blocks
+(`_caves`). `view/eye.gdshader` lets everything thin out into the mist of the paper, the night and the dark of the caves. `tests/eye_walk.gd` walks by keys and saves pictures.
+
 **Main menu** (`view/menu_view.gd`, only in the Godot game). The game begins with it, and Escape, N or More leads back to it: go on with the last journey, choose among all that are kept or
 delete one, a new game, the stories, settings, quit. A new game goes from the world to the party to the place where it begins: one is suggested on the map, and the player takes it or another.
 Every party has files of its own (`rpg/journeys.gd`, `user://journeys`), so nothing replaces anything; their first line is what the menu tells. The one journey of older versions
