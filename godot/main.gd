@@ -98,6 +98,7 @@ var _leaving := false                 # back to the main menu instead of beginni
 var _buttons := HFlowContainer.new()
 var _extra: Array[Button] = []       # these are behind "More" on a small screen
 var _more: Button
+var _places: Button                   # only in the test world
 var _frame := MarginContainer.new()
 var _low := BoxContainer.new()       # the words and the buttons
 var _pages := Pages.new()
@@ -262,6 +263,9 @@ func _build_hud(hud: CanvasLayer) -> void:
 	_more = InkTheme.button("More", func() -> void:
 		_scroll.menu(null, "More", [["Quests", _show_quests], ["Workbench", _open_bench], ["Reputation", _show_reputation], ["Bonds", _show_beasts], ["Danger zones on the map", _toggle_danger], ["Music and sounds", _sounds.page], ["Size of the text", _choose_size], ["Help", _help], ["Main menu", _go_menu]]))
 	_buttons.add_child(_more)
+	_places = InkTheme.button("Places", _show_sights)
+	_places.visible = false
+	_buttons.add_child(_places)
 	_descend = InkTheme.button("Go down", func() -> void:
 		if _stair_site:
 			_ask_stair(_stair_site)
@@ -388,6 +392,7 @@ func _build_hud(hud: CanvasLayer) -> void:
 	_front.closed.connect(_resume)
 	_front.begun.connect(func(seed_value: int, side: int) -> void: _begin(seed_value, side, {"choose": true}))
 	_front.told_story.connect(func() -> void: _begin(Story.SEED, Story.SIDE, {"tale": true}))
+	_front.tried.connect(func(level: int, safe: bool) -> void: _begin(TestWorld.SEED, TestWorld.SIDE, {"trial": {"level": level, "safe": safe}}))
 	_front.removed.connect(func(id: String) -> void:
 		if id == _slot:
 			_slot = "")
@@ -523,8 +528,9 @@ func _make(seed_value: int, side: int, saved: Dictionary, into: String = "") -> 
 	_heroes.visible = false
 	_fight.close()
 	_surface()
-	var made := World.new(seed_value, side, int(saved.get("edition", World.EDITION if not saved.has("x") else 1)))
-	for stage: Array in World.STAGES:                       # a frame between the stages, so that the words change
+	var edition := int(saved.get("edition", World.EDITION if not saved.has("x") else 1))
+	var made := TestWorld.make(edition, saved.trial.safe) if saved.has("trial") else World.new(seed_value, side, edition)
+	for stage: Array in made.stages():                       # a frame between the stages, so that the words change
 		_curtain_text.text = stage[0] + " ..."
 		await get_tree().process_frame
 		await get_tree().process_frame
@@ -565,6 +571,8 @@ func _make(seed_value: int, side: int, saved: Dictionary, into: String = "") -> 
 		party = Party.ready_made(seed_value)
 	elif saved.has("tale") and _tale:
 		party = Story.party()
+	elif world.trial:
+		party = TestWorld.party(int(saved.trial.level))
 	else:
 		var formed := await _creation.form()
 		if formed:
@@ -665,6 +673,13 @@ func _make(seed_value: int, side: int, saved: Dictionary, into: String = "") -> 
 		_atlas.load_from(saved.atlas)
 	else:
 		_remember_ways()
+		if world.trial:
+			_chart_trial()
+			if _repute is Renown:                           # nobody there turns a party away for its birth
+				for s: Records.Site in world.trial.places.filter(func(o: Records.Site) -> bool: return o.lives()):
+					_repute.grant("site:%d" % s.id, TestWorld.NAME)
+				_repute.grant("quarter:%d" % world.trial.home.id, TestWorld.NAME)
+	_places.visible = world.trial != null
 	_hunted = null
 	for uid: String in saved.get("lost", {}):
 		_life.lost[int(uid)] = float(saved.lost[uid])
@@ -679,7 +694,7 @@ func _make(seed_value: int, side: int, saved: Dictionary, into: String = "") -> 
 		await get_tree().process_frame
 	land.hurry = false
 	_arrive()
-	_say("The party stands in %s. Walk with the arrow keys, or tap where to go. H or Help shows all keys." % _in_words(_name(_tile())))
+	_say("The party stands in %s. Walk with the arrow keys, or tap where to go. H or Help shows all keys." % _in_words(_name_here()))
 	_busy = false
 	_heroes.visible = true
 	var under := int(saved.get("below", -1))
@@ -694,6 +709,9 @@ func _make(seed_value: int, side: int, saved: Dictionary, into: String = "") -> 
 		_scroll.tell(Story.TITLE, ["%s, %s and %s grew up in %s, and %s the cat grew up with them. This spring the three are old enough to do what every child here dreams of: to ask the %s to take them in, and to become cultivators." % [
 			party.members[0].name, party.members[1].name, party.members[2].name, _tale.site(world, _tale.village).name, Story.CAT, Story.SECT],
 			"A story gives its heroes luck: when all three are down in the open, %s leads them away, and the journey goes on." % Story.CAT, _tale.aim(world), "Q shows what to do next."], 560)
+	if world.trial and not saved.has("party"):
+		_scroll.tell(TestWorld.TITLE, ["All dungeons, a town of every people and all kinds of land lie close together here. Places, or F9, lists them and takes the party there at once.",
+			"Every hero has %d gold and good gear. %s" % [TestWorld.GOLD, "A beaten party gets up again where it fell, or at the stair of the dungeon." if world.trial.safe else "The party can fall here, as anywhere."]], 520, [["Show the places", _show_sights]])
 	var tween := create_tween()
 	tween.tween_property(_curtain, "modulate:a", 0.0, 0.8)
 	tween.tween_callback(func() -> void: _curtain.visible = _busy)
@@ -1016,7 +1034,7 @@ func _meet_den(q: QuestBook.Quest) -> void:
 	var seed_ := Lattice.mix([world.seed_value, posmod(land.party.x, world.voxels()), land.party.y, _fights]) & 0x7FFFFFFF
 	_heroes.close()
 	_heroes.visible = false
-	_fight.begin(Battle.of(party, _quests.encounter(q, party, seed_, _darkness())), _scenery(), "%s, %s" % [_name(_tile()), _clock()],
+	_fight.begin(Battle.of(party, _quests.encounter(q, party, seed_, _darkness())), _scenery(), "%s, %s" % [_name_here(), _clock()],
 		"%s comes out of its den!" % q.name if q.kind == "hunt" else "%s is there, and something has cornered it!" % q.name)
 
 
@@ -1040,7 +1058,7 @@ func _begin_fight(foes: Array, intro: String, surprised: bool = false, barrier: 
 			_atlas.note(_map_spot(), Atlas.OWN, "%s seen" % Words.plural(o.species.name), Atlas.CREATURE)
 	_heroes.close()
 	_heroes.visible = false
-	_fight.begin(b, _scenery(), "%s, %s" % ["A cave" if caved else _name(_tile()), _clock()], "%s %s." % [intro, ", ".join(who)])
+	_fight.begin(b, _scenery(), "%s, %s" % ["A cave" if caved else _name_here(), _clock()], "%s %s." % [intro, ", ".join(who)])
 
 
 ## The fight is over: time has passed, the dead are gone, and the living remember.
@@ -1132,13 +1150,48 @@ func _leave_fight() -> void:
 
 ## The whole party is beaten: only what was saved at an array stone goes on.
 func _fall() -> void:
+	if world.trial and world.trial.safe:
+		return _get_up()
 	_busy = true
 	_drop_pause()
-	_curtain_text.text = "The party has fallen in %s.\nThe array stone where it was saved last still remembers it." % (_delve.dungeon.name if _delve else _in_words(_name(_tile())))
+	_curtain_text.text = "The party has fallen in %s.\nThe array stone where it was saved last still remembers it." % (_delve.dungeon.name if _delve else _in_words(_name_here()))
 	_curtain.visible = true
 	_curtain.modulate.a = 1.0
 	_end.visible = true
 	_end.get_child(0).grab_focus()
+
+
+## In the test world a beaten party is whole again at once, and what beat it lets go of it.
+func _get_up() -> void:
+	_still()
+	for h: Hero in party.members:
+		h.conditions.clear()
+		h.hp = h.max_hp
+		h.stamina = h.max_stamina
+		for r: String in h.sp:
+			h.sp[r][0] = h.sp[r][1]
+		for c: Beast in h.companions:
+			c.conditions.clear()
+			c.hp = c.max_hp
+	_siege = null
+	_hunted = null
+	_journey = null
+	_drop_pause()
+	_life.forget(_life.near(30.0).map(func(r: Array) -> Life.Being: return r[1]))
+	_heroes.visible = true
+	_heroes_changed()
+	if _delve:
+		_delve.fight = null
+		_delve.fight_pack = null
+		_delve.trial = []
+		_delve.over = ""
+		_climb_out()
+	else:
+		_grace = GRACE
+		_heroes.refresh()
+		_arrive()
+		_save()
+	_say("The party was beaten. In the test world it gets up again, whole and rested.")
 
 
 func _again() -> void:
@@ -1171,7 +1224,7 @@ func _pass(n: int) -> void:
 func _call_guards() -> void:
 	if _delve or _journey_runs() or _fight.battle:
 		return
-	var site := world.layout.site_in(_tile())
+	var site := _site_here()
 	var at := _on_map(land.party)
 	if site == null or Guards.full(site) == 0 or not _guards.on_ground(site, at, land.depth):
 		return
@@ -1296,7 +1349,7 @@ func _enter(st: Layout.Structure) -> void:
 func _visit() -> void:
 	if _busy or map.visible or _fight.battle or _delve:
 		return
-	var site := world.layout.site_in(_tile())
+	var site := _site_here()
 	if site == null or not site.stands():
 		_say("There is no town here. The map shows where the next one lies.")
 		return
@@ -1371,7 +1424,7 @@ func _begin_tale_fight(foes: Array, intro: String) -> void:
 	_heroes.close()
 	_heroes.visible = false
 	_fight.begin(Battle.of(party, Encounter.against(party, foes, seed_, {"dark": 0 if land.depth else _darkness(), "surprised": false})), _scenery(),
-		"%s, %s" % [_name(_tile()), _clock()], intro)
+		"%s, %s" % [_name_here(), _clock()], intro)
 
 
 ## The story hears how a fight in the open went. True when the party was beaten and its cat has led it away.
@@ -1404,7 +1457,7 @@ func _tale_heard(state: String) -> bool:
 ## The settlement whose forge and craftsmen are at hand: {"name", "tier"}, tier 0 for none.
 func _workplace() -> Dictionary:
 	var none := {"name": "", "tier": 0, "id": -1}
-	var site := world.layout.site_in(_tile())
+	var site := _site_here()
 	if site == null or not site.stands() or Towns.tier_of(site) == Towns.NONE or (Halls.has(world, site) and land.depth == 0) or (land.depth and not _in_city()):
 		return none
 	var way: Variant = world.layout.way_to(site, land.party)
@@ -1582,7 +1635,7 @@ func _show_reputation() -> void:
 	_still()
 	if _repute is Renown:
 		_names.rep = _repute
-		_names.here = world.layout.site_in(_tile())
+		_names.here = _site_here()
 		_names.overview()
 		return
 	var word := func(v: float) -> String: return "%+d, %s" % [roundi(v), Towns.standing_word(roundi(v))] if roundi(v) else "neutral"
@@ -1800,6 +1853,47 @@ func _go_far(at: Vector2i, text: String, takes: int) -> void:
 
 
 ## The curtain rises.
+## All there is to see in the test world. A tap takes the party there.
+func _show_sights() -> void:
+	if world == null or world.trial == null or _busy or _delve or _fight.battle:
+		return
+	_still()
+	var parts := ["A tap takes the party there at once."]
+	var group := ""
+	var here := _on_map(land.party)
+	for s: TestWorld.Sight in world.trial.sights:
+		if s.group != group:
+			group = s.group
+			parts.append(InkTheme.label(group, 19, InkTheme.RED, true))
+		var off := s.at - here
+		var far := maxi(absi(off.x), absi(off.y))
+		var where := "Here." if far < 4 else "%d steps %s." % [far, WINDS[posmod(roundi(Vector2(off).angle() / (PI / 4)), 8)]]
+		parts.append(InkTheme.tall_choice(s.name, s.about + " " + where, "", _go_to_sight.bind(s)))
+	_scroll.tell("Places", parts, 620)
+
+
+func _go_to_sight(s: TestWorld.Sight) -> void:
+	_scroll.close()
+	if _busy:
+		return
+	_journey = null
+	await _go_far(s.at, "%s ..." % s.name, 1)
+	_busy = false
+	_save()
+	_lift()
+
+
+## Whoever tries things out knows the land around already.
+func _chart_trial() -> void:
+	for y in range(-1, 3):
+		for x in range(-1, 3):
+			_atlas.visit(TestWorld.CORNER + Vector2i(x, y))
+	for s: Records.Site in world.trial.places:
+		_atlas.places[s.id] = true
+	for id: int in world.trial.dungeons:
+		_atlas.places[id] = true
+
+
 func _lift() -> void:
 	var tween := create_tween()
 	tween.tween_property(_curtain, "modulate:a", 0.0, 0.4)
@@ -2021,7 +2115,7 @@ func _chart() -> void:
 		var e := _book.stair(s)
 		if not _atlas.places.has(s.id) and e.z == 0 and _atlas.knows(Vector2i(e.x, e.y)):
 			_atlas.places[s.id] = true
-	var site := world.layout.site_in(_tile())
+	var site := _site_here()
 	if site and not _atlas.places.has(site.id):
 		var way: Variant = world.layout.way_to(site, now[0])
 		if way != null and maxi(absi(way.x), absi(way.y)) <= land.clear:
@@ -2075,7 +2169,7 @@ func _in_sight(b: Life.Being) -> bool:
 
 ## Is the party by the houses of a village, town or city, where lanterns burn at night?
 func _among_people() -> bool:
-	var site := world.layout.site_in(_tile())
+	var site := _site_here()
 	if site == null or Towns.tier_of(site) <= 0:
 		return false
 	var way: Variant = Halls.gate_of(site) - _on_map(land.party) if Halls.has(world, site) else world.layout.way_to(site, land.party)
@@ -2479,7 +2573,7 @@ func _sleep() -> void:
 		night = Camp.new(party, minutes, _fed)
 		night.fence()
 	var place: float = world.f.wild_level[_tile()]
-	var settled := _in_city() if land.depth else world.layout.site_in(_tile()) != null and world.layout.site_in(_tile()).stands()
+	var settled := _in_city() if land.depth else _site_here() != null and _site_here().stands()
 	while foes.is_empty() and night.slept < Camp.HOURS:
 		trail = _hunters()
 		if trail:
@@ -2585,14 +2679,14 @@ func _save(at_stone: bool = false) -> void:
 		"fed": _fed, "quiet": _quiet, "fights": _fights, "lost": _life.lost, "marks": _outside.marks(party.members), "cave_marks": _caves.marks(party.members), "gathered": land.gathered_places(), "noticed": land.found_places(), "towns": _towns.to_dict(),
 		"edition": world.edition, "depth": land.depth, "dug": land.dug_places(), "mined": _mined.keys(), "piles": _piles.to_list(), "small": _small.gone.keys(), "fished": _fished,
 		"light": [party.lit, party.lamp, party.fuel, party.fencing], "dungeons": _book.to_dict(), "below": _below.id if _below else -1, "quests": _quests.to_dict(), "knowing": true, "places": true, "stones": _stones.to_dict(), "atlas": _atlas.to_dict(), "guards": _guards.to_dict(), "keeps": _keeps.to_dict(), "reputation": _repute.to_dict(),
-		"pouch": party.pouch.map(func(b: Hero) -> Dictionary: return b.to_dict()), "waiting": party.waiting.map(func(h: Hero) -> Dictionary: return h.to_dict())}.merged({"story": _tale.to_dict()} if _tale else {}))
+		"pouch": party.pouch.map(func(b: Hero) -> Dictionary: return b.to_dict()), "waiting": party.waiting.map(func(h: Hero) -> Dictionary: return h.to_dict())}.merged({"story": _tale.to_dict()} if _tale else {"trial": {"safe": world.trial.safe}} if world.trial else {}))
 
 
 ## What the main menu tells about this journey.
 func _head() -> Dictionary:
 	return {"rules": Journeys.RULES, "played": Time.get_unix_time_from_system(), "names": party.members.map(func(h: Hero) -> String: return h.name),
 		"looks": party.members.map(func(h: Hero) -> String: return h.look()), "level": party.level(), "minutes": minutes, "world": world.seed_value, "side": world.w,
-		"place": _below.name + ", below the ground" if _below else _in_words(_name(_tile())), "story": Story.TITLE if _tale else ""}
+		"place": _below.name + ", below the ground" if _below else _in_words(_name_here()), "story": Story.TITLE if _tale else TestWorld.TITLE if world.trial else ""}
 
 
 ## The player saves, or the party sets out.
@@ -2711,6 +2805,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_show_quests()
 	elif event.keycode == KEY_F5:
 		_save_here()
+	elif event.keycode == KEY_F9:
+		_show_sights()
 	elif event.keycode == KEY_O:
 		_show_reputation()
 	elif event.keycode == KEY_Y:
@@ -3517,7 +3613,7 @@ func _menu(at: Vector2) -> void:
 	if not b and not here and _water_at(to):
 		entries.push_front(["Fish here", _go_fish.bind(to)])
 	if not b:
-		entries.append(["Inspect" if close else "Look", func() -> void: _scroll.tell(_name(_tile()) if here else title, _tell_ground(to, close))])
+		entries.append(["Inspect" if close else "Look", func() -> void: _scroll.tell(_name_here() if here else title, _tell_ground(to, close))])
 	if st:
 		entries.append(["About %s" % st.site.name, func() -> void: _scroll.tell(st.site.name, [_about(st), _story(st.site)])])
 	if here:
@@ -3765,7 +3861,7 @@ func _process(delta: float) -> void:
 	_rest = maxi(0, _rest - 1)
 	if _quests and _rest == 0 and not _busy and _delve == null and land.depth == 0 and _fight.battle == null:
 		var began := Time.get_ticks_usec()
-		for q: QuestBook.Quest in _quests.prepare(world.layout.site_in(_tile()), _tile_at(), party, 2500):
+		for q: QuestBook.Quest in _quests.prepare(_site_here(), _tile_at(), party, 2500):
 			_say("%s: %s" % [q.title, _quests.state(q, party, land.party, false)])
 			_show_marks()
 		if Time.get_ticks_usec() - began > 6000:             # a long frame now and then, but never two in a row
@@ -4003,7 +4099,7 @@ static func _direction(d: Vector2i) -> String:
 func _arrive() -> void:
 	_out_of_houses()
 	var tile := _tile()
-	var name := _name(tile)
+	var name := _name_here()
 	if name != _region:
 		if _region:
 			_say("The party enters %s." % _in_words(name))
@@ -4057,8 +4153,20 @@ func _clock() -> String:
 
 
 ## The name of the place in a tile and of the region around it.
+## The place whose ground the party is on or near: the one in the tile.
+func _site_here() -> Records.Site:
+	return world.layout.place_at(_on_map(land.party))
+
+
+func _name_here() -> String:
+	return _call(_tile(), _site_here())
+
+
 func _name(tile: int) -> String:
-	var site := world.layout.site_in(tile)
+	return _call(tile, world.layout.site_in(tile))
+
+
+func _call(tile: int, site: Records.Site) -> String:
 	return world.region_name(tile) if site == null else "%s (%s), %s" % [site.name, _kind(site), world.region_name(tile)]
 
 

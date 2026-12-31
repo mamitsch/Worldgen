@@ -40,7 +40,8 @@ func mouth(x: int, y: int) -> Variant:
 
 func _find(tile: int, at: Vector2i) -> Variant:
 	var kind: String = Biomes.CATEGORY[_world.f.biome[tile]]
-	if _world.f.ocean[tile] or _world.f.water[tile] != World.WATER_NONE or kind in NOT_IN or _world.layout.site_in(tile) != null or _world.segments.has(tile):
+	var full := _world.trial != null and _world.trial.holds(at)      # there a cave may lie in the tile of a town
+	if _world.f.ocean[tile] or _world.f.water[tile] != World.WATER_NONE or kind in NOT_IN or (not full and (_world.layout.site_in(tile) != null or _world.segments.has(tile))):
 		return null
 	var rng := Lattice.rng(["cave mouth", _world.seed_value, tile])
 	if rng.random() >= CHANCE.get(kind, ELSEWHERE) and not _world.starts.any(func(s: Vector2i) -> bool: return maxi(absi(s.x - at.x), absi(s.y - at.y)) <= 1):
@@ -49,6 +50,8 @@ func _find(tile: int, at: Vector2i) -> Variant:
 	var lie := Relief.new(_world)
 	for _k in range(60):
 		var p := at * World.TILE + Vector2i(rng.randint(edge, World.TILE - edge), rng.randint(edge, World.TILE - edge))
+		if full and not _world.trial.clear(p, REACH):
+			continue
 		if hollow(p.x, p.y, _seed) and not lie.drowned(p.x, p.y) and not (_world.cliffs and _world.cliffs.rough(p)) and _roomy(p) and _dry(p):
 			return p
 	return null

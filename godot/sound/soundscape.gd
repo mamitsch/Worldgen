@@ -123,7 +123,7 @@ func _music() -> void:
 	if game.land.depth and not game._in_city():
 		var tile: int = game._tile()
 		return s.music("cave", Composer.cave.bind([w.seed_value, tile]))
-	var site: Records.Site = w.layout.site_in(game._tile())
+	var site: Records.Site = game._site_here()
 	if site and (game._service.visible or game._among_people() or (site.lives() and Towns.tier_of(site) > 0 and game._in_city())):
 		var night: bool = game._is_night() and not game._service.visible
 		_place = "town %d %s" % [site.id, night]

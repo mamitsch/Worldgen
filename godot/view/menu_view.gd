@@ -8,6 +8,7 @@ signal opened(id: String)            # go on with this journey
 signal closed                        # back to the journey that is still open behind the menu
 signal begun(seed_value: int, side: int)
 signal told_story
+signal tried(level: int, safe: bool)       # to the test world
 signal removed(id: String)
 
 const SIZES := [["Tiny", 17], ["Small", 33], ["Larger", 65]]
@@ -17,7 +18,7 @@ var scroll: ScrollView
 var settings := Callable()           # gives the controls of the page of settings; takes what shows the page again
 var running := ""                    # the journey that is open behind the menu
 var closes := not (OS.has_feature("web") or OS.has_feature("ios"))      # whether the game can end itself
-var page := ""                       # "", "journeys", "new", "stories", "settings", "bye"
+var page := ""                       # "", "journeys", "new", "stories", "trial", "settings", "bye"
 
 var _frame := MarginContainer.new()
 var _rows := VBoxContainer.new()
@@ -25,6 +26,8 @@ var _roll := ScrollContainer.new()
 var _picture := Backdrop.new()
 var _number := ""                    # of the world to make
 var _side := 33
+var _level: int = TestWorld.LEVELS[1]        # of the party for the test world
+var _safe := true
 
 
 func build(with: ScrollView) -> void:
@@ -78,6 +81,7 @@ func fold() -> void:
 		"journeys": _journeys()
 		"new": _new()
 		"stories": _stories()
+		"trial": _trial()
 		"settings": _settings()
 		"bye": _bye()
 		_: _first()
@@ -115,6 +119,7 @@ func _first() -> void:
 		_rows.add_child(InkTheme.tall_choice("Journeys", "All that are kept: go on with one of them, or delete it.", str(kept.size()), turn.bind("journeys")))
 	_rows.add_child(InkTheme.tall_choice("New game", "A new party, in a new world or in one you know.", "", turn.bind("new")))
 	_rows.add_child(InkTheme.tall_choice("Stories", "A tale with a party and a world of its own.", "", turn.bind("stories")))
+	_rows.add_child(InkTheme.tall_choice(TestWorld.TITLE, "Every dungeon and everything else the game has, close together, to try it out.", "", turn.bind("trial")))
 	_rows.add_child(InkTheme.tall_choice("Settings", "Music and sounds, size of the text, pace of the world.", "", turn.bind("settings")))
 	_rows.add_child(InkTheme.tall_choice("Quit", "The journey is kept as it is now." if running else "All journeys are kept.", "", _quit))
 	_hold.call_deferred(_rows.get_child(1))
@@ -272,6 +277,45 @@ func _stories() -> void:
 	_rows.add_child(InkTheme.label("%s grew up in the same village, and %s the cat grew up with them. This spring they are old enough to ask the %s to take them in." % [Words.listing(names), Story.CAT, Story.SECT], 17, InkTheme.TEXT, true))
 	_rows.add_child(InkTheme.label("For a party of three. The world, the party and the place where it begins are given. All other journeys are kept.", 15, InkTheme.DIM, true))
 	var go := InkTheme.button("Begin the story", func() -> void: told_story.emit(), true)
+	go.custom_minimum_size.y = 54
+	_rows.add_child(go)
+	_hold.call_deferred(go)
+
+
+func _trial() -> void:
+	_title(TestWorld.TITLE)
+	_back()
+	_rows.add_child(InkTheme.label("All twelve kinds of dungeon, a town of every people, bridges, lakes, cliffs, caves, ore and dangerous land lie around one city. A list takes the party to each of them at once.", 17, InkTheme.TEXT, true))
+	_rows.add_child(InkTheme.label("Six ready heroes with good gear and much gold set out. All other journeys are kept.", 15, InkTheme.DIM, true))
+	_rows.add_child(InkTheme.label("Level of the party", 19, InkTheme.RED))
+	_rows.add_child(InkTheme.label("The dungeons begin at level 2 and grow harder up to level 27.", 15, InkTheme.DIM, true))
+	var line := InkTheme.flow(8)
+	var levels := {}
+	for level: int in TestWorld.LEVELS:
+		var b := InkTheme.button(str(level), func() -> void:
+			_level = level
+			for l: int in levels:
+				levels[l].set_pressed_no_signal(l == level), true)
+		b.toggle_mode = true
+		b.set_pressed_no_signal(level == _level)
+		b.custom_minimum_size.x = 70
+		levels[level] = b
+		line.add_child(b)
+	_rows.add_child(line)
+	_rows.add_child(InkTheme.label("When the party is beaten", 19, InkTheme.RED))
+	var ends := InkTheme.flow(8)
+	var both: Array[Button] = []
+	for row: Array in [["It gets up again", true], ["The game is over", false]]:
+		var b := InkTheme.button(row[0], func() -> void:
+			_safe = row[1]
+			both[0].set_pressed_no_signal(_safe)
+			both[1].set_pressed_no_signal(not _safe), true)
+		b.toggle_mode = true
+		b.set_pressed_no_signal(row[1] == _safe)
+		both.append(b)
+		ends.add_child(b)
+	_rows.add_child(ends)
+	var go := InkTheme.button("Go to the test world", func() -> void: tried.emit(_level, _safe), true)
 	go.custom_minimum_size.y = 54
 	_rows.add_child(go)
 	_hold.call_deferred(go)

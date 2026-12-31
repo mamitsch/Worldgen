@@ -1,0 +1,313 @@
+{
+	"edition": 6,
+	"sights": [
+		[
+			"Towns and places",
+			"Yonglung",
+			13884,
+			14646,
+			"City, humans, with all shops, a temple and a mission hall. It has a quarter of half peoples."
+		],
+		[
+			"Towns and places",
+			"Kulurnkharn",
+			13728,
+			14683,
+			"City, dwarves, below the mountain behind this gate."
+		],
+		[
+			"Towns and places",
+			"Teathoth",
+			13857,
+			14518,
+			"Town, elves."
+		],
+		[
+			"Towns and places",
+			"Zidem",
+			13742,
+			14495,
+			"Town, goblins."
+		],
+		[
+			"Towns and places",
+			"Kayku",
+			13838,
+			14425,
+			"Village, kobolds."
+		],
+		[
+			"Towns and places",
+			"Chaji",
+			13958,
+			14519,
+			"Caravan village, dragon yao."
+		],
+		[
+			"Towns and places",
+			"Xixunxiqi",
+			13998,
+			14633,
+			"Fishing village, fox yao."
+		],
+		[
+			"Towns and places",
+			"Mutaha",
+			13805,
+			14775,
+			"Town, wolf yao."
+		],
+		[
+			"Towns and places",
+			"Nerahe",
+			13708,
+			14776,
+			"Town, tiger yao."
+		],
+		[
+			"Towns and places",
+			"Lingqaheihiao",
+			13598,
+			14639,
+			"City, peng yao."
+		],
+		[
+			"Towns and places",
+			"Tajeiya",
+			13956,
+			14422,
+			"A sect outpost with walls that need defenders."
+		],
+		[
+			"Towns and places",
+			"Witatima",
+			13564,
+			14463,
+			"Grain farm."
+		],
+		[
+			"Towns and places",
+			"Hawin",
+			13949,
+			14799,
+			"Rice paddies."
+		],
+		[
+			"Towns and places",
+			"Tumuwiwo",
+			14045,
+			14511,
+			"Nickel mine."
+		],
+		[
+			"Dungeons",
+			"An insect hive",
+			13800,
+			14593,
+			"The Burning Rift. 3 floors, monsters from level 2."
+		],
+		[
+			"Dungeons",
+			"A goblin warren",
+			13836,
+			14569,
+			"The Silent Rift. 3 floors, monsters from level 3."
+		],
+		[
+			"Dungeons",
+			"A den of outlaws",
+			13800,
+			14557,
+			"The Hungry Rift. 3 floors, monsters from level 4."
+		],
+		[
+			"Dungeons",
+			"A crypt of the undead",
+			13761,
+			14377,
+			"Depths of Hiwikon. 3 floors, monsters from level 6."
+		],
+		[
+			"Dungeons",
+			"A beast lair",
+			13800,
+			14629,
+			"The Howling Cleft. 3 floors, monsters from level 8."
+		],
+		[
+			"Dungeons",
+			"A frozen deep",
+			13872,
+			14569,
+			"The Black Maw. 3 floors, monsters from level 10."
+		],
+		[
+			"Dungeons",
+			"A living quarry",
+			13872,
+			14347,
+			"Depths of Xaoxiqu. 3 floors, monsters from level 12. Its stair lies in the ruined halls behind the gate."
+		],
+		[
+			"Dungeons",
+			"A magma cavern",
+			13764,
+			14569,
+			"The Weeping Rift. 3 floors, monsters from level 15."
+		],
+		[
+			"Dungeons",
+			"A howling deep",
+			13800,
+			14521,
+			"The Howling Stair. 3 floors, monsters from level 18."
+		],
+		[
+			"Dungeons",
+			"A broken demon seal",
+			13800,
+			14665,
+			"The Ashen Well. 3 floors, monsters from level 21."
+		],
+		[
+			"Dungeons",
+			"A vault of puppets",
+			13800,
+			14857,
+			"Depths of Qae-Von. 3 floors, monsters from level 24."
+		],
+		[
+			"Dungeons",
+			"A brood of dragons",
+			13908,
+			14569,
+			"The Burning Sink. 3 floors, monsters from level 27."
+		],
+		[
+			"Water",
+			"The bridge of Kulurnkharn",
+			13478,
+			15009,
+			"Over the river, with a path from the town."
+		],
+		[
+			"Water",
+			"The bridge of Yonglung",
+			14213,
+			14979,
+			"Over the river, with a path from the town."
+		],
+		[
+			"Water",
+			"A ford and the river",
+			14281,
+			14962,
+			"Shallow enough to wade. Fish live in the deep water beside it."
+		],
+		[
+			"Water",
+			"A creek",
+			14099,
+			14660,
+			"The party wades through."
+		],
+		[
+			"Water",
+			"A pond",
+			13865,
+			13959,
+			"Fish and water plants."
+		],
+		[
+			"Water",
+			"A lake",
+			13387,
+			14472,
+			"Fish and water plants."
+		],
+		[
+			"Water",
+			"The sea",
+			14549,
+			14749,
+			"A coast to fish at."
+		],
+		[
+			"Heights and depths",
+			"The foot of a cliff",
+			14108,
+			14451,
+			"Climb it, or walk around."
+		],
+		[
+			"Heights and depths",
+			"The summit of a steep mountain",
+			14207,
+			14496,
+			"Only climbers get up here, and down again."
+		],
+		[
+			"Heights and depths",
+			"A natural cave",
+			13382,
+			14135,
+			"With creatures and ore of its own."
+		],
+		[
+			"In the wild",
+			"Ruins of Hiwikon",
+			13752,
+			14383,
+			"Fallen houses above the ground."
+		],
+		[
+			"In the wild",
+			"Ruins of Xaoxiqu",
+			13872,
+			14347,
+			"Fallen houses above the ground."
+		],
+		[
+			"In the wild",
+			"Ore in the ground",
+			14055,
+			14547,
+			"Brimstone lies below. Search with E, then dig with B."
+		],
+		[
+			"In the wild",
+			"Herbs",
+			14198,
+			14360,
+			"Among them water mint. G gathers what is near."
+		],
+		[
+			"In the wild",
+			"The Old Watcher",
+			13480,
+			13367,
+			"An array stone that stands alone."
+		],
+		[
+			"In the wild",
+			"Restless land",
+			11904,
+			14208,
+			"Danger 4 of 9: monsters around level 7."
+		],
+		[
+			"In the wild",
+			"Dreadful land",
+			11136,
+			14208,
+			"Danger 7 of 9: monsters around level 17."
+		],
+		[
+			"In the wild",
+			"The heart of danger",
+			10375,
+			14248,
+			"Danger 9 of 9: monsters around level 23. A dungeon with 27 floors and an array stone."
+		]
+	]
+}

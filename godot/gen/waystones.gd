@@ -72,7 +72,7 @@ func _init(world: World, dungeons: Dungeons) -> void:
 # -------------------------------------------------------------- where ----
 ## Whether a tile is meant to have a stone; quick, looks at no ground.
 func has_stone(t: Vector2i) -> bool:
-	if _homes.has(t) or _deeps.has(t):
+	if _homes.has(t) or _deeps.has(t) or (w.trial and w.trial.wild == t):
 		return true
 	var i := t.y * w.w + t.x
 	if w.f.ocean[i] or w.f.water[i] == World.WATER_LAKE or w.f.biome[i] == Biomes.GLACIER:

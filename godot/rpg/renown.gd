@@ -107,6 +107,12 @@ func earn(group: String, by: float, who: Array = heroes(), forever: bool = false
 	_settle_up()
 
 
+## Everybody of the party has had this name from the beginning; nobody tells of it.
+func grant(group: String, by: float) -> void:
+	for h: Hero in heroes():
+		_write(h, group, by, true)
+
+
 func _settle_up() -> void:
 	var h: Hero = _moved.teller
 	var before: Dictionary = _moved.before
