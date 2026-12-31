@@ -7,6 +7,7 @@ const WARP := 110.0
 var world: World
 var _detail: Array
 var _detail_seeds: PackedInt64Array
+var _broad := PackedInt64Array()
 var _warp: Array
 var _warp_x: PackedInt64Array
 var _warp_y: PackedInt64Array
@@ -48,6 +49,14 @@ func height(gx: int, gy: int, c: Array) -> int:
 	var rough := clampf(between(world.f.slope, c) * 0.25, 12.0, 320.0)
 	var fine := Lattice.fbm(gx / _detail[0], gy / _detail[0], 0.0, _detail_seeds, _detail[1]) - 0.5
 	return clampi(int(World.Z_SEA + floorf((between(world.f.elevation, c) + 2.0 * rough * fine) / World.METERS_PER_Z)), World.Z_MAGMA + 24, World.Z_TOP - 2)
+
+
+## The height without the finest folds of the land, and not rounded.
+func smooth(gx: int, gy: int, c: Array) -> float:
+	if _broad.is_empty():
+		_broad = _detail_seeds.slice(0, 3)
+	var rough := clampf(between(world.f.slope, c) * 0.25, 12.0, 320.0)
+	return World.Z_SEA + (between(world.f.elevation, c) + 2.0 * rough * (Lattice.fbm(gx / _detail[0], gy / _detail[0], 0.0, _broad, _detail[1]) - 0.5)) / World.METERS_PER_Z
 
 
 ## The tile whose stone a column has; the borders are bent, so that they do not run straight.

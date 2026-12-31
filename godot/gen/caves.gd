@@ -49,7 +49,7 @@ func _find(tile: int, at: Vector2i) -> Variant:
 	var lie := Relief.new(_world)
 	for _k in range(60):
 		var p := at * World.TILE + Vector2i(rng.randint(edge, World.TILE - edge), rng.randint(edge, World.TILE - edge))
-		if hollow(p.x, p.y, _seed) and not lie.drowned(p.x, p.y) and _roomy(p) and _dry(p):
+		if hollow(p.x, p.y, _seed) and not lie.drowned(p.x, p.y) and not (_world.cliffs and _world.cliffs.rough(p)) and _roomy(p) and _dry(p):
 			return p
 	return null
 

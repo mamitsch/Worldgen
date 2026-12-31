@@ -206,6 +206,8 @@ func _rehearse(what: Callable) -> Variant:
 func _dry(at: Vector2i) -> bool:
 	if at.y < 0 or at.y >= w.h * World.TILE:
 		return false
+	if w.cliffs and w.cliffs.rough(at):                      # nobody has to climb for a quest
+		return false
 	var x := posmod(at.x, w.voxels())
 	var g := _ground(Vector2i(x, at.y) / World.CHUNK)
 	return g != null and not g.wet[at.y % World.CHUNK * World.CHUNK + x % World.CHUNK]
