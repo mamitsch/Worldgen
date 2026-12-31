@@ -45,6 +45,13 @@ func _play() -> void:
 	await press(KEY_F9)
 	check("the list opens", game._scroll.visible)
 	await picture("places")
+	await create_timer(0.3).timeout
+	var chosen := t.sights[16]                            # with the keyboard, down a list longer than the screen
+	for _k in range(16):
+		await press(KEY_DOWN)
+	await press(KEY_ENTER)
+	await _settle()
+	check("the arrows and Enter lead to %s" % chosen.name, game.land.party == chosen.at)
 	game._scroll.close()
 	await press(KEY_M)
 	check("the map opens", game.map.visible)
