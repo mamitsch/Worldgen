@@ -31,6 +31,9 @@ func _play() -> void:
 	await calm()
 	game._scroll.close()
 	var eye: EyeView = game._eye
+	eye.on = false                                           # whatever the last player chose
+	await process_frame
+	await process_frame
 	check("the land is seen from above at first", not eye.visible)
 	await _settled()
 	await picture("e0_above")
@@ -93,12 +96,10 @@ func _play() -> void:
 		var m: Vector2i = Records.smallest(found, func(p: Vector2i) -> int: return (p - game.land.party).length_squared())
 		await _go(m + Vector2i(-4, 0), 1)
 		await picture("c0_mouth")
-		game._use_mouth(m) if game._mouth_near(game.land.party) == null else game._use_mouth(game._mouth_near(game.land.party))
 		game.land.party = m
 		game._arrive()
-		if game.land.depth == 0:
-			game._use_mouth(m)
-		await create_timer(4.0).timeout
+		await game._use_mouth(m)
+		await create_timer(3.0).timeout
 		await calm()
 		check("the party is in the cave, and still sees through its eyes", game.land.depth == 1 and eye.visible)
 		for facing: int in [0, 1, 2, 3]:

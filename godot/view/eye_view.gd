@@ -19,6 +19,8 @@ const HALF := 31.0                   # degrees from the middle of the picture to
 const TURN := 0.2                    # seconds a quarter turn takes
 const LARGER := 1.6                  # plants are this much larger than on the sheet of the land: one stands before them
 const BUSHES := 22.0                 # columns up to which bushes and grass are shown
+const FOOT := 0.05                    # share of a picture that lies below the ground it stands on
+const BACK := 0.4                     # how far behind the middle of its column the eyes of the party are
 const TUFTS := 9                     # ... and the marks on the ground that stand up
 const STOREY := 2.3
 const WALL := 2.4
@@ -133,7 +135,6 @@ func _init() -> void:
 	_room.add_child(_things)
 	_room.add_child(_beasts)
 	_paint.shader = preload("res://view/eye.gdshader")
-	_paint.set_shader_parameter("grain", Pictures.GRAIN)
 	_pictures.shader = preload("res://view/eye_things.gdshader")
 	Sheet.hang(_pictures)
 	_marks.material_override = _paint
@@ -265,6 +266,7 @@ func _process(delta: float) -> void:
 	_camera.keep_aspect = Camera3D.KEEP_HEIGHT if size.x >= size.y else Camera3D.KEEP_WIDTH
 	if land.world != _world or land.depth != _depth:
 		_forget()
+	Sheet.need(Sheet.CELLS[-1])                             # here one stands before the plants
 	_light()
 	_tend()
 	var made := [land.party, land._stand, Sheet.cell, land.stairs.size(), land.stones, land.mouths.size(), land.dens.size(), land.piles.size(), land.signs.size(), land.doubts.size(), _chunks.size()]
@@ -275,7 +277,7 @@ func _process(delta: float) -> void:
 	var at := land.shown
 	var lies := height(at) + EYE
 	_high = lies if is_nan(_high) or absf(lies - _high) > 6 else lerpf(_high, lies, minf(1.0, delta * 9))
-	_camera.position = Vector3(at.x, _high, at.y)
+	_camera.position = Vector3(at.x + sin(_yaw) * BACK, _high, at.y + cos(_yaw) * BACK)
 	_camera.rotation = Vector3(0, _yaw, 0)
 
 
@@ -617,6 +619,8 @@ func _stand_up() -> void:
 			rows.append([float((p - here).length_squared()), "thing/ore", Vector3(p.x, height(Vector2(p)), p.y), 0.9, 1.0])
 		for s: Array in land.stones:                         # an array stone: white, and blue once the party has touched it
 			var p: Vector2i = near.call(s[0])
+			if p == here:                                    # the party stands at it, and would stand in it
+				continue
 			var c := Vector3(p.x, height(Vector2(p)), p.y)
 			var stone := Color8(190, 214, 240) if s[1] else Color8(238, 238, 243)
 			for i in range(4):
@@ -640,7 +644,7 @@ func _stand_up() -> void:
 		parts.quad(c + Vector3(-1.3, 0, -1.0), c + Vector3(1.3, 0, -1.0), c + Vector3(1.3, 0, 1.0), c + Vector3(-1.3, 0, 1.0), Color(1.0, 0.97, 0.82) if land.depth else Color8(38, 36, 44), Vector2(-1, 0))
 		for k in range(7):
 			var a := TAU * k / 7 + 0.4
-			rows.append([float((p - here).length_squared()) + 2.0 * sin(a), "mark/stone/%d" % (k % 6), c + Vector3(cos(a) * 1.5, 0, sin(a) * 1.2), 1.3, 1.0])
+			rows.append([float((p - here).length_squared()) + 2.0 * sin(a), "mark/stone/%d" % (k % 6), c + Vector3(cos(a) * 1.5, 0, sin(a) * 1.2), 0.8, 1.0])
 	for at: Vector3i in land.piles:
 		if at.z == land.depth:
 			var p: Vector2i = near.call(Vector2i(at.x, at.y))
@@ -662,7 +666,7 @@ func _stand_up() -> void:
 		var row: Array = rows[i]
 		var part := _part(row[1])
 		var size: float = row[3]
-		var foot: Vector3 = row[2] - Vector3(0, size * 0.1, 0)
+		var foot: Vector3 = row[2] - Vector3(0, size * FOOT, 0)
 		for k in range(4):
 			var cx := float(k == 1 or k == 2)
 			var cy := float(k >= 2)
