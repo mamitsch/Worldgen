@@ -52,11 +52,11 @@ func _play() -> void:
 	for t: int in w.segments:
 		for s: PackedFloat64Array in w.segments[t]:
 			var k := Brooks.ford_at(w, s)
-			var p := Vector2i(Vector2(lerpf(s[0], s[2], k), lerpf(s[1], s[3], k)) * World.TILE)
+			var p := Vector2i(Brooks.lies(w, Vector2(lerpf(s[0], s[2], k), lerpf(s[1], s[3], k)) * World.TILE))
 			var off := b._gap(land.party, p).length()
-			if off < best and w.f.temperature[t] > 2:
+			if k >= 0 and off < best and w.f.temperature[t] > 2:
 				best = off
-				ford = p + Vector2i(b.to_ford(p))
+				ford = p
 	var middle := _find(ford, func(g: Ground, i: int) -> bool: return g.water[i] == Ground.RIVER and g.shallow[i] == 1)
 	check("there is a ford at %s" % middle, middle.x >= 0)
 	await _stand(middle)
@@ -70,7 +70,7 @@ func _play() -> void:
 			if game._open(deep + d * k):
 				land.party = deep + d * k
 				game._step(-d)
-				check("it stops the party, and a ford is named: %s" % game._log[-1], land.party == deep + d * k and "nearest ford" in game._log[-1])
+				check("it stops the party, and a crossing is named: %s" % game._log[-1], land.party == deep + d * k and " nearest " in game._log[-1])
 				await _wait_and_picture("deep")
 				print("all well" if bad == 0 else "WRONG: %d" % bad)
 				quit(bad)

@@ -224,6 +224,11 @@ func _draw_signs() -> void:
 		for n: Array in atlas.notes:
 			if n[1] > 0:
 				_ring(n[0] * s, n[1] * s, NOTED[n[3]], 0.05)
+	if world.bridges and s >= 12:                           # where the land is charted
+		for tile: int in world.segments:
+			var b := world.bridges.in_tile(tile) if _known(tile % world.w, tile / world.w) >= Atlas.CHART else null
+			if b:
+				_bridge(b, tile, s)
 	names.reverse()
 	_full.clear()
 	if not choosing:
@@ -361,6 +366,33 @@ func _draw_notes(s: float, font: Font) -> void:
 			_signs.draw_polyline(PackedVector2Array([at + Vector2(-6, 4), at + Vector2(0, -7), at + Vector2(6, 4), at + Vector2(-6, 4)]), c, 2, true)
 		if s >= 28:
 			_write(font, n[2], 13, c, at, [Vector2(NAN, n[1] * s + 14), Vector2(NAN, -n[1] * s - 6), Vector2(NAN, 4)] if n[1] else [Vector2(NAN, 18), Vector2(NAN, -11)])
+
+
+## A bridge: two strokes across the river, with their ends bent outwards. It stands beside the sign of its place, on the arm of the river that it spans.
+func _bridge(b: Bridges.Bridge, tile: int, s: float) -> void:
+	var r := clampf(s * 0.15, 4.0, 9.0)
+	var middle := Vector2(tile % world.w + 0.5, tile / world.w + 0.5)
+	var off := Vector2(b.middle()) / World.TILE - middle
+	var best := []
+	for seg: PackedFloat64Array in world.segments[tile]:
+		var from := Vector2(seg[0], seg[1])
+		var to := Vector2(seg[2], seg[3])
+		var by := (to - from).orthogonal() * 0.12               # as in ``_paint_waters``
+		var u := (clampf(s * 0.4, 3.0, SIGNS.city) * 1.25 + r + 3) / s / from.distance_to(to)
+		var near := from.lerp(to, u) + by * minf(1, u / 0.3)
+		if int(seg[1]) * world.w + int(seg[0]) != tile:          # it ends here
+			near = to.lerp(from, u) - by * minf(1, u / 0.3)
+			near.x = middle.x + wrapf(near.x - middle.x, -world.w / 2.0, world.w / 2.0)
+		var row := [(near - middle).normalized().distance_to(off.normalized()), near, (to - from).normalized()]
+		if best.is_empty() or row[0] < best[0]:
+			best = row
+	var at: Vector2 = best[1] * s
+	var side: Vector2 = best[2]
+	var way := side.orthogonal()
+	_signs.draw_line(at - way * r, at + way * r, Color8(250, 246, 236), r * 0.8)
+	for k: float in [-1.0, 1.0]:
+		var line := PackedVector2Array([at - way * r * 1.25 + side * k * r * 0.75, at - way * r * 0.8 + side * k * r * 0.4, at + way * r * 0.8 + side * k * r * 0.4, at + way * r * 1.25 + side * k * r * 0.75])
+		_signs.draw_polyline(line, InkMesh.SUMI, clampf(r * 0.26, 1.5, 2.6), true)
 
 
 ## A ring drawn with one pull of the brush.

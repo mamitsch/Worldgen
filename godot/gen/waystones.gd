@@ -4,7 +4,8 @@ extends RefCounted
 ##
 ## Every village, town and city has one near its inn, so has every dungeon in the heart of a danger zone from tier 4 on, and a few stand in the wild.
 ## The party touches a stone by coming close; from then on it can go there from any other stone, for a toll that grows with the distance.
-## The stones of cities also reach some the party has only been told of, at twice the toll: the only way to another landmass.
+## The stones of cities also reach some the party has only been told of, at twice the toll: the only way to another landmass. Where a landmass
+## has no city, the stone of its largest place does the same (``Danger.gateways``).
 
 const WILD := 0.05                      # share of the land tiles without a settlement that have a stone
 const DEEP := 4                         # hearts of danger zones from this tier on have a stone at their dungeon
@@ -49,6 +50,7 @@ var _deeps := {}                        # tile -> [dungeon site, tier]
 var _stones := {}
 var _told := {}
 var _crossings: Variant = null
+var _gates: Variant = null
 
 
 func _init(world: World, dungeons: Dungeons) -> void:
@@ -229,7 +231,14 @@ func _cities() -> Array:
 	return _homes.values().filter(func(s: Records.Site) -> bool: return Towns.tier_of(s) == Towns.CITY)
 
 
-## City -> cities on other landmasses it always tells of: the shortest hops that join all land with a city.
+## The places whose stones join the landmasses: all cities, and the gateways of land without one.
+func _ports() -> Array:
+	if _gates == null:
+		_gates = Danger.gateways(w)
+	return _cities() + _gates
+
+
+## Port -> those on other landmasses it always tells of: the shortest hops that join all land with a port.
 func _over_sea() -> Dictionary:
 	if _crossings != null:
 		return _crossings
@@ -237,10 +246,10 @@ func _over_sea() -> Dictionary:
 	var part := []
 	part.resize(w.w * w.h)
 	part.fill(0)
-	for s: Records.Site in _cities():
+	for s: Records.Site in _ports():
 		if part[s.y * w.w + s.x] == 0:
 			_flood(Vector2i(s.x, s.y), part, lands.size() + 1)
-			lands.append(_cities().filter(func(c: Records.Site) -> bool: return part[c.y * w.w + c.x] == lands.size() + 1))
+			lands.append(_ports().filter(func(c: Records.Site) -> bool: return part[c.y * w.w + c.x] == lands.size() + 1))
 	var out := {}
 	while lands.size() > 1:
 		var best := []
@@ -271,11 +280,13 @@ func _flood(from: Vector2i, part: Array, mark: int) -> void:
 				todo.append(Vector2i(posmod(t.x + d.x, w.w), t.y + d.y))
 
 
-## The stones a party hears of at this one; nothing outside the cities.
+## The stones a party hears of at this one; nothing outside the cities and the gateways of land without one.
 func told(s: Stone) -> Array:
-	if s.site == null or Towns.tier_of(s.site) != Towns.CITY:
+	if s.site == null:
 		return []
 	var id: int = s.site.id
+	if Towns.tier_of(s.site) != Towns.CITY:
+		return _over_sea().get(id, []).map(func(i: int) -> Stone: return of(w.sites[i])).filter(func(o: Stone) -> bool: return o != null)
 	if not _told.has(id):
 		var cities := {}
 		for c: Records.Site in _cities():

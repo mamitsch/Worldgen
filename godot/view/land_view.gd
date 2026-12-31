@@ -40,6 +40,7 @@ var _making := {}                    # ... those in work
 var _chunks := {}                    # Vector2i -> [ground node, plant node]
 var _built := {}                     # structure -> its node, for all that touch a painted chunk
 var _to_build: Array[Layout.Structure] = []
+var _spans := {}                     # bridge -> its node, for all near the painted chunks
 const LAY := Vector2(0.72, 0.36)      # the slanted view: what a step east is on the sheet; a step south goes as far to the left
 const RISE := 0.88                    # ... and a column of height
 const AHEAD: Array[Vector2i] = [Vector2i(1, 1), Vector2i(2, 1), Vector2i(1, 2), Vector2i(2, 2), Vector2i(3, 2), Vector2i(2, 3), Vector2i(3, 3), Vector2i(4, 3), Vector2i(3, 4), Vector2i(4, 4)]      # the columns before one, on the sheet
@@ -69,6 +70,9 @@ var slant := false:                   # the land seen from the south-east and ab
 			for st: Layout.Structure in _built:
 				_built[st].queue_free()
 			_built.clear()
+			for b: Bridges.Bridge in _spans:
+				_spans[b].queue_free()
+			_spans.clear()
 			_survey()
 var _low := Node2D.new()
 var _flat := Node2D.new()             # what lies on the ground of a town, in the slanted view
@@ -435,8 +439,19 @@ func _tops_of(key: Vector2i) -> PackedInt32Array:
 func rise(at: Vector2i) -> float:
 	if not slant or depth > 0:
 		return 0.0
-	var tops := _tops_of(chunk_of(at))
-	return (_base if is_finite(_base) else 0.0) if tops.is_empty() else tops[posmod(at.y, S) * S + posmod(at.x, S)] * STEP
+	var key := chunk_of(at)
+	var tops := _tops_of(key)
+	var i := posmod(at.y, S) * S + posmod(at.x, S)
+	if tops.is_empty():
+		return _base if is_finite(_base) else 0.0
+	return _deck(at) if _grounds.has(key) and _grounds[key].over[i] else tops[i] * STEP
+
+
+## How far up the sheet the deck of the bridge on a column is drawn.
+func _deck(at: Vector2i) -> float:
+	var b := world.bridges.at(at.x, at.y)
+	var x := posmod(at.x, world.voxels())
+	return SlantTown.deck(b, (x if b.along == 0 else at.y) - b.box.position[b.along] + 0.5)
 
 
 ## Where a column is on the screen, in pixels from its middle.
@@ -541,6 +556,10 @@ func _process(delta: float) -> void:
 			_built[st].z_index = 2000 + 2 * clampi(roundi(at.x + at.y + st.box.size.x + st.box.size.y - shown.x - shown.y), -400, 400)
 		else:
 			_built[st].position -= Vector2.ONE * foot / (2 * LAY.y)
+	for b: Bridges.Bridge in _spans:
+		var at := Vector2(b.box.position)
+		at.x += roundf((shown.x - at.x) / world.voxels()) * world.voxels()
+		_spans[b].position = _put(at - shown - Vector2(0.5, 0.5))
 	_show_marks()
 	if slant:
 		_stand_between(delta)
@@ -614,6 +633,22 @@ func _survey() -> void:
 		if not near.has(st):
 			_built[st].queue_free()
 			_built.erase(st)
+	var spans := {}
+	if world.bridges and depth == 0:
+		for key: Vector2i in _chunks:
+			var on_map := Vector2i(posmod(key.x, world.w * 16), key.y)
+			var b := world.bridges.near_chunk(on_map)
+			if b and b.box.grow(2).intersects(Rect2i(on_map * S, Vector2i(S, S))):
+				spans[b] = true
+	for b: Bridges.Bridge in _spans.keys():
+		if not spans.has(b):
+			_spans[b].queue_free()
+			_spans.erase(b)
+	for b: Bridges.Bridge in spans:
+		if not _spans.has(b):
+			_spans[b] = SlantTown.bridge(b, _brush, slant)
+			_spans[b].z_index = 8                                # over streets and fields, below all that stands
+			_town.add_child(_spans[b])
 	_to_build.assign(near.keys().filter(func(st: Layout.Structure) -> bool: return not _built.has(st)))
 	_stand += 1
 
@@ -801,9 +836,13 @@ func _paint(key: Vector2i, at_once: bool = false) -> void:
 				for l: Array in laid:
 					if drift < l[1]:
 						name = l[0]
+			if g.trail[i] and not g.wet[i] and not g.ice[i]:
+				name = "path"
 			if solid:
 				name += "#"
-			if not looks.has(name) and (solid or name == "paved"):
+			if not looks.has(name) and name == "path":
+				looks[name] = [Color8(224, 204, 172), ["stone", 9]]      # trodden earth
+			elif not looks.has(name) and (solid or name == "paved"):
 				looks[name] = _rock_look(name)
 			elif not looks.has(name):
 				var d: Dictionary = t.covers[name] if t.covers.has(name) else t.grounds[name]
@@ -963,6 +1002,8 @@ func hills_before(col: Vector2i) -> Array:
 	if own.is_empty():
 		return []
 	var level := own[posmod(col.y, S) * S + posmod(col.x, S)]
+	if _grounds[chunk_of(col)].over[posmod(col.y, S) * S + posmod(col.x, S)]:
+		level = maxi(level, ceili(_deck(col) / STEP))         # on a bridge one stands above the banks
 	var higher := false
 	var keys := {}
 	for step: Vector2i in AHEAD + ([Vector2i(1, 0), Vector2i(0, 1)] as Array[Vector2i]):

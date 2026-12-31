@@ -128,9 +128,40 @@ func lay() -> void:
 
 
 # ---------------------------------------------------------------- land ----
+const JOINED := 5                       # from this edition of the world on land with an inn but no city is joined with the rest
+
+
+## The largest place with an inn on every landmass that has no city: its array stone knows those of the cities, as they know each other.
+static func gateways(world: World) -> Array[Records.Site]:
+	var out: Array[Records.Site] = []
+	if world.edition < JOINED:
+		return out
+	var seen := PackedByteArray()                            # land with a city, then land that has its gateway
+	seen.resize(world.w * world.h)
+	var homes: Array = world.sites.filter(func(s: Records.Site) -> bool: return has_inn(s) and not Roads._wet(world, s.y * world.w + s.x))
+	for s: Records.Site in Records.ordered(homes, func(o: Records.Site) -> Array: return [["city", "town", "village"].find(o.rank), -o.population, o.id]):
+		var tile := s.y * world.w + s.x
+		if seen[tile]:
+			continue
+		if s.rank != "city":
+			out.append(s)
+		seen[tile] = 1
+		var todo := [tile]
+		while todo:
+			var at: int = todo.pop_back()
+			for d in Roads.WAYS.slice(0, 4):
+				var n := Roads._beside(world, at % world.w, at / world.w, d)
+				if n >= 0 and not seen[n] and not Roads._wet(world, n):
+					seen[n] = 1
+					todo.append(n)
+	return out
+
+
 ## Land a party can get to: the waystones of the cities know each other, and from there it goes on foot.
 func reachable() -> PackedByteArray:
 	var from := PackedInt32Array()
+	for s in gateways(w):
+		from.append(s.y * w.w + s.x)
 	for s in w.sites:
 		if s.stands() and s.rank == "city" and dry[s.y * w.w + s.x]:
 			from.append(s.y * w.w + s.x)

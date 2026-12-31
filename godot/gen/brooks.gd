@@ -267,30 +267,71 @@ func falls(i: int) -> PackedFloat64Array:
 	return _falls[i]
 
 
-## Where a point of the straight line of a bed has gone, since the bed winds.
 func _lies(bed: Vector2) -> Vector2:
+	return lies(w, bed)
+
+
+## Where a point of the straight line of a bed has gone, since the bed winds.
+static func lies(world: World, bed: Vector2) -> Vector2:
 	var at := bed
 	for _k in range(12):
-		at = at.lerp(bed - Ground.bend(w, at.x, at.y), 0.6)
+		at = at.lerp(bed - Ground.bend(world, at.x, at.y), 0.6)
 	return at
 
 
 # --------------------------------------------------------------- fords ----
-## How far along a river segment its ford lies, from 0 to 1.
+const ON_LAND := 5                       # from this edition of the world on a ford that would lie in the sea or a lake is moved up the river
+
+var _fords := {}                        # segment -> how far along it its ford lies
+
+
+## How far along a river segment its ford lies, from 0 to 1, or -1 where there is no land to cross it.
 static func ford_at(world: World, s: PackedFloat64Array) -> float:
-	return 0.25 + 0.5 * Lattice.point(int(s[0] * 2), int(s[1] * 2), int(s[4] * 10), world.seeded(["ford"]))
+	var first := 0.25 + 0.5 * Lattice.point(int(s[0] * 2), int(s[1] * 2), int(s[4] * 10), world.seeded(["ford"]))
+	if world.edition < ON_LAND:
+		return first
+	var b := world.brooks
+	var key := Array(s)
+	if not b._fords.has(key):
+		b._fords[key] = -1.0
+		for k in range(100):                                 # as near to the first one as may be
+			var t := first + (k + 1) / 2 * (1 if k % 2 else -1) / 60.0
+			if t > 0.02 and t < 0.98 and ford_works(world, s, t):
+				b._fords[key] = t
+				break
+	return b._fords[key]
 
 
-## How far it is from a column to the nearest ford, or null where there is none near.
-func to_ford(from: Vector2i) -> Variant:
-	var best: Variant = null
-	var t := Vector2i(posmod(from.x, w.voxels()), from.y) / World.TILE
-	for y in range(maxi(0, t.y - 1), mini(w.h, t.y + 2)):
-		for x in range(t.x - 1, t.x + 2):
-			for s: PackedFloat64Array in w.segments.get(y * w.w + posmod(x, w.w), []):
-				var k := ford_at(w, s)
-				var bed := Vector2(lerpf(s[0], s[2], k), lerpf(s[1], s[3], k)) * World.TILE
-				var gap := _gap(from, _lies(bed))
-				if best == null or gap.length() < best.length():
-					best = gap
-	return best
+## The banks at both sides of a ford: the first columns of dry land.
+static func banks(world: World, s: PackedFloat64Array, t: float) -> Array[Vector2]:
+	var a := Vector2(s[0], s[1]) * World.TILE
+	var b := Vector2(s[2], s[3]) * World.TILE
+	var side := (b - a).normalized().orthogonal() * (width(s) / 2 + 2)
+	return [lies(world, a.lerp(b, t) + side), lies(world, a.lerp(b, t) - side)]
+
+
+static func width(s: PackedFloat64Array) -> float:
+	return clampf(1.6 * sqrt(s[4]), 3, 40)
+
+
+## Whether one could wade from bank to bank at a place along a segment: there is a river, no other deep water, and dry land on both sides.
+static func ford_works(world: World, s: PackedFloat64Array, t: float) -> bool:
+	var a := Vector2(s[0], s[1]) * World.TILE
+	var b := Vector2(s[2], s[3]) * World.TILE
+	var bed := a.lerp(b, t)
+	var at := Vector2i(lies(world, bed))
+	if at.y < 0 or at.y >= world.h * World.TILE:
+		return false
+	var ground := Ground.new(world, floori(float(at.x) / World.CHUNK), at.y / World.CHUNK, [Array(s), t])
+	var side := (b - a).normalized().orthogonal()
+	var half := width(s) / 2
+	var along := (b - a).normalized() * FORD * 0.6
+	for shift: Vector2 in [Vector2.ZERO, along, -along]:
+		var q := -half - 6
+		while q <= half + 6:
+			var p := Vector2i(lies(world, bed + shift + side * q).round())
+			var col := ground.water_at(p.x, p.y)
+			if col[1] or (absf(q) > half + 1.5 and col[0] not in [Ground.DRY, Ground.CREEK]) or (absf(q) < half - 1 and col[0] != Ground.RIVER):
+				return false
+			q += 1.5
+	return true

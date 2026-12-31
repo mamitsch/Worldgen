@@ -486,6 +486,8 @@ func _stand(domain: int, lx: int, ly: int) -> int:
 		return NOWHERE
 	var i := ly % Ground.S * Ground.S + lx % Ground.S
 	if domain == LAND:
+		if g.over[i]:                                        # on a bridge, as high as the banks
+			return maxi(g.level[i] + 1 + int(g.wet[i] or g.ice[i]), g.surface[i] + 1)
 		return NOWHERE if (g.wet[i] and not g.shallow[i]) or g.ice[i] else g.surface[i] + 1
 	if domain == WATER:
 		return g.surface[i] + 1 if g.wet[i] and not g.shallow[i] else NOWHERE

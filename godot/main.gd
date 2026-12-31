@@ -50,6 +50,10 @@ var _goal: Variant = null            # the column the party walks to after a tap
 var _work := Callable()              # what the party does where it goes after a tap, once within ...
 var _work_reach := 0                 # ... so many columns
 var _deed_sign := "gather"            # what the work is, a sign of ``HintView``
+var _crossings: Crossings = null
+var _via: Array[Vector3i] = []       # the way over a bridge or a ford to ...
+var _led := false                    # whether the last way that was looked for ends at its goal
+var _via_to: Variant = null           # ... this goal; also where none was found, so that nobody looks for it twice
 var _route: Array[Vector2i] = []     # the way around what bars it, and where it leads
 var _route_to := Vector2i.ZERO
 var _entering := false               # the work is to walk into a house
@@ -505,6 +509,7 @@ func _make(seed_value: int, side: int, saved: Dictionary, into: String = "") -> 
 		await get_tree().process_frame
 		stage[1].call(made)
 	world = made
+	_crossings = Crossings.new(world)
 	_sects = Sects.new(world) if Ranks.on else null
 	_atlas = Atlas.new(world)
 	_looked = []
@@ -860,6 +865,8 @@ func _still() -> void:
 	_finger = null
 	_down = false
 	_goal = null
+	_via.clear()
+	_via_to = null
 	_work = Callable()
 	_entering = false
 	_prey = null
@@ -2770,7 +2777,7 @@ func _deed(to: Vector2i) -> String:
 		return "mine"
 	var p: Variant = _plant_at(to)                          # trees are only felled from the menu, and what is farther away is a place to walk to
 	var gather := p != null and Gather.use(p) in ["herb", "food"] and _far(to) <= Gather.RADIUS
-	if not col.is_empty() and col[0].wet[col[1]]:
+	if not col.is_empty() and col[0].wet[col[1]] and not col[0].over[col[1]]:
 		if gather:
 			return "gather"
 		if Fishing.rod(party):
@@ -3266,7 +3273,7 @@ func _tap(to: Vector2i) -> void:
 		"fish": _go_fish(to)
 		"no":
 			var there := land.column(to)
-			_say("The party cannot go there. With a fishing rod from a general store it could fish." if there and there[0].wet[there[1]] else "The party cannot go there.")
+			_say("The party cannot go there. With a fishing rod from a general store it could fish." + _crossing_near(to) if there and there[0].wet[there[1]] else "The party cannot go there.")
 		_:
 			if to == land.party:
 				_look()
@@ -3280,12 +3287,42 @@ func _walk_to(to: Vector2i) -> void:
 	_entering = false
 
 
-## The next step towards a column: straight on where nothing bars the way, else around it as far as the land is known.
+## The next step towards a goal: over a bridge or a ford where a river lies between.
 func _toward(to: Vector2i) -> Vector2i:
+	if _via_to != to:
+		_via.clear()
+		_via_to = null
+	while _via and _far(Vector2i(_via[0].x, _via[0].y)) <= _via[0].z:
+		_via.pop_front()
+	while _via:
+		var next := Vector2i(_via[0].x, _via[0].y)
+		for k in range(3):                                   # the land up to there has to be known, also beyond the edge of the screen
+			land.ground(LandView.chunk_of(land.party + (next - land.party) * k / 2))
+		var d := _lead(next, _via[0].z)
+		if _led:
+			return d
+		_via.pop_front()                                     # a house or a pond lies there: on to the next place
+	var step := _lead(to, _work_reach if _work.is_valid() else 0)
+	if _led or land.depth or _via_to == to or _crossings == null or not (_open(to) or _work.is_valid()):
+		return step
+	_via_to = to
+	var way := _crossings.way(land.party, to)
+	if way.is_empty():
+		return step
+	_via = way.places
+	var c: Crossings.Crossing = way.over[0] if way.over else null
+	_say("The way there leads around, about %d steps." % way.steps if c == null else "A river lies between. The party makes for %s, about %d steps %s." % [c.called(), way.steps, _direction(Vector2i(c.at) - land.party)])
+	return _toward(to)
+
+
+## The next step towards a column: straight on where nothing bars the way, else around it as far as the land is known. ``reach``: how near is
+## near enough. ``_led`` tells whether the way ends there, and not just as near to it as one can come.
+func _lead(to: Vector2i, reach: int) -> Vector2i:
 	if _route and _route_to == to and _route[0] == land.party:
 		_route.pop_front()
 		if _route:
 			return _route[0] - land.party
+	_led = true
 	_route.clear()
 	var at := land.party
 	var clear := true
@@ -3294,6 +3331,7 @@ func _toward(to: Vector2i) -> Vector2i:
 		clear = at == to or _open(at)
 	if clear:
 		return (to - land.party).sign()
+	_led = false
 	var from := {land.party: land.party}
 	var line: Array[Vector2i] = [land.party]
 	var near := land.party
@@ -3303,8 +3341,9 @@ func _toward(to: Vector2i) -> Vector2i:
 		k += 1
 		if (at - to).length_squared() < (near - to).length_squared():
 			near = at
-		if maxi(absi(at.x - to.x), absi(at.y - to.y)) <= (_work_reach if _work.is_valid() else 0):
+		if maxi(absi(at.x - to.x), absi(at.y - to.y)) <= reach:
 			near = at
+			_led = true
 			break
 		for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(-1, -1)]:
 			var next := at + d
@@ -3428,7 +3467,14 @@ func _short_name(at: Vector2i, st: Layout.Structure) -> String:
 	if col.is_empty():
 		return "The edge of the world"
 	var p: Variant = _plant_at(at)
+	if _bridge_at(at):
+		return Words.upper(_bridge_at(at).called())
 	return _water_name(col[0], col[1]) if p == null and col[0].wet[col[1]] else CreationView._upper(p.key.replace("_", " ") if p != null else _rock(col[0].top[col[1]]))
+
+
+## The bridge on a column of the open land, or null.
+func _bridge_at(at: Vector2i) -> Bridges.Bridge:
+	return world.bridges.at(at.x, at.y) if world.bridges and land.depth == 0 else null
 
 
 static func _water_name(g: Ground, i: int) -> String:
@@ -3457,7 +3503,9 @@ func _tell_ground(at: Vector2i, close: bool) -> Array:
 	var little := _small_at(at) if land.depth == 0 else null
 	if little:
 		out.push_front("%s. %s" % [Words.upper(SmallLife.words(little)), little.kind.about])
-	if g.wet[col[1]]:
+	if _bridge_at(at):
+		out = ["%s, %s. It leads across the river, for people and beasts." % [Words.upper(_bridge_at(at).called()), "of stone" if _bridge_at(at).stone() else "of wood"]]
+	elif g.wet[col[1]]:
 		out = ["%s. %s With a rod and bait the party can fish here." % [_water_name(g, col[1]), "It is shallow: the party can wade through." if g.shallow[col[1]] else "The water is deep, the party cannot cross it."]]
 		if p != null and close:
 			out.append(_tell_plant(p))
@@ -3676,6 +3724,18 @@ func _process(delta: float) -> void:
 		_prey = null
 
 
+## Where the river in a column can be crossed, as the end of a message.
+func _crossing_near(at: Vector2i) -> String:
+	var col := land.column(at)
+	if land.depth or col.is_empty() or col[0].water[col[1]] != Ground.RIVER:
+		return ""
+	var c := _crossings.nearest(at)
+	if c == null:
+		return ""
+	var far := Vector2i(c.at) - land.party
+	return " The nearest %s is about %d steps %s." % [c.kind() if c.bridge == null else "crossing, %s," % c.called(), maxi(absi(far.x), absi(far.y)), _direction(far)]
+
+
 func _step(d: Vector2i, quiet: bool = false) -> bool:
 	var to := land.party + d
 	var col := land.column(to)
@@ -3688,8 +3748,7 @@ func _step(d: Vector2i, quiet: bool = false) -> bool:
 		return false
 	if col[0].bars(col[1]):
 		if not quiet:
-			var ford: Variant = world.brooks.to_ford(to) if world.brooks and land.depth == 0 and col[0].bed[col[1]] == 2 else null
-			_say("Deep water blocks the way." + ("" if ford == null else " The nearest ford is about %d steps %s." % [maxi(absi(ford.x), absi(ford.y)), _direction(Vector2i(ford))]))
+			_say("Deep water blocks the way." + _crossing_near(to))
 		return false
 	var st := _stands(to)
 	if st and st.kind == Layout.BUILDING and Layout.solid(st):      # a house is entered at its door and nowhere else
@@ -4060,6 +4119,9 @@ func _describe_tile(t: Vector2i) -> String:
 		if i in r.path:
 			text += ", on the " + r.name
 			break
+	var bridge := world.bridges.in_tile(i) if world.bridges else null
+	if bridge:
+		text += ", with " + bridge.called()
 	for v in world.volcanoes:
 		if v.x == t.x and v.y == t.y:
 			text += ", at the foot of " + v.name

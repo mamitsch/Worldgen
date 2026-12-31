@@ -84,23 +84,18 @@ func _world(seed_value: int) -> void:
 	check("kinds of water seen: %s" % ", ".join(kinds.keys()), kinds.has("creek"))
 	var fords := 0
 	var led := 0
+	var crossings := Crossings.new(w)
 	for tile: int in w.segments:
 		for s: PackedFloat64Array in w.segments[tile]:
-			if fords >= 6 or int(s[1]) * w.w + int(s[0]) != tile:
-				continue
 			var k := Brooks.ford_at(w, s)
-			var from := Vector2i((Vector2(lerpf(s[0], s[2], k), lerpf(s[1], s[3], k)) * World.TILE).round())
-			var gap: Variant = b.to_ford(from)
-			if gap == null or gap.length() > 120:
+			if fords >= 6 or int(s[1]) * w.w + int(s[0]) != tile or k < 0:
 				continue
+			var from := Vector2i(Brooks.lies(w, Vector2(lerpf(s[0], s[2], k), lerpf(s[1], s[3], k)) * World.TILE))
+			var c := crossings.nearest(from)
 			fords += 1
-			var found := false
-			for y in range(-20, 21):
-				for x in range(-20, 21):
-					var col: Array = at.call(from + Vector2i(gap) + Vector2i(x, y))
-					found = found or (col[0].water[col[1]] == Ground.RIVER and col[0].shallow[col[1]]) or col[0].ice[col[1]] or col[0].water[col[1]] == Ground.SEA
-			led += int(found)
-	check("%d of %d fords are where the party is told" % [led, fords], led == fords)
+			var col: Array = at.call(Vector2i(c.at)) if c and c.at.distance_to(from) < 2 else []
+			led += int(not col.is_empty() and col[0].water[col[1]] == Ground.RIVER and not col[0].bars(col[1]))
+	check("%d of %d fords are where the party is told" % [led, fords], led == fords and fords > 0)
 
 	# --- older worlds ---
 	var old := World.new(seed_value, 33, 2)
