@@ -22,6 +22,7 @@ var over := PackedByteArray()         # 1 where a bridge leads over the column, 
 var trail := PackedByteArray()        # 1 on the path to a bridge
 var water := PackedByteArray()          # what kind of water it is, open or frozen: SEA to CREEK, or DRY; ``WATERS`` has the words
 var raw := PackedInt32Array()           # its height before rivers and lakes shaped it
+var lift := PackedInt32Array()          # how far ``Cliffs`` have raised it, with the stone below; ``raw`` does not count it
 var tiles := PackedInt32Array()         # the tile whose rock it has
 var bed := PackedByteArray()            # 1 where a river laid down the ground of the column, 2 in its channel
 var solid := PackedByteArray()          # 1 where rock bars the way; empty for the open land, see ``Below``
@@ -45,6 +46,7 @@ var _flora := {}
 var _scrub := {}
 var _waterside := {}
 var _lakes := false                      # whether a lake of the world map is near
+var _steep := false                      # whether there may be cliffs
 var _near: Variant = null               # deposits at the surface
 static var _bends := []                 # [world, scale, seeds] of ``bend``
 
@@ -64,6 +66,7 @@ func _init(world: World, chunk_x: int, chunk_y: int, ford: Array = []) -> void:
 	trail.resize(n)
 	top.resize(n)
 	raw.resize(n)
+	lift.resize(n)
 	tiles.resize(n)
 	bed.resize(n)
 	_world = world
@@ -101,6 +104,19 @@ func bars(i: int) -> bool:
 	return wet[i] == 1 and shallow[i] == 0 and over[i] == 0
 
 
+## The level one stands on in a column: the ground, or the deck of a bridge.
+func stand(i: int) -> int:
+	return level[i] + int(wet[i]) if over[i] else surface[i]
+
+
+## The levels from a column up to another, or below 0 down, where a cliff parts them; 0 where one can walk.
+static func cliff(a: Ground, i: int, b: Ground, j: int) -> int:
+	if a.lift.is_empty() or a.lift[i] + b.lift[j] == 0:
+		return 0
+	var rise := b.stand(j) - a.stand(i)
+	return rise if absi(rise) > Cliffs.WALK else 0
+
+
 ## Works out the next rows, until all are done or ``budget`` microseconds have passed. Returns whether the chunk is finished.
 func work(budget: int = 1 << 60) -> bool:
 	var world := _world
@@ -115,6 +131,7 @@ func work(budget: int = 1 << 60) -> bool:
 			var z := _lie.height(ox + k.x, oy + k.y, _lie.corners(ox + k.x, oy + k.y))
 			low = mini(low, z)
 			high = maxi(high, z)
+		_steep = world.cliffs != null and world.cliffs.near(Vector2i(cx, cy))
 		_near = world.veins().around(Vector2i(cx, cy), low - 24, high + 24)
 	while _row < S and Time.get_ticks_usec() < until:
 		var ly := _row
@@ -163,6 +180,9 @@ func work(budget: int = 1 << 60) -> bool:
 				stuff = _stuff(col, surf, now, gx / _strata[0], gy / _strata[0], _strata_seed, _strata[1])
 				if _near:
 					stuff = Veins.mineral(_near, gx, gy, now, surf, stuff)
+			if _steep and water_z < 0 and not is_lake and not (river and river.channel):
+				lift[i] = mini(world.cliffs.lift(gx, gy, c, river.get("edge", INF)), World.Z_TOP - 2 - now)
+				now += lift[i]
 			surface[i] = now
 			top[i] = stuff
 			level[i] = maxi(now, water_z)

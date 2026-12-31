@@ -5,7 +5,7 @@ extends Node
 ## click the right button, for a menu.
 
 const PACES := {"Slow": [0.32, 0.35], "Calm": [0.21, 0.5], "Brisk": [0.115, 1.0]}      # seconds between steps, and how much creatures move about for themselves
-const HELP := [["Walking", [["Arrows, W A S D", "walk, two keys at once go diagonally"], ["L", "look around"], ["U", "see the land through the eyes of the party, or from above again"], ["F", "attack a creature next to you, or strike at small animals"], ["G", "gather herbs, food or wood"], ["I", "go fishing, beside water, with a rod and bait"], ["T", "inn, mission hall, shops and temple"], ["J", "workbench: forge, brew, enchant, take apart"], ["Q", "the quests of the party"], ["K", "bonds: treasures, spirit beasts and familiars, and how they help their heroes"], ["O", "what others think of the party"], ["Y", "music and sounds: how loud"], ["F5", "save the journey, at an array stone"], ["E", "search the ground for tracks, ore and plants that hide"], ["B", "dig for ore, or into rock"], ["P", "pick up what lies near"], ["R", "camp for the night"], [".", "wait a while, ten minutes"], ["0", "put the light out or kindle it"], ["Enter", "stairs, caves and array stones"], ["M, then T", "travel to a place on the map"],
+const HELP := [["Walking", [["Arrows, W A S D", "walk, two keys at once go diagonally"], ["L", "look around"], ["U", "see the land through the eyes of the party, or from above again"], ["F", "attack a creature next to you, or strike at small animals"], ["G", "gather herbs, food or wood"], ["I", "go fishing, beside water, with a rod and bait"], ["T", "inn, mission hall, shops and temple"], ["J", "workbench: forge, brew, enchant, take apart"], ["Q", "the quests of the party"], ["K", "bonds: treasures, spirit beasts and familiars, and how they help their heroes"], ["O", "what others think of the party"], ["Y", "music and sounds: how loud"], ["F5", "save the journey, at an array stone"], ["Cliffs", "walk around, or go against one twice to climb it: who slips falls. A rope helps, and so does the spell Cloud Step"], ["E", "search the ground for tracks, ore and plants that hide"], ["B", "dig for ore, or into rock"], ["P", "pick up what lies near"], ["R", "camp for the night"], [".", "wait a while, ten minutes"], ["0", "put the light out or kindle it"], ["Enter", "stairs, caves and array stones"], ["M, then T", "travel to a place on the map"],
 	["Fog", "what the party has never seen is blank paper, on the land and on the map; walk there, let a quest show the way, or buy a map in a settlement"],
 	["X", "menu for where you stand"], ["+  -", "closer, farther"]]],
 	["Heroes", [["C or 1 to 6", "sheet of a hero; hold or right click one to change places"], ["V", "take a new level, spend points"], ["left, right", "on a sheet: next hero"], ["Tab", "on a sheet: next page"], ["I", "making a hero: about a choice"], ["Enter", "put on, take off, use, choose"]]],
@@ -51,6 +51,10 @@ var _work := Callable()              # what the party does where it goes after a
 var _work_reach := 0                 # ... so many columns
 var _deed_sign := "gather"            # what the work is, a sign of ``HintView``
 var _crossings: Crossings = null
+var _seeking: Variant = null         # the goal for which the party looks for a way around a cliff
+var _walled := false                 # whether a cliff stood in the last way that was looked for
+var _brink: Variant = null           # the column beyond the cliff that stopped the last step
+var _bumped := []                    # [where the party stood, the column beyond, when]: who goes that way again wants to climb
 var _via: Array[Vector3i] = []       # the way over a bridge or a ford to ...
 var _led := false                    # whether the last way that was looked for ends at its goal
 var _via_to: Variant = null           # ... this goal; also where none was found, so that nobody looks for it twice
@@ -932,7 +936,7 @@ func _live(budget: int = LIFE_BUDGET) -> void:
 		for dy in range(-1, 2):
 			for dx in range(-1, 2):
 				var b := _being_at(land.party + Vector2i(dx, dy))
-				if b and _life.attacks(b):
+				if b and _life.attacks(b) and not (b.domain == Life.LAND and _cliff(land.party, land.party + Vector2i(dx, dy))):
 					_meet(b)
 					return
 
@@ -3310,6 +3314,8 @@ func _walk_to(to: Vector2i) -> void:
 
 ## The next step towards a goal: over a bridge or a ford where a river lies between.
 func _toward(to: Vector2i) -> Vector2i:
+	if _seeking == to and not _all_known():
+		return Vector2i.ZERO
 	if _via_to != to:
 		_via.clear()
 		_via_to = null
@@ -3324,16 +3330,35 @@ func _toward(to: Vector2i) -> Vector2i:
 			return d
 		_via.pop_front()                                     # a house or a pond lies there: on to the next place
 	var step := _lead(to, _work_reach if _work.is_valid() else 0)
+	if not _led and _walled and land.depth == 0:             # a way around may lie beyond what is seen
+		if not _all_known():
+			if _seeking != to:
+				_say("The party looks for a way around the cliff.")
+			_seeking = to
+			_route.clear()
+			return Vector2i.ZERO
 	if _led or land.depth or _via_to == to or _crossings == null or not (_open(to) or _work.is_valid()):
 		return step
 	_via_to = to
 	var way := _crossings.way(land.party, to)
-	if way.is_empty():
+	if way.is_empty() or (way.over.is_empty() and world.cliffs and world.cliffs.rough(to)):      # a ledge that nobody reaches on foot: to its foot, then
 		return step
 	_via = way.places
 	var c: Crossings.Crossing = way.over[0] if way.over else null
 	_say("The way there leads around, about %d steps." % way.steps if c == null else "A river lies between. The party makes for %s, about %d steps %s." % [c.called(), way.steps, _direction(Vector2i(c.at) - land.party)])
 	return _toward(to)
+
+
+## Works out the land around the party as far as ``_lead`` looks, a little each time, and tells whether it is all there.
+func _all_known() -> bool:
+	var from := LandView.chunk_of(land.party - Vector2i.ONE * 64)
+	var last := LandView.chunk_of(land.party + Vector2i.ONE * 64)
+	for y in range(maxi(0, from.y), mini(world.h * 16 - 1, last.y) + 1):
+		for x in range(from.x, last.x + 1):
+			if not land.has_ground(Vector2i(x, y)):
+				land.prepare(Vector2i(x, y), 30000)
+				return false
+	return true
 
 
 ## The next step towards a column: straight on where nothing bars the way, else around it as far as the land is known. ``reach``: how near is
@@ -3348,27 +3373,32 @@ func _lead(to: Vector2i, reach: int) -> Vector2i:
 	var at := land.party
 	var clear := true
 	while at != to and clear:
-		at += (to - at).sign()
-		clear = at == to or _open(at)
+		var next := at + (to - at).sign()
+		clear = (next == to or _open(next)) and not _cliff(at, next)
+		at = next
 	if clear:
 		return (to - land.party).sign()
 	_led = false
+	_walled = false
 	var from := {land.party: land.party}
 	var line: Array[Vector2i] = [land.party]
 	var near := land.party
 	var k := 0
-	while k < line.size() and line.size() < 9000:
+	while k < line.size() and line.size() < 17000:
 		at = line[k]
 		k += 1
 		if (at - to).length_squared() < (near - to).length_squared():
 			near = at
-		if maxi(absi(at.x - to.x), absi(at.y - to.y)) <= reach:
+		if maxi(absi(at.x - to.x), absi(at.y - to.y)) <= reach and (reach > 1 or not _cliff(at, to)):
 			near = at
 			_led = true
 			break
 		for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(-1, -1)]:
 			var next := at + d
 			if not from.has(next) and _far(next) <= 64 and _open(next):
+				if _cliff(at, next):
+					_walled = true
+					continue
 				from[next] = at
 				line.append(next)
 	if near == land.party:
@@ -3389,6 +3419,15 @@ func _open(at: Vector2i) -> bool:
 		return false
 	var st := _stands(at) if land.depth > 0 or world.layout.sites_on(_on_map(at) / Ground.S) else null
 	return not Layout.solid(st)
+
+
+## The levels a cliff rises from a column to the next, below 0 where it falls; 0 where one can walk.
+func _cliff(a: Vector2i, b: Vector2i) -> int:
+	if world.cliffs == null or land.depth > 0:
+		return 0
+	var from := land.column(a)
+	var to := land.column(b)
+	return 0 if from.is_empty() or to.is_empty() else Ground.cliff(from[0], from[1], to[0], to[1])
 
 
 ## The column before the door of a house, on the lap around the planet the party is on.
@@ -3449,6 +3488,8 @@ func _menu(at: Vector2) -> void:
 	if stone:
 		entries.push_front(["Lay hands on the array stone" if stone == _stone else "Go to the array stone", _go_stone.bind(stone)])
 	if not here:
+		if _far(to) == 1 and _open(to) and _cliff(land.party, to):
+			entries.push_front(["Climb %s here" % ("up" if _cliff(land.party, to) > 0 else "down"), _ask_climb.bind(to)])
 		entries.append(["Walk here", _walk_to.bind(to)])
 	var p: Variant = null if b else _plant_at(to)
 	if p != null and Gather.use(p):
@@ -3677,7 +3718,7 @@ func _way() -> Vector2i:
 		else:
 			d = gap.sign()
 	if d == Vector2i.ZERO and _goal != null and not map.visible:
-		if _work.is_valid() and _far(_goal) <= _work_reach:
+		if _work.is_valid() and _far(_goal) <= _work_reach and (_work_reach > 1 or not _cliff(land.party, _goal)):
 			var work := _work
 			_still()
 			work.call()
@@ -3740,10 +3781,13 @@ func _process(delta: float) -> void:
 		_wait = 0.016
 		return
 	_wait = LandView.step_time
+	_brink = null
 	var moved := _step(d)
 	if not moved and d.x and d.y:                           # along the bank instead of into the water
 		moved = _step(Vector2i(d.x, 0), true) or _step(Vector2i(0, d.y), true)
 	if not moved:
+		if _brink != null:
+			_at_brink(_brink)
 		_goal = null
 		_prey = null
 
@@ -3758,6 +3802,96 @@ func _crossing_near(at: Vector2i) -> String:
 		return ""
 	var far := Vector2i(c.at) - land.party
 	return " The nearest %s is about %d steps %s." % [c.kind() if c.bridge == null else "crossing, %s," % c.called(), maxi(absi(far.x), absi(far.y)), _direction(far)]
+
+
+# ------------------------------------------------------------- cliffs ----
+## A cliff has stopped the party. After a tap it asks at once whether to climb, by the keys when they go that way once more.
+func _at_brink(to: Vector2i) -> void:
+	var now := Time.get_ticks_msec()
+	var same: bool = _bumped.size() == 3 and _bumped[0] == land.party and _bumped[1] == to
+	var again: bool = same and now - _bumped[2] > 450         # a key that is held down does not count
+	_bumped = [land.party, to, now]
+	if again or (_goal != null and _prey == null):
+		return _ask_climb(to)
+	if not same:
+		var h := _cliff(land.party, to)
+		_say("A cliff %s here, about %d metres. Go that way once more to climb it, or look for a way around." % ["rises" if h > 0 else "drops", absi(h) * Climb.METRES])
+
+
+## What a cliff takes, and the ways over it.
+func _ask_climb(to: Vector2i) -> void:
+	var h := _cliff(land.party, to)
+	if h == 0 or not _open(to) or _being_at(to):
+		return
+	var on := [_goal, _work, _work_reach, _entering]          # where the party was going
+	_still()
+	var roped := Climb.rope(party)
+	var parts: Array = ["It %s about %d metres. %s" % ["rises" if h > 0 else "drops", absi(h) * Climb.METRES,
+		"The rope makes climbing safer." if roped else "A climbing rope from a general store would make it safer."]]
+	for m: Hero in party.members:
+		if m.alive():
+			var p := Climb.chance(m, h, roped)
+			var harm := Climb.harm(m, absi(h))
+			parts.append([m.name, "cannot fall" if Climb.carries(m) else "%s: %d%% without a slip. The whole fall costs %d to %d of %d hit points." % [Words.upper(Climb.word(p)), p, harm[0], harm[1], m.hp]])
+	if h > 0 and on[0] != null:
+		parts.append("There may be a way around that the party has not found.")
+	var does := [["Climb %s" % ("up" if h > 0 else "down"), _climb.bind(to, "climb", on)]]
+	var cloud := Climb.cloud(party)
+	if cloud:
+		does.append(["%s casts %s: nobody can fall" % [cloud[0].name, cloud[1].name], _climb.bind(to, "cloud", on)])
+	if h < 0:
+		does.append(["Jump down: quicker, and it hurts", _climb.bind(to, "jump", on)])
+	_scroll.tell("A cliff", parts, 520, does)
+
+
+func _climb(to: Vector2i, how: String, on: Array) -> void:
+	var h := _cliff(land.party, to)
+	if h == 0 or not _open(to) or _being_at(to):
+		return
+	while _life.busy():
+		_live(1 << 40)
+	if _fight.battle:                                        # something came while they made ready
+		return
+	var rng := Lattice.rng(["climb", world.seed_value, minutes, _on_map(land.party).x, land.party.y, to.x - land.party.x, to.y - land.party.y])
+	var done := {"falls": [], "minutes": Climb.MINUTES}
+	match how:
+		"cloud":
+			var c := Climb.cloud(party)
+			if c.is_empty():
+				return
+			for e: FightEvent in Magic.cast_in_camp(c[0], c[1], 1, c[0], party, rng):
+				if e.kind == "fizzle":
+					_say(e.text)
+					_pass(1)
+					_heroes.refresh()
+					return
+			Sounds.play("cast_air")
+			_say("A cloud carries the party %s the cliff." % ("up" if h > 0 else "down"))
+		"jump": done = Climb.jump(party, h, rng)
+		_: done = Climb.climb(party, h, rng)
+	if how != "cloud":
+		for line in Climb.tell(done, h, how == "jump"):
+			_say(line)
+		Sounds.play("fall" if done.falls else "step_soft")
+	var way := to - land.party
+	land.party = to
+	_heading = way
+	_eye.look(way)
+	_bumped.clear()
+	if land.slant and way.x != way.y:
+		land.facing = signi(way.x - way.y)
+	_pass(done.minutes)
+	_heroes_changed()
+	_heroes.refresh()
+	if not party.members.any(func(m: Hero) -> bool: return m.alive()):
+		return _fall()
+	_arrive()
+	_save()
+	if on[0] != null and on[0] != to and _fight.battle == null:
+		_goal = on[0]
+		_work = on[1]
+		_work_reach = on[2]
+		_entering = on[3]
 
 
 func _step(d: Vector2i, quiet: bool = false) -> bool:
@@ -3798,6 +3932,10 @@ func _step(d: Vector2i, quiet: bool = false) -> bool:
 		elif not quiet:
 			var name := Words.a(_called(other))
 			_say("%s is in the way." % (name.left(1).to_upper() + name.substr(1)))
+		return false
+	if _cliff(land.party, to):
+		if not quiet:
+			_brink = to
 		return false
 	while _life.busy():                                      # the last minute has to be over before the next one
 		_live(1 << 40)

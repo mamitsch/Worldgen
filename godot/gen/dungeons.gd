@@ -44,6 +44,8 @@ func _centre(s: Records.Site) -> Vector2i:
 func _dry(at: Vector2i) -> bool:
 	if at.y < 0 or at.y >= w.h * World.TILE:
 		return false
+	if w.cliffs and w.cliffs.rough(at):                      # one has to get there on foot
+		return false
 	var x := posmod(at.x, w.voxels())
 	var g: Ground = _ground.call(Vector2i(x, at.y) / World.CHUNK)
 	return not g.wet[at.y % World.CHUNK * World.CHUNK + x % World.CHUNK]

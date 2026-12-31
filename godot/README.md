@@ -1,7 +1,7 @@
 # Worldgen in Godot
 
 The game rewritten for iPad, web and desktop, in Godot 4.8 and GDScript. The Python game stays playable and is the reference
-for the rules. A seed gives the same world in both in `World.edition` 0, which the comparisons use. New journeys use edition 5.
+for the rules. A seed gives the same world in both in `World.edition` 0, which the comparisons use. New journeys use edition 6.
 
 **Done:** plates, erosion, climate, rivers, biomes, spirit veins, rock provinces, names, the ground with rivers, lakes, coasts
 and plants, 250 years of history (realms, rulers, faiths, trade, wars, works, books, ruins), towns, villages, farms and mines with
@@ -25,6 +25,14 @@ where the river comes nearest, of stone at cities and of wood elsewhere, with a 
 and the map of the world shows it. `Crossings` (`gen/crossings.gd`) finds the way over land to the nearest bridge or ford: a tap across a river walks there by itself.
 Land without a city but with an inn is joined to the rest by the waystone of its largest place (`Danger.gateways`, from edition 5 on); empty islands stay out of reach.
 `tests/bridges.gd -- 33 7 3 2` checks whole worlds, `tests/bridge_walk.gd` walks over bridges and saves pictures.
+
+**Cliffs** (`gen/cliffs.gd`, only here, worlds from edition 6 on; `World.cliffs` is null before). Most land stays gentle: elsewhere a step is two levels at most.
+In rough cells of about 112 columns, few in hills and most in mountains, the ground breaks into terraces and summits of 3 to 11 levels (`Ground.lift`, `Ground.cliff`). It all fades out
+towards the borders of the cells, which leaves a net of passes; places, bridges, stairs, array stones, caves and quests lie on it (`Cliffs.rough`), so nothing the game points to needs climbing.
+Some summits can only be climbed. A tap beyond a cliff walks around it, up to 64 columns far, or to its foot, where the party asks (`main.gd`, `_ask_climb`);
+by the keys the same step twice asks. Climbing goes by strength, speed, level, Snake Speed and load, a climbing rope helps all (`rpg/climb.gd`); whoever slips or jumps takes damage by the height.
+Heroes with wings do not fall, and Cloud Step carries the party: later ways to fly belong into `Climb.carries`. Creatures that walk do not cross cliffs.
+`tests/cliffs.gd -- 33 7 windows=4` checks whole worlds of side 33, `tests/cliff_walk.gd` climbs, falls and walks around, and saves pictures.
 
 **Fog of war** (`rpg/atlas.gd`, only here). All that the party has not seen is blank paper: on the land what was never within its sight (10 to 18 columns by day,
 as far as the light at night; creatures out of sight are not shown), on the map of the world the tiles nobody has been to. The eight tiles around are sketched, more with Mapping, and a way can be planned only

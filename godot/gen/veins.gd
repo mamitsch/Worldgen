@@ -387,8 +387,8 @@ func seams(at: Vector2i, deep: int, around_: int, mined: Dictionary, ground_of: 
 				var g: Ground = ground_of.call(chunk)
 				var low := World.Z_TOP
 				var high := 0
-				for z in g.surface:
-					low = mini(low, z)
+				for k in range(g.surface.size()):
+					low = mini(low, g.surface[k] - g.lift[k])
 				for z in g.raw:
 					high = maxi(high, z)
 				known[chunk] = [g, around(chunk, low - deep, high)]
@@ -407,7 +407,7 @@ func _under(corner: Vector2i, g: Ground, near: Array, deep: int) -> Array:
 	for y in range(own.y, own.y + PATCH):
 		for x in range(own.x, own.x + PATCH):
 			var i := y * S + x
-			var top := g.surface[i]
+			var top := g.surface[i] - g.lift[i]
 			var raw := g.raw[i]
 			var gold: String = g.washed.get(Vector2i(x, y), "")
 			if near.is_empty() and gold == "":

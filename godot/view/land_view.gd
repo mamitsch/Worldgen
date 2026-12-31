@@ -44,6 +44,8 @@ var _spans := {}                     # bridge -> its node, for all near the pain
 const LAY := Vector2(0.72, 0.36)      # the slanted view: what a step east is on the sheet; a step south goes as far to the left
 const RISE := 0.88                    # ... and a column of height
 const AHEAD: Array[Vector2i] = [Vector2i(1, 1), Vector2i(2, 1), Vector2i(1, 2), Vector2i(2, 2), Vector2i(3, 2), Vector2i(2, 3), Vector2i(3, 3), Vector2i(4, 3), Vector2i(3, 4), Vector2i(4, 4)]      # the columns before one, on the sheet
+const TALL := 11                      # levels of the highest cliff that is reckoned with, see ``Cliffs``
+static var _far_ahead: Array[Vector2i] = _columns_ahead()      # AHEAD, and those whose cliff may still reach so high
 const STEP := 0.7                     # ... and a level of the land, which lies in terraces
 const SINK := STEP / (2 * 0.36)       # the same on the slanted ground: so far a column moves to the north-west for each level
 var _tops := {}                       # chunk -> the level of every column as it is shown: water, and one level under all a place has built
@@ -178,6 +180,16 @@ func ground(c: Vector2i) -> Ground:
 	g.work()
 	_finished(c)
 	return g
+
+
+## Works on the ground of a chunk for some microseconds; whether it is there.
+func prepare(c: Vector2i, budget: int) -> bool:
+	if _grounds.has(c) or c.y < 0 or c.y >= world.h * 16:
+		return true
+	if not _begin(c).work(budget):
+		return false
+	_finished(c)
+	return true
 
 
 ## A worked out ground, without the plants that somebody has gathered.
@@ -851,7 +863,7 @@ func _paint(key: Vector2i, at_once: bool = false) -> void:
 			var mark: Array = looks[name][1]
 			var v := steady(wx + x, wy + y)
 			var up := Vector2.ONE * tops[i] * SINK if stepped else Vector2.ZERO
-			if v / 100 < mark[1]:
+			if v / 100 < mark[1] and not (stepped and _hidden(tops, Vector2(x + 0.5, y + 0.5), tops[i])):
 				marks.picture("mark/%s/%d" % [mark[0], v % 6], Rect2(x - 0.25 - up.x, y - 0.25 - up.y, 1.5, 1.5))
 			# --- lines towards the column to the north and to the west ---
 			for way in range(2):
@@ -874,8 +886,13 @@ func _paint(key: Vector2i, at_once: bool = false) -> void:
 					if beyond.is_empty():
 						continue
 					fall = tops[i] - beyond[j]
-					if fall < 0 and not water:                  # the foot of the face that looks at us
+					if fall == 0 and not water:
+						continue
+					var middle := Vector2(x + 0.5, y) if way == 0 else Vector2(x, y + 0.5)
+					if fall < 0 and not water and not _hidden(tops, middle + Vector2(0.01, 0.01), tops[i]):                  # the foot of the face that looks at us
 						ink.stroke([a - up, b - up], 0.09, 0.07, 0.3, InkMesh.SUMI, 0.5)
+					if _hidden(tops, middle + Vector2(0.01, 0.01), maxi(tops[i], beyond[j])):
+						continue
 					var edge := Vector2.ONE * maxi(tops[i], beyond[j]) * SINK
 					a -= edge
 					b -= edge
@@ -969,12 +986,12 @@ func _terraces(tops: PackedInt32Array, north: PackedInt32Array, west: PackedInt3
 			if behind > h:                                    # the south face of the column in the north
 				var top := Vector2.ONE * behind * SINK
 				var uv := Vector2(mid.x, maxf(mid.y - 1.0 / S, 0.5 / S))
-				quad.call([Vector2(x, y) - top, Vector2(x + 1, y) - top, Vector2(x + 1, y) - up, Vector2(x, y) - up], [uv, uv, uv, uv], Color(0.74, 0.73, 0.76))
+				quad.call([Vector2(x, y) - top, Vector2(x + 1, y) - top, Vector2(x + 1, y) - up, Vector2(x, y) - up], [uv, uv, uv, uv], Color(0.74, 0.73, 0.76) if behind - h <= Cliffs.WALK else Color(0.80, 0.4, 0.80))      # little green: rock, see ``ground.gdshader``
 			behind = tops[y * S + x - 1] if x > 0 else west[y * S + S - 1] if not west.is_empty() else h
 			if behind > h:                                    # the east face of the column in the west
 				var top := Vector2.ONE * behind * SINK
 				var uv := Vector2(maxf(mid.x - 1.0 / S, 0.5 / S), mid.y)
-				quad.call([Vector2(x, y) - top, Vector2(x, y + 1) - top, Vector2(x, y + 1) - up, Vector2(x, y) - up], [uv, uv, uv, uv], Color(0.6, 0.59, 0.64))
+				quad.call([Vector2(x, y) - top, Vector2(x, y + 1) - top, Vector2(x, y + 1) - up, Vector2(x, y) - up], [uv, uv, uv, uv], Color(0.6, 0.59, 0.64) if behind - h <= Cliffs.WALK else Color(0.68, 0.34, 0.68))
 			quad.call([Vector2(x, y) - up, Vector2(x + 1, y) - up, Vector2(x + 1, y + 1) - up, Vector2(x, y + 1) - up],
 				[Vector2(x, y) / S, Vector2(x + 1, y) / S, Vector2(x + 1, y + 1) / S, Vector2(x, y + 1) / S], Color.WHITE)
 	if points.is_empty():
@@ -988,6 +1005,24 @@ func _terraces(tops: PackedInt32Array, north: PackedInt32Array, west: PackedInt3
 	var out := ArrayMesh.new()
 	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, parts)
 	return out
+
+
+static func _columns_ahead() -> Array[Vector2i]:
+	var out := AHEAD.duplicate()
+	for k in range(5, TALL):
+		out.append_array([Vector2i(k, k - 1), Vector2i(k - 1, k), Vector2i(k, k)])
+	return out
+
+
+## Whether higher ground of the same chunk lies before a place on a level: lines there would show through the hill.
+static func _hidden(tops: PackedInt32Array, at: Vector2, level: int) -> bool:
+	for up in range(1, TALL + 1):
+		var c := Vector2i(at + Vector2.ONE * up * SINK)
+		if c.x >= S or c.y >= S:
+			return false
+		if tops[c.y * S + c.x] - level >= up:
+			return true
+	return false
 
 
 ## The higher ground that lies before a column and covers what stands there: [[mesh, the wash of its chunk, the chunk]]. Mostly nothing;
@@ -1006,9 +1041,9 @@ func hills_before(col: Vector2i) -> Array:
 		level = maxi(level, ceili(_deck(col) / STEP))         # on a bridge one stands above the banks
 	var higher := false
 	var keys := {}
-	for step: Vector2i in AHEAD + ([Vector2i(1, 0), Vector2i(0, 1)] as Array[Vector2i]):
+	for step: Vector2i in _far_ahead + ([Vector2i(1, 0), Vector2i(0, 1)] as Array[Vector2i]):
 		var tops := _tops_of(chunk_of(col + step))
-		if not tops.is_empty() and tops[posmod(col.y + step.y, S) * S + posmod(col.x + step.x, S)] > level:
+		if not tops.is_empty() and tops[posmod(col.y + step.y, S) * S + posmod(col.x + step.x, S)] > level + maxi(0, mini(step.x, step.y) - 4):
 			higher = true
 			keys[chunk_of(col + step)] = true
 	var out := []
@@ -1019,7 +1054,7 @@ func hills_before(col: Vector2i) -> Array:
 			var from := col - key * S
 			var mesh := _terraces(_tops_of(key), _tops_of(key + Vector2i.UP), _tops_of(key + Vector2i.LEFT), func(x: int, y: int, h: int) -> bool:
 				var d := Vector2i(x, y) - from
-				return h > level and d.x >= 0 and d.y >= 0 and d.x + d.y >= 1 and d.x <= 5 and d.y <= 5 and absi(d.x - d.y) <= 2)
+				return h > level and d.x >= 0 and d.y >= 0 and d.x + d.y >= 1 and d.x <= TALL and d.y <= TALL and absi(d.x - d.y) <= 2 and h - level > mini(d.x, d.y) - 3)
 			if mesh:
 				out.append([mesh, _washes[key], key])
 	if _hills.size() > 500:
@@ -1097,7 +1132,7 @@ func _standing(key: Vector2i) -> Node2D:
 			var lies := rise(here)
 			var cut := 0.0                                  # how much of its foot the ground before it hides
 			if lies < highest - STEP * 1.5:
-				for step: Vector2i in AHEAD:
+				for step: Vector2i in _far_ahead if lies < highest - STEP * 4 else AHEAD:
 					var there := _tops_of(chunk_of(here + step))
 					if not there.is_empty():
 						cut = maxf(cut, there[posmod(here.y + step.y, S) * S + posmod(here.x + step.x, S)] * STEP - lies - (step.x + step.y) * LAY.y)
