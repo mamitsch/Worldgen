@@ -277,8 +277,10 @@ def dungeons() -> None:
     """Who and what waits in the dungeons, and the colours of their walls. The pictures of the walls come from rock_art.py."""
     looks = {key: {"light": light, "wall": wall[0], "floor": floor[0]} for key, (wall, floor, _, light) in crawl.LOOKS.items()}
     looks["hive"]["wall"] = (118, 94, 68)                           # earth in place of the comb of the old game
+    kinds = [plain(t) for t in themes.THEMES.values()]
+    next(k for k in kinds if k["key"] == "hive")["omen"] = "Tunnels riddle the cracked earth, webs hang from the roof, and something clicks in the dark."
     write("dungeon.json", {
-        "themes": [plain(t) for t in themes.THEMES.values()], "looks": looks, "floor_traps": gen.FLOOR_TRAPS, "chest_traps": gen.CHEST_TRAPS,
+        "themes": kinds, "looks": looks, "floor_traps": gen.FLOOR_TRAPS, "chest_traps": gen.CHEST_TRAPS,
         "fountains": gen.FOUNTAINS, "epithets": gen._EPITHETS, "bands": BANDS, "spirits": SPIRITS,
         "nodes": gather.NODE_KINDS, "skills": delve.SKILL_OF})
 
