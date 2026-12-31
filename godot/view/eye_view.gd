@@ -5,10 +5,12 @@ extends Control
 ##
 ## One unit is one column. A column of the world has its middle at (x, height, y), and the ground is a net between those middles, so
 ## the terraces of the slanted view become slopes. Below the ground the floor is level and the rock stands as blocks.
-## Keys: up and down walk, left and right turn, the corners of the number pad step aside. By touch: the sides of the picture turn, its
-## middle goes ahead and its lower edge back.
+## Keys: up and down walk, left and right turn, the corners of the number pad step aside. By touch: a herb, an ore sign, a
+## pile, a creature, a door or rock in a cave is touched where it shows, and the party goes there and does what is done there; a touch
+## on the ground walks there. The sides of the picture turn, the sky goes ahead and the lower edge back.
 
 signal asked(at: Vector2)            # a long touch or the right button
+signal tapped(column: Vector2i)      # a touch on a plant, a thing, a creature or the ground: what is done there is not for this view to know
 
 const S := World.CHUNK
 const FACES: Array[Vector2i] = [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]
@@ -118,6 +120,8 @@ var _taps: Array = []                # [ahead, aside, turn]
 var _held := {}
 var _own := Vector2i.ZERO            # the step the player asked for last
 var _pressed := false
+var useful := Callable()             # main says whether a touch on a column does more than walk there
+var _spots: Array = []               # what stands in the land and can be touched: [column, foot, how wide, how high], the farthest first
 var _top := 0.0
 
 
@@ -233,7 +237,56 @@ func settle(step: Vector2i) -> Vector2i:
 
 ## The column a touch means: the one before the party, or its own at the lower edge.
 func column_at(at: Vector2) -> Vector2i:
-	return land.party if at.y > size.y * 0.86 else land.party + FACES[facing]
+	if at.y > size.y * 0.86:
+		return land.party
+	var hit: Array = pick(at)
+	return hit[0] if hit else land.party + FACES[facing]
+
+
+## What a touch at ``at`` meets: [its column, whether something stands there], or nothing in the sky. Plants, things and creatures are
+## met where their pictures are, the nearest first, and a little beyond for a finger; the ground and the rock where the eye meets them.
+func pick(at: Vector2) -> Array:
+	var dots := Vector2(_room.size) / size
+	var all := _spots.duplicate()
+	for row: Array in _seen.values():
+		var p: Vector3 = row[0].position
+		all.append([Vector2i(roundi(p.x), roundi(p.z)), Vector3(p.x, height(Vector2(p.x, p.z)), p.z), 1.1, 1.7])
+	var eye := _camera.global_position
+	var best: Array = []
+	var nearest := INF
+	var plain: Array = []                                    # the nearest that is only in the way, like a tree before a herb
+	var plain_far := INF
+	for spot: Array in all:
+		var foot: Vector3 = spot[1]
+		var far := eye.distance_to(foot)
+		if far >= nearest or far > FAR or _camera.is_position_behind(foot):
+			continue
+		var low := _camera.unproject_position(foot) / dots
+		var high := _camera.unproject_position(foot + Vector3(0, spot[3], 0)) / dots
+		var half := maxf(absf(low.y - high.y) / spot[3] * spot[2] / 2, 26.0)
+		if absf(at.x - low.x) <= half and at.y <= low.y + 14 and at.y >= minf(high.y, low.y - 40):
+			if useful.is_valid() and not useful.call(spot[0]):
+				if far < plain_far:
+					plain = [spot[0], true]
+					plain_far = far
+			else:
+				best = [spot[0], true]
+				nearest = far
+	if best.is_empty():
+		best = plain
+		nearest = plain_far
+	var from := _camera.project_ray_origin(at * dots)
+	var along := _camera.project_ray_normal(at * dots)
+	var t := 0.4
+	while t < minf(nearest, FAR):
+		var p := from + along * t
+		var c := Vector2i(roundi(p.x), roundi(p.z))
+		if land.depth > 0 and p.y < VAULT and land.is_solid(c):
+			return [c, true]
+		if p.y <= height(Vector2(p.x, p.z)):
+			return [c, false]
+		t += 0.15 + t * 0.02
+	return best
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -253,7 +306,17 @@ func _gui_input(event: InputEvent) -> void:
 		scroll.let_go()
 		if _pressed and _taps.size() < 3:
 			var at: Vector2 = event.position
-			_taps.append([0, 0, -1] if at.x < size.x * 0.25 else [0, 0, 1] if at.x > size.x * 0.75 else [-1, 0, 0] if at.y > size.y * 0.86 else [1, 0, 0])
+			var hit: Array = [] if at.y > size.y * 0.86 else pick(at)
+			if hit and useful.is_valid() and useful.call(hit[0]):      # something to gather, take, dig, enter or fight, wherever it shows
+				tapped.emit(hit[0])
+			elif at.x < size.x * 0.2 or at.x > size.x * 0.8:
+				_taps.append([0, 0, -1 if at.x < size.x * 0.5 else 1])
+			elif at.y > size.y * 0.86:
+				_taps.append([-1, 0, 0])
+			elif hit and hit[0] != land.party + FACES[facing]:       # a place to walk to
+				tapped.emit(hit[0])
+			else:
+				_taps.append([1, 0, 0])
 		_pressed = false
 
 
@@ -592,6 +655,7 @@ func _stand_up() -> void:
 	var world := land.world
 	var around := world.voxels()
 	var rows := []                                           # [how far, picture, foot, how large, how strong], and for a clump its place and how far aside
+	_spots.clear()
 	if _crowded and (here - _cleared).length_squared() > NEAR * NEAR:      # the plants of the land the party has left make way
 		_crowded = false
 		_cleared = here
@@ -616,6 +680,7 @@ func _stand_up() -> void:
 				var size: float = (LandView.TREE if p.tree else p.get("size", 1.5)) * LARGER
 				var picture := "plant/%s/%d" % [p.picture, (posmod(at.x, around) * 7 + at.y * 13) % 4]
 				var foot := Vector3(at.x, height(Vector2(at)), at.y)
+				_spots.append([at, foot, size * (0.3 if p.tree else 0.6), size * (0.55 if p.tree else 0.7)])
 				var clumps: Array = _clumps_of(picture) if deep and gap <= (NEAR * NEAR if p.tree else NEAR_BUSH * NEAR_BUSH) else []
 				if clumps.is_empty():
 					rows.append([gap, picture, foot, size, 1.0])
@@ -648,16 +713,19 @@ func _stand_up() -> void:
 		if at.z == land.depth:
 			var p: Vector2i = near.call(Vector2i(at.x, at.y))
 			rows.append([float((p - here).length_squared()), "stair", Vector3(p.x, height(Vector2(p)), p.y), 2.0, 1.0])
+			_spots.append([p, Vector3(p.x, height(Vector2(p)), p.y), 1.6, 1.6])
 	if land.depth == 0:
 		for at: Vector2i in land.signs + land.doubts:
 			var p: Vector2i = near.call(at)
 			rows.append([float((p - here).length_squared()), "thing/ore", Vector3(p.x, height(Vector2(p)), p.y), 0.9, 1.0])
+			_spots.append([p, Vector3(p.x, height(Vector2(p)), p.y), 0.9, 0.9])
 		for s: Array in land.stones:                         # an array stone: white, and blue once the party has touched it
 			var p: Vector2i = near.call(s[0])
 			if p == here:                                    # the party stands at it, and would stand in it
 				continue
 			var c := Vector3(p.x, height(Vector2(p)), p.y)
 			var stone := Color8(190, 214, 240) if s[1] else Color8(238, 238, 243)
+			_spots.append([p, c, 0.8, 2.0])
 			for i in range(4):
 				var out := Vector3(FACES[i].x, 0, FACES[i].y)
 				var side := Vector3(FACES[(i + 1) % 4].x, 0, FACES[(i + 1) % 4].y)
@@ -676,6 +744,7 @@ func _stand_up() -> void:
 	for at: Vector2i in land.mouths:                         # the mouth of a cave: a dark hole between boulders, or the light that falls in
 		var p: Vector2i = near.call(at)
 		var c := Vector3(p.x, height(Vector2(p)) + 0.04, p.y)
+		_spots.append([p, c, 2.6, 1.0])
 		parts.quad(c + Vector3(-1.3, 0, -1.0), c + Vector3(1.3, 0, -1.0), c + Vector3(1.3, 0, 1.0), c + Vector3(-1.3, 0, 1.0), Color(1.0, 0.97, 0.82) if land.depth else Color8(38, 36, 44), Vector2(-1, 0))
 		for k in range(7):
 			var a := TAU * k / 7 + 0.4
@@ -684,6 +753,7 @@ func _stand_up() -> void:
 		if at.z == land.depth:
 			var p: Vector2i = near.call(Vector2i(at.x, at.y))
 			rows.append([float((p - here).length_squared()), "thing/chest", Vector3(p.x, height(Vector2(p)), p.y), 0.8, 1.0])
+			_spots.append([p, Vector3(p.x, height(Vector2(p)), p.y), 0.8, 0.8])
 	_marks.mesh = parts.mesh()
 	rows.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
 	var n := rows.size()

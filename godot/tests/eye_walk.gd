@@ -87,6 +87,39 @@ func _play() -> void:
 	var broad: Array = Strokes.clumps(Strokes.recipe("ink/plant/tree_broad/0"))
 	check("a broadleaf tree is a trunk and four clumps of leaves", broad.size() == 5 and broad[0][1].size() == 3)
 	check("plants near the party stand in clumps, each at its own depth (%d at most)" % most, most > 0)
+	# --- touching what stands in the land ---
+	await _go(spots["land 6"], 0)
+	var dots := Vector2(eye._room.size) / eye.size
+	var herb: Array = []
+	for spot: Array in eye._spots:
+		var gap: Vector2i = spot[0] - game.land.party
+		if gap.length() > 2.5 and gap.length() < 12 and mini(absi(gap.x), absi(gap.y)) * 3 < maxi(absi(gap.x), absi(gap.y)) and game._reaps(spot[0]) and (herb.is_empty() or gap.length() < (herb[0] - game.land.party).length()):
+			herb = spot
+	check("a herb grows near the party (%d things can be touched)" % eye._spots.size(), not herb.is_empty())
+	if herb:
+		var to: Vector2i = herb[0] - game.land.party
+		eye.look(Vector2i(signi(to.x), 0) if absi(to.x) > absi(to.y) else Vector2i(0, signi(to.y)))
+		await create_timer(1.5).timeout
+		var at: Vector2 = eye._camera.unproject_position(herb[1] + Vector3(0, herb[3] * 0.4, 0)) / dots
+		var hit: Array = eye.pick(at)
+		check("a touch on its picture meets a plant", hit.size() == 2 and hit[1] and game._reaps(hit[0]))
+		var had: int = game.party.pack.size() if "pack" in game.party else -1
+		for down: bool in [true, false]:
+			var e := InputEventMouseButton.new()
+			e.button_index = MOUSE_BUTTON_LEFT
+			e.pressed = down
+			e.position = at
+			e.global_position = at
+			eye._gui_input(e)
+		check("and the party sets out to gather it", game._goal != null and game._work.is_valid() and game._deed_sign == "gather")
+		var goal: Variant = game._goal
+		await create_timer(6.0).timeout
+		await calm()
+		check("which it does", game._goal == null and (goal == null or game._plant_at(goal) == null or not game._reaps(goal)))
+		print("      ", game._log[-1] if game._log else "")
+	var ground: Array = eye.pick(Vector2(eye.size.x * 0.5, eye.size.y * 0.8))
+	check("a touch on the ground meets the ground before the party", ground.size() == 2 and not ground[1] and Vector2(ground[0] - game.land.party).dot(Vector2(EyeView.FACES[eye.facing])) > 0)
+	check("and a touch on the sky nothing", eye.pick(Vector2(eye.size.x * 0.5, eye.size.y * 0.05)).is_empty() or eye.pick(Vector2(eye.size.x * 0.5, eye.size.y * 0.05))[1])
 	# --- night ---
 	game.minutes += (23 * 60 - game.minutes % 1440 + 1440) % 1440
 	game._see()
