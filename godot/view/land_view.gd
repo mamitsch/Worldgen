@@ -835,8 +835,14 @@ func _paint(key: Vector2i, at_once: bool = false) -> void:
 	var ink := InkMesh.new(key.x * 7919 + key.y)
 	var marks := InkMesh.new()
 	var looks := {}
+	var looks_of_rock := func(rock_: String) -> Color:
+		if not looks.has(rock_ + "#"):
+			looks[rock_ + "#"] = _rock_look(rock_ + "#")
+		return looks[rock_ + "#"][0]
 	var corner := func(x: int, y: int) -> Vector2:                   # lines that meet in a corner are moved the same way
 		return Vector2(x + (steady(wx + x, wy + y) / 10000.0 - 0.5) * 0.6, y + (steady(wx + x + 977, wy + y) / 10000.0 - 0.5) * 0.6)
+	var faces := EyeView.Parts.new()                         # of the rock below the ground, where it stands behind the party
+	var rims := InkMesh.new(key.x * 7919 + key.y + 5)
 	var stepped := slant and depth == 0                      # the land lies in terraces: every level is drawn a little further up the sheet
 	var tops := _tops_of(key) if stepped else PackedInt32Array()
 	var tops_north := _tops_of(key + Vector2i.UP) if stepped else PackedInt32Array()
@@ -910,6 +916,9 @@ func _paint(key: Vector2i, at_once: bool = false) -> void:
 					continue
 				if fall == 0 or g.ice[i]:
 					continue
+				if slant and depth > 0 and other.solid[j] == 1 and g.solid[i] == 0:
+					_stand_rock(faces, rims, key * S + Vector2i(x, y), Vector2(x, y), way, a, b, corner, looks_of_rock.call(other.top[j]))
+					continue
 				if stepped and fall < 0:
 					a += Vector2.ONE * -fall * SINK              # its shadow falls on the lower ground
 					b += Vector2.ONE * -fall * SINK
@@ -952,6 +961,14 @@ func _paint(key: Vector2i, at_once: bool = false) -> void:
 	low.add_child(wash)
 	low.add_child(_drawn(ink, false))
 	low.add_child(_drawn(marks, true))
+	if faces.points:
+		var rock := MeshInstance2D.new()
+		rock.mesh = faces.mesh()
+		rock.texture = preload("res://art/rock/rock.jpg")
+		rock.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+		rock.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		low.add_child(rock)
+		low.add_child(_drawn(rims, false))
 	_low.add_child(low)
 
 	var high := _standing(key)
@@ -967,6 +984,64 @@ func _paint(key: Vector2i, at_once: bool = false) -> void:
 	var tween := create_tween().set_parallel()
 	tween.tween_property(low, "modulate:a", 1.0, 0.35)
 	tween.tween_property(high, "modulate:a", 1.0, 0.5)
+
+
+## The face of rock that looks at us from behind an open column: ``way`` 0 to its north, 1 to its west, from ``a`` to ``b``. It stands up over the
+## rock behind it, so it never hides a place where somebody can be; where the rock is thin, it is low.
+func _stand_rock(faces: EyeView.Parts, rims: InkMesh, at: Vector2i, here: Vector2, way: int, a: Vector2, b: Vector2, corner: Callable, stone: Color) -> void:
+	var back := Vector2i.UP if way == 0 else Vector2i.LEFT
+	var on := Vector2i.RIGHT if way == 0 else Vector2i.DOWN
+	var post := not EyeView.FACES.any(func(d: Vector2i) -> bool: return is_solid(at + back + d))      # a pillar left standing in a hall
+	var high := func(c: Vector2i) -> float:                  # over a corner of the columns: as high as the rock behind it allows
+		if post:
+			return 1.5
+		var deep := 0
+		while deep < 3 and is_solid(c - Vector2i.ONE * (deep + 1)) and (deep == 0 or is_solid(c - Vector2i.ONE * deep + Vector2i.UP) or is_solid(c - Vector2i.ONE * deep + Vector2i.LEFT)):
+			deep += 1
+		var stairs := 0.0                                    # where a wall runs in steps, its rim runs smoother than its foot
+		if deep > 1:
+			stairs = 0.2 - 0.2 * int(is_solid(c + Vector2i.UP)) - 0.2 * int(is_solid(c + Vector2i.LEFT))
+		return (maxf(deep * 0.72, 0.30) + stairs) * (0.90 + 0.20 * steady(posmod(c.x, world.w * 16 * S) + 31, c.y) / 10000.0)
+	var up_a: Vector2 = Vector2.ONE * high.call(at)
+	var up_b: Vector2 = Vector2.ONE * high.call(at + on)
+	if not post and not is_solid(at + back + on):            # the rock ends here: its edge leans back
+		up_b *= 0.8
+	var pale: Color = stone.lerp(Color.WHITE, 0.42)
+	var foot := (pale * 0.62) if way == 0 else (pale * 0.50)
+	var top := (pale * 1.18) if way == 0 else (pale * 0.98)
+	foot.a = 1
+	top.a = 1
+	var u := (at.x if way == 0 else -at.y) / 4.0
+	var v := 1.0 if way == 0 else -1.0
+	var n := faces.points.size()
+	for p: Array in [[a, foot, Vector2(u, 0)], [b, foot, Vector2(u + v / 4.0, 0)], [b - up_b, top, Vector2(u + v / 4.0, -up_b.x / 4.0)], [a - up_a, top, Vector2(u, -up_a.x / 4.0)]]:
+		faces.points.append(Vector3(p[0].x, p[0].y, 0))
+		faces.colours.append(p[1])
+		faces.uvs.append(p[2])
+		faces.places.append(Vector2.ZERO)
+	faces.indices.append_array(PackedInt32Array([n, n + 1, n + 2, n, n + 2, n + 3]))
+	if post and way == 0:                                    # one sees the top of it
+		var far_a: Vector2 = corner.call(int(here.x), int(here.y) - 1) - up_a
+		var far_b: Vector2 = corner.call(int(here.x) + 1, int(here.y) - 1) - up_b
+		var lid := faces.points.size()
+		for p: Array in [[a - up_a, Vector2(u, 0)], [b - up_b, Vector2(u + 0.25, 0)], [far_b, Vector2(u + 0.25, 0.25)], [far_a, Vector2(u, 0.25)]]:
+			faces.points.append(Vector3(p[0].x, p[0].y, 0))
+			faces.colours.append(Color(pale * 1.5, 1.0))
+			faces.uvs.append(p[1])
+			faces.places.append(Vector2.ZERO)
+		faces.indices.append_array(PackedInt32Array([lid, lid + 1, lid + 2, lid, lid + 2, lid + 3]))
+		rims.stroke([a - up_a, far_a, far_b, b - up_b], 0.13, 0.10, 0.1, InkMesh.SUMI, 0.8)
+	rims.stroke([a - up_a, b - up_b], 0.17, 0.12, 0.1, InkMesh.SUMI, 0.86)
+	rims.stroke([a, b], 0.13, 0.08, 0.3, InkMesh.SUMI, 0.62)
+	var side := at + (Vector2i.LEFT if way == 0 else Vector2i.UP)
+	if not is_solid(side + back):
+		rims.stroke([a, a - up_a], 0.13, 0.09, 0.1, InkMesh.SUMI, 0.8)
+	if not is_solid(at + on + back):
+		rims.stroke([b, b - up_b], 0.13, 0.09, 0.1, InkMesh.SUMI, 0.8)
+	var dark := Color8(60, 60, 80, 70)                       # and its shadow lies before it
+	var gone := Color(dark, 0)
+	var down := Vector2(0, 0.7) if way == 0 else Vector2(0.7, 0)
+	rims.shaded([a, b, b + down, a + down], [dark, dark, gone, gone])
 
 
 ## The ground of a chunk as terraces: a square for every column, moved up the sheet by its level, and before it the faces of higher

@@ -91,7 +91,7 @@ next. `tests/story_walk.gd` plays the chapters on the screen, `tests/story_run.g
 **Through the eyes of the party** (`view/eye_view.gd`, a trial, only in the Godot game). U or the button View shows the land, its towns and the caves as the old dungeon crawlers did: up and down walk, Plants near the party are not one picture: `Strokes.clumps` takes the strokes of a plant apart into its stem and its clumps of leaves, `Studio` paints each alone (`name#2`), and each clump stands at its own depth around the stem, so they move against each other as the party walks past.
 left and right turn by a quarter, the corners of the number pad step aside; by touch a herb, an ore sign, a pile, a creature or the rock of a cave is touched where it shows (`EyeView.pick`) and the party goes there to gather, dig, take or fight as in the slanted view; a touch on the ground walks there, the sides of the picture turn, the sky goes ahead and the lower edge back. A long touch asks about what was touched. The slanted view goes on below it and keeps working out the ground, the creatures and what the party knows, so every rule is the same; U leads back. The ground is a net between the middles of
 the columns (`EyeView._lie`), houses and walls are bodies (`_built`), plants and signs are the pictures of `Sheet` that turn to the party (`_stand_up`), and below the ground the rock stands as blocks
-(`_caves`). `view/eye.gdshader` lets everything thin out into the mist of the paper, the night and the dark of the caves. `tests/eye_walk.gd` walks by keys and saves pictures.
+(`view/cavern.gd`, with `view/eye_rock.gdshader`: uneven rock with stones at its foot, ore as veins, dressed stone in the halls of a city). `view/eye.gdshader` lets everything thin out into the mist of the paper, the night and the dark of the caves. `tests/eye_walk.gd` walks by keys and saves pictures.
 
 **Main menu** (`view/menu_view.gd`, only in the Godot game). The game begins with it, and Escape, N or More leads back to it: go on with the last journey, choose among all that are kept or
 delete one, a new game, the stories, settings, quit. A new game goes from the world to the party to the place where it begins: one is suggested on the map, and the player takes it or another.
@@ -136,6 +136,11 @@ for stays on the ground for a day (`rpg/piles.gd`), a tap or P takes it.
 Dungeons lie under towns, ruins and lairs (`gen/dungeons.gd`, `rpg/delve.gd`, `rpg/dungeon_book.gd`): a stair on the land leads down, Enter or a tap on it
 shows how deep and how dangerous it is. Below, the party sees through its own eyes (`view/crawl_view.gd`): the arrows walk and turn, or a tap ahead, left or
 right; M or a tap on the small plan opens the whole one, where a tap walks to a place. Torches burn down (`rpg/light.gd`).
+
+**Walls of dungeons and caves.** `tools/rock_art.py` paints them (`python3 tools/rock_art.py [THEME|cave ...]`, needs numpy, scipy and Pillow): for each of the 12 themes in `art/dungeon` wall, floor, ceiling and stair,
+the trim of posts and beams where a theme is built, and `_things.webp` with four things that hang on its walls and its three kinds of door; for the caves `art/rock` in grey, which takes the colour of the stone.
+`view/crawl_view.gd` builds the walls as bodies: rock bulges (`view/rock.gdshaderinc`, by the place in the world, so that neighbours meet), built walls have posts and beams, and what hangs where is thrown from the place alone.
+Nothing of it is kept or in the way. From above, the rock of a cave stands up behind the party (`LandView._stand_rock`). `tests/walls.gd` saves pictures of every theme, the caves and a city below the mountains; it is quick with `--fixed-fps 60`.
 
 Knowledge of creatures is earned (`rpg/knowing.gd`, `rpg/lore.gd`, only in the Godot game): each hero gets to know families (`data/families.json`) and kinds
 by inspecting and defeating them, up to the tier of the skill Mythology. In a fight the hero whose turn it is inspects, elsewhere the one who knows the creature best, and only that one

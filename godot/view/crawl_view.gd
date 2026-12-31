@@ -20,6 +20,13 @@ const THINGS := {"chest": 0.46, "fountain": 0.66, "portal": 0.92, "trap": 0.42, 
 const STAIR := {"up": 7, "down": 5}
 const DROP := 0.25
 const SHAFT := 2.4
+const ROUGH := {"lair": 0.075, "dragon": 0.08, "magma": 0.075, "rift": 0.08, "frost": 0.06, "stone": 0.055, "warren": 0.06, "hive": 0.03}      # how far walls nobody has built swell
+const POST := 0.13                   # how wide a pillar and a beam are, where somebody has built
+const OUT := 0.05                    # ... and how far they stand out
+const HUNG := {Dungeon.DOOR: 4, Dungeon.LOCKED: 5, Dungeon.SECRET: 6}      # which picture of ``THEME_things`` a door is
+const DECKED := 24                   # of a hundred faces of wall carry something
+const FIRE := {"den": [0], "vault": [3], "crypt": [2], "magma": [0]}      # what hangs there and gives a light of its own
+const GRID := 8                      # squares along a face of rock
 const SPAN := 11                     # tiles across the small plan
 
 var delve: Delve = null
@@ -29,6 +36,13 @@ var night := false
 var _place := Node3D.new()
 var _camera := Camera3D.new()
 var _mesh := MeshInstance3D.new()
+var _walls := MultiMeshInstance3D.new()      # every face of wall, see ``crawl_rock.gdshader``
+var _hangs := MultiMeshInstance3D.new()      # what hangs on them, and the doors
+var _stones := MultiMeshInstance3D.new()     # loose ones, and what hangs from the roof
+var _stairs := {}                    # tile -> the stair there
+var _faces := []                     # [where, how it is turned, left end, right end, how bright, part of the cloth]
+var _decks := []
+var _lumps := []                     # [where, how large, how far turned, how bright]
 var _materials := {}                 # theme and part -> material
 var _parts := {}                     # part -> SurfaceTool, while the place is built
 var _seen_at := []                   # [floor, tile] when the view was last brought up to date
@@ -48,6 +62,13 @@ func _init() -> void:
 	_place.visible = false
 	_place.add_child(_camera)
 	_place.add_child(_mesh)
+	for m: Array in [[_walls, _grid()], [_hangs, _grid()], [_stones, Cavern.lump()]]:
+		m[0].multimesh = MultiMesh.new()
+		m[0].multimesh.transform_format = MultiMesh.TRANSFORM_3D
+		m[0].multimesh.use_custom_data = true
+		m[0].multimesh.mesh = m[1]
+		m[0].custom_aabb = AABB(Vector3(-99, -9, -99), Vector3(999, 99, 999))
+		_place.add_child(m[0])
 	var air := Environment.new()
 	air.background_mode = Environment.BG_COLOR
 	air.background_color = DUSK
@@ -362,16 +383,23 @@ static func _picture(f: Dictionary) -> String:
 
 
 func _material(part: String) -> ShaderMaterial:
-	var name_ := part if part in ["things", "sky"] else "%s_%s" % [delve.dungeon.theme, part]
+	var name_ := part if part == "things" else "%s_%s" % [delve.dungeon.theme, part]
 	if not _materials.has(name_):
 		var m := ShaderMaterial.new()
-		m.shader = preload("res://view/crawl.gdshader") if part != "things" else _airy()
+		m.shader = _airy(preload("res://view/crawl.gdshader")) if part == "things" else _airy(preload("res://view/crawl_rock.gdshader")) if part == "hangs" else preload("res://view/crawl_rock.gdshader") if part == "wall" else preload("res://view/crawl_stone.gdshader") if part == "stones" else preload("res://view/crawl.gdshader")
 		m.set_shader_parameter("dusk", DUSK)
+		var fire: Array = Dungeon.table().looks[delve.dungeon.theme].light
+		m.set_shader_parameter("flame", Color8(int(fire[0]), int(fire[1]), int(fire[2])))
 		if part == "things":
 			Sheet.need(Sheet.CELLS[-1])                      # here one stands before them
 			Sheet.hang(m)
 		else:
-			m.set_shader_parameter("cloth", load("res://art/dungeon/%s.jpg" % name_))
+			m.set_shader_parameter("cloth", load("res://art/dungeon/%s_%s" % [delve.dungeon.theme, {"hangs": "things.webp", "stones": "ceiling.jpg"}.get(part, part + ".jpg")]))
+			m.set_shader_parameter("rough", ROUGH.get(delve.dungeon.theme, 0.0))
+		if part == "hangs":
+			m.set_shader_parameter("parts", Vector2(4, 2))
+			m.set_shader_parameter("lift", 0.006)
+			m.render_priority = -1                           # before what stands in front of them
 		m.set_shader_parameter("things", 1.0 if part == "things" else 0.0)
 		_materials[name_] = m
 	_materials[name_].set_shader_parameter("sight", minf(FAR, 1.5 + 1.7 * delve.reach()))
@@ -379,29 +407,33 @@ func _material(part: String) -> ShaderMaterial:
 
 
 ## The same for pictures one can see past.
-static func _airy() -> Shader:
+static func _airy(of: Shader) -> Shader:
 	var s := Shader.new()
-	s.code = preload("res://view/crawl.gdshader").code.replace("render_mode unshaded,", "render_mode unshaded, depth_draw_never, blend_mix,").replace("//ALPHA", "ALPHA")
+	s.code = of.code.replace("render_mode unshaded,", "render_mode unshaded, depth_draw_never, blend_mix,").replace("//ALPHA", "ALPHA")
 	return s
 
 
 ## A face from its lower left corner ``a``, along ``u`` and up ``v``. ``cloth``: where it lies on the texture.
-func _face(part: String, a: Vector3, u: Vector3, v: Vector3, cloth: Rect2, lines: Array = [0, 0, 0], shade: float = 1.0, shade_top: float = -1.0) -> void:
+func _face(part: String, a: Vector3, u: Vector3, v: Vector3, cloth: Rect2, lines: Array = [0, 0, 0], shade: float = 1.0, shade_top: float = -1.0, turned: bool = false) -> void:
 	if not _parts.has(part):
 		_parts[part] = SurfaceTool.new()
 		_parts[part].begin(Mesh.PRIMITIVE_TRIANGLES)
 	var st: SurfaceTool = _parts[part]
 	for c: Vector2 in [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 0), Vector2(1, 1), Vector2(0, 1)]:
 		st.set_color(Color(lines[0], lines[1], (lerpf(shade, shade_top, c.y) if shade_top >= 0 else shade) / 2, lines[2]))
-		st.set_uv(cloth.position + Vector2(c.x, 1 - c.y) * cloth.size)
+		st.set_uv(cloth.position + (Vector2(c.y, c.x) if turned else Vector2(c.x, 1 - c.y)) * cloth.size)
 		st.set_uv2(c)
 		st.add_vertex(a + u * c.x + v * c.y)
 
 
 func _build() -> void:
 	_parts = {}
+	_faces.clear()
+	_decks.clear()
+	_lumps.clear()
 	var here := delve.pos
-	var stairs := {}
+	var stairs := _stairs
+	stairs.clear()
 	for f: Dictionary in delve.features():
 		if f.has("way"):
 			stairs[f.at] = f
@@ -421,14 +453,8 @@ func _build() -> void:
 				var what := delve.shown(p + d)
 				if what == 0 or _open(p + d):
 					continue
-				var right := FACES[(i + 1) % 4]                      # as one looks at the wall
-				var a := Vector2(p) + Vector2(0.5, 0.5) + Vector2(d) * 0.5 - Vector2(right) * 0.5
-				var door := what != Dungeon.WALL
-				var part: String = {Dungeon.DOOR: "door", Dungeon.LOCKED: "locked", Dungeon.SECRET: "secret"}.get(what, "wall")
-				var goes_on := func(side: Vector2i) -> bool: return _open(p + side) and delve.shown(p + side + d) == Dungeon.WALL
-				var along := posmod(p.x if d.x == 0 else p.y, 2) / 2.0
-				_face(part, Vector3(a.x, 0, a.y), Vector3(right.x, 0, right.y), Vector3(0, 1, 0), Rect2(0, 0, 1, 1) if door else Rect2(along, 0, 0.5, 0.5),
-					[int(door or not goes_on.call(-right)), int(door or not goes_on.call(right)), 1], 1.0 if d.x == 0 else 0.9)
+				_wall(p, i, what)
+			_beams(p)
 	for at: Vector2i in stairs:
 		if absi(at.x - here.x) <= FAR and absi(at.y - here.y) <= FAR:
 			_stair(stairs[at])
@@ -443,6 +469,128 @@ func _build() -> void:
 		mesh.surface_set_material(mesh.get_surface_count() - 1, _material("things"))
 	_mesh.mesh = mesh
 	_parts = {}
+	_set_up(_walls, _faces, "wall")
+	_set_up(_hangs, _decks, "hangs")
+	_stones.material_override = _material("stones")
+	_stones.multimesh.instance_count = _lumps.size()
+	for k in range(_lumps.size()):
+		var l: Array = _lumps[k]
+		_stones.multimesh.set_instance_transform(k, Transform3D(Basis(Vector3.RIGHT, PI if l.size() > 4 else 0.0) * Basis(Vector3.UP, l[2]) * Basis.from_scale(l[1]), l[0]))
+		_stones.multimesh.set_instance_custom_data(k, Color(l[3], 0, 0, 0))
+
+
+func _set_up(on: MultiMeshInstance3D, rows: Array, part: String) -> void:
+	on.material_override = _material(part)
+	on.multimesh.instance_count = rows.size()
+	for k in range(rows.size()):
+		var r: Array = rows[k]
+		on.multimesh.set_instance_transform(k, Transform3D(Basis(Vector3.UP, -r[1] * PI / 2), r[0]))
+		on.multimesh.set_instance_custom_data(k, Color(r[2], r[3], r[4], r[5]))
+
+
+## A face of a tile, looking along z, in squares: the shader lets its corners swell.
+static func _grid() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for y in range(GRID):
+		for x in range(GRID):
+			for c: Vector2 in [Vector2(0, 0), Vector2(1, 1), Vector2(1, 0), Vector2(0, 0), Vector2(0, 1), Vector2(1, 1)]:
+				var at := (Vector2(x, y) + c) / GRID
+				st.set_uv(Vector2(at.x, 1 - at.y))
+				st.add_vertex(Vector3(at.x - 0.5, at.y, 0))
+	st.index()
+	return st.commit()
+
+
+## What an end of a face of wall meets, for the shader; see ``rock.gdshaderinc``. ``side``: the way along the wall.
+func _end(p: Vector2i, d: Vector2i, side: Vector2i, stairs: bool) -> int:
+	var beside := delve.shown(p + side)
+	var beyond := delve.shown(p + side + d)
+	var turns := 0 if beside == 0 else 1 if not _open(p + side) else -1 if _open(p + side + d) else 0
+	return turns + 3 * int(stairs or [delve.shown(p + d), beside, beyond].any(func(t: int) -> bool: return t in HUNG))
+
+
+## The wall of a tile towards one of its sides, with what is there: a door, a pillar, something that hangs on it, stones at its foot.
+func _wall(p: Vector2i, i: int, what: int) -> void:
+	var d := FACES[i]
+	var right := FACES[(i + 1) % 4]                              # as one looks at the wall
+	var stair := _stairs.has(p)
+	var left_end := _end(p, d, -right, stair)
+	var right_end := _end(p, d, right, stair)
+	var at := Vector3(p.x + 0.5 + d.x * 0.5, 0, p.y + 0.5 + d.y * 0.5)
+	var shade := 1.0 if d.x == 0 else 0.9
+	var along := posmod((p.x if d.x == 0 else p.y) * (right.x + right.y), 4)
+	_faces.append([at, i, left_end, right_end, shade, along])
+	if what in HUNG:
+		_decks.append([at, i, left_end, right_end, shade, HUNG[what]])
+		return
+	if stair:
+		return
+	var theme: String = delve.dungeon.theme
+	var v := LandView.steady(p.x * 4 + i + delve.depth * 977, p.y)
+	if v % 100 < DECKED and LandView.steady((p.x - absi(right.x)) * 4 + i + delve.depth * 977, p.y - absi(right.y)) % 100 >= DECKED:      # never two side by side
+		var which := v / 100 % 4
+		_decks.append([at, i, left_end, right_end, shade * (1.12 if which in FIRE.get(theme, []) else 1.0), which])
+	if not ROUGH.has(theme):
+		for side: Array in [[left_end, -right], [right_end, right]]:
+			var turns: int = side[0] - (3 if side[0] > 1 else 0)
+			var edge := (p.x if d.x == 0 else p.y) + int(side[1].x + side[1].y > 0)
+			if side[0] <= 1 and turns != 1 and (turns == -1 or edge % 2 == 0):
+				_post(at + Vector3(side[1].x, 0, side[1].y) * 0.5, d, side[1], shade, turns == -1)
+		return
+	for k in range(5):                                       # loose stones
+		var w := LandView.steady(p.x * 31 + k * 7 + i, p.y * 17 + k)
+		if w % 10 < (5 if theme != "hive" else 1):
+			var size := 0.035 + 0.085 * pow((w / 10 % 100) / 100.0, 2.0)
+			var place := at + Vector3(right.x, 0, right.y) * ((w / 1000 + k * 2.0) / 10.0 - 0.45) * 0.9 - Vector3(d.x, 0, d.y) * (0.05 + size * 0.5)
+			_lumps.append([place, Vector3(size * 1.25, size, size), w * 0.7, shade])
+
+
+## Half a pillar before the wall: the next face brings the other half. At a corner that juts out it stands around it.
+func _post(at: Vector3, d: Vector2i, side: Vector2i, shade: float, corner: bool) -> void:
+	var s := Vector3(side.x, 0, side.y)
+	var n := -Vector3(d.x, 0, d.y)
+	var half := s * (POST / 2)
+	var from := at - half + n * OUT
+	_strip(from, half + (s * OUT if corner else Vector3.ZERO), Vector3.UP, shade)
+	_strip(from, -n * OUT, Vector3.UP, shade * 0.72)
+	for k: Array in [[0.0, 0.10], [0.86, 0.14]]:                 # its foot and its head
+		var b := at - half * 1.5 + n * OUT * 1.5 + Vector3(0, k[0], 0)
+		_face("trim", b, half * 1.5 + (s * OUT * 1.5 if corner else Vector3.ZERO), Vector3(0, k[1], 0), Rect2(0.1, 0.25, 0.12, 0.5), [1, 0, 1], shade * 1.04)
+		_face("trim", b, -n * OUT * 1.5, Vector3(0, k[1], 0), Rect2(0.1, 0.25, 0.1, 0.5), [0, 1, 1], shade * 0.74)
+		if k[0] == 0.0:
+			_face("trim", b + Vector3(0, k[1], 0), half * 1.5 + (s * OUT * 1.5 if corner else Vector3.ZERO), -n * OUT * 1.5, Rect2(0.1, 0.3, 0.1, 0.2), [0, 0, 1], shade * 1.1)
+
+
+## A band of the trim that runs along ``v``.
+func _strip(a: Vector3, u: Vector3, v: Vector3, shade: float) -> void:
+	_face("trim", a, u, v, Rect2(0, 0, 1, 1), [1, 0, 0], shade, -1, true)
+
+
+## The beams under the roof of what somebody has built, and what hangs from the roof elsewhere.
+func _beams(p: Vector2i) -> void:
+	if _stairs.has(p):
+		return
+	if ROUGH.has(delve.dungeon.theme):
+		var v := LandView.steady(p.x * 13 + 5, p.y * 7 + delve.depth)
+		if v % 10 < 5 and delve.dungeon.theme != "hive":
+			for k in range(1 + v % 3):
+				var w := LandView.steady(p.x * 13 + k, p.y * 7 + 3)
+				var long := 0.07 + 0.17 * pow((w % 100) / 100.0, 1.6)
+				var wide := long * (0.22 if delve.dungeon.theme == "frost" else 0.34)
+				_lumps.append([Vector3(p.x + 0.12 + 0.76 * (w / 100 % 10) / 10.0, 1.005, p.y + 0.12 + 0.76 * (w / 1000) / 10.0), Vector3(wide, long * 1.35, wide), w * 0.3, 0.92, true])
+		return
+	for i in [1, 2]:                                         # to the east and to the south
+		var d := FACES[i]
+		if (p.x if i == 1 else p.y) % 2 == 0 or not _open(p + d) or _stairs.has(p + d):
+			continue
+		var middle := Vector3(p.x + 0.5 + d.x * 0.5, 1, p.y + 0.5 + d.y * 0.5)
+		var u := Vector3(d.y, 0, d.x)
+		var n := Vector3(d.x, 0, d.y) * (POST / 2)
+		var low := Vector3(0, -OUT * 1.5, 0)
+		_face("trim", middle - u * 0.5 - n + low, u, n * 2, Rect2(0, 0, 1, 1), [0, 0, 1], 0.80)
+		for side: Vector3 in [n, -n]:
+			_face("trim", middle - u * 0.5 + side + low, u, -low, Rect2(0, 0.1, 1, 0.5), [0, 0, 1], 0.95)
 
 
 ## A stair fills its tile. One that leads up rises into a shaft in the ceiling, one that leads down sinks into the floor and on under the wall.

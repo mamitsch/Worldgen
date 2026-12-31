@@ -274,17 +274,8 @@ def fates() -> None:
 
 
 def dungeons() -> None:
-    """Who and what waits in the dungeons, and how their walls look."""
-    (OUT / "art/dungeon").mkdir(exist_ok=True)
-    looks = {}
-    for key, (wall, floor, ceiling, light) in crawl.LOOKS.items():
-        looks[key] = {"light": light, "wall": wall[0], "floor": floor[0]}
-        for part, (colour, style) in (("wall", wall), ("floor", floor), ("ceiling", ceiling)):
-            pygame.image.save(pygame.surfarray.make_surface(ink.fabric(colour, style)), str(OUT / "art/dungeon" / f"{key}_{part}.jpg"))
-        stone = tuple(int(0.4 * a + 0.6 * b) for a, b in zip(wall[0], (170, 166, 160)))
-        pygame.image.save(pygame.surfarray.make_surface(ink.fabric(stone, "masonry")), str(OUT / "art/dungeon" / f"{key}_stair.jpg"))
-        for name, tile in (("door", "+"), ("locked", "L"), ("secret", "S")):
-            pygame.image.save(pygame.surfarray.make_surface(ink.door(ink.fabric(*wall), tile)), str(OUT / "art/dungeon" / f"{key}_{name}.jpg"))
+    """Who and what waits in the dungeons, and the colours of their walls. The pictures of the walls come from rock_art.py."""
+    looks = {key: {"light": light, "wall": wall[0], "floor": floor[0]} for key, (wall, floor, _, light) in crawl.LOOKS.items()}
     write("dungeon.json", {
         "themes": [plain(t) for t in themes.THEMES.values()], "looks": looks, "floor_traps": gen.FLOOR_TRAPS, "chest_traps": gen.CHEST_TRAPS,
         "fountains": gen.FOUNTAINS, "epithets": gen._EPITHETS, "bands": BANDS, "spirits": SPIRITS,
