@@ -5,6 +5,7 @@ render_mode unshaded, cull_disabled, shadows_disabled, fog_disabled;
 // COLOR: a line at the left edge, at the right edge, how bright (half is 1), lines at foot and top. UV2: the place on the face from 0 to 1.
 uniform sampler2D cloth : source_color, repeat_enable, filter_linear_mipmap;
 uniform vec3 dusk : source_color = vec3(0.18, 0.19, 0.25);
+uniform vec3 flame : source_color = vec3(1.0);     // the colour of the light
 uniform float sight = 8.3;
 uniform float things = 0.0;             // pictures: no lines, and a light that never fails them
 
@@ -23,7 +24,7 @@ void fragment() {
 	float z = length(VERTEX);
 	vec4 look = texture(cloth, UV);
 	float light = clamp(1.10 / (1.0 + 0.075 * z * z), 0.0, 1.0) * clamp((sight + 1.0 - z) / 3.5, 0.0, 1.0);
-	vec3 paint = look.rgb;
+	vec3 paint = look.rgb * mix(vec3(1.0), flame, things > 0.5 ? 0.0 : 0.20);
 	if (things > 0.5) {
 		light = max(light, 0.62) * step(z, sight + 1.0);
 		//ALPHA = look.a * COLOR.a * clamp(sight + 1.0 - z, 0.0, 1.0);

@@ -33,7 +33,6 @@ const TUFTS := 9                     # ... and the marks on the ground that stan
 const STOREY := 2.3
 const WALL := 2.4
 const TOWER := 3.6
-const VAULT := 5.0                   # how high the caves are
 const PAPER := Color(0.965, 0.955, 0.93)
 const DUSK := Color8(46, 48, 64)
 const GLOOM := Color(0.05, 0.06, 0.15)
@@ -105,6 +104,7 @@ var _things := MeshInstance3D.new()  # every picture that stands in the land, th
 var _marks := MeshInstance3D.new()   # array stones, the mouths of caves, flags and bundles
 var _beasts := Node3D.new()
 var _paint := ShaderMaterial.new()
+var _stone := Cavern.paint_of()      # of the rock below the ground
 var _pictures := ShaderMaterial.new()
 var _chunks := {}                    # chunk -> [node, what it was made of, signs on its houses]
 var _seen := {}                      # being -> [its sprite, where it is shown]
@@ -281,8 +281,12 @@ func pick(at: Vector2) -> Array:
 	while t < minf(nearest, FAR):
 		var p := from + along * t
 		var c := Vector2i(roundi(p.x), roundi(p.z))
-		if land.depth > 0 and p.y < VAULT and land.is_solid(c):
-			return [c, true]
+		if land.depth > 0:
+			if land.is_solid(c):
+				return [c, true]
+			var key := LandView.chunk_of(c)
+			if _chunks.has(key) and p.y > _chunks[key][0].get_meta("roofs").get(c - key * S, Cavern.HALL):      # the roof
+				return best
 		if p.y <= height(Vector2(p.x, p.z)):
 			return [c, false]
 		t += 0.15 + t * 0.02
@@ -382,8 +386,9 @@ func _light() -> void:
 	var mist := DUSK if below else PAPER
 	var far := (land.sight + 1.5 if land.sight > 0 else 40.0) if below else FAR
 	var night := 0.0 if below else minf(1.0, land.night * 1.2)
-	for m: ShaderMaterial in [_paint, _pictures]:
-		m.set_shader_parameter("mist", Vector3(mist.r, mist.g, mist.b))
+	for m: ShaderMaterial in [_paint, _stone, _pictures]:
+		var turns := mist if m == _stone or not below else Color(pow(mist.r, 1 / 2.2), pow(mist.g, 1 / 2.2), pow(mist.b, 1 / 2.2))      # the others show it darker
+		m.set_shader_parameter("mist", Vector3(turns.r, turns.g, turns.b))
 		m.set_shader_parameter("far", far)
 		m.set_shader_parameter("gloom", Vector3(GLOOM.r, GLOOM.g, GLOOM.b))
 		m.set_shader_parameter("night", night)
@@ -440,7 +445,9 @@ func _tend() -> void:
 		var node := Node3D.new()
 		node.position = Vector3(key.x * S, 0, key.y * S)
 		var signs := []
-		for mesh: ArrayMesh in [_caves(key) if land.depth else _lie(key), _built(key, signs)]:
+		if land.depth:
+			Cavern.put(self, key, node, _stone)
+		for mesh: ArrayMesh in [null if land.depth else _lie(key), _built(key, signs)]:
 			if mesh:
 				var part := MeshInstance3D.new()
 				part.mesh = mesh
@@ -457,7 +464,11 @@ func _tend() -> void:
 func _made_of(key: Vector2i) -> Array:
 	var g: Ground = land._grounds[key]
 	if land.depth:
-		return [g, g.dug.size(), land.has_ground(key + Vector2i.UP), land.has_ground(key + Vector2i.RIGHT), land.has_ground(key + Vector2i.DOWN), land.has_ground(key + Vector2i.LEFT)]
+		var beside := [g, g.dug.size()]                      # a stone taken away beyond the edge changes the corners here too
+		for d: Vector2i in FACES + [Vector2i.ONE, -Vector2i.ONE, Vector2i(1, -1), Vector2i(-1, 1)]:
+			var o: Ground = land._grounds.get(key + d) if land.has_ground(key + d) else null
+			beside.append(o.dug.size() if o else -1)
+		return beside
 	return [g, land._grounds.get(key + Vector2i.RIGHT), land._grounds.get(key + Vector2i.DOWN), land._grounds.get(key + Vector2i.ONE)]
 
 
@@ -552,32 +563,6 @@ func _lie(key: Vector2i) -> ArrayMesh:
 func _rock(at: Vector2i) -> bool:
 	var g: Ground = land._grounds.get(LandView.chunk_of(at))
 	return g == null or g.solid[posmod(at.y, S) * S + posmod(at.x, S)] == 1
-
-
-## The caves and halls of a chunk: a level floor, the rock as blocks around it, and a vault of stone.
-func _caves(key: Vector2i) -> ArrayMesh:
-	var g: Ground = land._grounds[key]
-	var parts := Parts.new()
-	var roof := Color8(58, 60, 76)
-	for y in range(S):
-		for x in range(S):
-			if g.solid[y * S + x] == 1:
-				continue
-			var at := key * S + Vector2i(x, y)
-			var floor_: Color = _look(g, [], x, y)[0]
-			parts.quad(Vector3(x - 0.5, 0, y - 0.5), Vector3(x + 0.5, 0, y - 0.5), Vector3(x + 0.5, 0, y + 0.5), Vector3(x - 0.5, 0, y + 0.5), floor_, Vector2.ZERO)
-			parts.quad(Vector3(x - 0.5, VAULT, y - 0.5), Vector3(x + 0.5, VAULT, y - 0.5), Vector3(x + 0.5, VAULT, y + 0.5), Vector3(x - 0.5, VAULT, y + 0.5), roof, Vector2(-1, 0))
-			for i in range(4):
-				var d := FACES[i]
-				if not _rock(at + d):
-					continue
-				var o: Ground = land._grounds.get(LandView.chunk_of(at + d))
-				var stone: Color = LandView._rock_look(o.top[posmod(at.y + d.y, S) * S + posmod(at.x + d.x, S)].trim_suffix("#") + "#")[0] if o else Color8(96, 100, 120)
-				var shade := (1.0 if d.x == 0 else 0.86) * (0.92 + 0.16 * LandView.steady(at.x + d.x, at.y + d.y) / 10000.0)
-				var right := FACES[(i + 1) % 4]
-				var a := Vector2(x, y) + Vector2(d) * 0.5 - Vector2(right) * 0.5
-				parts.face(Vector3(a.x, 0, a.y), Vector3(right.x, 0, right.y), Vector3(0, VAULT, 0), Color(stone.r * shade, stone.g * shade, stone.b * shade), false)
-	return parts.mesh()
 
 
 ## Takes the faces of ``Masonry``. This view shows colours darker than the sheet of the land does; what is built keeps those of the land.
@@ -724,7 +709,7 @@ func _stand_up() -> void:
 		var c := Vector3(p.x, height(Vector2(p)) + 0.04, p.y)
 		_spots.append([p, c, 2.6, 1.0])
 		parts.quad(c + Vector3(-1.3, 0, -1.0), c + Vector3(1.3, 0, -1.0), c + Vector3(1.3, 0, 1.0), c + Vector3(-1.3, 0, 1.0), Color(1.0, 0.97, 0.82) if land.depth else Color8(38, 36, 44), Vector2(-1, 0))
-		for k in range(7):
+		for k in range(0 if land.depth else 7):              # below, ``Cavern`` lays boulders around it
 			var a := TAU * k / 7 + 0.4
 			rows.append([float((p - here).length_squared()) + 2.0 * sin(a), "mark/stone/%d" % (k % 6), c + Vector3(cos(a) * 1.5, 0, sin(a) * 1.2), 0.8, 1.0])
 	for at: Vector3i in land.piles:
