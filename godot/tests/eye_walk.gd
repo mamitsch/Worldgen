@@ -78,10 +78,15 @@ func _play() -> void:
 	for s: Records.Site in game.world.sites:
 		if s.stands() and not Halls.has(game.world, s) and not spots.has(s.kind):
 			spots[s.kind] = game._street(Vector2i(s.x, s.y))
+	var most := 0
 	for name: String in spots:
 		for facing: int in [0, 1]:
 			await _go(spots[name], facing)
+			most = maxi(most, eye.clumped)
 			await picture("p_%s_%s" % [name.replace(" ", "_"), EyeView.NAMES[facing]])
+	var broad: Array = Strokes.clumps(Strokes.recipe("ink/plant/tree_broad/0"))
+	check("a broadleaf tree is a trunk and four clumps of leaves", broad.size() == 5 and broad[0][1].size() == 3)
+	check("plants near the party stand in clumps, each at its own depth (%d at most)" % most, most > 0)
 	# --- night ---
 	game.minutes += (23 * 60 - game.minutes % 1440 + 1440) % 1440
 	game._see()

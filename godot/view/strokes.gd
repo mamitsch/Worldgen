@@ -46,6 +46,7 @@ static func _book(name: String) -> Dictionary:
 
 
 static func has(picture: String) -> bool:
+	picture = picture.get_slice("#", 0)
 	return _book(picture.get_slice("/", 0)).has(picture.substr(picture.find("/") + 1))
 
 
@@ -53,8 +54,59 @@ static func names(book: String) -> Array:
 	return _book(book).keys()
 
 
+## ``name#2`` is the third clump of ``name`` alone, see ``clumps``.
 static func recipe(picture: String) -> Dictionary:
+	var cut := picture.find("#")
+	if cut >= 0:
+		var whole := recipe(picture.left(cut))
+		var of: Array = clumps(whole)[int(picture.substr(cut + 1))]
+		whole.over = of[1].map(func(i: int) -> Array: return whole.over[i])
+		return whole
 	return JSON.parse_string(_book(picture.get_slice("/", 0))[picture.substr(picture.find("/") + 1)])
+
+
+## Takes a plant apart into what can stand at different depths: [where its middle is from left to right, its strokes]. The first is the
+## stem, with nothing in it for a plant without one. A clump begins with the broad dabs of its leaves and has all the brush lays on them
+## before the next. A tree without such dabs is its trunk and what reaches left, up and right of it.
+static func clumps(what: Dictionary) -> Array:
+	var all := [[0.5, []]]
+	var broad := false
+	var middles := []
+	for i in range(what.over.size()):
+		var mark: Array = what.over[i]
+		var line: PackedVector2Array = _points_of(mark[0])
+		var middle := 0.0
+		for p in line:
+			middle += p.x / line.size()
+		middles.append(middle)
+		var is_broad: bool = mark.size() > 7 and mark[7] == "dab" and mark[1] >= 0.08
+		if is_broad and not broad:
+			all.append([0.0, []])
+		broad = is_broad
+		all[-1][1].append(i)
+	if all.size() == 1 and what.over.size() > 3:            # no leaves in dabs: the first stroke is the trunk
+		var rest: Array = all[0][1].slice(1)
+		var least: float = rest.map(func(i: int) -> float: return middles[i]).min()
+		var most: float = rest.map(func(i: int) -> float: return middles[i]).max()
+		all = [[0.5, [0]], [0.0, []], [0.0, []], [0.0, []]]
+		for i: int in rest:
+			all[1 + clampi(int((middles[i] - least) / maxf(most - least, 1e-6) * 3), 0, 2)][1].append(i)
+		all = all.filter(func(c: Array) -> bool: return c == all[0] or not c[1].is_empty())
+	for c: Array in all.slice(1):
+		var heavy := 0.0
+		for i: int in c[1]:
+			var weight: float = what.over[i][1]
+			c[0] += middles[i] * weight
+			heavy += weight
+		c[0] /= maxf(heavy, 1e-6)
+	return all
+
+
+static func _points_of(line: Array) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	for i in range(0, line.size(), 2):
+		points.append(Vector2(line[i], line[i + 1]))
+	return points
 
 
 ## Lays a recipe out to be shown ``size`` pixels wide and high and painted on a sheet of ``paper`` pixels.

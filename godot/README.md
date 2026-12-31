@@ -73,7 +73,7 @@ that day) and come back for its master. He is made for a party of level 12, ever
 a cloud as `Dispel` has it. The heroes of a story cannot be lost in the open: their cat leads a beaten party away (`Story.rescue`). Q shows what to do
 next. `tests/story_walk.gd` plays the chapters on the screen, `tests/story_run.gd` lets parties play the whole story by themselves and prints how it went.
 
-**Through the eyes of the party** (`view/eye_view.gd`, a trial, only in the Godot game). U or the button View shows the land, its towns and the caves as the old dungeon crawlers did: up and down walk,
+**Through the eyes of the party** (`view/eye_view.gd`, a trial, only in the Godot game). U or the button View shows the land, its towns and the caves as the old dungeon crawlers did: up and down walk, Plants near the party are not one picture: `Strokes.clumps` takes the strokes of a plant apart into its stem and its clumps of leaves, `Studio` paints each alone (`name#2`), and each clump stands at its own depth around the stem, so they move against each other as the party walks past.
 left and right turn by a quarter, the corners of the number pad step aside; by touch the sides of the picture turn, its middle goes ahead and its lower edge back. A long touch asks about the column before
 the party. The slanted view goes on below it and keeps working out the ground, the creatures and what the party knows, so every rule is the same; U leads back. The ground is a net between the middles of
 the columns (`EyeView._lie`), houses and walls are bodies (`_built`), plants and signs are the pictures of `Sheet` that turn to the party (`_stand_up`), and below the ground the rock stands as blocks

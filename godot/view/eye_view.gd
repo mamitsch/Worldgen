@@ -21,6 +21,11 @@ const LARGER := 1.6                  # plants are this much larger than on the s
 const BUSHES := 22.0                 # columns up to which bushes and grass are shown
 const FOOT := 0.05                    # share of a picture that lies below the ground it stands on
 const BACK := 0.4                     # how far behind the middle of its column the eyes of the party are
+const NEAR := 14                      # this near, a tree stands as its trunk and its clumps of leaves, each at its own depth
+const NEAR_BUSH := 7
+const LEAVES := 128                   # clumps there is room for
+const LEAF := 256                     # pixels a side of one
+const DEEP := 0.15                    # how far before or behind its trunk a clump stands, of the width of the picture
 const TUFTS := 9                     # ... and the marks on the ground that stand up
 const STOREY := 2.3
 const WALL := 2.4
@@ -85,6 +90,14 @@ var _rose := Control.new()           # the compass
 var _camera := Camera3D.new()
 var _air := Environment.new()
 var _ground := Node3D.new()
+var clumped := 0                     # plants that do, as they stand now
+var deep := true                     # whether plants nearby stand in clumps
+var _leaves: Texture2DArray
+var _clumps := {}                    # picture -> [its first place among the leaves, [middle of each clump], how many are painted]
+var _taken := 0
+var _crowded := false                # there was no room for the clumps of a plant
+var _cleared := Vector2i.ZERO        # where room was made the last time
+var _painted := 0                    # clumps that have been painted since the pictures were stood up
 var _things := MeshInstance3D.new()  # every picture that stands in the land, the farthest first
 var _marks := MeshInstance3D.new()   # array stones, the mouths of caves, flags and bundles
 var _beasts := Node3D.new()
@@ -269,7 +282,7 @@ func _process(delta: float) -> void:
 	Sheet.need(Sheet.CELLS[-1])                             # here one stands before the plants
 	_light()
 	_tend()
-	var made := [land.party, land._stand, Sheet.cell, land.stairs.size(), land.stones, land.mouths.size(), land.dens.size(), land.piles.size(), land.signs.size(), land.doubts.size(), _chunks.size()]
+	var made := [land.party, land._stand, Sheet.cell, land.stairs.size(), land.stones, land.mouths.size(), land.dens.size(), land.piles.size(), land.signs.size(), land.doubts.size(), _chunks.size(), _painted, deep]
 	if made != _shown:
 		_shown = made
 		_stand_up()
@@ -291,6 +304,9 @@ func _forget() -> void:
 		row[0].queue_free()
 	_seen.clear()
 	_looks.clear()
+	_clumps.clear()
+	_taken = 0
+	_crowded = false
 	_shown = []
 	_high = NAN
 	_yaw = -facing * PI / 2
@@ -574,7 +590,12 @@ func _stand_up() -> void:
 	var here := land.party
 	var world := land.world
 	var around := world.voxels()
-	var rows := []                                           # [how far, picture, foot, how large, how strong]
+	var rows := []                                           # [how far, picture, foot, how large, how strong], and for a clump its place and how far aside
+	if _crowded and (here - _cleared).length_squared() > NEAR * NEAR:      # the plants of the land the party has left make way
+		_crowded = false
+		_cleared = here
+		_clumps.clear()
+		_taken = 0
 	var reach := int(FAR) if land.depth == 0 else 24
 	var from := LandView.chunk_of(here - Vector2i.ONE * reach)
 	var to := LandView.chunk_of(here + Vector2i.ONE * reach)
@@ -592,7 +613,19 @@ func _stand_up() -> void:
 				if gap > (reach * reach if p.tree else BUSHES * BUSHES) or gap < 0.5 or (Herbs.hides(p) and not known.has(spot)):
 					continue
 				var size: float = (LandView.TREE if p.tree else p.get("size", 1.5)) * LARGER
-				rows.append([gap, "plant/%s/%d" % [p.picture, (posmod(at.x, around) * 7 + at.y * 13) % 4], Vector3(at.x, height(Vector2(at)), at.y), size, 1.0])
+				var picture := "plant/%s/%d" % [p.picture, (posmod(at.x, around) * 7 + at.y * 13) % 4]
+				var foot := Vector3(at.x, height(Vector2(at)), at.y)
+				var clumps: Array = _clumps_of(picture) if deep and gap <= (NEAR * NEAR if p.tree else NEAR_BUSH * NEAR_BUSH) else []
+				if clumps.is_empty():
+					rows.append([gap, picture, foot, size, 1.0])
+					continue
+				var turn_ := LandView.steady(posmod(at.x, around), at.y) % 628 / 100.0
+				for i in range(clumps[1].size()):
+					if clumps[1][i] < 0:                          # nothing in it
+						continue
+					var aside: float = (clumps[1][i] - 0.5) * size if i else 0.0
+					var out := Vector3(aside, 0, sin(turn_ + i * 2.4) * DEEP * size if i else 0.0)
+					rows.append([(Vector2(foot.x + out.x, foot.z + out.z) - Vector2(here)).length_squared(), picture, foot + out, size, 1.0, clumps[0] + i + 1, -aside])
 			if _chunks.has(key):
 				for s: Array in _chunks[key][2]:
 					rows.append([Vector2(s[1].x - here.x, s[1].z - here.y).length_squared() - 1.0, s[0], s[1], s[2], 1.0])
@@ -652,6 +685,7 @@ func _stand_up() -> void:
 	_marks.mesh = parts.mesh()
 	rows.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
 	var n := rows.size()
+	clumped = rows.filter(func(r: Array) -> bool: return r.size() > 5 and r[2].x == floorf(r[2].x) and r[2].z == floorf(r[2].z)).size()
 	var points := PackedVector3Array()
 	var colours := PackedColorArray()
 	var uvs := PackedVector2Array()
@@ -662,9 +696,15 @@ func _stand_up() -> void:
 	uvs.resize(n * 4)
 	widths.resize(n * 4)
 	indices.resize(n * 6)
+	var places := PackedFloat32Array()
+	places.resize(n * 8)
 	for i in range(n):
 		var row: Array = rows[i]
-		var part := _part(row[1])
+		var clump: int = row[5] if row.size() > 5 else 0
+		var part := _part(row[1]) if clump == 0 else Rect2(0, 0, 1, 1)
+		for k in range(4):
+			places[(i * 4 + k) * 2] = clump
+			places[(i * 4 + k) * 2 + 1] = row[6] if clump else 0.0
 		var size: float = row[3]
 		var foot: Vector3 = row[2] - Vector3(0, size * FOOT, 0)
 		for k in range(4):
@@ -686,10 +726,51 @@ func _stand_up() -> void:
 	arrays[Mesh.ARRAY_TEX_UV] = uvs
 	arrays[Mesh.ARRAY_TEX_UV2] = widths
 	arrays[Mesh.ARRAY_INDEX] = indices
+	arrays[Mesh.ARRAY_CUSTOM0] = places
 	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, Mesh.ARRAY_CUSTOM_RG_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
 	mesh.custom_aabb = AABB(Vector3(here.x - 80, -200, here.y - 80), Vector3(160, 600, 160))      # the pictures are as wide as they are only in the shader
 	_things.mesh = mesh
+
+
+## The clumps of a plant, once all of them are painted: [the first place among the leaves, the middle of each]. Empty until then, and
+## for a plant that is all one.
+func _clumps_of(picture: String) -> Array:
+	if not _clumps.has(picture):
+		var all: Array = Strokes.clumps(Strokes.recipe("ink/" + picture)) if Studio.paints() and Strokes.has("ink/" + picture) else []
+		var full := all.filter(func(c: Array) -> bool: return not c[1].is_empty())
+		if full.size() < 2:
+			_clumps[picture] = [-1, [], 0, 0]
+			return []
+		if _taken + all.size() > LEAVES:                    # no room, until the party has gone on a while
+			_crowded = true
+			return []
+		if _leaves == null:
+			var blank := Image.create_empty(LEAF, LEAF, true, Image.FORMAT_RGBA8)
+			var sheets: Array[Image] = []
+			for i in range(LEAVES):
+				sheets.append(blank)
+			_leaves = Texture2DArray.new()
+			_leaves.create_from_images(sheets)
+			_pictures.set_shader_parameter("leaves", _leaves)
+		_clumps[picture] = [_taken, all.map(func(c: Array) -> float: return -1.0 if c[1].is_empty() else c[0]), 0, full.size()]
+		for i in range(all.size()):
+			if not all[i][1].is_empty():
+				Studio.me().order("ink/%s#%d" % [picture, i], LEAF, _hang_clump.bind(picture, _taken + i))
+		_taken += all.size()
+	var known: Array = _clumps[picture]
+	return known if known[0] >= 0 and known[2] == known[3] else []
+
+
+func _hang_clump(image: Image, picture: String, place: int) -> void:
+	if not _clumps.has(picture) or _leaves == null:
+		return
+	image.convert(Image.FORMAT_RGBA8)
+	image.generate_mipmaps()
+	_leaves.update_layer(image, place)
+	_clumps[picture][2] += 1
+	if _clumps[picture][2] == _clumps[picture][3]:
+		_painted += 1
 
 
 # ------------------------------------------------------------ the creatures ----
