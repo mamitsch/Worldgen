@@ -62,6 +62,10 @@ var _boxes := {}                        # site -> what stands in them
 
 func _init(world: World) -> void:
 	w = world
+	for s in w.trial.places if w.trial else []:              # of several places in a tile the largest is the first
+		var t := s.y * w.w + s.x
+		if not _tiles.has(t) or Towns.tier_of(s) > Towns.tier_of(w.sites[_tiles[t]]):
+			_tiles[t] = s.id
 	for s in w.sites:
 		_tiles.get_or_add(s.y * w.w + s.x, s.id)
 		for j in range(s.extent):
@@ -201,6 +205,16 @@ func sites_on(chunk: Vector2i) -> Array:
 
 func site_in(tile: int) -> Records.Site:
 	return w.sites[_tiles[tile]] if _tiles.has(tile) else null
+
+
+## The place a column belongs to: the one in its tile, or in the ``TestWorld``, where a tile has several, the nearest of them.
+func place_at(at_: Vector2i) -> Records.Site:
+	var tile := Vector2i(posmod(at_.x, w.voxels()), at_.y) / World.TILE
+	if w.trial == null or not w.trial.holds(tile):
+		return site_in(tile.y * w.w + tile.x)
+	return Records.smallest(w.trial.places.filter(func(s: Records.Site) -> bool: return Vector2i(s.x, s.y) == tile), func(s: Records.Site) -> float:
+		var box := Halls.frame(s).merge(TestWorld.ground_box(s)) if Halls.has(w, s) and Halls.frame(s).has_point(at_) and not w.trial.places.any(func(o: Records.Site) -> bool: return TestWorld.ground_box(o).has_point(at_)) else TestWorld.ground_box(s)
+		return Vector2(at_).distance_to(Vector2(at_.clamp(box.position, box.end - Vector2i.ONE))))
 
 
 ## Whether wild plants are kept off its ground. Grove builders leave the trees standing in their fields.

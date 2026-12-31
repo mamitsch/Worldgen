@@ -63,6 +63,7 @@ var timings := {}
 var _languages := {}
 var _veins: Veins = null
 var _caves: Caves = null
+var trial: TestWorld = null            # the world for trying things out, see there; null in all others
 var heavens: Heavens                # its moons and the tint of its sky
 
 
@@ -129,8 +130,17 @@ static var STAGES := [["The plates drift", Tectonics.run], ["Rain carves the val
 	["Cliffs break from the hills", Cliffs.run]]
 
 
+## The stages of this very world.
+func stages() -> Array:
+	if trial == null:
+		return STAGES
+	var out := STAGES.duplicate()
+	out.insert(STAGES.find_custom(func(s: Array) -> bool: return s[1] == Strongholds.run) + 1, ["All that is worth seeing moves together", TestWorld.gather])
+	return out + [["Signs are put up", TestWorld.survey]]
+
+
 func generate() -> void:
-	for stage: Array in STAGES:
+	for stage: Array in stages():
 		do_stage(stage)
 
 

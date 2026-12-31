@@ -174,6 +174,9 @@ func _settle(t: Vector2i) -> void:
 		for y in range(0, box.size.y + SAMPLE, SAMPLE):
 			for x in range(0, box.size.x + SAMPLE, SAMPLE):
 				_keep(Vector2(box.position + Vector2i(mini(x, box.size.x), mini(y, box.size.y))))
+	for p: Vector2i in w.trial.stairs.values() if w.trial else []:
+		if p / World.TILE == t:
+			_keep(p)
 	var b := w.bridges.in_tile(t.y * w.w + t.x) if w.bridges else null
 	if b:
 		for p in b.path:

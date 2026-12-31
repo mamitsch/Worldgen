@@ -98,6 +98,13 @@ delete one, a new game, the stories, settings, quit. A new game goes from the wo
 Every party has files of its own (`rpg/journeys.gd`, `user://journeys`), so nothing replaces anything; their first line is what the menu tells. The one journey of older versions
 becomes the first of them. In a browser and on an iPad, Quit only says that all is kept, since the game cannot close itself there. `tests/menu_walk.gd`
 
+**Test world** (`gen/test_world.gd`, only in the Godot game; "Test world" in the main menu). For trying things out: a dungeon of each of the twelve themes, a place of every people, a stronghold,
+ruins, bridges, a ford, lakes, the sea, cliffs, a cave, ore and herbs lie around one city, most within some hundred steps, and dangerous land up to danger 9 some tiles away. It is the ordinary world 33
+with more realms; `TestWorld.gather` moves places of that world together and digs the dungeons, so whatever the generator learns shows there too. Several places share a tile, which happens nowhere else:
+ask `Layout.place_at(column)`, not `site_in(tile)`, for the place the party is in. The party is ready-made with a level of choice, and unless the player wants it otherwise it gets up again when beaten.
+"Places" or F9 lists all sights and takes the party there. That list is kept in `data/sights.json`, since looking for it takes ten seconds. After a change to the generator
+`tests/test_world.gd` (headless) tells whether it is still right, and `-- write` writes it anew; put new kinds of things into `look_around`. `tests/trial_walk.gd` plays it: every sight, every dungeon, a defeat.
+
 Saves of older rules (`Journeys.RULES`) are not converted: the menu shows them, but cannot open them.
 
 Villages, towns and cities have a mission hall with quests, and now and then somebody there needs help (`rpg/quest_book.gd`, the rules of `worldgen/quests.py`; `gen/roads.gd` finds the

@@ -214,8 +214,8 @@ func _draw_signs() -> void:
 		if not _has_sign(site, s):
 			continue
 		var small := site.kind in SMALL
-		var at := Vector2(site.x + 0.5, site.y + 0.5) * s
-		var r := clampf(s * 0.4, 3.0, SIGNS["" if small else "capital" if site.kind == "capital" else site.rank if SIGNS.has(site.rank) else "village"])
+		var at := (world.trial.spot(site) if world.trial else Vector2(site.x + 0.5, site.y + 0.5)) * s
+		var r := clampf(s * (0.09 if world.trial and world.trial.crowds(site) else 0.4), 3.0, SIGNS["" if small else "capital" if site.kind == "capital" else site.rank if SIGNS.has(site.rank) else "village"])
 		_signs.draw_circle(at, r * 1.25, Color(1, 1, 1, 0.55))      # apart from the strokes of the land
 		Sheet.draw(_signs, "site/" + _mark(site), Rect2(at - Vector2(r, r), Vector2(r, r) * 2))
 		if site.stands() and (s > 110 or (s > 45 and not small and site.rank != "hamlet") or (s > 20 and site.rank == "city") or (s > 12 and site.kind == "capital")):

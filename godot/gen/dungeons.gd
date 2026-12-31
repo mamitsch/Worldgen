@@ -35,6 +35,8 @@ static func _living(s: Records.Site) -> bool:
 
 
 func _centre(s: Records.Site) -> Vector2i:
+	if w.trial and w.trial.stairs.has(s.id):
+		return w.trial.stairs[s.id]
 	if s.kind == "lair":
 		return Vector2i(s.x, s.y) * World.TILE + Vector2i.ONE * (World.TILE / 2)
 	var n := Settlements.plan_chunks(s)
@@ -108,11 +110,15 @@ func nearest(from: Vector2i) -> Records.Site:
 
 # ------------------------------------------------------- what lies below ----
 func zone_level(s: Records.Site) -> int:
+	if w.trial and w.trial.dungeons.has(s.id):
+		return w.trial.dungeons[s.id][1]
 	return maxi(1, Rules.rounded(w.f.wild_level[s.y * w.w + s.x]))
 
 
 ## A multiple of three, and at most three floors for each tier of danger. The heart of a danger zone has them all.
 func floors(s: Records.Site) -> int:
+	if w.trial and w.trial.dungeons.has(s.id):
+		return w.trial.dungeons[s.id][2]
 	var tier: int = w.f.danger[s.y * w.w + s.x]
 	if w.hearts.any(func(h: Variant) -> bool: return h[0] == s.x and h[1] == s.y):
 		return Danger.FLOORS_PER_TIER * tier
@@ -153,6 +159,8 @@ func _weights(s: Records.Site) -> Dictionary:
 
 
 func theme(s: Records.Site) -> String:
+	if w.trial and w.trial.dungeons.has(s.id):
+		return w.trial.dungeons[s.id][0]
 	var rows := _weights(s)
 	return Lattice.rng([w.seeded(["dungeon-theme", s.id])]).weighted(rows.keys(), rows.values())
 
