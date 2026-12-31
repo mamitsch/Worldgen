@@ -1,4 +1,4 @@
-// How rock swells and sinks, for the walls of the dungeons and the caves. Two faces that meet work it out from the same place in the
+// How the rock of the caves swells and sinks, and what the ends of a wall meet, also in the dungeons. Two faces that meet work it out from the same place in the
 // world and the same direction, so nothing gapes between them.
 
 float swell(vec3 p) {

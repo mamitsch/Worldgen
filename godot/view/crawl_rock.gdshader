@@ -8,7 +8,7 @@ uniform sampler2D cloth : source_color, repeat_enable, filter_linear_mipmap_anis
 uniform vec3 dusk : source_color = vec3(0.18, 0.19, 0.25);
 uniform vec3 flame : source_color = vec3(1.0);     // the colour of the light
 uniform float sight = 8.3;
-uniform float rough = 0.0;                          // how far the rock swells, in tiles; 0 for what somebody has built
+uniform float lean = 0.0;                           // how far the walls lean inwards at their top, in tiles; 0 for what somebody has built
 uniform vec2 parts = vec2(4.0, 1.0);                // of the cloth
 uniform float lift = 0.0;                           // before the wall
 
@@ -16,18 +16,19 @@ varying vec2 at;
 varying vec4 own;
 varying float lit;
 
+// Where the corner of a wall stands at its foot and at its top: every corner a little otherwise, and all of them lean inwards.
+vec2 corner(vec2 q) {
+	return vec2(0.15 + 0.15 * sin(q.x * 2.7 + q.y * 1.9), 0.8 + 0.3 * sin(q.x * 1.3 - q.y * 2.3 + 1.0));
+}
+
+// The faces stay straight: only their corners move, and all between them lies on straight lines.
 vec3 moved(vec3 p, vec2 uv, vec3 n, vec3 u, vec4 c) {
-	vec2 e = ends(uv.x);
-	float l = turn_of(c.x) * e.x;
-	float r = turn_of(c.y) * e.y;
-	vec3 way = n + u * (l - r);
-	float calm = 1.0 - 0.92 * max(max(still_of(c.x) * e.x, still_of(c.y) * e.y), still_of(c.x) * still_of(c.y));
-	float middle = sin(3.14159 * uv.y);
-	float rim = pow(abs(uv.y * 2.0 - 1.0), 3.0);
-	float s = swell(p * 1.15);
-	float far = s * middle * 0.9 + rim * (0.55 + 0.45 * s) + 0.25;
-	far += (max(l, 0.0) + max(r, 0.0)) * 0.8 + (min(l, 0.0) + min(r, 0.0)) * middle * 1.1;
-	return p + way * (far * rough * calm + lift);
+	vec3 a = p - u * uv.x;
+	vec2 left = corner(a.xz) * (1.0 - 0.95 * still_of(c.x));
+	vec2 right = corner(a.xz + u.xz) * (1.0 - 0.95 * still_of(c.y));
+	vec3 from = (n + u * turn_of(c.x)) * mix(left.x, left.y, uv.y);
+	vec3 to = (n - u * turn_of(c.y)) * mix(right.x, right.y, uv.y);
+	return p + mix(from, to, uv.x) * lean + n * lift;
 }
 
 void vertex() {
@@ -38,7 +39,7 @@ void vertex() {
 	at = vec2(UV.x, 1.0 - UV.y);
 	vec3 to = moved(p, at, n, u, own);
 	lit = 1.0;
-	if (rough > 0.0) {
+	if (lean > 0.0) {
 		vec3 side = moved(p + u * 0.04, at + vec2(0.04, 0.0), n, u, own) - to;
 		vec3 up = moved(p + vec3(0.0, 0.04, 0.0), at + vec2(0.0, 0.04), n, u, own) - to;
 		vec3 face = normalize(cross(side, up));

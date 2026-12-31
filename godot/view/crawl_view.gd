@@ -20,13 +20,13 @@ const THINGS := {"chest": 0.46, "fountain": 0.66, "portal": 0.92, "trap": 0.42, 
 const STAIR := {"up": 7, "down": 5}
 const DROP := 0.25
 const SHAFT := 2.4
-const ROUGH := {"lair": 0.075, "dragon": 0.08, "magma": 0.075, "rift": 0.08, "frost": 0.06, "stone": 0.055, "warren": 0.06, "hive": 0.03}      # how far walls nobody has built swell
+const ROUGH := {"lair": 0.07, "dragon": 0.08, "magma": 0.06, "rift": 0.08, "frost": 0.05, "stone": 0.05, "warren": 0.07, "hive": 0.06}      # how far walls nobody has built lean inwards at their top
 const POST := 0.13                   # how wide a pillar and a beam are, where somebody has built
 const OUT := 0.05                    # ... and how far they stand out
 const HUNG := {Dungeon.DOOR: 4, Dungeon.LOCKED: 5, Dungeon.SECRET: 6}      # which picture of ``THEME_things`` a door is
 const DECKED := 24                   # of a hundred faces of wall carry something
 const FIRE := {"den": [0], "vault": [3], "crypt": [2], "magma": [0]}      # what hangs there and gives a light of its own
-const GRID := 8                      # squares along a face of rock
+const GRID := 2                      # squares along a face of wall
 const SPAN := 11                     # tiles across the small plan
 
 var delve: Delve = null
@@ -395,7 +395,7 @@ func _material(part: String) -> ShaderMaterial:
 			Sheet.hang(m)
 		else:
 			m.set_shader_parameter("cloth", load("res://art/dungeon/%s_%s" % [delve.dungeon.theme, {"hangs": "things.webp", "stones": "ceiling.jpg"}.get(part, part + ".jpg")]))
-			m.set_shader_parameter("rough", ROUGH.get(delve.dungeon.theme, 0.0))
+			m.set_shader_parameter("lean", ROUGH.get(delve.dungeon.theme, 0.0))
 		if part == "hangs":
 			m.set_shader_parameter("parts", Vector2(4, 2))
 			m.set_shader_parameter("lift", 0.006)
@@ -488,7 +488,7 @@ func _set_up(on: MultiMeshInstance3D, rows: Array, part: String) -> void:
 		on.multimesh.set_instance_custom_data(k, Color(r[2], r[3], r[4], r[5]))
 
 
-## A face of a tile, looking along z, in squares: the shader lets its corners swell.
+## A face of a tile, looking along z, in squares: the shader moves its corners.
 static func _grid() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -540,7 +540,7 @@ func _wall(p: Vector2i, i: int, what: int) -> void:
 		return
 	for k in range(5):                                       # loose stones
 		var w := LandView.steady(p.x * 31 + k * 7 + i, p.y * 17 + k)
-		if w % 10 < (5 if theme != "hive" else 1):
+		if w % 10 < 5:
 			var size := 0.035 + 0.085 * pow((w / 10 % 100) / 100.0, 2.0)
 			var place := at + Vector3(right.x, 0, right.y) * ((w / 1000 + k * 2.0) / 10.0 - 0.45) * 0.9 - Vector3(d.x, 0, d.y) * (0.05 + size * 0.5)
 			_lumps.append([place, Vector3(size * 1.25, size, size), w * 0.7, shade])
