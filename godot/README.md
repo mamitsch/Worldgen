@@ -1,7 +1,7 @@
 # Worldgen in Godot
 
 The game rewritten for iPad, web and desktop, in Godot 4.8 and GDScript. The Python game stays playable and is the reference
-for the rules. A seed gives the same world in both in `World.edition` 0, which the comparisons use. New journeys use edition 5.
+for the rules. A seed gives the same world in both in `World.edition` 0, which the comparisons use. New journeys use edition 6.
 
 **Done:** plates, erosion, climate, rivers, biomes, spirit veins, rock provinces, names, the ground with rivers, lakes, coasts
 and plants, 250 years of history (realms, rulers, faiths, trade, wars, works, books, ruins), towns, villages, farms and mines with
@@ -25,6 +25,14 @@ where the river comes nearest, of stone at cities and of wood elsewhere, with a 
 and the map of the world shows it. `Crossings` (`gen/crossings.gd`) finds the way over land to the nearest bridge or ford: a tap across a river walks there by itself.
 Land without a city but with an inn is joined to the rest by the waystone of its largest place (`Danger.gateways`, from edition 5 on); empty islands stay out of reach.
 `tests/bridges.gd -- 33 7 3 2` checks whole worlds, `tests/bridge_walk.gd` walks over bridges and saves pictures.
+
+**Cliffs** (`gen/cliffs.gd`, only here, worlds from edition 6 on; `World.cliffs` is null before). Most land stays gentle: elsewhere a step is two levels at most.
+In rough cells of about 112 columns, few in hills and most in mountains, the ground breaks into terraces and summits of 3 to 11 levels (`Ground.lift`, `Ground.cliff`). It all fades out
+towards the borders of the cells, which leaves a net of passes; places, bridges, stairs, array stones, caves and quests lie on it (`Cliffs.rough`), so nothing the game points to needs climbing.
+Some summits can only be climbed. A tap beyond a cliff walks around it, up to 64 columns far, or to its foot, where the party asks (`main.gd`, `_ask_climb`);
+by the keys the same step twice asks. Climbing goes by strength, speed, level, Snake Speed and load, a climbing rope helps all (`rpg/climb.gd`); whoever slips or jumps takes damage by the height.
+Heroes with wings do not fall, and Cloud Step carries the party: later ways to fly belong into `Climb.carries`. Creatures that walk do not cross cliffs.
+`tests/cliffs.gd -- 33 7 windows=4` checks whole worlds of side 33, `tests/cliff_walk.gd` climbs, falls and walks around, and saves pictures.
 
 **Fog of war** (`rpg/atlas.gd`, only here). All that the party has not seen is blank paper: on the land what was never within its sight (10 to 18 columns by day,
 as far as the light at night; creatures out of sight are not shown), on the map of the world the tiles nobody has been to. The eight tiles around are sketched, more with Mapping, and a way can be planned only
@@ -221,6 +229,13 @@ the screen. A house that hides the party, a stair or an array stone grows thin. 
 houses and plants (`LandView._marks`, `_behind`, `_cover`): what stands before them covers them. Nothing grows around an array stone or a stair
 (`LandView.FREE`), and in worlds of edition 3 no house stands before one (`Waystones._free`, `Dungeons.entrance_of`). Fights and dungeons look as before.
 The view from above is still in the code for comparing (`godot --path godot -- above`); `tests/slant.gd` saves pictures of the same places in both.
+
+**Buildings of every people** (`view/masonry.gd`, only the picture; no rule and no plan of a town knows of it). `Masonry.raise` says once, in three dimensions, how a building
+looks: walls, timber, lattice windows, swept roofs, steps, signs. A brush from `view/brushes.gd` paints it: `Slanted` for the land, `Facing` for what lies behind a fight, `Solid` as a body
+for the eyes of the party. So a new building is written once and stands in all three. It is painted from back to front and from bottom to top, and `sees` leaves out the sides one does
+not see. `Masonry.PEOPLES` holds the colours and the way of building of each people: humans and Yao build Chinese houses, shops, pagodas, palaces and city walls, dwarves and gnomes with squared blocks of
+stone, elves and faeries in the crowns of trees, kobolds and rattkin under mounds, goblins with poles and hides. The place of a house decides which of the forms it takes. `Masonry.array_stone` is the array stone, dull or awake.
+`tests/buildings.gd` saves sheets of all of them, `tests/town_shots.gd` pictures of real towns, on request through the eyes of the party or behind a fight.
 
 **The land lies in terraces.** Every level of the ground (`Ground.level`) is drawn 0.7 columns further up the sheet (`LandView.STEP`, `rise`), with the
 faces of higher ground that look south and east in a darker wash (`_terraces`); plants, houses, creatures, marks and taps follow. All that a place has built stands

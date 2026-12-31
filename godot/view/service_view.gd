@@ -19,7 +19,7 @@ signal sheet(hero: int)              # the party wants to look at its gear
 
 const COMMON := ["inn", "temple", "board", "people", "guards", "keep", "maps"]      # no single hero deals here, nor in the halls of factions
 const GROUPS := [["Supplies and light", ["supply", "light"]], ["Pouches", ["bag"]], ["Weapons", ["weapon"]], ["Ammunition", ["ammo"]], ["Armour", ["armor", "shield"]], ["Jewellery", ["accessory"]],
-	["Pills, talismans and tools", ["potion", "bomb", "scroll", "wand", "instrument", "rod", "treasure"]], ["Trophies and materials", ["trophy", "material"]]]
+	["Pills, talismans and tools", ["potion", "bomb", "scroll", "wand", "instrument", "tool", "rod", "treasure"]], ["Trophies and materials", ["trophy", "material"]]]
 
 var scroll: ScrollView
 var town: Towns.Town = null

@@ -126,6 +126,30 @@ func _play() -> void:
 		await _go(b.middle(), 1 if b.along == 0 else 0)
 		check("on a bridge the party stands on its deck, above the water", is_equal_approx(eye._level(game.land.party.x, game.land.party.y), game.land._deck(game.land.party)))
 		await picture("b_bridge")
+	# --- a cliff ---
+	var w: World = game.world
+	var cliff: Array = []
+	for t in range(0, w.w * w.h, 3):
+		if cliff or w.f.ocean[t] or (w.f.biome[t] != Biomes.MOUNTAIN and w.f.slope[t] < 1100):
+			continue
+		var chunk := Vector2i(t % w.w, t / w.w) * 16 + Vector2i(5, 5)
+		var g: Ground = game.land.ground(chunk)
+		for y in range(3, 45, 2):
+			for x in range(3, 45, 2):
+				for k in range(4):
+					var d: Vector2i = EyeView.FACES[k]
+					if cliff.is_empty() and Ground.cliff(g, y * 48 + x, g, (y + d.y) * 48 + x + d.x) > 1 and game._open(chunk * 48 + Vector2i(x, y)) and game._open(chunk * 48 + Vector2i(x, y) - d * 2):
+						cliff = [chunk * 48 + Vector2i(x, y) - d * 2, k, chunk * 48 + Vector2i(x, y) + d]
+	if cliff:
+		await _go(cliff[0], cliff[1])
+		await picture("k_cliff")
+		var wall: Array = eye.pick(Vector2(eye.size.x * 0.5, eye.size.y * 0.6))
+		check("a touch at a cliff meets its face or the ground before it: %s" % [wall], wall.size() == 2 and Vector2(wall[0] - game.land.party).dot(Vector2(EyeView.FACES[eye.facing])) > 0)
+		eye.tapped.emit(cliff[2])
+		await create_timer(4.0).timeout
+		check("and a touch on its top sends the party on its way, or has it ask: %s" % [game._log.slice(-1)], game.land.party != cliff[0] or game._scroll.visible or game._goal != null)
+		game._scroll.close()
+		game._still()
 	# --- night ---
 	game.minutes += (23 * 60 - game.minutes % 1440 + 1440) % 1440
 	game._see()
