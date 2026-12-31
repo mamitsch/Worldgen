@@ -53,12 +53,12 @@ func patch(corners: Array, colour: Color) -> void:
 	shaded(corners, corners.map(func(_c: Vector2) -> Color: return colour))
 
 
-## A convex patch with a colour for each corner.
-func shaded(corners: Array, shades: Array) -> void:
+## A convex patch with a colour for each corner. ``grained``: uneven like a wash.
+func shaded(corners: Array, shades: Array, grained: bool = false) -> void:
 	var first := points.size()
 	for i in range(corners.size()):
 		points.append(corners[i])
-		uvs.append(Vector2(0, PATCH))
+		uvs.append(corners[i] * 1.6 + Vector2(64 + posmod(chance.seed, 64), 704 + WASH) if grained else Vector2(0, PATCH))
 		colours.append(shades[i])
 		if i > 1:
 			indices.append_array([first, first + i - 1, first + i])

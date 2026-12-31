@@ -223,6 +223,13 @@ houses and plants (`LandView._marks`, `_behind`, `_cover`): what stands before t
 (`LandView.FREE`), and in worlds of edition 3 no house stands before one (`Waystones._free`, `Dungeons.entrance_of`). Fights and dungeons look as before.
 The view from above is still in the code for comparing (`godot --path godot -- above`); `tests/slant.gd` saves pictures of the same places in both.
 
+**Buildings of every people** (`view/masonry.gd`, only the picture; no rule and no plan of a town knows of it). `Masonry.raise` says once, in three dimensions, how a building
+looks: walls, timber, lattice windows, swept roofs, steps, signs. A brush from `view/brushes.gd` paints it: `Slanted` for the land, `Facing` for what lies behind a fight, `Solid` as a body
+for the eyes of the party. So a new building is written once and stands in all three. It is painted from back to front and from bottom to top, and `sees` leaves out the sides one does
+not see. `Masonry.PEOPLES` holds the colours and the way of building of each people: humans and Yao build Chinese houses, shops, pagodas, palaces and city walls, dwarves and gnomes with squared blocks of
+stone, elves and faeries in the crowns of trees, kobolds and rattkin under mounds, goblins with poles and hides. The place of a house decides which of the forms it takes. `Masonry.array_stone` is the array stone, dull or awake.
+`tests/buildings.gd` saves sheets of all of them, `tests/town_shots.gd` pictures of real towns, on request through the eyes of the party or behind a fight.
+
 **The land lies in terraces.** Every level of the ground (`Ground.level`) is drawn 0.7 columns further up the sheet (`LandView.STEP`, `rise`), with the
 faces of higher ground that look south and east in a darker wash (`_terraces`); plants, houses, creatures, marks and taps follow. All that a place has built stands
 on one level, the highest ground under its streets (`_foot`, `_tops_of`), so a town on a slope has its own terrace and no hill rises among its houses. A plant behind higher ground loses the part of its foot that the ground hides (`AHEAD`, `plant_on`). Nothing of the rules changes: a step up or down costs

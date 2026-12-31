@@ -101,6 +101,7 @@ var stones: Array = []:              # [Vector2i, whether the party has touched 
 		stones = v
 		_clear_around()
 const FREE := Rect2i(-2, -2, 7, 7)   # columns around an array stone or a stair on which nothing grows: around it, and before it in both views
+var slowest := 0.0                     # milliseconds the largest building took to paint
 var _marks := Node2D.new()           # stairs, stones, flags and bundles: each stands among the plants and houses, see ``_mark``
 var _pen: Node2D = null              # on what the pictures of those are drawn right now
 var _cleared := {}                   # what was cleared already: column -> true
@@ -584,7 +585,9 @@ func _work(wanted: Array[Vector2i]) -> void:
 	var until := Time.get_ticks_usec() + (BUDGET * 12 if hurry else BUDGET)
 	if _to_build:
 		while _to_build and Time.get_ticks_usec() < until:
+			var from := Time.get_ticks_usec()
 			_build(_to_build.pop_front())
+			slowest = maxf(slowest, (Time.get_ticks_usec() - from) / 1000.0)
 		return
 	var centre := shown / S - Vector2(0.5, 0.5)
 	wanted.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return centre.distance_squared_to(a) < centre.distance_squared_to(b))
@@ -655,15 +658,19 @@ func _survey() -> void:
 
 ## In the slanted view: the houses and walls that stand before a column and cover what stands there, as
 ## [depth just behind the first of them or that of the open land, [[node, depth of its piece]], whether a house hides the column wholly].
-func _behind(col: Vector2) -> Array:
+## ``large``: what stands there is as large as an array stone, not a creature.
+func _behind(col: Vector2, large: bool = false) -> Array:
 	if not slant:
 		return [0, [], false]
-	var key := Vector2i((col * 2).round())
+	var key := Vector3i(roundi(col.x * 2), roundi(col.y * 2), int(large))
 	var known: Array = _behinds.get(key, [])
 	if known.is_empty() or known[0] != _stand:
 		if _behinds.size() > 600:
 			_behinds.clear()
-		var body := Rect2(-0.6, -1.5, 1.2, 1.7)
+		var body := Rect2(-0.6, -1.5, 1.2, 1.7) if not large else Rect2(-1.6, -3.2, 3.2, 4.2)
+		var spots := [Vector2(0, -0.1), Vector2(0, -0.8), Vector2(0, -1.4)]
+		if large:
+			spots += [Vector2(-1.2, 0.1), Vector2(1.2, 0.1), Vector2(0, 0.8), Vector2(0, -2.6)]
 		var hits := []
 		var whole := false
 		for st: Layout.Structure in _built:
@@ -683,8 +690,8 @@ func _behind(col: Vector2) -> Array:
 					hits.append([node, piece[0].z_index - 1])
 					hit = true
 			if hit and node.get_meta("hides"):               # only a house whose body is before it, not one it stands beside
-				var outline: PackedVector2Array = node.get_meta("outline")
-				if [Vector2(0, -0.1), Vector2(0, -0.8), Vector2(0, -1.4)].any(func(p: Vector2) -> bool: return Geometry2D.is_point_in_polygon(p - off, outline)):
+				var bodies: Array[PackedVector2Array] = node.get_meta("bodies")
+				if spots.any(func(p: Vector2) -> bool: return bodies.any(func(o: PackedVector2Array) -> bool: return Geometry2D.is_point_in_polygon(p - off, o))):
 					hits[-1].append(true)
 					whole = true
 		known = [_stand, hits, whole]
@@ -769,7 +776,7 @@ func _build(st: Layout.Structure) -> void:
 		_town.add_child(body)
 		_built[st] = body
 		return
-	var node := TownView.paint(st, _brush)
+	var node := TownView.paint(st, _brush, world.layout.of(st.site) if st.kind == Layout.YARD and st.level == 0 else [])
 	node.z_index = st.kind
 	(_flat if slant else _town).add_child(node)
 	_built[st] = node
@@ -1189,25 +1196,6 @@ func _draw_mouth(p: Vector2) -> void:
 		_pen.draw_polyline(stone, InkMesh.SUMI, 0.08, true)
 
 
-## An array stone with a rope of straw around it, and a sign that shines blue once the party has touched it.
-func _draw_stone(p: Vector2, awake: bool) -> void:
-	var at := func(x: float, y: float) -> Vector2: return p + Vector2(x - 0.5, y - 0.8) * 1.9
-	_disc(p + Vector2(0, 0.28), 0.7, Color(InkMesh.SUMI, 0.22))
-	var shape := PackedVector2Array([at.call(0.22, 0.96), at.call(0.28, 0.4), at.call(0.42, 0.08), at.call(0.6, 0.06), at.call(0.74, 0.36), at.call(0.8, 0.96)])
-	_pen.draw_colored_polygon(shape, Color8(238, 238, 243))
-	_pen.draw_colored_polygon(PackedVector2Array([shape[3], shape[4], shape[5], at.call(0.6, 0.96)]), Color8(170, 174, 190, 150))
-	_pen.draw_polyline(shape + PackedVector2Array([shape[0]]), InkMesh.SUMI, 0.13, true)
-	_pen.draw_polyline(PackedVector2Array([at.call(0.26, 0.5), at.call(0.5, 0.56), at.call(0.77, 0.49)]), Color8(182, 142, 84), 0.17, true)
-	for x: float in [0.38, 0.62]:
-		_pen.draw_polyline(PackedVector2Array([at.call(x, 0.57), at.call(x - 0.03, 0.64), at.call(x + 0.02, 0.71)]), InkMesh.SUMI, 0.12, true)
-		_pen.draw_polyline(PackedVector2Array([at.call(x, 0.57), at.call(x - 0.03, 0.64), at.call(x + 0.02, 0.71)]), Color.WHITE, 0.07, true)
-	if awake:
-		_disc(at.call(0.5, 0.29), 0.37, Color8(150, 200, 240, 200))
-	var blue := Color8(52, 118, 186) if awake else Color8(150, 150, 160)
-	_pen.draw_line(at.call(0.5, 0.15), at.call(0.5, 0.42), blue, 0.1, true)
-	_pen.draw_line(at.call(0.41, 0.27), at.call(0.6, 0.24), blue, 0.1, true)
-
-
 func _draw_eyes() -> void:
 	for e: Array in _beasts.eyes(shown):
 		var far: float = e[0].length()
@@ -1262,7 +1250,7 @@ func _show_marks() -> void:
 		col.x += roundf((shown.x - col.x) / world.voxels()) * world.voxels()
 		node.visible = absf(col.x - shown.x) < 80 and absf(col.y - shown.y) < 80
 		node.position = _put(col - shown) - Vector2(0, rise(Vector2i(col.round())))
-		var found := _behind(col)
+		var found := _behind(col, m[0] == "stone")
 		node.z_index = (found[0] if found[0] < 3990 else 3900) if slant else 10 + floori(col.y / S)      # as the creatures: before the plants of its row of chunks
 		if node.visible and m[0] in ["stone", "stair"]:
 			for h: Array in found[1]:
@@ -1271,6 +1259,7 @@ func _show_marks() -> void:
 		var what := [m[0], col, m[2], _stand, Sheet.cell]
 		if node.get_meta("what", []) != what:
 			node.set_meta("what", what)
+			node.material = _brush if m[0] == "stone" else null
 			node.queue_redraw()
 			node.get_node("front").queue_redraw()
 			for old: Node in node.get_children():
@@ -1306,7 +1295,7 @@ func _draw_mark(node: Node2D) -> void:
 			node.draw_colored_polygon(stone, Color8(142, 128, 126))
 			node.draw_polyline(stone + PackedVector2Array([stone[0]]), InkMesh.SUMI, 0.08, true)
 		"stone":
-			_draw_stone(p, m[2])
+			node.draw_mesh(SlantTown.stone(m[2]), null)
 		"stair":                                             # a stair into a dungeon
 			_disc(p + Vector2(0, 0.2), 0.85, Color(InkMesh.SUMI, 0.25))
 			Sheet.draw(node, "stair", Rect2(p.x - 0.75, p.y - 0.75, 1.5, 1.5))

@@ -7,7 +7,8 @@ const PEBBLES := 0.15                   # share of paved columns that show a fla
 
 
 ## A node for a structure, with its north-west corner in the origin. ``brush``: the material of the strokes.
-static func paint(st: Layout.Structure, brush: ShaderMaterial) -> Node2D:
+## ``town``: for the ground of a place, all that stands on it: it is paved around the houses and between the gates.
+static func paint(st: Layout.Structure, brush: ShaderMaterial, town: Array = []) -> Node2D:
 	var node := Node2D.new()
 	var ink := InkMesh.new(st.box.position.x * 31 + st.box.position.y)
 	var pictures := InkMesh.new(st.box.position.x + st.box.position.y * 7)
@@ -36,11 +37,16 @@ static func paint(st: Layout.Structure, brush: ShaderMaterial) -> Node2D:
 			_field(node, ink, pictures, st)
 		_:
 			ink.wash(Rect2(Vector2.ZERO, size), Color8(246, 240, 230), _place(st.box.position))
+			var paved := _streets(st, town)
+			_pave(ink, paved, st.box.size, st.box.position)
 			for y in range(st.box.size.y):
 				for x in range(st.box.size.x):
 					var v := LandView.steady(st.box.position.x + x, st.box.position.y + y)
-					if v < PEBBLES * 10000:
-						pictures.picture("mark/paving/%d" % (v % 6), Rect2(x - 0.35, y - 0.35, 1.7, 1.7))
+					if v < PEBBLES * 10000 and (paved.is_empty() or not paved[y * st.box.size.x + x]):
+						if town and v % 5 < 3:                  # grass comes up where nobody walks
+							pictures.picture("mark/tuft/%d" % (v % 6), Rect2(x - 0.2, y - 0.2, 1.3, 1.3))
+						elif not town or v % 5 == 3:
+							pictures.picture("mark/paving/%d" % (v % 6), Rect2(x - 0.35, y - 0.35, 1.7, 1.7))
 	for part: Array in [[ink, false], [pictures, true]]:
 		if part[0].points.size():
 			var mesh := MeshInstance2D.new()
@@ -51,6 +57,61 @@ static func paint(st: Layout.Structure, brush: ShaderMaterial) -> Node2D:
 				mesh.material = brush
 			node.add_child(mesh)
 	return node
+
+
+## Which columns of the ground of a place are paved: two around every house, and the ways between the gates. Farms stay earth.
+static func _streets(st: Layout.Structure, town: Array) -> PackedByteArray:
+	var out := PackedByteArray()
+	if town.is_empty() or st.label != "streets":
+		return out
+	var wide := st.box.size.x
+	out.resize(wide * st.box.size.y)
+	var fill := func(box: Rect2i, value: int) -> void:
+		var part := Rect2i(box.position - st.box.position, box.size).intersection(Rect2i(Vector2i.ZERO, st.box.size))
+		for y in range(part.position.y, part.end.y):
+			for x in range(part.position.x, part.end.x):
+				out[y * wide + x] = value
+	var houses := town.filter(func(o: Layout.Structure) -> bool: return o.kind == Layout.BUILDING and o.level == 0)
+	for o: Layout.Structure in houses:
+		fill.call(o.box.grow(2), 1)
+	for o: Layout.Structure in town:
+		if o.kind == Layout.GATE:                            # from the gate to the other side
+			if o.box.size.x == 2:
+				fill.call(Rect2i(o.box.position.x - 1, st.box.position.y, 4, st.box.size.y), 1)
+			else:
+				fill.call(Rect2i(st.box.position.x, o.box.position.y - 1, st.box.size.x, 4), 1)
+	for o: Layout.Structure in houses:                       # what lies below a house nobody sees
+		fill.call(o.box, 2)
+	return out
+
+
+## Slabs of stone in rows, some of them worn or gone at the rim.
+static func _pave(ink: InkMesh, paved: PackedByteArray, size: Vector2i, at: Vector2i) -> void:
+	if paved.is_empty():
+		return
+	var lies := func(x: int, y: int) -> bool: return x >= 0 and y >= 0 and x < size.x and y < size.y and paved[y * size.x + x] == 1
+	for y in range(size.y):
+		var x := 0
+		while x < size.x:
+			if paved[y * size.x + x] != 1:
+				x += 1
+				continue
+			var from := x
+			while x < size.x and paved[y * size.x + x] == 1:
+				x += 1
+			ink.wash(Rect2(from, y, x - from, 1), Color8(232, 229, 224), _place(at) + Vector2(from, y))
+			ink.stroke([Vector2(from, y), Vector2(x, y)], 0.055, 0.045, 0.35, InkMesh.SUMI, 0.34)
+			if not lies.call(from, y + 1) and y + 1 < size.y and paved[(y + 1) * size.x + from] == 0:
+				ink.stroke([Vector2(from, y + 1), Vector2(x, y + 1)], 0.07, 0.06, 0.2, InkMesh.SUMI, 0.5)
+			for k in range(from, x + 1):                      # joints, every second row set off by half a slab
+				var v := LandView.steady(at.x + k, at.y + y)
+				var u := k + (0.5 if y % 2 else 0.0)
+				if k == from:
+					ink.stroke([Vector2(k, y), Vector2(k, y + 1)], 0.06, 0.05, 0.2, InkMesh.SUMI, 0.45)
+				elif u < x and v % 10 < 8:
+					ink.stroke([Vector2(u, y), Vector2(u, y + 1)], 0.05, 0.045, 0.2, InkMesh.SUMI, 0.34)
+				if u + 1 < x and v % 13 == 0:                # a slab of another shade
+					ink.patch([Vector2(u + 0.04, y + 0.04), Vector2(u + 0.96, y + 0.04), Vector2(u + 0.96, y + 0.96), Vector2(u + 0.04, y + 0.96)], Color8(206, 202, 200, 150))
 
 
 static func _place(at: Vector2i) -> Vector2:
@@ -137,18 +198,30 @@ static func _gate(ink: InkMesh, pictures: InkMesh, size: Vector2, lit: bool) -> 
 	for _k in range(16):                                    # clefts in the rock
 		var at := Vector2(rnd.randf_range(-0.5, size.x + 0.3), rnd.randf_range(0.6, size.y - 0.8))
 		ink.stroke([at, at + Vector2(rnd.randf_range(-0.4, 0.4), rnd.randf_range(0.5, 1.1))], 0.1, 0.03, 0.3, InkMesh.SUMI, 0.5)
-	var arch := [Vector2(c - 1.5, size.y)]
-	for k in range(9):
-		var a := PI + PI * k / 8
-		arch.append(Vector2(c + cos(a) * 1.5, size.y * 0.42 + sin(a) * 1.3))
-	arch.append(Vector2(c + 1.5, size.y))
-	ink.patch(arch, Color8(52, 54, 70))
-	ink.stroke(arch, 0.22, 0.16, 0.05)
-	for x: float in [c - 2.3, c + 1.7]:                      # carved pillars with a lamp each
-		ink.patch([Vector2(x, 1.0), Vector2(x + 0.6, 1.0), Vector2(x + 0.6, size.y), Vector2(x, size.y)], Color8(236, 234, 232))
-		_frame(ink, Rect2(x, 1.0, 0.6, size.y - 1.0), 0.1, 0.08, 0.05)
-		if lit:
-			ink.dot(Vector2(x + 0.3, 1.5), 0.24, Color8(240, 184, 84))
+	var stone := Color8(222, 218, 214)                       # a portal of squared blocks, one frame within the other
+	for k in range(3):
+		var wide := 2.75 - 0.45 * k
+		var top := -0.75 + 0.5 * k
+		ink.patch([Vector2(c - wide, top), Vector2(c + wide, top), Vector2(c + wide, size.y), Vector2(c - wide, size.y)], stone.darkened(0.07 * k))
+		_frame(ink, Rect2(c - wide, top, wide * 2, size.y - top), 0.13, 0.1, 0.05)
+		if k == 0:
+			for row in range(int((size.y - top) / 0.55)):    # joints of the outer pillars
+				for x: float in [c - wide, c + wide - 0.45]:
+					ink.stroke([Vector2(x, size.y - row * 0.55), Vector2(x + 0.45, size.y - row * 0.55)], 0.06, 0.05, 0.1, InkMesh.SUMI, 0.6)
+			ink.patch([Vector2(c - wide, top), Vector2(c + wide, top), Vector2(c + wide, top + 0.42), Vector2(c - wide, top + 0.42)], Masonry.BRONZE)
+			_frame(ink, Rect2(c - wide, top, wide * 2, 0.42), 0.09, 0.08, 0.05)
+			var u := c - wide + 0.2
+			while u < c + wide - 0.4:                        # signs cut into the beam
+				ink.stroke([Vector2(u, top + 0.33), Vector2(u, top + 0.1), Vector2(u + 0.28, top + 0.1), Vector2(u + 0.28, top + 0.25), Vector2(u + 0.13, top + 0.25)], 0.055, 0.05)
+				u += 0.46
+	ink.patch([Vector2(c - 1.4, 0.75), Vector2(c + 1.4, 0.75), Vector2(c + 1.4, size.y), Vector2(c - 1.4, size.y)], Color8(52, 54, 70))
+	_frame(ink, Rect2(c - 1.4, 0.75, 2.8, size.y - 0.75), 0.16, 0.13, 0.05)
+	if lit:
+		for x: float in [c - 2.1, c + 2.1]:                  # a bowl of fire on each side
+			ink.dot(Vector2(x, 1.45), 0.42, Color8(250, 206, 120, 110))
+			ink.dot(Vector2(x, 1.5), 0.24, Color8(240, 168, 84))
+			ink.dot(Vector2(x, 1.38), 0.13, Color8(252, 222, 140))
+			ink.patch([Vector2(x - 0.28, 1.62), Vector2(x + 0.28, 1.62), Vector2(x + 0.14, 1.9), Vector2(x - 0.14, 1.9)], Masonry.DARK)
 	pictures.picture("stair", Rect2(c - 0.9, size.y - 1.9, 1.8, 1.8))
 
 
