@@ -478,7 +478,8 @@ func column_at(screen: Vector2) -> Vector2i:
 		var best: Layout.Structure = null                    # a tap on a house means the house, not the ground behind it
 		for st: Layout.Structure in _built:
 			if st.kind == Layout.BUILDING and Layout.solid(st) and SlantTown.stands(st) and (best == null or _built[st].z_index > _built[best].z_index):
-				if Geometry2D.is_point_in_polygon(on - _built[st].position, _built[st].get_meta("outline")):
+				var bodies: Array[PackedVector2Array] = _built[st].get_meta("bodies")
+				if bodies.any(func(b: PackedVector2Array) -> bool: return Geometry2D.is_point_in_polygon(on - _built[st].position, b)):
 					best = st
 		if best:
 			var c := Vector2i(best.box.get_center())
