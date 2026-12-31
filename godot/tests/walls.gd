@@ -46,6 +46,9 @@ func _play() -> void:
 	game._creation.fill()
 	game._creation._set_out()
 	await calm()
+	game._eye.on = false                                     # whatever the last player chose
+	await process_frame
+	await process_frame
 	if only.is_empty() or "caves" in only:
 		await _in_caves()
 	if only.is_empty() or "city" in only:
@@ -112,7 +115,7 @@ func _in_caves() -> void:
 	eye.look(EyeView.FACES[face[1]])
 	await picture("cave_ore")
 	var rock: Array = eye.pick(eye.size * Vector2(0.5, 0.5))
-	check("a touch on the rock ahead meets it", rock == [face[0] + EyeView.FACES[face[1]], true])
+	check("a touch on the rock ahead meets it: %s from %s to %s" % [rock, face[0], face[0] + EyeView.FACES[face[1]]], rock == [face[0] + EyeView.FACES[face[1]], true])
 	await press(KEY_U)
 	game.land.enter(game.world, m, 0)
 	game._arrive()
