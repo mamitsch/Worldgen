@@ -1870,6 +1870,7 @@ func _show_sights() -> void:
 		var where := "Here." if far < 4 else "%d steps %s." % [far, WINDS[posmod(roundi(Vector2(off).angle() / (PI / 4)), 8)]]
 		parts.append(InkTheme.tall_choice(s.name, s.about + " " + where, "", _go_to_sight.bind(s)))
 	_scroll.tell("Places", parts, 620)
+	parts[2].grab_focus.call_deferred()                      # the arrow keys go down from the first place, not from Close
 
 
 func _go_to_sight(s: TestWorld.Sight) -> void:
