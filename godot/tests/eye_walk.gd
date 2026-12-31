@@ -120,6 +120,12 @@ func _play() -> void:
 	var ground: Array = eye.pick(Vector2(eye.size.x * 0.5, eye.size.y * 0.8))
 	check("a touch on the ground meets the ground before the party", ground.size() == 2 and not ground[1] and Vector2(ground[0] - game.land.party).dot(Vector2(EyeView.FACES[eye.facing])) > 0)
 	check("and a touch on the sky nothing", eye.pick(Vector2(eye.size.x * 0.5, eye.size.y * 0.05)).is_empty() or eye.pick(Vector2(eye.size.x * 0.5, eye.size.y * 0.05))[1])
+	# --- a bridge ---
+	if game.world.bridges and game.world.bridges.all():
+		var b: Bridges.Bridge = game.world.bridges.all()[0]
+		await _go(b.middle(), 1 if b.along == 0 else 0)
+		check("on a bridge the party stands on its deck, above the water", is_equal_approx(eye._level(game.land.party.x, game.land.party.y), game.land._deck(game.land.party)))
+		await picture("b_bridge")
 	# --- night ---
 	game.minutes += (23 * 60 - game.minutes % 1440 + 1440) % 1440
 	game._see()

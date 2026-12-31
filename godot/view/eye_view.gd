@@ -403,8 +403,13 @@ func height(at: Vector2) -> float:
 
 
 func _level(x: int, y: int) -> float:
-	var tops := land._tops_of(LandView.chunk_of(Vector2i(x, y)))
-	return 0.0 if tops.is_empty() else tops[posmod(y, S) * S + posmod(x, S)] * LandView.STEP
+	var key := LandView.chunk_of(Vector2i(x, y))
+	var tops := land._tops_of(key)
+	var i := posmod(y, S) * S + posmod(x, S)
+	var g: Ground = land._grounds.get(key)
+	if g and g.over.size() > i and g.over[i]:                # the deck of a bridge
+		return land._deck(Vector2i(x, y))
+	return 0.0 if tops.is_empty() else tops[i] * LandView.STEP
 
 
 # ---------------------------------------------------------------- the land ----
@@ -578,6 +583,12 @@ func _caves(key: Vector2i) -> ArrayMesh:
 ## The houses and walls whose corner lies in a chunk. ``signs``: gets [picture, where, how large] of what hangs on them.
 func _built(key: Vector2i, signs: Array) -> ArrayMesh:
 	var parts := Parts.new()
+	var g: Ground = land._grounds.get(key)
+	if g and land.depth == 0 and g.over.size() == S * S:     # the planks of a bridge, a column each
+		for i in range(S * S):
+			if g.over[i]:
+				var c := Vector3(i % S, land._deck(key * S + Vector2i(i % S, i / S)), i / S)
+				parts.quad(c + Vector3(-0.5, 0, -0.5), c + Vector3(0.5, 0, -0.5), c + Vector3(0.5, 0, 0.5), c + Vector3(-0.5, 0, 0.5), Color8(168, 128, 84), Vector2(1, 1))
 	for st: Layout.Structure in land.world.layout.in_chunk(key, land.depth):
 		var from := _corner(st, key)
 		if from.x < 0 or from.y < 0 or from.x >= S or from.y >= S or st.kind not in [Layout.BUILDING, Layout.WALL, Layout.ENTRANCE]:
