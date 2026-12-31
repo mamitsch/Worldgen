@@ -415,7 +415,7 @@ func _fold() -> void:
 	var wide := -6.0
 	for b: Button in _buttons.get_children():
 		wide += b.get_combined_minimum_size().x + (6 if few else 10) if b.visible else 0.0
-	_buttons.custom_minimum_size.x = minf(wide + 8, room.x - 16)
+	_buttons.custom_minimum_size.x = minf(wide + 8, room.x - (16 if small else 44))
 	_deeds.add_theme_constant_override("h_separation", 6)
 	_deeds.add_theme_constant_override("v_separation", 6)
 	_deeds.custom_minimum_size.x = room.x - (16 if Pages.slim or Pages.low else 44) if _low.vertical else room.x * 0.62
