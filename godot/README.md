@@ -139,7 +139,7 @@ right; M or a tap on the small plan opens the whole one, where a tap walks to a 
 
 **Walls of dungeons and caves.** `tools/rock_art.py` paints them (`python3 tools/rock_art.py [THEME|cave ...]`, needs numpy, scipy and Pillow): for each of the 12 themes in `art/dungeon` wall, floor, ceiling and stair,
 the trim of posts and beams where a theme is built, and `_things.webp` with four things that hang on its walls and its three kinds of door; for the caves `art/rock` in grey, which takes the colour of the stone.
-`view/crawl_view.gd` builds the walls as bodies: rock bulges (`view/rock.gdshaderinc`, by the place in the world, so that neighbours meet), built walls have posts and beams, and what hangs where is thrown from the place alone.
+`view/crawl_view.gd` builds the walls as bodies: they are straight; where nobody has built they lean a little inwards, each corner by its place in the world, so that neighbours meet (`corner` in `view/crawl_rock.gdshader`). Built walls have posts and beams, and what hangs where is thrown from the place alone.
 Nothing of it is kept or in the way. From above, the rock of a cave stands up behind the party (`LandView._stand_rock`). `tests/walls.gd` saves pictures of every theme, the caves and a city below the mountains; it is quick with `--fixed-fps 60`.
 
 Knowledge of creatures is earned (`rpg/knowing.gd`, `rpg/lore.gd`, only in the Godot game): each hero gets to know families (`data/families.json`) and kinds

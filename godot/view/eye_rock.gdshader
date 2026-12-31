@@ -27,7 +27,7 @@ vec3 moved(vec3 p, float x, vec3 n, vec3 u, vec4 c) {
 	float r = turn_of(c.y) * e.y;
 	float calm = 1.0 - 0.9 * max(max(still_of(c.x) * e.x, still_of(c.y) * e.y), c.w);
 	float s = swell(p * vec3(0.62, 0.55, 0.62));
-	float out_ = s * 0.95 * smoothstep(0.0, 0.5, p.y) + 0.75 * exp(-p.y * 2.6) + 1.7 * smoothstep(1.5, 3.8, p.y) - 0.1;
+	float out_ = s * 0.40 * smoothstep(0.0, 0.5, p.y) + 0.75 * exp(-p.y * 2.6) + 1.7 * smoothstep(1.5, 3.8, p.y) - 0.1;
 	out_ += (max(l, 0.0) + max(r, 0.0)) * 1.0 + (min(l, 0.0) + min(r, 0.0)) * 1.1 * smoothstep(0.0, 0.5, p.y);
 	return p + (n + u * (l - r)) * out_ * swelling * calm;
 }

@@ -379,42 +379,64 @@ def beam(s, y, high, upright=False):
     return on
 
 
-def comb(s, size=92):
-    """The cells of a hive: open ones with a dark ground, and closed ones with a bulging lid."""
-    w = s.w / round(s.w / size)
-    h = s.h / max(2, 2 * round(s.h / (size * 0.866) / 2))
-    x, y = s.warped(15, 90)
-    best = np.full_like(x, 1e9)
-    which = np.zeros(x.shape, int)
-    dx_, dy_ = np.zeros_like(x), np.zeros_like(x)
-    r0 = np.floor(y / h)
-    nx, ny = round(s.w / w), round(s.h / h)
-    for dr in (-1, 0, 1):
-        r = r0 + dr
-        c = np.round((x - (r % 2) * w / 2) / w)
-        dx, dy = x - (c * w + (r % 2) * w / 2), (y - r * h) * (w * 0.866 / h)
-        d = np.maximum(np.abs(dx), np.abs(dx) * 0.5 + np.abs(dy) * 0.866)
-        near = d < best
-        best, dx_, dy_ = np.where(near, d, best), np.where(near, dx, dx_), np.where(near, dy, dy_)
-        which = np.where(near, (r.astype(int) % ny) * nx + c.astype(int) % nx, which)
-    n = nx * ny + nx
-    closed = (s.rng.random(n) < 0.42)[which]
-    k = best / (w / 2)
-    lit = -(dx_ * LIGHT[0] + dy_ * LIGHT[1]) / (w / 2)           # above 0: away from the light
-    wall = step(k, 0.66, 0.76)
-    deep = 0.62 + 0.45 * np.clip(lit * 0.9 + 0.25, -0.2, 0.8)       # the far side of a hole gets the light
-    lid = 1.10 - 0.34 * np.clip(lit + 0.35, 0, 1.2) - 0.2 * step(k, 0.5, 0.72)
-    s.shade *= mix(np.where(closed, lid, deep) * s.rng.uniform(0.9, 1.08, n)[which], 1.06 - 0.20 * lit, wall)
-    s.tint.append((np.array((214, 142, 58), np.float32), np.where(closed, 0.10, 0.42) * (1 - wall) * step(s.noise(140), 0.35, 0.6)))
-    press = 1.6 + 1.8 * s.noise(70)
-    s.draw(step(press - np.abs(k - 0.72) * w / 2, -0.8, 0.8) * np.where(closed, 0.62, 1.0) * np.maximum(step(s.noise(50), 0.3, 0.4), 0.3))
-    s.draw(step(0.9 - np.abs(k - 0.985) * w / 2, -0.7, 0.7) * 0.5 * step(s.noise(60), 0.45, 0.6))
-    s.grain(0.10)
+def plaster(s, holes=0):
+    """Earth as termites and ants leave it: pellets of soil laid course on course and rubbed smooth, with the mouths of small tunnels."""
+    s.shade *= 1 + (s.noise(190) - 0.5) * 0.40
+    up = s.y + 26 * (s.noise(260) - 0.5) + 7 * (s.noise(60) - 0.5)
+    course = up / 46 % 1                                          # each course bulges a little over the one below
+    s.shade *= 1.05 - 0.17 * course ** 3 + 0.05 * np.exp(-course * 9)
+    s.draw(step(0.045 - np.minimum(course, 1 - course), -0.02, 0.03) * step(s.noise(90), 0.58, 0.66) * 0.5)
+    s.facets(24, 0.34, 0.9, 1.4, 0.5, 0.72, 4)
+    s.facets(120, 0.34, 1.7, 1.4, 0.9, 0.64, 10)
+    s.grain(0.17)
+    s.specks(int(260 * s.w / 768), (0.9, 2.6))
+    spots = []
+    for _ in range(holes * 30):
+        x, y, r = s.rng.uniform(0, s.w), s.rng.uniform(0.20, 0.80) * s.h, s.rng.uniform(11, 34)
+        if len(spots) < holes and all(np.hypot((x - u + s.w / 2) % s.w - s.w / 2, y - v) > 2.6 * (r + q) for u, v, q in spots):
+            spots.append((x, y, r))
+    for x, y, r in spots:
+        dx, dy = (s.x - x + s.w / 2) % s.w - s.w / 2, s.y - y
+        turn = np.arctan2(dy, dx)
+        d = np.hypot(dx, dy * 1.18) / (r * (1 + 0.07 * np.sin(turn * 3 + x) + 0.04 * np.sin(turn * 7 + y)))
+        rim = np.exp(-((d - 1.32) / 0.26) ** 2)                   # a collar of fresh soil around it
+        s.shade *= 1 + rim * (0.05 - 0.22 * np.clip(dy / r, -1, 1))
+        s.draw(step(0.07 - np.abs(d - 1.68), -0.05, 0.05) * step(s.noise(28), 0.42, 0.56) * 0.7)
+        inside = step(1 - d, -0.05, 0.05)
+        s.ink = mix(s.ink, 0.90 - 0.42 * np.clip(dy / r, 0, 1) ** 2, inside)      # light falls on its floor
+        s.shade = mix(s.shade, 0.6, inside)
+        s.draw(step(0.085 - np.abs(d - 1), -0.05, 0.05))
+
+
+def webs(s, count):
+    """Old webs that hang from the roof, with loose threads."""
+    pale, dark = Brush(s.w, s.h, s.rng, (True, False)), Brush(s.w, s.h, s.rng, (True, False))
+    for k in range(count):
+        x = (k + s.rng.uniform(0.25, 0.75)) * s.w / count
+        far = s.rng.uniform(0.30, 0.52) * T
+        rays = [(a + s.rng.normal(0, 0.05), far * s.rng.uniform(0.72, 1.12)) for a in np.linspace(0.06, np.pi - 0.06, 9)]
+        at = lambda a, r: np.array((x + np.cos(a) * r, -4 + np.sin(a) * r))
+        for a, r in rays:
+            pale.stroke([at(a, 0), at(a, r)], 3.8, 1.2)
+            dark.stroke([at(a, 0) + (2, 2.5), at(a, r) + (2, 2.5)], 2.0, 0.5)
+        for ring in np.linspace(0.16, 0.94, 8):
+            for (a, r), (b, q) in zip(rays, rays[1:]):
+                if s.rng.random() < 0.88:                         # torn here and there
+                    pale.stroke([at(a, r * ring), at((a + b) / 2, (r + q) / 2 * ring * 0.90), at(b, q * ring)], 2.9, 1.4)
+        for _ in range(3):
+            a, r = rays[s.rng.integers(1, 8)]
+            u = at(a, r * s.rng.uniform(0.5, 0.95))
+            pale.stroke([u, u + (s.rng.normal(0, 5), s.rng.uniform(40, 130))], 1.7, 0.4)
+    s.shade *= 1 - 0.75 * soft(np.clip(dark.done(), 0, 1), 5)
+    lines = np.clip(pale.done(), 0, 1)
+    s.ink *= 1 - lines
+    s.shade = mix(s.shade, 1.12, lines)
+    s.tint.append((np.array((240, 238, 236), np.float32), lines))
 
 
 def strata(s, rows=9):
     """Layers of old mud and sand, one over the other."""
-    y = s.y + (s.noise(260, 0.5) - 0.5) * 90 + (s.noise(40) - 0.5) * 9
+    y = s.y + (s.noise(260, 0.5) - 0.5) * 20 + (s.noise(40) - 0.5) * 9
     y = y % s.h
     cuts = np.sort(np.concatenate([[0], (np.arange(1, rows) + s.rng.uniform(-0.35, 0.35, rows - 1)) / rows, [1]])) * s.h
     k = np.clip(np.searchsorted(cuts, y, "right") - 1, 0, rows - 1)
@@ -529,7 +551,7 @@ def glow(s, colour, size=150, much=0.95, reach=9):
 # --------------------------------------------------------------- the themes ----
 MOSS, SOOT, RUST = (146, 160, 118), (92, 86, 90), (190, 140, 96)
 COLOURS = {                                                       # wall, floor, roof
-    "hive": ((196, 148, 78), (150, 120, 80), (166, 126, 76)), "crypt": ((140, 142, 160), (126, 126, 142), (120, 122, 140)),
+    "hive": ((142, 112, 78), (134, 110, 80), (122, 98, 70)), "crypt": ((140, 142, 160), (126, 126, 142), (120, 122, 140)),
     "warren": ((160, 126, 88), (138, 112, 82), (138, 110, 80)), "dragon": ((170, 118, 96), (152, 122, 98), (134, 100, 88)),
     "magma": ((132, 108, 110), (140, 104, 92), (112, 96, 102)), "frost": ((160, 198, 226), (186, 206, 226), (150, 184, 214)),
     "stone": ((158, 148, 130), (146, 138, 124), (140, 132, 118)), "storm": ((126, 146, 178), (118, 132, 154), (108, 124, 150)),
@@ -575,17 +597,10 @@ def wall(theme):
             roots(s, 16)
             s.hollow(much=0.34)
         case "hive":
-            comb(s)
-            for _ in range(12):                                   # honey
-                x, l, w = s.rng.uniform(0, s.w), s.rng.uniform(0.15, 0.6) * T, s.rng.uniform(7, 15)
-                d = np.abs((s.x + 4 * np.sin(s.y / 40 + x) - x + s.w / 2) % s.w - s.w / 2)
-                r = w * np.where(s.y < l - w, 0.55 + 0.25 * np.sin(s.y / 23 + x), np.sqrt(np.clip(1 - ((s.y - l + w * 0.6) / (w * 1.3)) ** 2, 0, 1)))
-                on = step(r - d, -0.6, 1.0) * (s.y < l + w)
-                s.ink *= 1 - on
-                s.shade = mix(s.shade, 1.0, on)
-                s.tint.append((np.array((228, 158, 62), np.float32), on * 0.72))
-                s.draw(step(1.5 - np.abs(d - r), -0.7, 0.7) * (s.y < l + w * 0.7) * (r > 0) * 0.85)
+            plaster(s, 8)
+            roots(s, 5)
             s.hollow()
+            webs(s, 4)
         case "dragon":
             rock(s, 190, 52)
             s.stain(SOOT, 0.55, size=170, lo=0.56, hi=0.78)
@@ -679,7 +694,7 @@ def roof(theme):
             s.blocks((1, 1), wide=(0.70, 0.76), warp=4, chips=0.1, tone=0.16)
             s.grain(0.12)
         case "den": boards(s, 0.25, upright=False)
-        case "hive": comb(s, 96)
+        case "hive": plaster(s)
         case "stone": strata(s, 7)
         case "frost":
             s.facets(200, 0.7, 2.4, 1.0, 0.25, 0.42, 16)
