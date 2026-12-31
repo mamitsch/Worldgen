@@ -170,6 +170,15 @@ func _ready() -> void:
 	_eye.scroll = _scroll
 	_eye.theme = InkTheme.make()
 	_eye.asked.connect(_menu)
+	_eye.tapped.connect(func(to: Vector2i) -> void:
+		if _busy:
+			return
+		_still()
+		if _deed(to) == "walk" and _reaps(to):               # from above a far herb is a place to walk to; here the party looks right at it
+			_go_gather(to)
+		else:
+			_tap(to))
+	_eye.useful = func(to: Vector2i) -> bool: return _reaps(to) or _deed(to) not in ["walk", "no", "inspect", "look"]
 	_eye.on = kept is Dictionary and kept.get("eye", false)
 	hud.add_child(_eye)                                      # under everything else: the map, the pages and the fights cover it
 	map.visible = false
@@ -2830,6 +2839,12 @@ func _way_sign(st: Layout.Structure) -> String:
 
 func _plant_at(at: Vector2i) -> Variant:
 	return land.plant_at(at)
+
+
+## Whether a herb or something to eat grows on a column.
+func _reaps(at: Vector2i) -> bool:
+	var p: Variant = _plant_at(at)
+	return p != null and Gather.use(p) in ["herb", "food"] and _being_near(at) == null
 
 
 # ------------------------------------------------------ small animals ----

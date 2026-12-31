@@ -87,6 +87,69 @@ func _play() -> void:
 	var broad: Array = Strokes.clumps(Strokes.recipe("ink/plant/tree_broad/0"))
 	check("a broadleaf tree is a trunk and four clumps of leaves", broad.size() == 5 and broad[0][1].size() == 3)
 	check("plants near the party stand in clumps, each at its own depth (%d at most)" % most, most > 0)
+	# --- touching what stands in the land ---
+	await _go(spots["land 6"], 0)
+	var dots := Vector2(eye._room.size) / eye.size
+	var herb: Array = []
+	for spot: Array in eye._spots:
+		var gap: Vector2i = spot[0] - game.land.party
+		if gap.length() > 2.5 and gap.length() < 12 and mini(absi(gap.x), absi(gap.y)) * 3 < maxi(absi(gap.x), absi(gap.y)) and game._reaps(spot[0]) and (herb.is_empty() or gap.length() < (herb[0] - game.land.party).length()):
+			herb = spot
+	check("a herb grows near the party (%d things can be touched)" % eye._spots.size(), not herb.is_empty())
+	if herb:
+		var to: Vector2i = herb[0] - game.land.party
+		eye.look(Vector2i(signi(to.x), 0) if absi(to.x) > absi(to.y) else Vector2i(0, signi(to.y)))
+		await create_timer(1.5).timeout
+		var at: Vector2 = eye._camera.unproject_position(herb[1] + Vector3(0, herb[3] * 0.4, 0)) / dots
+		var hit: Array = eye.pick(at)
+		check("a touch on its picture meets a plant", hit.size() == 2 and hit[1] and game._reaps(hit[0]))
+		var had: int = game.party.pack.size() if "pack" in game.party else -1
+		for down: bool in [true, false]:
+			var e := InputEventMouseButton.new()
+			e.button_index = MOUSE_BUTTON_LEFT
+			e.pressed = down
+			e.position = at
+			e.global_position = at
+			eye._gui_input(e)
+		check("and the party sets out to gather it", game._goal != null and game._work.is_valid() and game._deed_sign == "gather")
+		var goal: Variant = game._goal
+		await create_timer(6.0).timeout
+		await calm()
+		check("which it does", game._goal == null and (goal == null or game._plant_at(goal) == null or not game._reaps(goal)))
+		print("      ", game._log[-1] if game._log else "")
+	var ground: Array = eye.pick(Vector2(eye.size.x * 0.5, eye.size.y * 0.8))
+	check("a touch on the ground meets the ground before the party", ground.size() == 2 and not ground[1] and Vector2(ground[0] - game.land.party).dot(Vector2(EyeView.FACES[eye.facing])) > 0)
+	check("and a touch on the sky nothing", eye.pick(Vector2(eye.size.x * 0.5, eye.size.y * 0.05)).is_empty() or eye.pick(Vector2(eye.size.x * 0.5, eye.size.y * 0.05))[1])
+	# --- a bridge ---
+	if game.world.bridges and game.world.bridges.all():
+		var b: Bridges.Bridge = game.world.bridges.all()[0]
+		await _go(b.middle(), 1 if b.along == 0 else 0)
+		check("on a bridge the party stands on its deck, above the water", is_equal_approx(eye._level(game.land.party.x, game.land.party.y), game.land._deck(game.land.party)))
+		await picture("b_bridge")
+	# --- a cliff ---
+	var w: World = game.world
+	var cliff: Array = []
+	for t in range(0, w.w * w.h, 3):
+		if cliff or w.f.ocean[t] or (w.f.biome[t] != Biomes.MOUNTAIN and w.f.slope[t] < 1100):
+			continue
+		var chunk := Vector2i(t % w.w, t / w.w) * 16 + Vector2i(5, 5)
+		var g: Ground = game.land.ground(chunk)
+		for y in range(3, 45, 2):
+			for x in range(3, 45, 2):
+				for k in range(4):
+					var d: Vector2i = EyeView.FACES[k]
+					if cliff.is_empty() and Ground.cliff(g, y * 48 + x, g, (y + d.y) * 48 + x + d.x) > 1 and game._open(chunk * 48 + Vector2i(x, y)) and game._open(chunk * 48 + Vector2i(x, y) - d * 2):
+						cliff = [chunk * 48 + Vector2i(x, y) - d * 2, k, chunk * 48 + Vector2i(x, y) + d]
+	if cliff:
+		await _go(cliff[0], cliff[1])
+		await picture("k_cliff")
+		var wall: Array = eye.pick(Vector2(eye.size.x * 0.5, eye.size.y * 0.6))
+		check("a touch at a cliff meets its face or the ground before it: %s" % [wall], wall.size() == 2 and Vector2(wall[0] - game.land.party).dot(Vector2(EyeView.FACES[eye.facing])) > 0)
+		eye.tapped.emit(cliff[2])
+		await create_timer(4.0).timeout
+		check("and a touch on its top sends the party on its way, or has it ask: %s" % [game._log.slice(-1)], game.land.party != cliff[0] or game._scroll.visible or game._goal != null)
+		game._scroll.close()
+		game._still()
 	# --- night ---
 	game.minutes += (23 * 60 - game.minutes % 1440 + 1440) % 1440
 	game._see()
