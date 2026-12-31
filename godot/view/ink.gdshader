@@ -10,7 +10,7 @@ void fragment() {
 	vec4 c = COLOR;
 	if (kind > 22.5) {
 		vec2 g = texture(grain, (UV - vec2(0.0, 23.0)) / 64.0).rg;
-		c.rgb += (1.0 - c.rgb) * smoothstep(0.50, 0.85, g.r + 0.25 * g.g) * 0.75;
+		c.rgb += (1.0 - c.rgb) * smoothstep(0.50, 0.85, g.r + 0.25 * g.g) * (UV.y > 600.0 ? 0.42 : 0.75);      // thinner on roofs, see InkMesh.shaded
 	} else if (kind > 20.5) {
 		float d = length(vec2(UV.x, across));
 		c.a *= 1.0 - smoothstep(1.0 - max(fwidth(d), 0.12), 1.0, d);

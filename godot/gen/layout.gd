@@ -34,6 +34,21 @@ class Structure:
 	var quarter := false                # in the quarter of the half peoples
 	var face := 0                       # the side its door is in, see ``SIDES``
 	var door := Vector2i.ZERO           # the column before the door, outside the house
+	var passage := Rect2i()             # a tower beside a gate: the way through it
+	var joined := 0                     # sides at which another house begins at once: 1 west, 2 east, 4 north, 8 south
+
+	## The same house by itself with its door in the south, and so many columns wide.
+	func turned(wide: int) -> Structure:
+		var o := Structure.new()
+		o.site = site
+		o.kind = kind
+		o.label = label
+		o.role = role
+		o.quarter = quarter
+		o.level = level
+		o.box = Rect2i(box.position, Vector2i(wide, mini(box.size.x, box.size.y)))
+		o.door = Vector2i(box.position.x + wide / 2, o.box.end.y)
+		return o
 
 
 var w: World
@@ -153,6 +168,12 @@ func _doors(out: Array, halls: Halls = null) -> void:
 			st.face = face
 			st.door = step
 			break
+		for o: Structure in out:
+			if o != st and o.kind == BUILDING and o.level == st.level:
+				if mini(o.box.end.y, st.box.end.y) - maxi(o.box.position.y, st.box.position.y) > 1:
+					st.joined |= int(o.box.end.x == st.box.position.x) | int(o.box.position.x == st.box.end.x) << 1
+				if mini(o.box.end.x, st.box.end.x) - maxi(o.box.position.x, st.box.position.x) > 1:
+					st.joined |= int(o.box.end.y == st.box.position.y) << 2 | int(o.box.position.y == st.box.end.y) << 3
 
 
 ## The way to the nearest gate of a walled place, for somebody who stands outside its wall; nothing for others.
@@ -405,6 +426,8 @@ func _walls(out: Array, site: Records.Site, ox: int, oy: int, n: int) -> void:
 			made.append(_put(out, site, p[0], p[1], ox + p[3], oy + along, p[5], wide))
 			for st: Structure in made:
 				st.condition = "intact" if site.stands() else "breached"
+				if p[1] == "gate tower":
+					st.passage = Rect2i(ox + c, oy + far, 2, 1) if st == made[0] else Rect2i(ox + far, oy + c, 1, 2)
 
 
 func _fields(out: Array, site: Records.Site, home: Vector2i) -> void:

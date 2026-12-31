@@ -266,11 +266,13 @@ func _house(t: Scenery.Thing, foot: Vector2, column: float) -> void:
 	var ink := InkMesh.new(st.box.position.x * 31 + st.box.position.y)
 	var pictures := InkMesh.new(st.box.position.x)
 	var wide := t.size / 1.35
-	if st.ruined:
-		TownView._ruin(ink, pictures, Vector2(wide, 1.5), st.box.position)
+	if not st.ruined:                                        # its front, whatever side of it is before us
+		var front := st.turned(clampi(roundi(wide), 4, 14))
+		Masonry.new(Brushes.Facing.new(ink, pictures), hash(Vector3i(st.box.position.x, st.box.position.y, 0))).raise(front)
+		wide = front.box.size.x
 	else:
-		TownView._house(ink, Vector2(wide, 1.25 + clampf(wide * 0.26, 1.1, 2.2)), TownView._roof(st), st.box.position)
-	var tall := 1.5 if st.ruined else 1.25 + clampf(wide * 0.26, 1.1, 2.2)
+		TownView._ruin(ink, pictures, Vector2(wide, 1.5), st.box.position)
+	var tall := 1.5 if st.ruined else 0.0
 	for part: InkMesh in [ink, pictures]:
 		if part.points.is_empty():
 			continue
@@ -318,6 +320,14 @@ func _wall(st: Layout.Structure, from: Vector2, centre: Vector2, h: float, degre
 			if top.size() < 2 or absf(top[0].x - top[1].x) > UNIT:
 				continue
 			ink.patch([top[0], top[1], low[1], low[0]], Color8(226, 224, 226) if not st.ruined else Color8(232, 228, 222))
+			if not st.ruined:                               # merlons
+				var tooth: float = (low[0].y - top[0].y) / tall * 0.32
+				for m in range(4):
+					var a: Vector2 = top[0].lerp(top[1], (m + 0.2) / 4)
+					var c: Vector2 = top[0].lerp(top[1], (m + 0.8) / 4)
+					var up := Vector2(0, tooth)
+					ink.patch([a - up, c - up, c, a], Color8(234, 232, 233))
+					ink.stroke([a, a - up, c - up, c], 0.06, 0.05)
 			ink.stroke(top, 0.10, 0.08, 0.05)
 			ink.stroke(low, 0.07, 0.05, 0.2)
 			for row in range(1, 4):

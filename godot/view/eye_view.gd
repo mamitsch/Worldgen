@@ -512,6 +512,12 @@ func _caves(key: Vector2i) -> ArrayMesh:
 	return parts.mesh()
 
 
+## Takes the faces of ``Masonry``. This view shows colours darker than the sheet of the land does; what is built keeps those of the land.
+static func _putter(parts: Parts) -> Callable:
+	return func(a: Vector3, b: Vector3, c: Vector3, d: Vector3, colour: Color) -> void:
+		parts.quad(a, b, c, d, Color(pow(colour.r, 0.5), pow(colour.g, 0.5), pow(colour.b, 0.5)), Vector2(-1, 0))
+
+
 ## The houses and walls whose corner lies in a chunk. ``signs``: gets [picture, where, how large] of what hangs on them.
 func _built(key: Vector2i, signs: Array) -> ArrayMesh:
 	var parts := Parts.new()
@@ -533,49 +539,19 @@ func _built(key: Vector2i, signs: Array) -> ArrayMesh:
 			if st.role and Tables.of("ink").places.has("sign/" + st.role):
 				signs.append(["sign/" + st.role, c + Vector3(0, 2.0, 0), 1.4])
 			continue
-		if st.kind == Layout.WALL:
-			var tall := (TOWER if st.label == "gate tower" else WALL) * (0.55 if st.ruined else 1.0)
-			var up := Vector3(0, tall, 0)
-			parts.face(a + south, east, up, STONE)
-			parts.face(a, east, up, STONE.darkened(0.08))
-			parts.face(a + east, south, up, SHADE)
-			parts.face(a, south, up, SHADE)
-			parts.face(a + up, east, south, Color8(244, 242, 238))
+		var solid := Brushes.Solid.new(_putter(parts), a)
+		var mason := Masonry.new(solid, hash(Vector3i(st.box.position.x, st.box.position.y, 0)))
+		if st.kind == Layout.WALL:                           # the same pieces and houses as on the slanted land, see ``Masonry``
+			mason.wall(Rect2(Vector2.ZERO, st.box.size), st.box.size, st.ruined, st.label == "gate tower", st.site.race, SlantTown._span(st))
 			continue
 		if st.ruined:
 			var ruin := TownView._colour(Tables.of("houses").ruin)
 			for side: Array in [[a, east, 1.0], [a, south, 0.8], [a + south, east * 0.45, 0.5], [a + east + south * 0.3, south * 0.7, 0.6]]:
 				parts.face(side[0], side[1], Vector3(0, side[2], 0), ruin)
 			continue
-		var tall := STOREY + (0.5 if st.role.begins_with("temple") or st.role == "inn" else 0.0)
-		var up := Vector3(0, tall, 0)
-		parts.face(a + south, east, up, PLASTER)
-		parts.face(a, east, up, SHADE)
-		parts.face(a + east, south, up, SHADE)
-		parts.face(a, south, up, PLASTER)
-		var roof := TownView._roof(st)
-		var o := 0.45
-		var long := w >= d
-		var top := tall + clampf((d if long else w) * 0.3, 0.9, 2.0)
-		var low := tall - 0.18
-		if long:
-			var ridge := [a + Vector3(-o, top, d / 2), a + Vector3(w + o, top, d / 2)]
-			parts.quad(a + Vector3(-o, low, d + o), a + Vector3(w + o, low, d + o), ridge[1], ridge[0], roof, Vector2(w + 2 * o, d / 2 + o))
-			parts.quad(a + Vector3(-o, low, -o), a + Vector3(w + o, low, -o), ridge[1], ridge[0], roof.darkened(0.1), Vector2(w + 2 * o, d / 2 + o))
-			for x: float in [0.0, w]:
-				parts.quad(a + Vector3(x, tall, 0), a + Vector3(x, tall, d), a + Vector3(x, top, d / 2), a + Vector3(x, top, d / 2), SHADE, Vector2(-1, 0))
-		else:
-			var ridge := [a + Vector3(w / 2, top, -o), a + Vector3(w / 2, top, d + o)]
-			parts.quad(a + Vector3(w + o, low, -o), a + Vector3(w + o, low, d + o), ridge[1], ridge[0], roof, Vector2(d + 2 * o, w / 2 + o))
-			parts.quad(a + Vector3(-o, low, -o), a + Vector3(-o, low, d + o), ridge[1], ridge[0], roof.darkened(0.1), Vector2(d + 2 * o, w / 2 + o))
-			for y: float in [0.0, d]:
-				parts.quad(a + Vector3(0, tall, y), a + Vector3(w, tall, y), a + Vector3(w / 2, top, y), a + Vector3(w / 2, top, y), PLASTER, Vector2(-1, 0))
-		var out := Vector3(Layout.SIDES[st.face].x, 0, Layout.SIDES[st.face].y)
-		var along := Vector3(absf(out.z), 0, absf(out.x))
-		var door := Vector3(st.door.x - st.box.position.x + from.x, foot, st.door.y - st.box.position.y + from.y) - out * 0.48
-		parts.face(door - along * 0.45, along * 0.9, Vector3(0, 1.6, 0), WOOD)
-		if st.role and Tables.of("ink").places.has("sign/" + st.role):
-			signs.append(["sign/" + st.role, here + door + out * 0.1 + Vector3(0, 1.75, 0), 1.3])
+		mason.raise(st)
+		for sign: Array in solid.icons:
+			signs.append([sign[0], here + sign[1] - Vector3(0, sign[2] * 0.5, 0), sign[2]])
 	return parts.mesh()
 
 
@@ -657,16 +633,7 @@ func _stand_up() -> void:
 			if p == here:                                    # the party stands at it, and would stand in it
 				continue
 			var c := Vector3(p.x, height(Vector2(p)), p.y)
-			var stone := Color8(190, 214, 240) if s[1] else Color8(238, 238, 243)
-			for i in range(4):
-				var out := Vector3(FACES[i].x, 0, FACES[i].y)
-				var side := Vector3(FACES[(i + 1) % 4].x, 0, FACES[(i + 1) % 4].y)
-				parts.face(c + out * 0.3 - side * 0.3, side * 0.6, Vector3(0, 2.0, 0), stone if i % 2 == 0 else stone.darkened(0.12))
-			parts.quad(c + Vector3(-0.3, 2.0, -0.3), c + Vector3(0.3, 2.0, -0.3), c + Vector3(0.3, 2.0, 0.3), c + Vector3(-0.3, 2.0, 0.3), stone, Vector2(-1, 0))
-			for i in range(4):                                # its rope of straw
-				var out := Vector3(FACES[i].x, 0, FACES[i].y) * 0.32
-				var side := Vector3(FACES[(i + 1) % 4].x, 0, FACES[(i + 1) % 4].y) * 0.32
-				parts.face(c + out - side + Vector3(0, 1.1, 0), side * 2, Vector3(0, 0.14, 0), Color8(182, 142, 84), false)
+			Masonry.new(Brushes.Solid.new(_putter(parts), c), 5).array_stone(s[1])
 		for at: Vector2i in land.dens:                       # a red flag
 			var p: Vector2i = near.call(at)
 			var c := Vector3(p.x, height(Vector2(p)), p.y)
