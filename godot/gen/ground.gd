@@ -18,6 +18,8 @@ var level := PackedInt32Array()         # height of the water on it, or of the g
 var wet := PackedByteArray()
 var ice := PackedByteArray()
 var shallow := PackedByteArray()      # 1 where the water is so low that one can wade through: creeks, fords and the rims of ponds
+var over := PackedByteArray()         # 1 where a bridge leads over the column, see ``Bridges``
+var trail := PackedByteArray()        # 1 on the path to a bridge
 var water := PackedByteArray()          # what kind of water it is, open or frozen: SEA to CREEK, or DRY; ``WATERS`` has the words
 var raw := PackedInt32Array()           # its height before rivers and lakes shaped it
 var tiles := PackedInt32Array()         # the tile whose rock it has
@@ -47,7 +49,8 @@ var _near: Variant = null               # deposits at the surface
 static var _bends := []                 # [world, scale, seeds] of ``bend``
 
 
-func _init(world: World, chunk_x: int, chunk_y: int) -> void:
+## ``ford``: [segment, how far along it], to try out a ford there and see no other, and no bridges either.
+func _init(world: World, chunk_x: int, chunk_y: int, ford: Array = []) -> void:
 	cx = chunk_x
 	cy = chunk_y
 	var n := S * S
@@ -57,6 +60,8 @@ func _init(world: World, chunk_x: int, chunk_y: int) -> void:
 	ice.resize(n)
 	shallow.resize(n)
 	water.resize(n)
+	over.resize(n)
+	trail.resize(n)
 	top.resize(n)
 	raw.resize(n)
 	tiles.resize(n)
@@ -69,7 +74,7 @@ func _init(world: World, chunk_x: int, chunk_y: int) -> void:
 	_grove_seed = world.seeded(["grove"])
 	_plant_seed = world.seeded(["plant"])
 	_species_seed = world.seeded(["plant_species"])
-	_segs = _segments(world, cx * S, cy * S)
+	_segs = _segments(world, cx * S, cy * S, ford)
 	if world.brooks:
 		var more := world.brooks.near(Vector2i(cx, cy) * S)
 		_segs.append_array(more[0])
@@ -86,11 +91,14 @@ func _init(world: World, chunk_x: int, chunk_y: int) -> void:
 				for y in range(part.position.y - own.position.y, part.end.y - own.position.y):
 					for x in range(part.position.x - own.position.x, part.end.x - own.position.x):
 						_clear[y * S + x] = 1
+	if ford.is_empty() and world.bridges and world.bridges.mark(Vector2i(cx, cy), over, trail, _clear):
+		for i in range(n):
+			_clear[i] |= trail[i]
 
 
 ## Whether water bars the way of those who walk.
 func bars(i: int) -> bool:
-	return wet[i] == 1 and shallow[i] == 0
+	return wet[i] == 1 and shallow[i] == 0 and over[i] == 0
 
 
 ## Works out the next rows, until all are done or ``budget`` microseconds have passed. Returns whether the chunk is finished.
@@ -165,7 +173,7 @@ func work(budget: int = 1 << 60) -> bool:
 					shallow[i] = 0
 				else:
 					wet[i] = 1
-					if Ranks.on and water[i] != SEA and not (water[i] == RIVER and shallow[i]):
+					if Ranks.on and not _clear[i] and water[i] != SEA and not (water[i] == RIVER and shallow[i]):
 						_border(i, gx, gy, tile, river.get("edge", 0.0), WATERS[water[i]])
 			elif not _clear[i] and not is_lake and not (river and river.channel):
 				_sprout(world, i, gx, gy, tile, c)
@@ -173,6 +181,24 @@ func work(budget: int = 1 << 60) -> bool:
 					_border(i, gx, gy, tile, river.get("edge", INF), river.get("by", ""))
 					_fill(world, i, gx, gy, tile)
 	return _row == S
+
+
+## The water of a column near the chunk, without working out the rest: [what kind, whether it is too deep to wade, its height, the ground].
+## Bridges and ice do not count.
+func water_at(gx: int, gy: int) -> Array:
+	var c := _lie.corners(gx, gy)
+	var surf := _lie.height(gx, gy, c)
+	var lake: int = _world.f.lake[_lie.owner(gx, gy)]
+	if lake >= 0:
+		return [LAKE, true, int(World.Z_SEA + floorf(_world.lakes[lake].level / World.METERS_PER_Z)), 0]
+	var ocean := Relief.between(_world.f.ocean, c) > 0.0
+	var river := {} if ocean and surf < World.Z_SEA else _river(_world, _segs, gx, gy, surf)
+	var now: int = river.ground if river else surf
+	if ocean and now < World.Z_SEA and not (river and river.channel and river.water > World.Z_SEA):
+		return [river.get("kind", RIVER) if river and river.channel else SEA, not river.get("shallow", false), World.Z_SEA, now]
+	if river and river.channel:
+		return [river.get("kind", RIVER), not river.get("shallow", false), river.water, now]
+	return [DRY, false, now, now]
 
 
 ## The material at height ``z`` of a column whose untouched ground ends at ``surf``.
@@ -188,7 +214,7 @@ static func _stuff(col: Dictionary, surf: int, z: int, sx: float, sy: float, see
 
 
 ## River segments near the chunk, each with its ends in columns, width and levels.
-func _segments(world: World, ox: int, oy: int) -> Array:
+func _segments(world: World, ox: int, oy: int, ford: Array) -> Array:
 	var found := {}
 	var t := World.TILE
 	for ty in range(maxi(0, floori(float(oy) / t) - 1), mini(world.h - 1, (oy + S) / t + 1) + 1):
@@ -201,8 +227,8 @@ func _segments(world: World, ox: int, oy: int) -> Array:
 	for s: Array in rows:
 		var shift := Grid.rint((ox - s[0] * t) / world.voxels()) * world.voxels()
 		out.append({"ax": s[0] * t + shift, "ay": s[1] * t, "bx": s[2] * t + shift, "by": s[3] * t,
-			"width": clampf(1.6 * sqrt(s[4]), 3, 40), "from": s[5], "to": s[6], "placers": world.veins().placers(s),
-			"ford": Brooks.ford_at(world, PackedFloat64Array(s)) if world.brooks else -1.0})
+			"width": Brooks.width(PackedFloat64Array(s)), "from": s[5], "to": s[6], "placers": [] if ford else world.veins().placers(s),
+			"ford": (ford[1] if s == ford[0] else -1.0) if ford else Brooks.ford_at(world, PackedFloat64Array(s)) if world.brooks else -1.0})
 	return out
 
 

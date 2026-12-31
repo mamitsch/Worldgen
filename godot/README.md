@@ -1,7 +1,7 @@
 # Worldgen in Godot
 
 The game rewritten for iPad, web and desktop, in Godot 4.8 and GDScript. The Python game stays playable and is the reference
-for the rules. A seed gives the same world in both in `World.edition` 0, which the comparisons use. New journeys use edition 4.
+for the rules. A seed gives the same world in both in `World.edition` 0, which the comparisons use. New journeys use edition 5.
 
 **Done:** plates, erosion, climate, rivers, biomes, spirit veins, rock provinces, names, the ground with rivers, lakes, coasts
 and plants, 250 years of history (realms, rulers, faiths, trade, wars, works, books, ruins), towns, villages, farms and mines with
@@ -18,6 +18,13 @@ and spells of medium range, the back with bows, slings and spells of long range.
 with ponds and small lakes on their way. Creeks, the rims of ponds and one ford on each stretch of river are shallow, and the party and the beasts wade
 through; all other water bars the way. `Ground.water` says what kind of water a column has (`SEA`, `LAKE`, `POND`, `RIVER`, `CREEK`, or `DRY`),
 `Ground.shallow` whether one can wade, `Ground.bars(i)` whether it stops the party. `tests/waters.gd` tries it out.
+From edition 5 on a ford whose river ends in the sea or a lake is moved up the river onto land (`Brooks.ford_at`).
+
+**Bridges** (`gen/bridges.gd`, only here, in all worlds but those of the comparisons). Every city, town and village with a river in its tile has a bridge
+where the river comes nearest, of stone at cities and of wood elsewhere, with a path from the gate. The party and the beasts walk over it (`Ground.over`, `Ground.trail`),
+and the map of the world shows it. `Crossings` (`gen/crossings.gd`) finds the way over land to the nearest bridge or ford: a tap across a river walks there by itself.
+Land without a city but with an inn is joined to the rest by the waystone of its largest place (`Danger.gateways`, from edition 5 on); empty islands stay out of reach.
+`tests/bridges.gd -- 33 7 3 2` checks whole worlds, `tests/bridge_walk.gd` walks over bridges and saves pictures.
 
 **Fog of war** (`rpg/atlas.gd`, only here). All that the party has not seen is blank paper: on the land what was never within its sight (10 to 18 columns by day,
 as far as the light at night; creatures out of sight are not shown), on the map of the world the tiles nobody has been to. The eight tiles around are sketched, more with Mapping, and a way can be planned only

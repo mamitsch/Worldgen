@@ -270,3 +270,86 @@ static func _wall(ink: InkMesh, box: Rect2, whole: Vector2, ruined: bool, tower:
 		for k in range(4):
 			ink.stroke([c[k], c[(k + 1) % 4]], 0.1, 0.075, 0.05)
 		ink.stroke([c[2], foot[1]], 0.1, 0.075, 0.05)
+
+
+# ----------------------------------------------------------- bridges ----
+const RAIL := 0.62                      # how high the rail of a bridge is, in columns
+
+
+## How far up the sheet the deck of a bridge is at a distance from its first end.
+static func deck(b: Bridges.Bridge, far: float) -> float:
+	return (b.level + b.arch(far / b.box.size[b.along])) * LandView.STEP + 0.04
+
+
+## A bridge from bank to bank: of stone on round arches at cities, of wood on posts elsewhere. The origin is its north-west corner at
+## height 0 of the land. ``slant``: in the view of the land from the south-east, else straight from above.
+static func bridge(b: Bridges.Bridge, brush: ShaderMaterial, slant: bool) -> Node2D:
+	var ink := InkMesh.new(b.box.position.x * 17 + b.box.position.y)
+	var long := float(b.box.size[b.along])
+	var wide := float(b.box.size[1 - b.along])
+	var stone := b.stone()
+	var water := (b.level - 1) * LandView.STEP
+	var on := func(u: float, v: float, up: float) -> Vector2:       # along it, across it, and a height on the sheet
+		var p := Vector2(u, v) if b.along == 0 else Vector2(v, u)
+		return LandView.lay(p) - Vector2(0, up) if slant else p
+	var top := func(u: float, v: float, more: float = 0.0) -> Vector2: return on.call(u, v, deck(b, u) + more * LandView.RISE)
+	var n := int(long) * 2
+	var plank := Color8(226, 206, 180) if not stone else Color8(240, 238, 234)
+	var side := Color8(196, 170, 142) if not stone else Color8(214, 213, 220)
+	if slant:                                               # the side that looks at us, and its shadow on the water
+		ink.patch([on.call(0.8, wide, water), on.call(long - 0.8, wide, water), on.call(long - 0.8, wide + 1.1, water), on.call(0.8, wide + 1.1, water)], Color8(60, 72, 104, 46))
+		var holes := maxi(1, roundi((long - 2) / 5.0))
+		var part := (long - 2) / holes
+		for k in range(n):
+			var u0 := long * k / n
+			var u1 := long * (k + 1) / n
+			var under := func(u: float) -> float:              # the lower edge of the side: round openings between piers, or a beam
+				var over := deck(b, u)
+				var base := water if u >= 1 and u <= long - 1 else minf(over, b.level * LandView.STEP)
+				if not stone:
+					return maxf(base, over - 0.32)
+				var x := fmod(clampf(u - 1, 0, long - 2.001), part) / part * 2 - 1
+				var room := over - 0.3 - water
+				return base if absf(x) > 0.8 or u < 1 or u > long - 1 else maxf(base, water + room * sqrt(1 - (x / 0.8) ** 2))
+			ink.patch([top.call(u0, wide), top.call(u1, wide), on.call(u1, wide, under.call(u1)), on.call(u0, wide, under.call(u0))], side)
+			ink.stroke([on.call(u0, wide, under.call(u0)), on.call(u1, wide, under.call(u1))], 0.09, 0.08, 0.05, InkMesh.SUMI, 0.8)
+		if not stone:                                       # posts in the water
+			for k in range(1, holes + 1):
+				var u := 1 + (long - 2) * k / (holes + 1)
+				ink.stroke([top.call(u, wide), on.call(u, wide, water - 0.1)], 0.22, 0.2, 0.05, Color8(150, 122, 100), 1.0)
+				ink.stroke([top.call(u + 0.1, wide), on.call(u + 0.1, wide, water - 0.1)], 0.07, 0.05)
+	_rail(ink, top, long, 0.05, stone)                       # the rail behind
+	for k in range(n):
+		var u0 := long * k / n
+		var u1 := long * (k + 1) / n
+		ink.patch([top.call(u0, 0.0), top.call(u1, 0.0), top.call(u1, wide), top.call(u0, wide)], plank)
+	for k in range(n + 1):                                   # planks or slabs
+		var u := long * k / n
+		if not stone or k % 2 == 0:
+			ink.stroke([top.call(u, 0.06), top.call(u, wide - 0.06)], 0.06, 0.045, 0.2, InkMesh.SUMI, 0.42)
+	for v: float in [0.0, wide]:
+		var edge := range(n + 1).map(func(k: int) -> Vector2: return top.call(long * k / n, v))
+		ink.stroke(edge, 0.12, 0.1, 0.05)
+	_rail(ink, top, long, wide - 0.05, stone)
+	var node := Node2D.new()
+	var mesh := MeshInstance2D.new()
+	mesh.mesh = ink.mesh()
+	mesh.material = brush
+	node.add_child(mesh)
+	return node
+
+
+## Posts and a rail along one side of a bridge. From above they all lie on its edge.
+static func _rail(ink: InkMesh, top: Callable, long: float, v: float, stone: bool) -> void:
+	var posts := maxi(2, roundi(long / 2))
+	var colour := InkMesh.SUMI if stone else Color8(142, 62, 48)
+	for k in range(posts + 1):
+		var u := 0.1 + (long - 0.2) * k / posts
+		ink.stroke([top.call(u, v, RAIL + (0.16 if k in [0, posts] else 0.05)), top.call(u, v)], 0.17, 0.14, 0.0, InkMesh.SUMI)
+		if not stone:
+			ink.stroke([top.call(u, v, RAIL + (0.12 if k in [0, posts] else 0.02)), top.call(u, v)], 0.09, 0.08, 0.0, colour, 1.0)
+	for high: float in [RAIL, RAIL * 0.5]:
+		var line := range(int(long) + 1).map(func(k: int) -> Vector2: return top.call(clampf(k, 0.1, long - 0.1), v, high))
+		ink.stroke(line, 0.13 if high == RAIL else 0.08, 0.11 if high == RAIL else 0.06, 0.05, InkMesh.SUMI)
+		if not stone and high == RAIL:
+			ink.stroke(line, 0.07, 0.06, 0.0, colour, 1.0)

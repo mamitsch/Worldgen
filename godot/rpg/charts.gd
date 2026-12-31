@@ -9,7 +9,7 @@ extends RefCounted
 enum {SKETCH, TRAVEL, SURVEY, MASTER}
 const GRADES := [
 	{"name": "Rough sketch", "radius": 3.0, "price": 0.15, "shows": "The lie of the land, and where people live."},
-	{"name": "Traveller's map", "radius": 2.7, "price": 2.0, "shows": "Land, rivers, roads and settlements, and how dangerous it is."},
+	{"name": "Traveller's map", "radius": 2.7, "price": 2.0, "shows": "Land, rivers, bridges, roads and settlements, and how dangerous it is."},
 	{"name": "Surveyor's map", "radius": 2.2, "price": 8.0, "shows": "All that a traveller's map shows, and ruins, lairs, caves and array stones, and what creatures were seen."},
 	{"name": "Master's chart", "radius": 1.6, "price": 25.0, "shows": "All that a surveyor's map shows, and the exact way into every ruin, lair and cave, and where herbs and ore were gathered."}]
 const OFFERS := {1: [SKETCH, TRAVEL], 2: [SKETCH, TRAVEL, TRAVEL, SURVEY], 3: [SKETCH, TRAVEL, TRAVEL, TRAVEL, SURVEY, SURVEY, MASTER]}      # by the size of the place
