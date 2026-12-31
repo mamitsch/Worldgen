@@ -19,12 +19,13 @@ const HALF := 31.0                   # degrees from the middle of the picture to
 const TURN := 0.2                    # seconds a quarter turn takes
 const LARGER := 1.6                  # plants are this much larger than on the sheet of the land: one stands before them
 const BUSHES := 22.0                 # columns up to which bushes and grass are shown
-const FOOT := 0.05                    # share of a picture that lies below the ground it stands on
+const FOOT := 0.1                     # share of a picture that lies below the ground it stands on
 const BACK := 0.4                     # how far behind the middle of its column the eyes of the party are
 const NEAR := 14                      # this near, a tree stands as its trunk and its clumps of leaves, each at its own depth
 const NEAR_BUSH := 7
+static var LEAF := 128 if OS.has_feature("web") else 256      # pixels a side of a clump: a browser has less room
 const LEAVES := 128                   # clumps there is room for
-const LEAF := 256                     # pixels a side of one
+const SOON := 5                       # over so many columns a tree that comes near opens up into its clumps
 const DEEP := 0.15                    # how far before or behind its trunk a clump stands, of the width of the picture
 const TUFTS := 9                     # ... and the marks on the ground that stand up
 const STOREY := 2.3
@@ -620,12 +621,13 @@ func _stand_up() -> void:
 					rows.append([gap, picture, foot, size, 1.0])
 					continue
 				var turn_ := LandView.steady(posmod(at.x, around), at.y) % 628 / 100.0
+				var open := clampf(((NEAR if p.tree else NEAR_BUSH) - sqrt(gap)) / SOON, 0.0, 1.0)      # at the rim it still looks like its one picture
 				for i in range(clumps[1].size()):
 					if clumps[1][i] < 0:                          # nothing in it
 						continue
 					var aside: float = (clumps[1][i] - 0.5) * size if i else 0.0
-					var out := Vector3(aside, 0, sin(turn_ + i * 2.4) * DEEP * size if i else 0.0)
-					rows.append([(Vector2(foot.x + out.x, foot.z + out.z) - Vector2(here)).length_squared(), picture, foot + out, size, 1.0, clumps[0] + i + 1, -aside])
+					var out := Vector3(aside, 0, sin(turn_ + i * 2.4) * DEEP * size if i else 0.0) * open
+					rows.append([(Vector2(foot.x + out.x, foot.z + out.z) - Vector2(here)).length_squared(), picture, foot + out, size, 1.0, clumps[0] + i + 1, -aside * open])
 			if _chunks.has(key):
 				for s: Array in _chunks[key][2]:
 					rows.append([Vector2(s[1].x - here.x, s[1].z - here.y).length_squared() - 1.0, s[0], s[1], s[2], 1.0])
@@ -711,7 +713,7 @@ func _stand_up() -> void:
 			var cx := float(k == 1 or k == 2)
 			var cy := float(k >= 2)
 			points[i * 4 + k] = foot + Vector3(0, size * cy, 0)
-			colours[i * 4 + k] = Color(cx, 0, 0, row[4])
+			colours[i * 4 + k] = Color(cx, cy, float(row[1].begins_with("plant/")), row[4])
 			uvs[i * 4 + k] = part.position + Vector2(cx, 1 - cy) * part.size
 			widths[i * 4 + k] = Vector2(size, 0)
 		for k in range(6):
